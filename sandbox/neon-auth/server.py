@@ -94,4 +94,5 @@ def build(issuer, resource):
 
 
 def create_app():
-    return build(os.environ["SANDBOX_NEON_ISSUER"], os.environ["RENDER_EXTERNAL_URL"] + "/mcp")
+    issuer = os.environ.get("NEON_AUTH_BASE_URL") or os.environ["SANDBOX_NEON_ISSUER"]
+    return build(issuer, os.environ["RENDER_EXTERNAL_URL"] + "/mcp")
