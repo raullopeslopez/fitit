@@ -76,6 +76,14 @@ quedan vacías salvo que se quiera probar esa función: vacías, la función est
    DATABASE_URL=<cadena de fitit_dev> NEON_AUTH_URL=<auth url> \
      uv run python -m scripts.link_identity --subject <sub 1> --username qa-1 --create
    ```
+   Hecho el 2026-12-03: `fitit-dev-qa1@example.com` ↔ `qa-1` y
+   `fitit-dev-qa2@example.com` ↔ `qa-2`, con la misma contraseña en Neon y en Fitit
+   (no está en el repo). Las cuentas de Neon se crearon con el registro de Neon Auth
+   (`/sign-up/email`), porque el alta desde la consola o el conector de Neon las deja
+   sin contraseña. El script necesita llegar a Postgres por el puerto 5432; desde un
+   entorno que sólo sale por HTTPS (una sesión de Claude en la nube) no llega, y se
+   hizo lo mismo que hace el script —usuario con `hash_password` y vínculo— en una
+   transacción SQL por la API de Neon.
 5. **Claude.** Settings → Connectors → conector personalizado con `<origen>/mcp` e
    identidad publicada de Claude (CIMD).
 
