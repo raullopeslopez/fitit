@@ -28,7 +28,7 @@ Desde este directorio, con Python 3.12 y un entorno virtual dedicado:
 
 ```sh
 python -m pip install -r requirements.txt
-python -m unittest -v
+PYTHONPATH=../../backend python -m unittest -v
 ```
 
 Las pruebas atraviesan la aplicación ASGI y las rutas del SDK. Generan claves efímeras y sustituyen la descarga JWKS. Cubren dos identidades concurrentes, listado de herramientas, metadatos, ausencia de token, firma incorrecta, token opaco, audiencia y emisor ajenos, vencimiento y permiso insuficiente. La sesión de navegador, los tokens emitidos realmente por Neon y la concesión desde Claude requieren la validación del apartado anterior.
@@ -40,3 +40,9 @@ La rama Neon `production` del proyecto independiente `flat-boat-38245866` contie
 Con las variables privadas de ese proyecto en el entorno, ejecutar `python check_postgres.py` para comprobar una consulta SQL por HTTPS. La sonda usa `DATABASE_URL` únicamente en el proceso local. El servidor MCP usa `NEON_AUTH_BASE_URL` y conserva compatibilidad con `SANDBOX_NEON_ISSUER`. El proceso web sigue sin necesitar la contraseña de Postgres.
 
 Para arrancar localmente tras obtener `.env.local`, usar un entorno virtual con las dependencias de este directorio y ejecutar `uvicorn server:create_app --factory --env-file .env.local --no-access-log` con `RENDER_EXTERNAL_URL` fijada al origen HTTPS previsto para el recurso. En Render esa variable la proporciona la plataforma.
+
+## Prueba de calorías con diarios ficticios
+
+En Render, `PYTHONPATH=backend` permite importar los modelos, la consulta del diario y la aritmética que usa la API REST. Para ejecutar las pruebas desde este directorio, usar `PYTHONPATH=../../backend python -m unittest -v`.
+
+Con `SANDBOX_DIARY_FIXTURE` configurada se anuncia además `get_daily_calories()`. Esta variable JSON contiene el emisor exacto (`issuer`), la lista ordenada de dos identificadores de prueba (`subjects`) y una fecha ISO (`first_day`). La primera cuenta tiene dos entradas que suman 820,5 kcal, la segunda tiene una entrada sin kcal conocidas. Las muestras se cargan en SQLite en memoria para esa fecha y la siguiente. En las demás fechas el diario está vacío. El corte son las 04:00 en Europe/Madrid. Una cuenta sin vínculo recibe un error. El permiso de identidad de esta PoC permite consultar únicamente estas muestras ficticias; conectar diarios reales requiere definir su autorización de lectura.

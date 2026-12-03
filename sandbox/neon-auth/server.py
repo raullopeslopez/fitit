@@ -1,5 +1,9 @@
 """Recurso protegido de la PoC. No importa módulos ni configuración de Fitit."""
 import asyncio
+import json
+from datetime import UTC, date, datetime
+
+from demo_diary import DailyCalories, DemoDiary
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -39,7 +43,7 @@ class NeonVerifier:
             return None
 
 
-def build(issuer, resource):
+def build(issuer, resource, diary=None):
     for url in (issuer, resource):
         parts = urlsplit(url)
         if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
@@ -64,12 +68,27 @@ def build(issuer, resource):
             raise ValueError("Falta la identidad autenticada")
         return {"sub": token.subject}
 
+    if diary is not None:
+        @server.tool()
+        async def get_daily_calories() -> DailyCalories:
+            """Consulta las kcal ficticias registradas en tu día alimentario de Madrid (04:00)."""
+            token = get_access_token()
+            if token is None or not token.subject:
+                raise ValueError("Falta la identidad autenticada")
+            return await diary.calories(issuer, token.subject, datetime.now(UTC))
+
     http_app = server.streamable_http_app()
 
     @asynccontextmanager
     async def lifespan(app):
-        async with server.session_manager.run():
-            yield
+        try:
+            if diary is not None:
+                await diary.seed()
+            async with server.session_manager.run():
+                yield
+        finally:
+            if diary is not None:
+                await diary.engine.dispose()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -95,4 +114,9 @@ def build(issuer, resource):
 
 def create_app():
     issuer = os.environ.get("NEON_AUTH_BASE_URL") or os.environ["SANDBOX_NEON_ISSUER"]
-    return build(issuer, os.environ["RENDER_EXTERNAL_URL"] + "/mcp")
+    fixture = os.environ.get("SANDBOX_DIARY_FIXTURE")
+    diary = None
+    if fixture:
+        config = json.loads(fixture)
+        diary = DemoDiary(config["issuer"], config["subjects"], date.fromisoformat(config["first_day"]))
+    return build(issuer, os.environ["RENDER_EXTERNAL_URL"] + "/mcp", diary)

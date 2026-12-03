@@ -47,6 +47,7 @@ from ..schemas import (
 from ..routers.targets import frozen_target
 from ..serialization import to_entry_out
 from ..dish_draft import candidate_foods
+from ..food_day import read_food_day
 from ..gemini import LabelUnreadable, VoiceUnavailable, read_voice, read_voice_text
 from ..llm_quota import spend_llm_call
 from ..groq import transcribe
@@ -437,18 +438,7 @@ async def get_food_day(
 ) -> FoodDayOut:
     """One food day, with its totals. Defaults to the day you are in now."""
     log_date = date_ or food_log_date(datetime.now(UTC))
-    entries = list(
-        (
-            await session.execute(
-                select(LogEntry)
-                .where(LogEntry.user_id == user_id, LogEntry.log_date == log_date)
-                .order_by(LogEntry.logged_at, LogEntry.id)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    totals, unknown = sumar_nutrientes(entries)
+    entries, totals, unknown = await read_food_day(session, user_id, log_date)
     user = await session.get(User, user_id)
     kcal_del_dia = await frozen_target(session, user_id, log_date, user.objetivo_kcal)
     return FoodDayOut(
