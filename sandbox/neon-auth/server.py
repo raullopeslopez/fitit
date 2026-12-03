@@ -108,6 +108,8 @@ def build(issuer, resource, diary=None):
             "X-Frame-Options": "DENY", "Content-Security-Policy": "form-action 'none'; frame-ancestors 'none'",
         })
 
+    if diary is not None and hasattr(diary, "web_api"):
+        app.mount("/api", diary.web_api())
     app.mount("/", http_app)
     return app
 
@@ -118,5 +120,11 @@ def create_app():
     diary = None
     if fixture:
         config = json.loads(fixture)
-        diary = DemoDiary(config["issuer"], config["subjects"], date.fromisoformat(config["first_day"]))
+        if config["issuer"] != issuer:
+            raise ValueError("El emisor de los vínculos debe coincidir con el emisor OAuth")
+        if os.environ.get("SANDBOX_POSTGRES_DIARY") == "1":
+            from postgres_diary import PostgresDiary
+            diary = PostgresDiary(issuer, config["subjects"], date.fromisoformat(config["first_day"]))
+        else:
+            diary = DemoDiary(issuer, config["subjects"], date.fromisoformat(config["first_day"]))
     return build(issuer, os.environ["RENDER_EXTERNAL_URL"] + "/mcp", diary)

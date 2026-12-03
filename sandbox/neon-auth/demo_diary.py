@@ -45,8 +45,12 @@ class DemoDiary:
         user_id = self.users.get((issuer, subject))
         if user_id is None:
             raise ValueError("Cuenta sin diario de prueba vinculado")
-        day = food_log_date(now.astimezone(MADRID))
-        async with AsyncSession(self.engine) as session:
-            entries, totals, unknown = await read_food_day(session, user_id, day)
-        status = "empty" if not entries else "incomplete" if unknown["kcal"] else "complete"
-        return DailyCalories(food_date=day, consumed_kcal=totals["kcal"], status=status)
+        return await calories_for_user(self.engine, user_id, now)
+
+
+async def calories_for_user(engine, user_id: int, now: datetime) -> DailyCalories:
+    day = food_log_date(now.astimezone(MADRID))
+    async with AsyncSession(engine) as session:
+        entries, totals, unknown = await read_food_day(session, user_id, day)
+    status = "empty" if not entries else "incomplete" if unknown["kcal"] else "complete"
+    return DailyCalories(food_date=day, consumed_kcal=totals["kcal"], status=status)

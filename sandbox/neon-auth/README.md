@@ -46,3 +46,11 @@ Para arrancar localmente tras obtener `.env.local`, usar un entorno virtual con 
 En Render, `PYTHONPATH=backend` permite importar los modelos, la consulta del diario y la aritmética que usa la API REST. Para ejecutar las pruebas desde este directorio, usar `PYTHONPATH=../../backend python -m unittest -v`.
 
 Con `SANDBOX_DIARY_FIXTURE` configurada se anuncia además `get_daily_calories()`. Esta variable JSON contiene el emisor exacto (`issuer`), la lista ordenada de dos identificadores de prueba (`subjects`) y una fecha ISO (`first_day`). La primera cuenta tiene dos entradas que suman 820,5 kcal, la segunda tiene una entrada sin kcal conocidas. Las muestras se cargan en SQLite en memoria para esa fecha y la siguiente. En las demás fechas el diario está vacío. El corte son las 04:00 en Europe/Madrid. Una cuenta sin vínculo recibe un error. El permiso de identidad de esta PoC permite consultar únicamente estas muestras ficticias; conectar diarios reales requiere definir su autorización de lectura.
+
+## Recorrido con Postgres y la web real
+
+En el despliegue integrado, `SANDBOX_POSTGRES_DIARY=1` selecciona la base dedicada `fitit_diary_sandbox` en el proyecto Neon de pruebas. Render recibe `DATABASE_URL` con un rol específico, un `JWT_SECRET` propio, `ENV=production` para cerrar el registro y `CORS_ORIGINS` con el origen del frontend de prueba. Un sitio estático compila el frontend React de esta rama con `VITE_API_BASE` apuntando al servicio MCP. La API REST de Fitit y MCP leen las mismas entradas de Postgres.
+
+Para entrar en la web, usar el correo del sandbox en «Usuario» y su contraseña de Neon. La sesión web se vincula mediante el sujeto verificado en Neon; las llamadas MCP siguen usando OAuth. Los vínculos y las muestras se inicializan en una transacción en la primera ejecución. Los reinicios conservan las entradas y correcciones. La primera cuenta empieza vacía; la segunda conserva las muestras incompletas del 3 y 4 de diciembre de 2026. Las pruebas de extremo a extremo pueden usar una cuenta QA independiente.
+
+En Comida, registrar 100 g de «Alimento de prueba» (250 kcal/100 g), consultar las kcal por MCP y corregir esa misma entrada a 150 g. Para comparar, usar la misma fecha alimentaria en la web y MCP (Europe/Madrid, 04:00).
