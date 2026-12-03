@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -17,6 +18,23 @@ from .mcp_server import build_mcp, route_mcp
 #   /*      -> the built React app (static files)
 _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 _AUTH_PAGE = Path(__file__).resolve().parent / "mcp_auth.html"
+_AUTH_PAGES = ("/login", "/consent")
+
+
+class HideOAuthQuery(logging.Filter):
+    """Quita la consulta de `/login` y `/consent` del log de acceso de uvicorn.
+
+    Neon manda ahí la petición OAuth firmada (`state`, `code_challenge`, `sig`),
+    y un log no es sitio para guardarla. El resto de rutas se registra igual.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            path, _, query = args[2].partition("?")
+            if query and path in _AUTH_PAGES:
+                record.args = (*args[:2], path, *args[3:])
+        return True
 
 
 def create_web(neon_auth_url: str, public_url: str, sessionmaker: async_sessionmaker):
@@ -34,6 +52,10 @@ def create_web(neon_auth_url: str, public_url: str, sessionmaker: async_sessionm
     site.mount("/api", api_app)
 
     if mcp is not None:
+        access_log = logging.getLogger("uvicorn.access")
+        if not any(isinstance(f, HideOAuthQuery) for f in access_log.filters):
+            access_log.addFilter(HideOAuthQuery())
+
         # Neon Auth exige que las páginas de login y consentimiento vivan en el
         # origen del recurso. La página habla con Neon desde el navegador.
         @site.get("/auth-config", include_in_schema=False)

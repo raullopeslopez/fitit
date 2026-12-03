@@ -6,6 +6,7 @@ y el diario en SQLite.
 """
 
 import asyncio
+import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -21,7 +22,7 @@ from sqlalchemy.pool import StaticPool
 from app.mcp_server import DIARY_TIMEZONE
 from app.models import Base, ExternalIdentity, LogEntry, User
 from app.nutrition import food_log_date
-from app.web import create_web
+from app.web import HideOAuthQuery, create_web
 
 ORIGIN = "https://fitit.test"
 RESOURCE = ORIGIN + "/mcp"
@@ -237,3 +238,28 @@ def test_without_neon_auth_there_is_no_mcp(sessionmaker):
         assert plain.post("/mcp", json={}).status_code in (404, 405)
         assert plain.get("/auth-config").status_code in (404, 405)
         assert plain.get("/api/health").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("logged", "expected"),
+    [
+        ("/login?state=s&sig=x", "/login"),
+        ("/consent?client_id=c&sig=x", "/consent"),
+        ("/api/food-log/day?date=2026-12-03", "/api/food-log/day?date=2026-12-03"),
+    ],
+    ids=["login", "consent", "other-routes-untouched"],
+)
+def test_the_access_log_never_keeps_the_signed_oauth_request(logged, expected):
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        0,
+        '%s - "%s %s HTTP/%s" %d',
+        ("10.0.0.1:0", "GET", logged, "1.1", 200),
+        None,
+    )
+
+    HideOAuthQuery().filter(record)
+
+    assert record.args[2] == expected
