@@ -64,6 +64,9 @@ quedan vacías salvo que se quiera probar esa función: vacías, la función est
    - Client ID Metadata Documents activado y registro dinámico desactivado.
    Comprobar que el `issuer` de `<NEON_AUTH_URL>/.well-known/oauth-authorization-server`
    es exactamente `NEON_AUTH_URL`.
+   Hecho el 2026-12-03 para `https://fitit-dev.onrender.com`; desde entonces el
+   servicio de la PoC (`fitit-mcp-sandbox`) ya no completa el OAuth. Queda en Neon un
+   cliente de la PoC (`Fitit sandbox · prueba PKCE`) ligado al recurso antiguo, sin uso.
 4. **Cuentas.** Crear dos usuarios ficticios en Neon Auth, anotar su `sub` y
    vincularlos a dos usuarios de Fitit (el registro está cerrado, así que el script
    los crea; la contraseña la pide por teclado):
@@ -109,8 +112,9 @@ uv run python -m pytest tests/test_mcp.py tests/unit/test_link_identity.py tests
 ## Lo que falta
 
 - **Paso 2, permiso del diario.** Hoy `/mcp` exige `openid`, que prueba quién eres
-  pero no concede leer el diario. Falta decidir el permiso propio (y comprobar si el
-  proveedor OAuth de Neon, en beta, admite permisos personalizados).
+  pero no concede leer el diario. Falta decidir el permiso propio. El descubrimiento
+  de Neon sólo anuncia `openid`, `profile`, `email` y `offline_access`: hay que
+  comprobar si el proveedor OAuth, en beta, admite permisos personalizados.
 - **Paso 3, prueba de aceptación.** Registrar un alimento desde la web, ver el mismo
   total desde Claude, corregir los gramos y comprobar que sólo cambia el diario de
   esa cuenta (la otra cuenta vinculada sigue igual). Un token sin el permiso recibe
