@@ -123,9 +123,16 @@ uv run python -m pytest tests/test_mcp.py tests/unit/test_link_identity.py tests
   pero no concede leer el diario. Falta decidir el permiso propio. El descubrimiento
   de Neon sólo anuncia `openid`, `profile`, `email` y `offline_access`: hay que
   comprobar si el proveedor OAuth, en beta, admite permisos personalizados.
-- **Paso 3, prueba de aceptación.** Registrar un alimento desde la web, ver el mismo
-  total desde Claude, corregir los gramos y comprobar que sólo cambia el diario de
-  esa cuenta (la otra cuenta vinculada sigue igual). Un token sin el permiso recibe
-  403. Con eso el entorno está listo.
+- **Paso 3, prueba de aceptación: hecha el 2026-12-03 sobre `cad2ca9`.** Claude se
+  conectó a `fitit-dev` con OAuth de Neon como `fitit-dev-qa1@example.com`;
+  `get_current_user` devolvió su `sub` (el vinculado a `qa-1`) y, tras registrar en la
+  web 100 g de «Leche» (49 kcal/100 g, alimento propio de `qa-1`),
+  `get_daily_calories` devolvió `49`, `complete`, el mismo total que la entrada de
+  `log_entries`. Se decidió no repetir en el entorno real la corrección de gramos ni
+  el aislamiento con `qa-2`: los cubren los tests (`tests/test_mcp.py`), igual que el
+  403 sin permiso.
+- **Catálogo CIQUAL en `fitit_dev`: sin cargar.** El 2026-12-03 ANSES respondía 503.
+  Los scripts funcionan contra un SQLite local (`--database-url`); desde ahí las filas
+  se pueden volcar a `fitit_dev` por la API SQL de Neon si no hay acceso al 5432.
 - `get_daily_calories` toma el día de Madrid (corte a las 04:00): Claude no manda el
   reloj del usuario.
