@@ -36,6 +36,7 @@ que se borre.
 | `ENV` | `production` (cierra el registro abierto y exige un `JWT_SECRET` real) |
 | `DATABASE_URL` | Cadena *pooled* de `fitit_dev`, tal como la da Neon |
 | `JWT_SECRET` | Propio, distinto del de producción |
+| `AUTH_USERNAME`, `AUTH_PASSWORD` | **Obligatorias en una base nueva**, con valores aleatorios: la migración `a1b2c3d4e5f6` siempre crea esa cuenta, y con los valores por defecto (`fitit`/`changeme`) sería un acceso conocido en una URL pública. Nadie la usa |
 | `NEON_AUTH_URL` | La Auth URL exacta de la rama de Neon; es el emisor de los tokens |
 | `PUBLIC_URL` | No hace falta en Render: usa `RENDER_EXTERNAL_URL` |
 | `CORS_ORIGINS` | La de producción si se prueba el APK contra este entorno; si no, no hace falta |
@@ -46,11 +47,16 @@ quedan vacías salvo que se quiera probar esa función: vacías, la función est
 ## Montarlo (una vez)
 
 1. **Neon.** En `fitit-mcp-sandbox`, crear la base `fitit_dev` con un rol propio y
-   copiar su cadena *pooled*.
+   copiar su cadena *pooled*. Hecho el 2026-12-03: rol `fitit_dev_app` (no es
+   superusuario; sólo lee `public` de `neondb`, que está vacío) y dueño de `fitit_dev`.
 2. **Render.** Web Service Docker, plan Free, repositorio Fitit, rama
    `integration/mcp`, `Dockerfile` de la raíz, health check `/api/health`, con las
    variables de arriba. **Auto-deploy apagado**: se despliega a mano una revisión
-   conocida (abajo).
+   conocida (abajo). Hecho el 2026-12-03: `fitit-dev`
+   (`https://fitit-dev.onrender.com`, Ohio, junto a Neon `us-east-2`). Hasta que
+   `mcp/entorno-dev` entre en `integration/mcp`, despliega `mcp/entorno-dev`; después
+   hay que cambiarle la rama. El health check se pone en el panel (la API de
+   creación no lo admite).
 3. **Neon Auth → OAuth provider**, con el origen del servicio:
    - dominio de confianza: el origen HTTPS;
    - login y consentimiento: `<origen>/login` y `<origen>/consent`;
@@ -69,6 +75,9 @@ quedan vacías salvo que se quiera probar esa función: vacías, la función est
    ```
 5. **Claude.** Settings → Connectors → conector personalizado con `<origen>/mcp` e
    identidad publicada de Claude (CIMD).
+
+El registro con email de Neon Auth está abierto (`allow_sign_up`). Una cuenta nueva
+de Neon no ve nada sin vínculo, pero si molesta se cierra en Neon Auth.
 
 Si se cambia de servicio en Render, cambia el origen: hay que repetir los pasos 3 y 5.
 
