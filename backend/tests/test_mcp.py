@@ -1,0 +1,239 @@
+"""El servidor MCP: quién puede llamar y qué diario ve.
+
+Las claves de Neon se sustituyen por unas efímeras (no hay red en los tests);
+todo lo demás atraviesa la app de verdad: `create_web`, las rutas del SDK de MCP
+y el diario en SQLite.
+"""
+
+import asyncio
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from unittest.mock import patch
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
+
+from app.mcp_server import DIARY_TIMEZONE
+from app.models import Base, ExternalIdentity, LogEntry, User
+from app.nutrition import food_log_date
+from app.web import create_web
+
+ORIGIN = "https://fitit.test"
+RESOURCE = ORIGIN + "/mcp"
+ISSUER = "https://issuer.test/neondb/auth"
+
+
+@pytest.fixture()
+def signing_key():
+    key = Ed25519PrivateKey.generate()
+    jwk = jwt.algorithms.OKPAlgorithm.to_jwk(key.public_key(), as_dict=True)
+    jwk.update(kid="test", use="sig", alg="EdDSA")
+    with patch.object(jwt.PyJWKClient, "fetch_data", return_value={"keys": [jwk]}):
+        yield key
+
+
+@pytest.fixture()
+def sessionmaker():
+    engine = create_async_engine(
+        "sqlite+aiosqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+
+    async def create():
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+    asyncio.run(create())
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    asyncio.run(engine.dispose())
+
+
+@pytest.fixture()
+def client(signing_key, sessionmaker):
+    with TestClient(create_web(ISSUER, ORIGIN, sessionmaker), base_url=ORIGIN) as test_client:
+        yield test_client
+
+
+def issue(key, **overrides):
+    claims = dict(
+        iss=ISSUER,
+        aud=[RESOURCE, ISSUER + "/oauth2/userinfo"],
+        sub="neon-a",
+        exp=int(time.time()) + 600,
+        client_id="claude-test",
+        scope="openid",
+    )
+    return jwt.encode(claims | overrides, key, algorithm="EdDSA", headers={"kid": "test"})
+
+
+def rpc(client, token=None, method="tools/call", tool="get_current_user"):
+    headers = {"Accept": "application/json, text/event-stream"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    params = {"name": tool, "arguments": {}} if method == "tools/call" else {}
+    return client.post(
+        "/mcp",
+        headers=headers,
+        json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+    )
+
+
+def link(sessionmaker, subject, entries_kcal, issuer=ISSUER):
+    """Un usuario de Fitit con un diario de hoy, vinculado a `(issuer, subject)`."""
+
+    async def run():
+        today = food_log_date(datetime.now(UTC).astimezone(DIARY_TIMEZONE))
+        async with sessionmaker() as session:
+            user = User(username="u-" + subject)
+            session.add(user)
+            await session.flush()
+            session.add(ExternalIdentity(issuer=issuer, subject=subject, user_id=user.id))
+            for kcal in entries_kcal:
+                session.add(
+                    LogEntry(
+                        user_id=user.id,
+                        log_date=today,
+                        logged_at=datetime.now(UTC),
+                        food_name_snapshot="Leche",
+                        grams=100,
+                        kcal=kcal,
+                    )
+                )
+            await session.commit()
+
+    asyncio.run(run())
+
+
+def calories(client, key, subject):
+    return rpc(client, issue(key, sub=subject), tool="get_daily_calories").json()["result"]
+
+
+# --- descubrimiento y credenciales ------------------------------------------
+
+
+def test_without_a_token_it_points_to_the_resource_metadata(client):
+    challenge = rpc(client)
+    assert challenge.status_code == 401
+    metadata_url = ORIGIN + "/.well-known/oauth-protected-resource/mcp"
+    assert metadata_url in challenge.headers["www-authenticate"]
+
+    metadata = client.get(metadata_url).json()
+    assert metadata["resource"] == RESOURCE
+    assert metadata["authorization_servers"] == [ISSUER]
+    assert metadata["scopes_supported"] == ["openid"]
+
+
+def test_it_lists_both_tools_without_parameters(client, signing_key):
+    tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
+    assert sorted(t["name"] for t in tools) == ["get_current_user", "get_daily_calories"]
+    assert all(t["inputSchema"]["properties"] == {} for t in tools)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"aud": "https://another.test/mcp"},
+        {"exp": int(time.time()) - 5},
+        {"iss": ISSUER + "-other"},
+        {"sub": ""},
+    ],
+    ids=["foreign-audience", "expired", "foreign-issuer", "empty-subject"],
+)
+def test_it_rejects_tokens_not_meant_for_it(client, signing_key, overrides):
+    assert rpc(client, issue(signing_key, **overrides)).status_code == 401
+
+
+def test_it_rejects_opaque_and_foreign_signed_tokens(client):
+    assert rpc(client, "opaque").status_code == 401
+    assert rpc(client, issue(Ed25519PrivateKey.generate())).status_code == 401
+
+
+def test_a_token_without_the_required_scope_is_forbidden(client, signing_key):
+    assert rpc(client, issue(signing_key, scope="profile")).status_code == 403
+
+
+def test_concurrent_calls_keep_each_identity(client, signing_key):
+    subjects = ["neon-a", "neon-b"] * 3
+
+    def identify(sub):
+        result = rpc(client, issue(signing_key, sub=sub)).json()["result"]
+        assert not result["isError"]
+        return result["structuredContent"]["sub"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(identify, subjects)) == subjects
+
+
+# --- el diario --------------------------------------------------------------
+
+
+def test_it_reads_todays_calories_from_the_linked_diary(client, signing_key, sessionmaker):
+    link(sessionmaker, "neon-a", [98.0])
+
+    result = calories(client, signing_key, "neon-a")
+
+    assert not result["isError"]
+    assert result["structuredContent"]["consumed_kcal"] == 98.0
+    assert result["structuredContent"]["status"] == "complete"
+
+
+@pytest.mark.parametrize(
+    ("kcal", "consumed", "status"),
+    # Ni un día vacío ni uno con un alimento sin kcal suman 0: `NULL` no es `0`.
+    [([], None, "empty"), ([250.0, None], None, "incomplete")],
+    ids=["no-entries", "unknown-kcal"],
+)
+def test_the_status_says_how_much_of_the_day_is_known(
+    client, signing_key, sessionmaker, kcal, consumed, status
+):
+    link(sessionmaker, "neon-a", kcal)
+
+    content = calories(client, signing_key, "neon-a")["structuredContent"]
+
+    assert content["consumed_kcal"] == consumed
+    assert content["status"] == status
+
+
+def test_each_account_sees_only_its_own_diary(client, signing_key, sessionmaker):
+    link(sessionmaker, "neon-a", [98.0])
+    link(sessionmaker, "neon-b", [500.0, 20.0])
+
+    assert calories(client, signing_key, "neon-a")["structuredContent"]["consumed_kcal"] == 98.0
+    assert calories(client, signing_key, "neon-b")["structuredContent"]["consumed_kcal"] == 520.0
+
+
+@pytest.mark.parametrize(
+    "linked_issuer", [None, "https://other-issuer.test/auth"], ids=["unlinked", "other-issuer"]
+)
+def test_an_account_without_a_link_from_this_issuer_sees_no_diary(
+    client, signing_key, sessionmaker, linked_issuer
+):
+    if linked_issuer:
+        link(sessionmaker, "neon-a", [98.0], issuer=linked_issuer)
+
+    result = calories(client, signing_key, "neon-a")
+
+    assert result["isError"]
+    assert "not linked" in result["content"][0]["text"]
+
+
+# --- el resto de la app ------------------------------------------------------
+
+
+def test_the_api_and_the_auth_pages_are_still_served(client):
+    assert client.get("/api/health").json() == {"status": "ok"}
+    assert client.get("/auth-config").json() == {"issuer": ISSUER}
+    page = client.get("/consent")
+    assert page.status_code == 200
+    assert page.headers["x-frame-options"] == "DENY"
+
+
+def test_without_neon_auth_there_is_no_mcp(sessionmaker):
+    with TestClient(create_web("", "", sessionmaker), base_url=ORIGIN) as plain:
+        assert plain.post("/mcp", json={}).status_code in (404, 405)
+        assert plain.get("/auth-config").status_code in (404, 405)
+        assert plain.get("/api/health").status_code == 200

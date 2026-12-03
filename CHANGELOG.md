@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Claude lee tu diario (entorno de desarrollo).** Con `NEON_AUTH_URL` puesta, el servicio sirve
+  un servidor MCP en `/mcp`: Claude se conecta con OAuth de Neon Auth y `get_daily_calories` le da
+  las kcal de hoy de tu diario, con `complete`, `incomplete` o `empty`. Sólo ve el diario de la
+  cuenta de Neon vinculada a tu usuario con `scripts/link_identity.py`. Sin la variable, nada cambia.
+
 ### Changed
 - **APK 0.47.0: Entreno primero.** (#366–#373) Hoy abre con la banda de entreno los días que toca,
   con «Entrenar» como única acción mandarina («Comido» pasa a Hueso); sin plan, las macros van

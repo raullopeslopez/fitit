@@ -1,6 +1,6 @@
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -89,6 +89,15 @@ class Settings(BaseSettings):
     # mismo contador (`app/llm_quota.py`). Las claves son del servidor: sin
     # esto, cualquiera con un token puede vaciarlas.
     llm_daily_limit: int = 60
+    # Servidor MCP (`app/mcp_server.py`): Claude lee el diario con un token que
+    # emite Neon Auth. Es la Auth URL de la rama de Neon, exacta, y hace de
+    # emisor de los tokens. Vacía, `/mcp` no existe —igual que
+    # `google_client_id`—.
+    neon_auth_url: str = ""
+    # Origen HTTPS público del servicio, sin barra final. El recurso MCP es
+    # `<public_url>/mcp`, y los tokens tienen que ir dirigidos exactamente a
+    # él. En Render no hace falta ponerla: la plataforma da `RENDER_EXTERNAL_URL`.
+    public_url: str = Field("", validation_alias=AliasChoices("PUBLIC_URL", "RENDER_EXTERNAL_URL"))
 
     @property
     def is_production(self) -> bool:
@@ -111,6 +120,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "JWT_SECRET is the sample value from the repo; set a real one before running in production"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _mcp_needs_its_public_url(self) -> "Settings":
+        # Sin el origen público no hay audiencia contra la que validar los
+        # tokens: mejor no arrancar que aceptar los de otro recurso.
+        if self.neon_auth_url and not self.public_url:
+            raise ValueError("NEON_AUTH_URL is set but PUBLIC_URL (or RENDER_EXTERNAL_URL) is not")
         return self
 
     @property
