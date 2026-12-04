@@ -119,10 +119,17 @@ uv run python -m pytest tests/test_mcp.py tests/unit/test_link_identity.py tests
 
 ## Lo que falta
 
-- **Paso 2, permiso del diario.** Hoy `/mcp` exige `openid`, que prueba quién eres
-  pero no concede leer el diario. Falta decidir el permiso propio. El descubrimiento
-  de Neon sólo anuncia `openid`, `profile`, `email` y `offline_access`: hay que
-  comprobar si el proveedor OAuth, en beta, admite permisos personalizados.
+- **Paso 2, permiso del diario: decidido el 2026-12-04, sin permiso propio.** Neon
+  Auth no lo admite: «The scopes are fixed» y «Scopes, token lifetimes, and other
+  provider options aren't configurable» (docs del plugin OAuth Provider,
+  actualizadas el 2026-11-06). Sólo existen `openid`, `profile`, `email` y
+  `offline_access`. `/mcp` sigue exigiendo `openid`, y leer el diario lo conceden
+  tres piezas que ya están: el token sólo vale para `<origen>/mcp` (`aud`), el
+  usuario lo autoriza en `/consent`, que ahora dice «Claude podrá leer las calorías
+  de tu diario de Fitit. No podrá cambiar nada.», y el vínculo de
+  `external_identities`, sin el que no se ve ningún diario. Si hiciera falta un
+  permiso más fino (por ejemplo, herramientas que escriban), iría en el vínculo,
+  no en el token. Disparador: la primera herramienta que cambie datos.
 - **Paso 3, prueba de aceptación: hecha el 2026-12-03 sobre `cad2ca9`.** Claude se
   conectó a `fitit-dev` con OAuth de Neon como `fitit-dev-qa1@example.com`;
   `get_current_user` devolvió su `sub` (el vinculado a `qa-1`) y, tras registrar en la

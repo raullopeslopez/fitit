@@ -9,9 +9,11 @@ traduce su identidad `(issuer, sub)` a un usuario de Fitit por el vínculo de
 El login de la app no cambia: la web y el APK siguen con el JWT propio de
 Fitit. Neon sólo autentica a Claude.
 
-Permiso: de momento se exige `openid`, que prueba la identidad pero no dice
-nada del diario. El permiso propio de lectura del diario está pendiente de
-decidir (paso 2 de `docs/entorno-dev.md`).
+Permiso: se exige `openid`. Neon Auth no admite permisos propios (sus scopes
+son fijos), así que leer el diario lo conceden tres cosas: el token sólo vale
+para este recurso (`aud`), el usuario lo autoriza en `/consent`, que dice qué
+podrá leer Claude, y el vínculo de `external_identities` (paso 2 de
+`docs/entorno-dev.md`).
 """
 
 import asyncio
