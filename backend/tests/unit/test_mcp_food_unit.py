@@ -61,7 +61,9 @@ async def test_two_calls_with_one_request_id_at_once_write_once(session, monkeyp
             client_id="claude",
             tool="log_food",
             request_id="r-1",
-            request_hash=mcp_food._request_hash({"items": [item.model_dump()], "meal_slot": None}),
+            request_hash=mcp_food._request_hash(
+                {"items": [item.model_dump()], "meal_slot": None, "day": None}
+            ),
             result_json=first.model_dump_json(),
         )
     )

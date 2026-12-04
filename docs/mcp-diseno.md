@@ -42,7 +42,7 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 
 | Dominio | Leer | Hacer |
 |---|---|---|
-| Comida | `get_day(fecha)`, `search_foods(texto)` | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)` |
+| Comida | `get_day(fecha)`, `search_foods(texto)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)` |
 | Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
 | Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
 | Planificar | `get_plan(semana)`, `get_pantry()` | `draft_plan(...)`: queda en borrador y se confirma en la app |
@@ -175,3 +175,34 @@ Las fases siguientes (§6) se reordenan por lo que diga esta tabla, no por supos
   en la aceptación de la fase 1. Si hace falta activarlo, cualquier cliente podría
   registrarse, pero sin vínculo y sin permiso de ese cliente no ve ningún diario.
 - **Orden de las fases 2 y 3**: lo decide la tabla de §5 en cuanto haya uso.
+
+## 8. Uso diario: contarle al chat lo que has comido
+
+Decidido el 2026-12-04, tras la aceptación de la fase 1. El uso de cada día es abrir el
+chat (a menudo por voz, en el móvil) y contar lo comido de un tirón: «esta mañana café
+con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar es el
+único gesto; el chat **anuncia lo que va a apuntar** y lo apunta.
+
+- **Anuncia y hace; espera sólo si hay algo que decidir.** Antes de escribir, el chat
+  llama a `preview_food` (sólo lee) y dice qué va a apuntar con las cifras de Fitit y la
+  marca de cada producto. Luego llama a `log_food` con los `food_id` y gramos de esa
+  vista previa, así lo anunciado y lo apuntado no pueden diferir. Pide tu «vale» antes
+  sólo con un alimento dudoso, una cantidad estimada o al deshacer. Es la regla de los
+  mínimos toques llevada al chat: el caso normal no cuesta un turno de más.
+- **Las instrucciones del servidor** (`instructions` del MCP, que el cliente carga al
+  conectar) dicen todo esto al modelo, para que no dependa de cuál sea: un modelo pequeño
+  estimaba 70 g sin decirlo en la aceptación. También: respuestas cortas, para oírse
+  (una línea por comida, el total y lo que queda, sin tablas).
+- **El día y la franja se dicen.** `log_food` y `preview_food` aceptan `day`, de 7 días
+  atrás a hoy (un día que no ha llegado no se apunta); otro día se apunta a su mediodía.
+- **La respuesta dice cómo va el día** (`day`: kcal, proteína, objetivo y lo que queda),
+  para cerrar con «te quedan 580» sin otra llamada. Desconocido es `null`, no cero.
+- **La marca.** Mercadona por defecto, cualquier marca si la dices. En orden: la marca
+  dicha manda (`brand`, aparte del nombre), y si no hay ninguno de esa marca no se cambia
+  por otro: vuelve `missing` con los que sí hay y su marca. Una cadena se traduce a su
+  marca blanca (Mercadona → Hacendado). Sin marca, la voz decide (costumbres, lo tuyo) y,
+  si duda, gana uno claro de tu súper (Hacendado, Eroski). La voz de la app no cambia.
+
+Después, por este orden: cantidades estimadas marcadas («≈», sin preguntar), corregir una
+entrada (`edit_entry`) y alimentos nuevos provisionales con su fuente, buscados por el
+chat, que revisas cuando quieras en la app.
