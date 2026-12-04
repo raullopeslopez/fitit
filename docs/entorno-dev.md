@@ -116,7 +116,7 @@ prueba en Render. Los tests lo cubren sin red:
 
 ```bash
 cd backend
-uv run python -m pytest tests/test_mcp.py tests/unit/test_link_identity.py tests/unit/test_identity_migration.py
+uv run python -m pytest tests/test_mcp.py tests/step_defs/test_mcp_food.py tests/unit/test_mcp_food_unit.py tests/unit/test_link_identity.py tests/unit/test_identity_migration.py tests/unit/test_mcp_migration.py
 ```
 
 ## Lo que falta
@@ -132,6 +132,25 @@ uv run python -m pytest tests/test_mcp.py tests/unit/test_link_identity.py tests
   `external_identities`, sin el que no se ve ningún diario. Si hiciera falta un
   permiso más fino (por ejemplo, herramientas que escriban), iría en el vínculo,
   no en el token. Disparador: la primera herramienta que cambie datos.
+  **Cumplido en la fase 1 (2026-12-04):** leer y escribir se conceden por vínculo
+  **y cliente** (`mcp_grants`), no en el token: el consentimiento de Neon no se
+  puede comprobar desde el servidor (ver `docs/mcp-diseno.md` §4). Sin permiso, un
+  chat no ve nada, tampoco los que se autorizaron antes, así que `qa-1` y `qa-2`
+  necesitan `--allow-read` para Claude. `/consent` dice ahora «este chat podrá leer
+  tu diario de comidas de Fitit cuando le des permiso en Fitit. Sólo podrá apuntar
+  comidas si le das permiso de escritura, y sólo podrá deshacer lo que apunte él.»
+  Para conceder o quitar, con el `client_id` que da el error del MCP:
+
+  ```bash
+  cd backend
+  DATABASE_URL=<cadena de fitit_dev> NEON_AUTH_URL=<auth url> \
+    uv run python -m scripts.link_identity --subject <sub 1> --allow-read <client_id>
+  # ... --allow-write <client_id>  ·  --revoke <client_id>
+  ```
+
+  Pendiente, la aceptación de la fase 1 con Claude y ChatGPT (`docs/mcp-diseno.md` §6).
+  Las herramientas `get_current_user` y `get_daily_calories` de la prueba de abajo ya
+  no existen: las sustituye `get_day`.
 - **Paso 3, prueba de aceptación: hecha el 2026-12-03 sobre `cad2ca9`.** Claude se
   conectó a `fitit-dev` con OAuth de Neon como `fitit-dev-qa1@example.com`;
   `get_current_user` devolvió su `sub` (el vinculado a `qa-1`) y, tras registrar en la

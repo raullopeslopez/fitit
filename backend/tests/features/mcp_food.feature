@@ -1,0 +1,229 @@
+Feature: Food from any AI chat (MCP)
+  A chat connected to /mcp reads my food day, finds my foods, logs what I tell
+  it and takes back what it logged. The model understands and decides; Fitit
+  matches, weighs and keeps its rules (docs/mcp-diseno.md). When Fitit cannot
+  do what was asked, the chat leaves a note so the app can get better.
+
+  A chat is one client (the token's client_id) acting for one linked account.
+  It needs a grant for that very client: "read" to read the diary and leave
+  notes, "write" to also log and undo what it logged. The grant is the consent
+  the server can check: an authorization given in Neon for an older text does
+  not show in the token, so a client without a grant sees nothing.
+
+  Background:
+    Given my chat account is linked to my Fitit diary
+    And the chat calls as client "claude"
+    And reading is granted to client "claude"
+
+  # --- Reading ---------------------------------------------------------------
+
+  Scenario: The day comes with every entry and what it adds up to
+    Given a food "Leche" with 49 kcal and 3.3 g of protein per 100 g
+    And I logged 200 g of "Leche" for breakfast today in the app
+    When the chat reads today
+    Then it gets 1 entry: 200 g of "Leche" for breakfast, 98 kcal, with its id
+    And the day totals 98 kcal and 6.6 g of protein, status "complete"
+
+  Scenario: A day with something unmeasured does not pretend to know the total
+    Given a food "Piquillos de mi madre" with no kcal on record
+    And I logged 150 g of "Piquillos de mi madre" today in the app
+    When the chat reads today
+    Then the day's kcal is unknown, not zero, status "incomplete"
+
+  Scenario: Reading the diary freezes nothing
+    Given my kcal target is 2000 and today's target has not been frozen yet
+    When the chat reads today
+    Then the day's target is 2000 kcal
+    And no daily target has been stored
+
+  Scenario Outline: A client without a grant sees nothing, even if it was authorized before
+    Given a food "Leche" with 49 kcal per 100 g
+    When the chat <does> as client "old-chat"
+    Then the chat is told reading is not granted to client "old-chat"
+
+    Examples:
+      | does                       |
+      | reads today                |
+      | searches foods for "leche" |
+      | reports a gap              |
+
+  Scenario: A past day can be read by its date
+    Given a food "Leche" with 49 kcal per 100 g
+    And I logged 100 g of "Leche" on 2026-11-30 in the app
+    When the chat reads 2026-11-30
+    Then the day totals 49 kcal
+
+  Scenario: Searching ranks like the app: best match first, mine ahead at an equal match
+    Given a food of mine "Yogur natural" with 60 kcal per 100 g
+    And a catalogue food "Yogur natural" with 61 kcal per 100 g
+    And a catalogue food "Yogur natural azucarado" with 90 kcal per 100 g
+    When the chat searches foods for "yogur natural"
+    Then the first result is "Yogur natural", marked as mine
+    And every result says its id and its kcal per 100 g
+
+  Scenario: Every tool says whether it reads or writes
+    When the chat lists the tools
+    Then get_day and search_foods are marked read-only
+    And log_food and report_feedback are marked as writing, undo_entries as destructive
+
+  # --- Writing is granted per client -----------------------------------------
+
+  Scenario: Reading does not let the chat write
+    Given a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche"
+    Then the chat is told writing is not granted to client "claude"
+    And nothing is logged
+
+  Scenario: A grant for one client does not let another write
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" as client "other-chat"
+    Then the chat is told writing is not granted to client "other-chat"
+    And nothing is logged
+
+  Scenario: Revoking the grant stops the very next write
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the grant to client "claude" is revoked
+    When the chat logs 200 g of "Leche"
+    Then nothing is logged
+
+  # --- Logging ---------------------------------------------------------------
+
+  Scenario: What the chat logs lands in the diary with Fitit's numbers
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" for breakfast
+    Then the diary has 200 g of "Leche" for breakfast today, 98 kcal, logged from the chat
+    And the chat gets that entry's id back
+
+  Scenario: A name is matched the way voice matches it, habits first
+    Given writing is granted to client "claude"
+    And foods "Leche entera" and "Leche desnatada", and I usually log 250 g of "Leche desnatada"
+    When the chat logs "leche" with no amount
+    Then the diary has 250 g of "Leche desnatada"
+
+  Scenario: Each resolved item is logged; what Fitit cannot resolve comes back unlogged
+    Given writing is granted to client "claude"
+    And foods "Leche", "Pan blanco" and "Pan integral", none of them logged before
+    When the chat logs 200 g of "Leche", 60 g of "pan" and 1 "aguacate"
+    Then the diary has only the "Leche"
+    And "pan" comes back as ambiguous with "Pan blanco" and "Pan integral" as candidates
+    And "aguacate" comes back as missing
+    And the chat can log "pan" in a new call by the id of the candidate it picks
+
+  Scenario: A food without an amount and without a habit is not guessed
+    Given writing is granted to client "claude"
+    And a food "Leche" never logged before
+    When the chat logs "leche" with no amount
+    Then nothing is logged and "leche" comes back asking for an amount
+
+  Scenario: The chat cannot create foods
+    Given writing is granted to client "claude"
+    When the chat logs 100 g of "Salsa de la abuela" that is not among my foods
+    Then nothing is logged and no food is created
+
+  Scenario: Repeating a call after a lost reply does not log twice
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" with request id "r-1"
+    When the chat logs 200 g of "Leche" with request id "r-1" again
+    Then the diary has 200 g of "Leche" once
+    And the chat gets the same entry id as the first time
+
+  Scenario: The same request id with a different request is refused
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" with request id "r-1"
+    When the chat logs 300 g of "Leche" with request id "r-1"
+    Then the chat is told request id "r-1" was already used for another request
+    And the diary has 200 g of "Leche" once
+
+  Scenario: A meal of the plan answered from the chat
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And today's breakfast in the plan has no answer yet
+    When the chat logs 200 g of "Leche" for breakfast
+    Then today's breakfast in the plan is answered with that entry
+
+  # --- Undo ------------------------------------------------------------------
+
+  Scenario: The chat takes back what it logged, and the plan with it
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And today's breakfast in the plan has no answer yet
+    And the chat logged 200 g of "Leche" for breakfast
+    When the chat undoes that entry
+    Then the diary no longer has it
+    And today's breakfast in the plan has no answer again
+
+  Scenario: Undoing twice after a lost reply gives the same answer
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche"
+    And the chat undid that entry with request id "u-1"
+    When the chat undoes that entry with request id "u-1" again
+    Then the chat gets the same answer as the first time
+
+  Scenario: Two undos of the same meal leave the plan unanswered
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And today's breakfast in the plan has no answer yet
+    And the chat logged 200 g of "Leche" for breakfast
+    And the chat logged 100 g of "Leche" for breakfast
+    When the chat undoes each of them with its own request id
+    Then today's breakfast in the plan has no answer again
+
+  Scenario Outline: The chat only undoes what this same client logged
+    Given writing is granted to clients "claude" and "other-chat"
+    And a food "Leche" with 49 kcal per 100 g
+    And <who> logged 200 g of "Leche"
+    When the chat tries to undo that entry
+    Then the chat is told it can only undo what it logged
+    And the entry is still in the diary
+
+    Examples:
+      | who                      |
+      | I in the app             |
+      | client "other-chat"      |
+
+  # --- Feedback --------------------------------------------------------------
+
+  Scenario Outline: The chat leaves a note when Fitit falls short
+    When the chat reports a <kind> on <tool> wanting "<intent>" with the example "<example>"
+    Then a new <kind> is kept with that example, the tool and the client it came from
+
+    Examples:
+      | kind | tool     | intent              | example                           |
+      | gap  | log_food | log half an avocado | medio aguacate: no hay fracciones |
+      | idea | get_day  | see protein per meal| get_day could total each meal     |
+
+  Scenario: A read-only grant can still leave notes
+    When the chat reports a gap on log_food wanting "log a meal" with the example "writing is off"
+    Then a new gap is kept
+
+  Scenario: A note longer than allowed is refused, not cut
+    When the chat reports a gap with an example of 301 characters
+    Then the chat is told the example is too long
+    And no note is kept
+
+  Scenario: The same shortfall again counts as one incident
+    Given the chat reported a gap on log_food wanting "log half an avocado"
+    When the chat reports a gap on log_food wanting "Log half an avocado " again
+    Then there is 1 gap about it, seen 2 times
+
+  Scenario: Fitit notes on its own what it could not resolve, without amounts
+    Given writing is granted to client "claude"
+    When the chat logs 150 g of "aguacate" that is not among my foods
+    Then a signal on log_food is kept saying "aguacate" was missing
+    And the signal does not keep the amount
+
+  Scenario: A retried call that misses again is the same incident
+    Given writing is granted to client "claude"
+    When the chat logs 150 g of "aguacate" twice with different request ids
+    Then there is 1 signal about "aguacate", seen 2 times
+
+  Scenario: Evaluated notes are dropped after 90 days
+    Given a gap rejected 91 days ago and a gap still new from 200 days ago
+    When the chat reports any note
+    Then the rejected gap is gone and the new one is kept

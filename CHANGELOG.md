@@ -12,8 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   un servidor MCP en `/mcp`: Claude se conecta con OAuth de Neon Auth y `get_daily_calories` le da
   las kcal de hoy de tu diario, con `complete`, `incomplete` o `empty`. Sólo ve el diario de la
   cuenta de Neon vinculada a tu usuario con `scripts/link_identity.py`. Sin la variable, nada cambia.
-  Al conectar, la pantalla de autorización dice qué podrá hacer Claude: leer las calorías de tu
-  diario, sin cambiar nada.
+  Al conectar, la pantalla de autorización dice qué podrá hacer el chat.
+- **La comida desde cualquier chat (MCP, fase 1).** El chat lee un día con todas sus entradas y
+  totales (`get_day`), busca tus alimentos (`search_foods`), apunta lo que le dices (`log_food`,
+  casado con tus alimentos como la voz, tus costumbres primero; lo que no resuelve vuelve sin
+  apuntar, con candidatos) y deshace lo que apuntó él (`undo_entries`, que también devuelve el plan
+  a como estaba). Nunca da de alta alimentos ni borra lo que apuntaste en la app. Leer y escribir
+  piden permiso **por chat**: `link_identity --allow-read <client_id>` o `--allow-write` (y
+  `--revoke`); un chat autorizado antes no ve nada hasta tenerlo. Leer no deja nada escrito (ni
+  congela el objetivo del día). Repetir una
+  llamada con el mismo `request_id` no apunta dos veces. Cuando la app se queda corta, el chat deja
+  una nota (`report_feedback`) y el servidor anota solo los alimentos que no encontró, en
+  `mcp_feedback`: un mismo fallo repetido es un incidente, y lo evaluado se borra a los 90 días.
+  Sustituye a `get_daily_calories`.
 
 ### Changed
 - **APK 0.47.0: Entreno primero.** (#366–#373) Hoy abre con la banda de entreno los días que toca,
