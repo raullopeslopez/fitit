@@ -81,6 +81,7 @@ class Chat:
         self.first: dict | None = None
         self.entry_id: int | None = None
         self.logged_ids: list[int] = []
+        self.amount: str | None = None
 
     # --- la base ---------------------------------------------------------------
 
@@ -552,8 +553,20 @@ def then_asks_amount(chat, text):
     assert _unresolved(chat, text)["status"] == "needs_amount"
 
 
+@when(P('the chat logs "{name:Q}" by its id with no amount'))
+def when_log_by_id_no_amount(chat, name):
+    chat.log([{"food_id": chat.foods[name]["id"]}])
+
+
+@when(P('the chat logs {pieces:g} pieces of "{name:Q}"'))
+def when_log_pieces(chat, pieces, name):
+    chat.amount = f"{pieces:g}"
+    chat.log([{"name": name, "pieces": pieces}])
+
+
 @when(P('the chat logs {grams:g} g of "{name:Q}" that is not among my foods'))
 def when_log_unknown(chat, grams, name):
+    chat.amount = f"{grams:g}"
     chat.log([{"name": name, "grams": grams}])
 
 
@@ -727,11 +740,18 @@ def then_signal(chat, tool, name):
     assert name in note.detail and "missing" in note.detail
 
 
+@then(P('a signal on {tool} is kept saying "{name:Q}" has no weight per piece'))
+def then_signal_no_portion(chat, tool, name):
+    (note,) = chat.feedback()
+    assert (note.kind, note.tool) == ("signal", tool)
+    assert note.detail == f'no weight per piece: "{name}"'
+
+
 @then("the signal does not keep the amount")
 def then_no_amount(chat):
     (note,) = chat.feedback()
     texts = " ".join(t for t in (note.intent, note.detail, note.example) if t)
-    assert "150" not in texts
+    assert chat.amount not in texts
 
 
 @when(P('the chat logs {grams:g} g of "{name:Q}" twice with different request ids'))

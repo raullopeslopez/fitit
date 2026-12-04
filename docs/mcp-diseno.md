@@ -114,7 +114,9 @@ faltó o qué se propone (`detail`, 500), un ejemplo concreto (`example`, 300), 
 
 - **Datos del diario, los justos.** La descripción de `report_feedback` pide al modelo no
   meter más datos personales que los necesarios. Las `signal` guardan sólo el nombre de lo
-  que no se resolvió, sin cantidades ni el resto de la comida.
+  que no se resolvió, sin cantidades ni el resto de la comida. Piezas de un alimento sin
+  peso por pieza también dejan señal (`no weight per piece`); una línea sin cantidad, no:
+  preguntarla es cosa del chat, no un hueco de Fitit.
 - **Quién lo lee:** sólo el dueño, desde la base (Claude Code). Ninguna herramienta MCP
   lee `mcp_feedback`, y cada fila es de su usuario (se borra con él).
 - **Cuánto dura:** lo evaluado (`rejected`, `duplicate`, `done`) se borra a los 90 días de
