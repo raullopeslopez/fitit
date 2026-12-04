@@ -138,8 +138,13 @@ uv run python -m pytest tests/test_mcp.py tests/unit/test_link_identity.py tests
   `log_entries`. Se decidió no repetir en el entorno real la corrección de gramos ni
   el aislamiento con `qa-2`: los cubren los tests (`tests/test_mcp.py`), igual que el
   403 sin permiso.
-- **Catálogo CIQUAL en `fitit_dev`: sin cargar.** El 2026-12-03 ANSES respondía 503.
-  Los scripts funcionan contra un SQLite local (`--database-url`); desde ahí las filas
-  se pueden volcar a `fitit_dev` por la API SQL de Neon si no hay acceso al 5432.
+- **Catálogo CIQUAL en `fitit_dev`: cargado el 2026-12-04, copiado de producción.**
+  ANSES seguía respondiendo 503, así que se copiaron las 3185 filas de catálogo
+  (`source = 'ciqual'`, `user_id IS NULL`, ya traducidas) del proyecto `FitIt` a
+  `fitit_dev`: lectura con la sesión en sólo lectura e inserción en una transacción
+  con `ON CONFLICT (source, source_ref) DO NOTHING`. Comprobado después: mismo número
+  de filas, misma suma de kcal y mismo `nutrients_json` en los dos lados. El catálogo
+  de Open Food Facts (7865 filas) no se ha copiado: el entorno sólo lo necesita si
+  Claude acaba buscando alimentos de marca.
 - `get_daily_calories` toma el día de Madrid (corte a las 04:00): Claude no manda el
   reloj del usuario.
