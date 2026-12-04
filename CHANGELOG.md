@@ -17,8 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   totales (`get_day`), busca tus alimentos (`search_foods`), apunta lo que le dices (`log_food`,
   casado con tus alimentos como la voz, tus costumbres primero; lo que no resuelve vuelve sin
   apuntar, con candidatos) y deshace lo que apuntó él (`undo_entries`, que también devuelve el plan
-  a como estaba). Nunca da de alta alimentos ni borra lo que apuntaste en la app. Escribir pide
-  permiso **por chat**: `link_identity --allow-write <client_id>` (y `--revoke-write`). Repetir una
+  a como estaba). Nunca da de alta alimentos ni borra lo que apuntaste en la app. Leer y escribir
+  piden permiso **por chat**: `link_identity --allow-read <client_id>` o `--allow-write` (y
+  `--revoke`); un chat autorizado antes no ve nada hasta tenerlo. Leer no deja nada escrito (ni
+  congela el objetivo del día). Repetir una
   llamada con el mismo `request_id` no apunta dos veces. Cuando la app se queda corta, el chat deja
   una nota (`report_feedback`) y el servidor anota solo los alimentos que no encontró, en
   `mcp_feedback`: un mismo fallo repetido es un incidente, y lo evaluado se borra a los 90 días.

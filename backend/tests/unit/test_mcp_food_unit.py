@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import mcp_food
 from app.mcp_food import ItemIn, LogResult, log_items
-from app.models import Base, Food, LogEntry, McpOperation, User
+from app.models import Base, Food, LogEntry, McpFeedback, McpOperation, User
 
 
 @pytest.mark.parametrize(
@@ -61,9 +61,7 @@ async def test_two_calls_with_one_request_id_at_once_write_once(session, monkeyp
             client_id="claude",
             tool="log_food",
             request_id="r-1",
-            request_hash=mcp_food._request_hash(
-                {"items": [item.model_dump()], "meal_slot": None}
-            ),
+            request_hash=mcp_food._request_hash({"items": [item.model_dump()], "meal_slot": None}),
             result_json=first.model_dump_json(),
         )
     )
@@ -82,3 +80,45 @@ async def test_two_calls_with_one_request_id_at_once_write_once(session, monkeyp
     assert result == first
     assert await session.scalar(select(func.count()).select_from(LogEntry)) == 0
     assert await session.scalar(select(func.count()).select_from(McpOperation)) == 1
+
+
+async def test_two_notes_of_one_incident_at_once_count_as_one(session, monkeypatch):
+    # La otra llamada abrió el incidente justo después de que esta mirara: el
+    # insert choca con el índice único y la ocurrencia se suma a la suya.
+    first = await mcp_food.record_feedback(
+        session, 1, "claude", kind="gap", tool="log_food", intent="log half an avocado"
+    )
+    await session.commit()
+    real_bump = mcp_food._bump
+    calls = []
+
+    async def late_bump(*args):
+        calls.append(args)
+        return None if len(calls) == 1 else await real_bump(*args)
+
+    monkeypatch.setattr(mcp_food, "_bump", late_bump)
+
+    again = await mcp_food.record_feedback(
+        session, 1, "chatgpt", kind="gap", tool="log_food", intent="Log half an avocado"
+    )
+    await session.commit()
+
+    assert again.id == first.id
+    assert again.occurrences == 2
+    assert await session.scalar(select(func.count()).select_from(McpFeedback)) == 1
+
+
+async def test_a_closed_incident_does_not_block_a_new_one(session):
+    first = await mcp_food.record_feedback(
+        session, 1, "claude", kind="gap", tool="log_food", intent="log half an avocado"
+    )
+    first.status = "done"
+    await session.commit()
+
+    again = await mcp_food.record_feedback(
+        session, 1, "claude", kind="gap", tool="log_food", intent="log half an avocado"
+    )
+    await session.commit()
+
+    assert again.id != first.id
+    assert again.occurrences == 1

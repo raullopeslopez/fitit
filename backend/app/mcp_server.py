@@ -15,8 +15,9 @@ para este recurso (`aud`), el usuario lo autoriza en `/consent`, que dice qué
 podrá leer Claude, y el vínculo de `external_identities` (paso 2 de
 `docs/entorno-dev.md`).
 
-Escribir pide además un permiso para ese cliente concreto (`client_id` del
-token) en `mcp_write_grants`, que se comprueba en cada llamada que escribe. Las
+Además, cada cliente concreto (`client_id` del token) necesita su permiso en
+`mcp_grants`: `read` para leer y `write` para apuntar. Es el consentimiento que
+el servidor puede comprobar (ver `McpGrant`), y se mira en cada llamada. Las
 herramientas están en `mcp_food.py`; aquí sólo se decide quién llama.
 """
 
@@ -47,7 +48,7 @@ from .mcp_food import (
     ToolName,
     UndoResult,
 )
-from .models import ExternalIdentity, McpWriteGrant
+from .models import ExternalIdentity, McpGrant
 from .nutrition import food_log_date
 from .schemas import MealSlot
 
@@ -179,21 +180,34 @@ class Caller:
             raise McpRefused("this account is not linked to a Fitit diary")
         return identity.user_id
 
+    async def _grant(self, session: AsyncSession) -> tuple[int, McpGrant | None]:
+        user_id = await self.user_id(session)
+        token = self.token()
+        return user_id, await session.get(McpGrant, (self.issuer, token.subject, token.client_id))
+
+    async def reader(self, session: AsyncSession) -> tuple[int, str]:
+        """El usuario y el cliente, sólo si ese cliente puede leer el diario."""
+        user_id, grant = await self._grant(session)
+        if grant is None:
+            raise self._refused("reading", "--allow-read")
+        return user_id, grant.client_id
+
     async def writer(self, session: AsyncSession) -> tuple[int, str]:
-        """El usuario y el cliente, sólo si ese cliente tiene permiso para escribir.
+        """El usuario y el cliente, sólo si ese cliente puede escribir.
 
         Se mira en cada llamada: retirar el permiso corta la siguiente escritura.
         """
-        user_id = await self.user_id(session)
-        token = self.token()
-        grant = await session.get(McpWriteGrant, (self.issuer, token.subject, token.client_id))
-        if grant is None:
-            raise McpRefused(
-                f"writing is not granted to client {token.client_id!r} for this account. "
-                "The owner grants it in Fitit with: "
-                f"scripts/link_identity.py --allow-write {token.client_id}"
-            )
-        return user_id, token.client_id
+        user_id, grant = await self._grant(session)
+        if grant is None or grant.access != "write":
+            raise self._refused("writing", "--allow-write")
+        return user_id, grant.client_id
+
+    def _refused(self, what: str, flag: str) -> McpRefused:
+        client_id = self.client_id()
+        return McpRefused(
+            f"{what} is not granted to client {client_id!r} for this account. "
+            f"The owner grants it in Fitit with: scripts/link_identity.py {flag} {client_id}"
+        )
 
 
 def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
@@ -210,7 +224,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         the day is complete, incomplete or empty.
         """
         async with sessionmaker() as session:
-            user_id = await caller.user_id(session)
+            user_id, _ = await caller.reader(session)
             return await mcp_food.read_day(session, user_id, day or food_log_date(now_in_diary()))
 
     @server.tool(annotations=READS)
@@ -222,7 +236,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         Each result has the id to log it with, nutrients per 100 g and its portions.
         """
         async with sessionmaker() as session:
-            user_id = await caller.user_id(session)
+            user_id, _ = await caller.reader(session)
             return await mcp_food.find_foods(session, user_id, text)
 
     @server.tool(
@@ -302,15 +316,15 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
     ) -> FeedbackOut:
         """Leave a note when Fitit falls short, so the app can improve. The owner reviews them.
 
-        Works even without write permission. The same note again counts as
-        another occurrence of it, not a new note.
+        Needs only read permission. The same note again counts as another
+        occurrence of it, not a new note.
         """
         async with sessionmaker() as session:
-            user_id = await caller.user_id(session)
+            user_id, client_id = await caller.reader(session)
             note = await mcp_food.record_feedback(
                 session,
                 user_id,
-                caller.client_id(),
+                client_id,
                 kind=kind,
                 tool=tool,
                 intent=intent,

@@ -65,20 +65,29 @@ Decidido al implementar la fase 1 (2026-12-04):
 - **`undo_entries` sólo deshace lo que apuntó ese mismo cliente** (cada entrada guarda su
   operación, `log_entries.mcp_operation_id`), todo o nada, y devuelve el plan a como
   estaba con la misma regla que borrar en la app. Lo apuntado en la app o por otro chat no
-  se toca.
+  se toca. Borrar bloquea antes las filas del plan de esa comida (`FOR UPDATE`): dos
+  deshacer de la misma comida a la vez van en serie y la comida no se queda en `swapped`
+  sin entrada.
 
 ## 4. Permisos y lo que no entra
 
-- **Escribir se concede por cliente**, no por vínculo: tabla `mcp_write_grants`
-  (vínculo + `client_id` del token), vacía por defecto. Una misma cuenta de Neon puede
-  autorizar a varios chats, y dar escritura a uno no se la da a los demás. El
-  consentimiento explícito es el comando, que sólo ejecuta el dueño:
-  `scripts/link_identity.py --subject <sub> --allow-write <client_id>` (y
-  `--revoke-write`). El error del MCP dice el `client_id` que hay que conceder. El
-  servidor lo comprueba en cada llamada que escribe; las anotaciones (`readOnlyHint`,
-  `destructiveHint`) sólo orientan al cliente sobre cuándo pedir confirmación. Es la
-  decisión que el paso 2 de `docs/entorno-dev.md` dejó con su disparador (la primera
-  herramienta que escribe).
+- **Leer y escribir se conceden por cliente**, no por vínculo: tabla `mcp_grants`
+  (vínculo + `client_id` del token + `access`: `read` o `write`), vacía por defecto. Una
+  misma cuenta de Neon puede autorizar a varios chats, y lo que se da a uno no se da a los
+  demás. Sin permiso, el cliente no ve nada.
+- **Por qué también leer:** el consentimiento de `/consent` lo guarda Neon, que lo
+  recuerda por cliente y renueva tokens sin volver a preguntar. Un chat que autorizó el
+  texto anterior («leer las calorías») no se distingue por su token de uno que leyó el
+  nuevo, y `get_day` da ya el diario entero y días pasados. Lo que el servidor sí puede
+  comprobar es una fila suya: el consentimiento explícito es el comando, que sólo ejecuta
+  el dueño, `scripts/link_identity.py --subject <sub> --allow-read <client_id>` (o
+  `--allow-write`, y `--revoke`). El error del MCP dice el `client_id`. Se comprueba en
+  cada llamada; las anotaciones (`readOnlyHint`, `destructiveHint`) sólo orientan al
+  cliente sobre cuándo pedir confirmación. Cierra el disparador que el paso 2 de
+  `docs/entorno-dev.md` dejó para la primera herramienta que escribe.
+- **Leer no escribe nada.** `get_day` no pasa por la ruta de la app, que congela el
+  objetivo de hoy al leerlo (`frozen_target`): usa `read_target`, la misma cifra sin
+  guardarla.
 - **Fuera del MCP**, porque se deciden en la app con su pantalla: borrar historial,
   cambiar objetivos o reglas, dar de alta alimentos (`POST /foods`) y el catálogo.
 
@@ -112,7 +121,10 @@ faltó o qué se propone (`detail`, 500), un ejemplo concreto (`example`, 300), 
   nota, sin tareas programadas.
 - **Un fallo repetido es un incidente:** misma clase, herramienta y texto clave (`intent`,
   o `detail` en una `signal`), sin mayúsculas ni espacios de más, suma `occurrences` a la
-  fila abierta en vez de crear otra. Un reintento cuenta, pero no ensucia la lista.
+  fila abierta en vez de crear otra. Un reintento cuenta, pero no ensucia la lista. Un
+  índice único parcial (`uq_mcp_feedback_open_incident`) impide dos incidentes abiertos
+  iguales y el recuento sube en una sola sentencia, así que dos llamadas a la vez ni
+  duplican la fila ni pierden una ocurrencia.
 
 - **Gap e idea van separados** y no pesan igual: un `gap` es evidencia de algo que pediste
   y falló; una `idea` es una propuesta que se evalúa. Las dos se guardan.
@@ -142,9 +154,9 @@ Las fases siguientes (§6) se reordenan por lo que diga esta tabla, no por supos
    permiso de escritura por cliente y `report_feedback` con la tabla. Entra la `signal`
    barata (lo que `log_food` no encontró o no supo elegir); los fallos de validación y las
    cadenas repetidas, en la siguiente. Spec: `backend/tests/features/mcp_food.feature`.
-   **Aceptación en `fitit-dev`, con Claude y con ChatGPT**: OAuth, lectura con un vínculo
-   de sólo lectura, escritura rechazada sin permiso y aceptada tras `--allow-write` de ese
-   cliente. Se adelanta de la fase 4 porque las siguientes dependen de que el flujo valga
+   **Aceptación en `fitit-dev`, con Claude y con ChatGPT**: OAuth; nada visible sin
+   permiso; lectura tras `--allow-read` con la escritura rechazada; escritura aceptada
+   tras `--allow-write` de ese cliente. Se adelanta de la fase 4 porque las siguientes dependen de que el flujo valga
    para más de un cliente.
 2. **Entreno y cuerpo.**
 3. **Tendencias y planificación.**
@@ -156,5 +168,5 @@ Las fases siguientes (§6) se reordenan por lo que diga esta tabla, no por supos
 - **ChatGPT y el registro de clientes.** Neon admite CIMD por defecto y DCR si se activa
   (`mcp.dynamic_registration`). Sin verificar, ChatGPT podría necesitar DCR: se comprueba
   en la aceptación de la fase 1. Si hace falta activarlo, cualquier cliente podría
-  registrarse, pero sin vínculo no ve ningún diario y sin permiso no escribe.
+  registrarse, pero sin vínculo y sin permiso de ese cliente no ve ningún diario.
 - **Orden de las fases 2 y 3**: lo decide la tabla de §5 en cuanto haya uso.

@@ -1,4 +1,4 @@
-"""mcp: write grants per client, idempotent operations and feedback
+"""mcp: grants per client, idempotent operations and feedback
 
 Revision ID: a7c4e9f2b318
 Revises: e3b7c91d4a26
@@ -18,11 +18,13 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.create_table(
-        "mcp_write_grants",
+        "mcp_grants",
         sa.Column("issuer", sa.String(255), nullable=False),
         sa.Column("subject", sa.String(255), nullable=False),
         sa.Column("client_id", sa.String(255), nullable=False),
+        sa.Column("access", sa.String(8), nullable=False),
         sa.Column("granted_at", sa.DateTime(timezone=True), nullable=False),
+        sa.CheckConstraint("access IN ('read', 'write')", name="ck_mcp_grants_access"),
         sa.PrimaryKeyConstraint("issuer", "subject", "client_id"),
         sa.ForeignKeyConstraint(
             ["issuer", "subject"],
@@ -75,7 +77,15 @@ def upgrade() -> None:
         sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True),
     )
     op.create_index("ix_mcp_feedback_user_id", "mcp_feedback", ["user_id"])
-    op.create_index("ix_mcp_feedback_fingerprint", "mcp_feedback", ["fingerprint"])
+    open_incident = sa.text("status IN ('new', 'accepted')")
+    op.create_index(
+        "uq_mcp_feedback_open_incident",
+        "mcp_feedback",
+        ["user_id", "fingerprint"],
+        unique=True,
+        postgresql_where=open_incident,
+        sqlite_where=open_incident,
+    )
 
 
 def downgrade() -> None:
@@ -85,4 +95,4 @@ def downgrade() -> None:
         batch.drop_constraint("fk_log_entries_mcp_operation_id", type_="foreignkey")
         batch.drop_column("mcp_operation_id")
     op.drop_table("mcp_operations")
-    op.drop_table("mcp_write_grants")
+    op.drop_table("mcp_grants")

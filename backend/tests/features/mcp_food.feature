@@ -5,11 +5,15 @@ Feature: Food from any AI chat (MCP)
   do what was asked, the chat leaves a note so the app can get better.
 
   A chat is one client (the token's client_id) acting for one linked account.
-  Reading needs the link; writing also needs a grant for that very client.
+  It needs a grant for that very client: "read" to read the diary and leave
+  notes, "write" to also log and undo what it logged. The grant is the consent
+  the server can check: an authorization given in Neon for an older text does
+  not show in the token, so a client without a grant sees nothing.
 
   Background:
     Given my chat account is linked to my Fitit diary
     And the chat calls as client "claude"
+    And reading is granted to client "claude"
 
   # --- Reading ---------------------------------------------------------------
 
@@ -25,6 +29,23 @@ Feature: Food from any AI chat (MCP)
     And I logged 150 g of "Piquillos de mi madre" today in the app
     When the chat reads today
     Then the day's kcal is unknown, not zero, status "incomplete"
+
+  Scenario: Reading the diary freezes nothing
+    Given my kcal target is 2000 and today's target has not been frozen yet
+    When the chat reads today
+    Then the day's target is 2000 kcal
+    And no daily target has been stored
+
+  Scenario Outline: A client without a grant sees nothing, even if it was authorized before
+    Given a food "Leche" with 49 kcal per 100 g
+    When the chat <does> as client "old-chat"
+    Then the chat is told reading is not granted to client "old-chat"
+
+    Examples:
+      | does                       |
+      | reads today                |
+      | searches foods for "leche" |
+      | reports a gap              |
 
   Scenario: A past day can be read by its date
     Given a food "Leche" with 49 kcal per 100 g
@@ -47,7 +68,7 @@ Feature: Food from any AI chat (MCP)
 
   # --- Writing is granted per client -----------------------------------------
 
-  Scenario: A link starts read-only
+  Scenario: Reading does not let the chat write
     Given a food "Leche" with 49 kcal per 100 g
     When the chat logs 200 g of "Leche"
     Then the chat is told writing is not granted to client "claude"
@@ -144,6 +165,15 @@ Feature: Food from any AI chat (MCP)
     When the chat undoes that entry with request id "u-1" again
     Then the chat gets the same answer as the first time
 
+  Scenario: Two undos of the same meal leave the plan unanswered
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And today's breakfast in the plan has no answer yet
+    And the chat logged 200 g of "Leche" for breakfast
+    And the chat logged 100 g of "Leche" for breakfast
+    When the chat undoes each of them with its own request id
+    Then today's breakfast in the plan has no answer again
+
   Scenario Outline: The chat only undoes what this same client logged
     Given writing is granted to clients "claude" and "other-chat"
     And a food "Leche" with 49 kcal per 100 g
@@ -168,7 +198,7 @@ Feature: Food from any AI chat (MCP)
       | gap  | log_food | log half an avocado | medio aguacate: no hay fracciones |
       | idea | get_day  | see protein per meal| get_day could total each meal     |
 
-  Scenario: A read-only link can still leave notes
+  Scenario: A read-only grant can still leave notes
     When the chat reports a gap on log_food wanting "log a meal" with the example "writing is off"
     Then a new gap is kept
 

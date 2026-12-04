@@ -4,8 +4,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.models import Base, ExternalIdentity, McpWriteGrant, User
-from scripts.link_identity import LinkRefused, grant_write, link_identity, revoke_write
+from app.models import Base, ExternalIdentity, McpGrant, User
+from scripts.link_identity import LinkRefused, grant, link_identity, revoke
 
 ISSUER = "https://issuer.test/auth"
 
@@ -64,40 +64,60 @@ async def test_it_refuses_to_move_an_existing_link(session, subject, username):
     assert len(await _links(session)) == 1
 
 
-# --- El permiso de escritura, por cliente ----------------------------------------
+# --- El permiso, por cliente ---------------------------------------------------------
 
 
 async def _grants(session):
-    return (await session.execute(select(McpWriteGrant.subject, McpWriteGrant.client_id))).all()
+    rows = await session.execute(select(McpGrant.subject, McpGrant.client_id, McpGrant.access))
+    return sorted(rows.all())
 
 
-async def test_writing_is_granted_to_one_client_of_a_link_and_is_idempotent(session):
+async def _linked(session):
     session.add(User(username="raul"))
     await session.commit()
     await link_identity(session, issuer=ISSUER, subject="neon-a", username="raul")
 
-    first = await grant_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
-    again = await grant_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
 
-    assert (first, again) == ("write granted", "already granted")
-    assert await _grants(session) == [("neon-a", "claude")]
+async def test_a_grant_is_for_one_client_and_is_idempotent(session):
+    await _linked(session)
+    where = dict(issuer=ISSUER, subject="neon-a", client_id="claude")
+
+    first = await grant(session, **where, access="write")
+    again = await grant(session, **where, access="write")
+
+    assert (first, again) == ("write granted", "write already granted")
+    assert await _grants(session) == [("neon-a", "claude", "write")]
 
 
-async def test_writing_is_not_granted_to_an_account_without_a_link(session):
+async def test_granting_read_to_a_writer_lowers_it(session):
+    await _linked(session)
+    where = dict(issuer=ISSUER, subject="neon-a", client_id="claude")
+    await grant(session, **where, access="write")
+
+    assert await grant(session, **where, access="read") == "read granted"
+    assert await _grants(session) == [("neon-a", "claude", "read")]
+
+
+@pytest.mark.parametrize(
+    ("subject", "access"), [("neon-a", "admin"), ("neon-b", "read")], ids=["bad-access", "no-link"]
+)
+async def test_nothing_is_granted_without_a_link_or_with_an_unknown_access(
+    session, subject, access
+):
+    await _linked(session)
+
     with pytest.raises(LinkRefused):
-        await grant_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
+        await grant(session, issuer=ISSUER, subject=subject, client_id="claude", access=access)
     assert await _grants(session) == []
 
 
 async def test_revoking_removes_only_that_client(session):
-    session.add(User(username="raul"))
-    await session.commit()
-    await link_identity(session, issuer=ISSUER, subject="neon-a", username="raul")
+    await _linked(session)
     for client_id in ("claude", "chatgpt"):
-        await grant_write(session, issuer=ISSUER, subject="neon-a", client_id=client_id)
+        await grant(session, issuer=ISSUER, subject="neon-a", client_id=client_id, access="read")
 
-    first = await revoke_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
-    again = await revoke_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
+    first = await revoke(session, issuer=ISSUER, subject="neon-a", client_id="claude")
+    again = await revoke(session, issuer=ISSUER, subject="neon-a", client_id="claude")
 
-    assert (first, again) == ("write revoked", "was not granted")
-    assert await _grants(session) == [("neon-a", "chatgpt")]
+    assert (first, again) == ("revoked", "was not granted")
+    assert await _grants(session) == [("neon-a", "chatgpt", "read")]

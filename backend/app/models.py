@@ -16,6 +16,7 @@ from sqlalchemy import (
     false,
     func,
     or_,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -917,28 +918,36 @@ class ExternalIdentity(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
 
 
-class McpWriteGrant(Base):
-    """Un cliente MCP concreto puede escribir en el diario de un vínculo.
+class McpGrant(Base):
+    """Lo que un cliente MCP concreto puede hacer con el diario de un vínculo.
 
     El permiso es del par vínculo + `client_id` del token, no del vínculo solo:
-    la misma cuenta de Neon puede autorizar a varios chats, y conceder escritura
-    a uno no se la da a los demás. Sólo lo crea y lo quita
-    `scripts/link_identity.py` (`--allow-write` / `--revoke-write`), y el
-    servidor lo consulta en cada llamada que escribe.
+    la misma cuenta de Neon puede autorizar a varios chats, y conceder algo a
+    uno no se lo da a los demás. Es también el consentimiento que el servidor
+    puede comprobar: lo que se aceptó en `/consent` lo guarda Neon, que lo
+    recuerda por cliente y renueva tokens sin volver a preguntar, así que un
+    chat autorizado con un texto anterior no se distingue por su token. Sin
+    fila, el cliente no ve nada.
+
+    `access`: `read` (leer el diario y dejar notas) o `write` (además, apuntar y
+    deshacer lo suyo). Sólo lo crea, cambia y quita `scripts/link_identity.py`,
+    y el servidor lo consulta en cada llamada.
     """
 
-    __tablename__ = "mcp_write_grants"
+    __tablename__ = "mcp_grants"
     __table_args__ = (
         ForeignKeyConstraint(
             ["issuer", "subject"],
             ["external_identities.issuer", "external_identities.subject"],
             ondelete="CASCADE",
         ),
+        CheckConstraint("access IN ('read', 'write')", name="ck_mcp_grants_access"),
     )
 
     issuer: Mapped[str] = mapped_column(String(255), primary_key=True)
     subject: Mapped[str] = mapped_column(String(255), primary_key=True)
     client_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    access: Mapped[str] = mapped_column(String(8))
     granted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
@@ -978,6 +987,17 @@ class McpFeedback(Base):
     """
 
     __tablename__ = "mcp_feedback"
+    # Un solo incidente abierto por huella: dos llamadas a la vez no crean dos.
+    __table_args__ = (
+        Index(
+            "uq_mcp_feedback_open_incident",
+            "user_id",
+            "fingerprint",
+            unique=True,
+            postgresql_where=text("status IN ('new', 'accepted')"),
+            sqlite_where=text("status IN ('new', 'accepted')"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -987,7 +1007,7 @@ class McpFeedback(Base):
     intent: Mapped[str] = mapped_column(String(200))
     detail: Mapped[str | None] = mapped_column(String(500), nullable=True)
     example: Mapped[str | None] = mapped_column(String(300), nullable=True)
-    fingerprint: Mapped[str] = mapped_column(String(64), index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
     occurrences: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)

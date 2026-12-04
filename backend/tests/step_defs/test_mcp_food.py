@@ -26,7 +26,8 @@ from app.models import (
     Food,
     LogEntry,
     McpFeedback,
-    McpWriteGrant,
+    DailyTarget,
+    McpGrant,
     Plan,
     PlanEntry,
     User,
@@ -79,6 +80,7 @@ class Chat:
         self.result: dict | None = None
         self.first: dict | None = None
         self.entry_id: int | None = None
+        self.logged_ids: list[int] = []
 
     # --- la base ---------------------------------------------------------------
 
@@ -176,11 +178,13 @@ class Chat:
             entry_ids=ids,
         )
 
-    def grant(self, client_id):
-        async def add(session):
-            session.add(McpWriteGrant(issuer=ISSUER, subject=SUBJECT, client_id=client_id))
+    def grant(self, client_id, access="write"):
+        async def put(session):
+            await session.merge(
+                McpGrant(issuer=ISSUER, subject=SUBJECT, client_id=client_id, access=access)
+            )
 
-        self.db(add)
+        self.db(put)
 
     def report(self, kind, tool, intent, example):
         return self.call("report_feedback", kind=kind, tool=tool, intent=intent, example=example)
@@ -227,6 +231,11 @@ def given_linked(chat):
         session.add(ExternalIdentity(issuer=ISSUER, subject=SUBJECT, user_id=chat.user_id))
 
     chat.db(add)
+
+
+@given(P('reading is granted to client "{client_id:Q}"'))
+def given_read_grant(chat, client_id):
+    chat.grant(client_id, access="read")
 
 
 @given(P('the chat calls as client "{client_id:Q}"'))
@@ -424,7 +433,7 @@ def given_grants(chat, first, second):
 @given(P('the grant to client "{client_id:Q}" is revoked'))
 def given_revoked(chat, client_id):
     async def drop(session):
-        grant = await session.get(McpWriteGrant, (ISSUER, SUBJECT, client_id))
+        grant = await session.get(McpGrant, (ISSUER, SUBJECT, client_id))
         await session.delete(grant)
 
     chat.db(drop)
@@ -459,6 +468,7 @@ def when_log_as(chat, grams, name, client_id):
 def when_log_breakfast(chat, grams, name):
     chat.log([{"name": name, "grams": grams}], meal_slot="desayuno")
     chat.entry_id = chat.content()["logged"][0]["id"]
+    chat.logged_ids.append(chat.entry_id)
 
 
 @given(P('the chat logged {grams:g} g of "{name:Q}" for breakfast'))
@@ -775,3 +785,63 @@ def then_retention(chat):
     intents = [n.intent for n in chat.feedback()]
     assert "rejected one" not in intents
     assert "still new" in intents
+
+
+# --- Grants for reading, and reading that writes nothing --------------------------
+
+
+@given(P("my kcal target is {kcal:g} and today's target has not been frozen yet"))
+def given_target(chat, kcal):
+    async def put(session):
+        user = await session.get(User, chat.user_id)
+        user.objetivo_kcal = kcal
+
+    chat.db(put)
+
+
+@then(P("the day's target is {kcal:g} kcal"))
+def then_target(chat, kcal):
+    assert chat.content()["target_kcal"] == kcal
+
+
+@then("no daily target has been stored")
+def then_no_frozen_target(chat):
+    async def count(session):
+        return await session.scalar(select(func.count()).select_from(DailyTarget))
+
+    assert chat.db(count) == 0
+
+
+@when(P('the chat reads today as client "{client_id:Q}"'))
+def when_read_as(chat, client_id):
+    chat.call("get_day", client_id=client_id)
+
+
+@when(P('the chat searches foods for "{text:Q}" as client "{client_id:Q}"'))
+def when_search_as(chat, text, client_id):
+    chat.call("search_foods", client_id=client_id, text=text)
+
+
+@when(P('the chat reports a gap as client "{client_id:Q}"'))
+def when_report_as(chat, client_id):
+    chat.call(
+        "report_feedback",
+        client_id=client_id,
+        kind="gap",
+        tool="get_day",
+        intent="read my day",
+        example="no grant",
+    )
+
+
+@then(P('the chat is told reading is not granted to client "{client_id:Q}"'))
+def then_read_not_granted(chat, client_id):
+    message = chat.error()
+    assert "reading is not granted" in message and client_id in message
+
+
+@when("the chat undoes each of them with its own request id")
+def when_undo_each(chat):
+    for entry_id in chat.logged_ids:
+        chat.undo([entry_id])
+        assert chat.content()["undone"] == [entry_id]

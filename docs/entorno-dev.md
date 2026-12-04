@@ -132,17 +132,20 @@ uv run python -m pytest tests/test_mcp.py tests/step_defs/test_mcp_food.py tests
   `external_identities`, sin el que no se ve ningún diario. Si hiciera falta un
   permiso más fino (por ejemplo, herramientas que escriban), iría en el vínculo,
   no en el token. Disparador: la primera herramienta que cambie datos.
-  **Cumplido en la fase 1 (2026-12-04):** escribir se concede por vínculo **y
-  cliente** (`mcp_write_grants`), no en el token. `/consent` dice ahora «este chat
-  podrá leer tu diario de comidas de Fitit. Sólo podrá apuntar comidas si das
-  permiso de escritura a este chat, y sólo podrá deshacer lo que apunte él.» Para
-  conceder o quitar, con el `client_id` que da el error del MCP:
+  **Cumplido en la fase 1 (2026-12-04):** leer y escribir se conceden por vínculo
+  **y cliente** (`mcp_grants`), no en el token: el consentimiento de Neon no se
+  puede comprobar desde el servidor (ver `docs/mcp-diseno.md` §4). Sin permiso, un
+  chat no ve nada, tampoco los que se autorizaron antes, así que `qa-1` y `qa-2`
+  necesitan `--allow-read` para Claude. `/consent` dice ahora «este chat podrá leer
+  tu diario de comidas de Fitit cuando le des permiso en Fitit. Sólo podrá apuntar
+  comidas si le das permiso de escritura, y sólo podrá deshacer lo que apunte él.»
+  Para conceder o quitar, con el `client_id` que da el error del MCP:
 
   ```bash
   cd backend
   DATABASE_URL=<cadena de fitit_dev> NEON_AUTH_URL=<auth url> \
-    uv run python -m scripts.link_identity --subject <sub 1> --allow-write <client_id>
-  # ... --revoke-write <client_id>
+    uv run python -m scripts.link_identity --subject <sub 1> --allow-read <client_id>
+  # ... --allow-write <client_id>  ·  --revoke <client_id>
   ```
 
   Pendiente, la aceptación de la fase 1 con Claude y ChatGPT (`docs/mcp-diseno.md` §6).

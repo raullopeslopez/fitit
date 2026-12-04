@@ -16,7 +16,7 @@ from app.models import Base
 
 VERSIONS = Path(__file__).resolve().parents[2] / "alembic" / "versions"
 MIGRATIONS = ("e3b7c91d4a26_add_external_identities.py", "a7c4e9f2b318_mcp_writes_and_feedback.py")
-TABLES = ("mcp_write_grants", "mcp_operations", "mcp_feedback")
+TABLES = ("mcp_grants", "mcp_operations", "mcp_feedback")
 
 
 def _load(filename):
@@ -47,6 +47,12 @@ def _run(*, downgrade=False):
         uniques = (
             inspector.get_unique_constraints("mcp_operations") if "mcp_operations" in tables else []
         )
+        indexes = (
+            {i["name"]: i for i in inspector.get_indexes("mcp_feedback")}
+            if "mcp_feedback" in tables
+            else {}
+        )
+        uniques = (uniques, indexes)
     engine.dispose()
     return schema, uniques
 
@@ -63,8 +69,15 @@ def test_an_entry_can_point_at_the_operation_that_logged_it():
 
 
 def test_a_request_id_is_unique_per_user_client_and_tool():
-    _, uniques = _run()
+    _, (uniques, _) = _run()
     assert ["user_id", "client_id", "tool", "request_id"] in [u["column_names"] for u in uniques]
+
+
+def test_there_is_one_open_incident_per_fingerprint():
+    _, (_, indexes) = _run()
+    incident = indexes["uq_mcp_feedback_open_incident"]
+    assert incident["unique"]
+    assert incident["column_names"] == ["user_id", "fingerprint"]
 
 
 def test_it_downgrades_to_what_was_there():

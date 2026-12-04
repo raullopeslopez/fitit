@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app.mcp_server import DIARY_TIMEZONE
-from app.models import Base, ExternalIdentity, LogEntry, User
+from app.models import Base, ExternalIdentity, LogEntry, McpGrant, User
 from app.nutrition import food_log_date
 from app.web import HideOAuthQuery, create_web
 
@@ -93,6 +93,10 @@ def link(sessionmaker, subject, entries_kcal, issuer=ISSUER):
             session.add(user)
             await session.flush()
             session.add(ExternalIdentity(issuer=issuer, subject=subject, user_id=user.id))
+            # Leer pide además el permiso de ese cliente (ver `McpGrant`).
+            session.add(
+                McpGrant(issuer=issuer, subject=subject, client_id="claude-test", access="read")
+            )
             for kcal in entries_kcal:
                 session.add(
                     LogEntry(
@@ -247,11 +251,11 @@ def test_the_api_and_the_auth_pages_are_still_served(client):
 
 
 def test_the_consent_page_says_what_the_chat_may_do(client):
-    # Neon no admite permisos propios: lo que se concede lo dice esta página. Escribir
-    # es aparte, por cliente (`mcp_write_grants`), y la página lo avisa.
+    # Neon no admite permisos propios: lo que se concede lo dice esta página, y lo
+    # que el servidor comprueba es el permiso de cada cliente (`McpGrant`).
     page = client.get("/consent").text
-    assert "podrá leer tu diario de comidas" in page
-    assert "Sólo podrá apuntar comidas si das permiso de escritura a este chat" in page
+    assert "podrá leer tu diario de comidas de Fitit cuando le des permiso en Fitit" in page
+    assert "Sólo podrá apuntar comidas si le das permiso de escritura" in page
 
 
 def test_without_neon_auth_there_is_no_mcp(sessionmaker):

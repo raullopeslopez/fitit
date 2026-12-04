@@ -17,15 +17,19 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from .dish_draft import candidate_foods
-from .models import Food, LogEntry, McpFeedback, McpOperation, visible_foods
+from .models import Food, LogEntry, McpFeedback, McpOperation, User, visible_foods
 from .naming import fold_exercise_name
-from .routers.food_log import add_entries, get_food_day, habits_for, new_entry, remove_entry
+from .food_day import read_food_day
+from .nutrition import restante
+from .routers.food_log import add_entries, habits_for, new_entry, remove_entry
+from .routers.targets import read_target
+from .serialization import to_entry_out
 from .routers.foods import search_foods
 from .schemas import MealSlot
 from .voice import Heard, line_amount, voice_lines
@@ -183,16 +187,21 @@ MAIN_NUTRIENTS = ("kcal", "protein", "fat", "carbs", "fiber")
 
 
 async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
-    out = await get_food_day(date_=day, user_id=user_id, session=session)
-    status = "empty" if not out.entries else "incomplete" if out.unknown.get("kcal") else "complete"
+    """Lo mismo que lee la app (`read_food_day`, los totales de `sumar_nutrientes`),
+    pero sin `get_food_day`: esa congela el objetivo de hoy al leerlo, y un chat
+    que sólo lee no escribe en la base. El objetivo sale de `read_target`."""
+    entries, totals, unknown = await read_food_day(session, user_id, day)
+    user = await session.get(User, user_id)
+    target = await read_target(session, user_id, day, user.objetivo_kcal)
+    status = "empty" if not entries else "incomplete" if unknown.get("kcal") else "complete"
     return DayOut(
-        date=out.date,
+        date=day,
         status=status,
-        entries=[_entry_out(e) for e in out.entries],
-        totals={n: out.totals.get(n) for n in MAIN_NUTRIENTS},
-        unknown={n: out.unknown.get(n, 0) for n in MAIN_NUTRIENTS},
-        target_kcal=out.target_kcal,
-        remaining_kcal=out.remaining_kcal,
+        entries=[_entry_out(to_entry_out(e)) for e in entries],
+        totals={n: totals.get(n) for n in MAIN_NUTRIENTS},
+        unknown={n: unknown.get(n, 0) for n in MAIN_NUTRIENTS},
+        target_kcal=target,
+        remaining_kcal=restante(target, totals.get("kcal")),
     )
 
 
@@ -465,18 +474,9 @@ async def record_feedback(
         )
     )
     fingerprint = _fingerprint(kind, tool, detail if kind == "signal" else intent)
-    same = await session.scalar(
-        select(McpFeedback).where(
-            McpFeedback.user_id == user_id,
-            McpFeedback.fingerprint == fingerprint,
-            McpFeedback.status.in_(OPEN),
-        )
-    )
-    if same is not None:
-        same.occurrences += 1
-        same.last_seen_at = now
-        await session.flush()
-        return same
+    bumped = await _bump(session, user_id, fingerprint, now)
+    if bumped is not None:
+        return bumped
     note = McpFeedback(
         user_id=user_id,
         client_id=client_id,
@@ -491,6 +491,33 @@ async def record_feedback(
         last_seen_at=now,
         status="new",
     )
-    session.add(note)
-    await session.flush()
+    try:
+        async with session.begin_nested():
+            session.add(note)
+    except IntegrityError:
+        # Otra llamada abrió el mismo incidente entre el `_bump` y este insert:
+        # el índice único (`uq_mcp_feedback_open_incident`) lo ha parado, y
+        # esta ocurrencia se suma a la suya.
+        bumped = await _bump(session, user_id, fingerprint, now)
+        if bumped is None:  # pragma: no cover - otro choque, no el del incidente: que suba
+            raise
+        return bumped
     return note
+
+
+async def _bump(session: AsyncSession, user_id: int, fingerprint: str, now: datetime):
+    """Suma una ocurrencia al incidente abierto, en una sola sentencia (dos a la
+    vez no se pisan el recuento). Devuelve la fila, o `None` si no hay abierto."""
+    note_id = await session.scalar(
+        update(McpFeedback)
+        .where(
+            McpFeedback.user_id == user_id,
+            McpFeedback.fingerprint == fingerprint,
+            McpFeedback.status.in_(OPEN),
+        )
+        .values(occurrences=McpFeedback.occurrences + 1, last_seen_at=now)
+        .returning(McpFeedback.id)
+    )
+    if note_id is None:
+        return None
+    return await session.get(McpFeedback, note_id, populate_existing=True)

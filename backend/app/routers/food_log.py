@@ -715,7 +715,26 @@ async def delete_entry(
 
 async def remove_entry(session: AsyncSession, entry: LogEntry, user_id: int) -> None:
     """Borra la entrada y deshace lo que hizo en el plan (ver `delete_entry`).
-    La comparte el «deshacer» del MCP. Sin commit."""
+    La comparte el «deshacer» del MCP. Sin commit.
+
+    Antes de mirar el plan bloquea las filas de esa comida (`FOR UPDATE`), así
+    que dos borrados de la misma comida van uno detrás de otro. Sin eso, uno
+    podía pasar el enlace a la otra entrada mientras el otro, que ya la había
+    visto sin enlaces, la borraba: la base vaciaba el enlace y la comida se
+    quedaba en `swapped` sin nada detrás. SQLite no bloquea filas (los tests
+    van de uno en uno); Postgres sí.
+    """
+    if entry.meal_slot is not None:
+        await session.execute(
+            select(PlanEntry.id)
+            .join(Plan, Plan.id == PlanEntry.plan_id)
+            .where(
+                Plan.user_id == user_id,
+                PlanEntry.log_date == entry.log_date,
+                PlanEntry.slot == entry.meal_slot,
+            )
+            .with_for_update(of=PlanEntry)
+        )
     enlazadas = (
         await session.execute(select(PlanEntry).where(PlanEntry.log_entry_id == entry.id))
     ).scalars().all()
