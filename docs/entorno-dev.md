@@ -148,9 +148,28 @@ uv run python -m pytest tests/test_mcp.py tests/step_defs/test_mcp_food.py tests
   # ... --allow-write <client_id>  ·  --revoke <client_id>
   ```
 
-  Pendiente, la aceptación de la fase 1 con Claude y ChatGPT (`docs/mcp-diseno.md` §6).
   Las herramientas `get_current_user` y `get_daily_calories` de la prueba de abajo ya
   no existen: las sustituye `get_day`.
+- **Aceptación de la fase 1: hecha el 2026-12-04 sobre `df83309`, con Claude (Desktop)
+  y ChatGPT (modo desarrollador)**, como `qa-1`. Los dos se registran por CIMD, sin
+  DCR: sus `client_id` son `https://claude.ai/oauth/mcp-oauth-client-metadata` y
+  `https://chatgpt.com/oauth/client.json` (se ven también en
+  `neon_auth."oauthConsent"`). Con cada uno, y comprobando la base tras cada paso:
+  sin permiso, el error dice el `client_id` y no se ve nada; con `read`, `get_day` lee
+  el día sin guardar `daily_targets` y apuntar o deshacer se niega sin escribir nada;
+  con `write`, apunta y deshace lo suyo (`mcp_operations` con su `client_id` y
+  `request_id`, la entrada con `entry_source = 'mcp'`). ChatGPT, con `write`, no pudo
+  deshacer una entrada apuntada por Claude: se rechazó entera y no quedó ni la
+  operación. «aguacate» volvió `ambiguous` (con «Aceite de aguacate») y dejó la señal
+  `ambiguous: "aguacate"` sin cantidades; media pieza volvió `needs_amount`.
+  Pendiente de esa prueba, sin bloquear: el modelo eligió 70 g por su cuenta y no
+  llamó a `report_feedback`; `needs_amount` no deja señal (era justo el hueco de las
+  fracciones de pieza), y pedido por `food_id` el `unresolved` devuelve el id en vez
+  del nombre.
+  **La cuenta de Neon de `qa-1` es ahora `fitit-dev-qa1b@example.com`** (sub
+  `e76445a7-…`): la contraseña de la anterior no se recordaba y Neon Auth no la deja
+  ver, así que se dio de alta otra con `/sign-up/email` y se movió el vínculo de
+  `external_identities`. `fitit-dev-qa1@example.com` queda sin vínculo y no ve nada.
 - **Paso 3, prueba de aceptación: hecha el 2026-12-03 sobre `cad2ca9`.** Claude se
   conectó a `fitit-dev` con OAuth de Neon como `fitit-dev-qa1@example.com`;
   `get_current_user` devolvió su `sub` (el vinculado a `qa-1`) y, tras registrar en la
