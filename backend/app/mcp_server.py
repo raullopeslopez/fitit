@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import mcp_food
 from .mcp_food import (
+    CreatedFood,
     DayOut,
     EditResult,
     FeedbackOut,
@@ -46,6 +47,7 @@ from .mcp_food import (
     ItemIn,
     LogResult,
     McpRefused,
+    NewFood,
     Preview,
     ToolName,
     UndoResult,
@@ -88,8 +90,9 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food or undoing entries. Then ask first.
 4. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). The diary keeps it marked as an estimate.
 5. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
-6. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
-7. When Fitit cannot do what the user wanted, leave a note with report_feedback.
+6. When a food is missing from Fitit, look up its nutrition facts per 100 g in a reliable source (the product label, the brand's or the supermarket's website) and create it with create_food, giving that source; then log it with its food_id. Never create a food from memory or with figures you made up: without a source, ask the user. Tell the user it is provisional until they review it in the app.
+7. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
+8. When Fitit cannot do what the user wanted, leave a note with report_feedback.
 """
 
 Day = Annotated[
@@ -298,7 +301,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         brand said, then the user's supermarket) and weighs them. Items it
         resolves are logged; the rest come back in `unresolved`: pick a
         candidate and call again with its food_id, or give an amount. It never
-        creates foods. Returns the ids of the logged entries, for undo, and how
+        creates foods: for a missing one, see create_food. Returns the ids of the logged entries, for undo, and how
         the day stands.
         """
         async with sessionmaker() as session:
@@ -352,6 +355,59 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 meal_slot=meal_slot,
                 day=day,
             )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def create_food(
+        request_id: RequestId,
+        name: Annotated[str, Field(min_length=1, max_length=160, description="Without the brand.")],
+        kcal_100g: Annotated[float, Field(ge=0, le=1000, description="kcal per 100 g.")],
+        source: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=300,
+                description="Where the figures come from: the URL you read them on, or "
+                '"product label".',
+            ),
+        ],
+        brand: Annotated[str | None, Field(min_length=1, max_length=120)] = None,
+        protein_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        fat_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        carbs_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        fiber_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        piece_grams: Annotated[
+            float | None,
+            Field(gt=0, le=5000, description="Weight of one unit, if it is eaten by units."),
+        ] = None,
+    ) -> CreatedFood:
+        """Add a food Fitit does not have, with its nutrition facts per 100 g and their source.
+
+        Only for a food that search_foods and log_food did not find. Take the
+        figures from a reliable source (product label, brand or supermarket
+        website), never from memory; leave out a nutrient the source does not
+        give (it stays unknown, not zero). Fitit refuses kcal that do not match
+        the macros, and a food the user already has. The food is provisional
+        until the user reviews it in the app, but can be logged at once with
+        log_food and its id.
+        """
+        new = NewFood(
+            name=name,
+            brand=brand,
+            kcal_100g=kcal_100g,
+            protein_100g=protein_100g,
+            fat_100g=fat_100g,
+            carbs_100g=carbs_100g,
+            fiber_100g=fiber_100g,
+            piece_grams=piece_grams,
+            source=source,
+        )
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_food.create(session, user_id, client_id, request_id, new)
 
     @server.tool(
         annotations=ToolAnnotations(

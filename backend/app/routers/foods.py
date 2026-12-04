@@ -282,42 +282,13 @@ async def create_food(
 ) -> FoodOut:
     """Add a food by hand — the bakery's bread, your mother's piquillos.
 
-    Only ever reached from a form the user filled in. Nothing else in this
-    project may write to `foods`: not an import, not the barcode scanner, not
-    the parser. A catalogue that grows without anyone deciding it should is a
-    catalogue you stop trusting the search results of.
+    The app's side of the one door into your foods (`add_food`).
     """
-    if payload.barcode:
-        await _refuse_a_taken_barcode(session, user_id, payload.barcode)
-
-    food = Food(
-        user_id=user_id,
-        name=payload.name,
-        name_folded=fold(payload.name),
-        brand=payload.brand or None,
-        brand_folded=fold(payload.brand) if payload.brand else None,
-        barcode=payload.barcode or None,
-        source="manual",
-        # A number you typed off a Spanish label is the European convention,
-        # where fibre is counted apart from carbohydrate.
-        carb_convention="available",
-        kcal_100g=payload.kcal_100g,
-        protein_100g=payload.protein_100g,
-        fat_100g=payload.fat_100g,
-        carbs_100g=payload.carbs_100g,
-        fiber_100g=payload.fiber_100g,
-        refuse_pct=payload.refuse_pct,
-        kcal_basis=payload.kcal_basis,
-        **dict(zip(("group_code", "subgroup_code"), _codigos_de_familia(payload.familia), strict=True)),
-    )
-    session.add(food)
-    await session.flush()
-    for portion in _portion_rows(payload.portions, food.id):
-        session.add(portion)
+    food = await add_food(session, user_id, payload)
     try:
         await session.commit()
     except IntegrityError:
-        # La comprobación de arriba resuelve el caso normal; ésta es la carrera
+        # La comprobación de `add_food` resuelve el caso normal; ésta es la carrera
         # que deja pasar, y es la que de verdad ocurre: dos toques seguidos en
         # «Guardar» son dos peticiones que miran antes de que ninguna escriba.
         await session.rollback()
@@ -331,6 +302,53 @@ async def create_food(
         raise _barcode_taken(clash) from None
     await session.refresh(food, ["portions"])
     return to_food_out(food, user_id)
+
+
+async def add_food(
+    session: AsyncSession,
+    user_id: int,
+    payload: FoodIn,
+    *,
+    source_note: str | None = None,
+    mcp_operation_id: int | None = None,
+) -> Food:
+    """La única puerta para tus alimentos: el formulario de la app y un chat.
+
+    Un chat (`mcp_operation_id`) trae cifras que buscó él: el alimento entra
+    como `source = 'chat'`, con su fuente y marcado `needs_review` hasta que lo
+    revises en la app. Sin commit: lo hace quien llama.
+    """
+    if payload.barcode:
+        await _refuse_a_taken_barcode(session, user_id, payload.barcode)
+    from_chat = mcp_operation_id is not None
+    food = Food(
+        user_id=user_id,
+        name=payload.name,
+        name_folded=fold(payload.name),
+        brand=payload.brand or None,
+        brand_folded=fold(payload.brand) if payload.brand else None,
+        barcode=payload.barcode or None,
+        source="chat" if from_chat else "manual",
+        # A number you typed off a Spanish label is the European convention,
+        # where fibre is counted apart from carbohydrate.
+        carb_convention="available",
+        kcal_100g=payload.kcal_100g,
+        protein_100g=payload.protein_100g,
+        fat_100g=payload.fat_100g,
+        carbs_100g=payload.carbs_100g,
+        fiber_100g=payload.fiber_100g,
+        refuse_pct=payload.refuse_pct,
+        kcal_basis=payload.kcal_basis,
+        needs_review=from_chat,
+        source_note=source_note,
+        mcp_operation_id=mcp_operation_id,
+        **dict(zip(("group_code", "subgroup_code"), _codigos_de_familia(payload.familia), strict=True)),
+    )
+    session.add(food)
+    await session.flush()
+    for portion in _portion_rows(payload.portions, food.id):
+        session.add(portion)
+    return food
 
 
 async def _refuse_a_taken_barcode(
@@ -903,6 +921,25 @@ async def correct_food(
         food.portions.extend(_portion_rows(payload.portions or [], food.id))
     for field, value in fields.items():
         setattr(food, field, value)
+    # Corregirlo en la app es revisarlo: lo que trajo un chat deja de estar
+    # marcado.
+    food.needs_review = False
+    await session.commit()
+    await session.refresh(food, ["portions"])
+    return to_food_out(food, user_id)
+
+
+@router.post("/{food_id}/confirm", response_model=FoodOut)
+async def confirm_food(
+    food_id: int,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> FoodOut:
+    """Dar por buenas, sin cambiar nada, las cifras de un alimento que trajo un chat."""
+    food = await _load(session, food_id, user_id)
+    if food.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="food not found")
+    food.needs_review = False
     await session.commit()
     await session.refresh(food, ["portions"])
     return to_food_out(food, user_id)

@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **El chat da de alta lo que no encuentra (MCP).** Si un alimento no está, el chat busca sus
+  cifras por 100 g (etiqueta, web de la marca o del súper) y lo crea con `create_food`, con la
+  fuente obligatoria; lo apunta en el mismo turno. Queda **provisional** (`needs_review`, con su
+  fuente en `source_note`) hasta que lo confirmas (`POST /foods/{id}/confirm`) o lo corriges en la
+  app. Fitit rechaza kcal que no cuadran con los macros y un alimento que ya tienes; lo que la
+  fuente no da queda desconocido. `search_foods` dice qué alimentos son provisionales.
 - **Claude lee tu diario (entorno de desarrollo).** Con `NEON_AUTH_URL` puesta, el servicio sirve
   un servidor MCP en `/mcp`: Claude se conecta con OAuth de Neon Auth y `get_daily_calories` le da
   las kcal de hoy de tu diario, con `complete`, `incomplete` o `empty`. Sólo ve el diario de la

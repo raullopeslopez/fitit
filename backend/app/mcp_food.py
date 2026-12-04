@@ -3,7 +3,8 @@
 Ninguna regla vive aquí. Leer un día es `get_food_day`, buscar es `search_foods`,
 casar un nombre con tus alimentos y decidir cuánto es lo mismo que hace la voz
 (`voice.choose_food`, con la marca delante), apuntar es `new_entry` + `add_entries` del diario,
-corregir es `correct`, lo mismo que «Corregir» en la app, y deshacer es
+corregir es `correct`, lo mismo que «Corregir» en la app, dar de alta un
+alimento es `add_food`, la puerta de `POST /foods`, y deshacer es
 `remove_entry`, que también devuelve el plan a como estaba. Lo único
 propio del MCP es quién puede escribir, que una llamada repetida no escriba dos
 veces y el registro de mejoras.
@@ -27,7 +28,7 @@ from .dish_draft import candidate_foods
 from .models import Food, LogEntry, McpFeedback, McpOperation, User, visible_foods
 from .naming import fold_exercise_name
 from .food_day import read_food_day
-from .nutrition import food_log_date, restante
+from .nutrition import food_log_date, kcal_disagreement, restante
 from .routers.food_log import (
     add_entries,
     correct,
@@ -37,10 +38,10 @@ from .routers.food_log import (
     remove_entry,
 )
 from .routers.targets import read_target
-from .routers.foods import search_foods
-from .schemas import MealSlot
+from .routers.foods import add_food, search_foods
+from .schemas import FoodIn, MealSlot, PortionIn
 from .ingredient_match import match_ingredient
-from .voice import SUPERMERCADO, Heard, choose_food, line_amount
+from .voice import SUPERMERCADO, UNIDAD, Heard, choose_food, line_amount
 
 ToolName = Literal[
     "get_day",
@@ -49,6 +50,7 @@ ToolName = Literal[
     "log_food",
     "edit_entry",
     "undo_entries",
+    "create_food",
     "report_feedback",
 ]
 SEARCH_RESULTS = 10
@@ -110,10 +112,13 @@ class Portion(BaseModel):
 
 
 class FoundFood(BaseModel):
+    """`provisional`: lo dio de alta un chat y el usuario aún no lo ha revisado."""
+
     id: int
     name: str
     brand: str | None
     mine: bool
+    provisional: bool
     kcal_100g: float | None
     protein_100g: float | None
     fat_100g: float | None
@@ -134,7 +139,7 @@ class Candidate(BaseModel):
 class Unresolved(BaseModel):
     """Una línea que no se apuntó. `ambiguous`: elige uno de `candidates` y vuelve
     a llamar con su `food_id`. `missing`: no está entre tus alimentos ni en el
-    catálogo (darlo de alta es cosa de la app). `needs_amount`: di los gramos o
+    catálogo: el chat lo busca y lo da de alta con `create_food`. `needs_amount`: di los gramos o
     las piezas (piezas sólo si el alimento tiene peso por pieza). `text` es lo que
     se pidió, o el nombre del alimento si se pidió por `food_id`."""
 
@@ -189,6 +194,23 @@ class EditResult(BaseModel):
     before: EntryOut
     entry: EntryOut
     day: DaySoFar
+
+
+class CreatedFood(BaseModel):
+    """El alimento nuevo, provisional hasta que el usuario lo revise en la app.
+    Se apunta ya con `log_food` y este `id`."""
+
+    id: int
+    name: str
+    brand: str | None
+    provisional: bool
+    kcal_100g: float | None
+    protein_100g: float | None
+    fat_100g: float | None
+    carbs_100g: float | None
+    fiber_100g: float | None
+    portions: list[Portion]
+    source: str
 
 
 class UndoResult(BaseModel):
@@ -288,6 +310,7 @@ async def find_foods(session: AsyncSession, user_id: int, text: str) -> FoodsFou
                 name=f.name,
                 brand=f.brand,
                 mine=f.is_mine,
+                provisional=f.needs_review,
                 kcal_100g=f.kcal_100g,
                 protein_100g=f.protein_100g,
                 fat_100g=f.fat_100g,
@@ -751,6 +774,92 @@ async def _weigh_pieces(session, user_id: int, entry: LogEntry, pieces: float) -
         if grams is not None:
             return grams
     raise McpRefused(f'no weight per piece for "{name}": give the grams')
+
+
+# --- Dar de alta ----------------------------------------------------------------
+
+
+class NewFood(BaseModel):
+    """Un alimento que Fitit no tiene, con las cifras por 100 g y de dónde salen."""
+
+    name: str = Field(min_length=1, max_length=160)
+    brand: str | None = Field(default=None, min_length=1, max_length=120)
+    kcal_100g: float = Field(ge=0, le=1000)
+    protein_100g: float | None = Field(default=None, ge=0, le=100)
+    fat_100g: float | None = Field(default=None, ge=0, le=100)
+    carbs_100g: float | None = Field(default=None, ge=0, le=100)
+    fiber_100g: float | None = Field(default=None, ge=0, le=100)
+    piece_grams: float | None = Field(default=None, gt=0, le=5000)
+    source: str = Field(min_length=1, max_length=300)
+
+
+async def create(
+    session: AsyncSession, user_id: int, client_id: str, request_id: str, new: NewFood
+) -> CreatedFood:
+    """Da de alta, por la puerta de `POST /foods` (`add_food`), un alimento que
+    buscó el chat: provisional, con su fuente. Fitit no se inventa cifras, sólo
+    comprueba que las kcal cuadran con los macros y que no lo tienes ya."""
+    mismatch = kcal_disagreement(
+        new.kcal_100g, new.protein_100g, new.fat_100g, new.carbs_100g, new.fiber_100g
+    )
+    if mismatch is not None:
+        declared, computed = mismatch
+        raise McpRefused(
+            f"{declared:g} kcal do not match the macros ({computed:g} kcal from protein, fat "
+            "and carbs): check the source per 100 g"
+        )
+
+    async def work(operation: McpOperation) -> CreatedFood:
+        same = await session.scalar(
+            select(Food)
+            .where(
+                visible_foods(user_id),
+                Food.name_folded == fold_exercise_name(new.name),
+                Food.brand_folded.is_(None)
+                if new.brand is None
+                else Food.brand_folded == fold_exercise_name(new.brand),
+            )
+            .limit(1)
+        )
+        if same is not None:
+            raise McpRefused(
+                f'"{same.name}" already exists as food_id {same.id}: log it with that id'
+            )
+        portions = [PortionIn(label=UNIDAD, grams=new.piece_grams)] if new.piece_grams else []
+        payload = FoodIn(
+            **new.model_dump(exclude={"piece_grams", "source"}), portions=portions
+        )
+        food = await add_food(
+            session, user_id, payload, source_note=new.source, mcp_operation_id=operation.id
+        )
+        return CreatedFood(
+            id=food.id,
+            name=food.name,
+            brand=food.brand,
+            provisional=food.needs_review,
+            kcal_100g=food.kcal_100g,
+            protein_100g=food.protein_100g,
+            fat_100g=food.fat_100g,
+            carbs_100g=food.carbs_100g,
+            fiber_100g=food.fiber_100g,
+            portions=[Portion(label=p.label, grams=p.grams) for p in portions],
+            source=new.source,
+        )
+
+    try:
+        return await _once(
+            session,
+            user_id,
+            client_id,
+            "create_food",
+            request_id,
+            new.model_dump(),
+            work,
+            CreatedFood,
+        )
+    except McpRefused:
+        await session.rollback()
+        raise
 
 
 # --- Deshacer -------------------------------------------------------------------

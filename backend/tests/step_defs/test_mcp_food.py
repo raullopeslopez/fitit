@@ -82,6 +82,7 @@ class Chat:
         self.entry_id: int | None = None
         self.logged_ids: list[int] = []
         self.amount: str | None = None
+        self.new_food_id: int | None = None
 
     # --- la base ---------------------------------------------------------------
 
@@ -407,7 +408,10 @@ def then_read_only(chat):
         assert tools[name]["annotations"]["readOnlyHint"] is True
 
 
-@then("log_food, edit_entry and report_feedback are marked as writing, undo_entries as destructive")
+@then(
+    "log_food, edit_entry, create_food and report_feedback are marked as writing, "
+    "undo_entries as destructive"
+)
 def then_writing(chat):
     tools = {t["name"]: t["annotations"] for t in chat.result["tools"]}
     assert set(tools) == {
@@ -417,9 +421,10 @@ def then_writing(chat):
         "log_food",
         "edit_entry",
         "undo_entries",
+        "create_food",
         "report_feedback",
     }
-    for name in ("log_food", "edit_entry", "report_feedback"):
+    for name in ("log_food", "edit_entry", "create_food", "report_feedback"):
         assert tools[name]["readOnlyHint"] is False
         assert tools[name]["destructiveHint"] is False
     assert tools["undo_entries"]["destructiveHint"] is True
@@ -1196,3 +1201,205 @@ def then_nothing_to_change(chat):
 @then(P("the chat is told entry {entry_id:d} is not in this diary"))
 def then_not_in_diary(chat, entry_id):
     assert f"entry {entry_id} is not in this diary" in chat.error()
+
+
+# --- New foods from the chat ------------------------------------------------------
+
+
+@then("Fitit tells it to create a missing food with create_food and its source")
+def then_create_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "create_food" in instructions and "source" in instructions
+
+
+def _create(chat, name, kcal, source, *, brand=None, protein=None, fat=None, carbs=None,
+            piece=None, request_id=None):
+    args = {
+        "request_id": request_id or uuid.uuid4().hex,
+        "name": name,
+        "kcal_100g": kcal,
+        "source": source,
+    }
+    for key, value in (
+        ("brand", brand),
+        ("protein_100g", protein),
+        ("fat_100g", fat),
+        ("carbs_100g", carbs),
+        ("piece_grams", piece),
+    ):
+        if value is not None:
+            args[key] = value
+    chat.call("create_food", **args)
+    if not chat.result["isError"]:
+        chat.new_food_id = chat.content()["id"]
+
+
+@when(
+    P(
+        'the chat creates "{name:Q}" by "{brand:Q}" with {kcal:g} kcal, {protein:g} g protein, '
+        '{fat:g} g fat and {carbs:g} g carbs per 100 g from "{source:Q}"'
+    )
+)
+def when_create_full(chat, name, brand, kcal, protein, fat, carbs, source):
+    _create(chat, name, kcal, source, brand=brand, protein=protein, fat=fat, carbs=carbs)
+
+
+@given(P('the chat created "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g from "{source:Q}"'))
+@when(P('the chat creates "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g from "{source:Q}"'))
+def when_create(chat, name, brand, kcal, source):
+    _create(chat, name, kcal, source, brand=brand)
+
+
+@given(
+    P(
+        'the chat created "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g '
+        'from "{source:Q}" with request id "{rid:Q}"'
+    )
+)
+def given_created_with_id(chat, name, brand, kcal, source, rid):
+    _create(chat, name, kcal, source, brand=brand, request_id=rid)
+    chat.first = chat.content()
+
+
+@when(
+    P(
+        'the chat creates "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g '
+        'from "{source:Q}" with request id "{rid:Q}" again'
+    )
+)
+def when_create_again(chat, name, brand, kcal, source, rid):
+    _create(chat, name, kcal, source, brand=brand, request_id=rid)
+
+
+@when(
+    P(
+        'the chat creates "{name:Q}" with {kcal:g} kcal per 100 g and a piece of {piece:g} g '
+        'from "{source:Q}"'
+    )
+)
+def when_create_piece(chat, name, kcal, piece, source):
+    _create(chat, name, kcal, source, piece=piece)
+
+
+@then("the chat gets the new food's id, marked provisional")
+def then_new_food(chat):
+    food = chat.content()
+    assert isinstance(food["id"], int)
+    assert food["provisional"] is True
+
+
+def _app_food(chat, name):
+    resp = chat.web.get("/api/foods", params={"q": name})
+    assert resp.status_code == 200, resp.text
+    (food,) = [f for f in resp.json() if f["name"] == name]
+    return food
+
+
+@then(
+    P('in the app "{name:Q}" is mine, needs review and says it came from "{source:Q}"')
+)
+def then_app_provisional(chat, name, source):
+    food = _app_food(chat, name)
+    assert food["is_mine"] is True
+    assert food["needs_review"] is True
+    assert food["source_note"] == source
+
+
+@then(P('in the app "{name:Q}" has {kcal:g} kcal and unknown protein, fat and carbs'))
+def then_app_unknown(chat, name, kcal):
+    food = _app_food(chat, name)
+    assert food["kcal_100g"] == kcal
+    assert (food["protein_100g"], food["fat_100g"], food["carbs_100g"]) == (None, None, None)
+
+
+@when(P("the chat logs {grams:g} g of the new food by its id"))
+def when_log_new(chat, grams):
+    chat.log([{"food_id": chat.new_food_id, "grams": grams}])
+
+
+@when(P("the chat logs {pieces:g} pieces of the new food by its id"))
+def when_log_new_pieces(chat, pieces):
+    chat.log([{"food_id": chat.new_food_id, "pieces": pieces}])
+
+
+@then(P('the diary has {grams:g} g of the new food "{name:Q}" at {kcal:g} kcal'))
+def then_diary_new(chat, grams, name, kcal):
+    (logged,) = chat.content()["logged"]
+    assert (logged["food"], logged["grams"]) == (name, grams)
+    assert logged["kcal"] == pytest.approx(kcal)
+    (entry,) = chat.entries()
+    assert entry.food_id == chat.new_food_id
+
+
+@then(P('the first result is "{name:Q}", marked as mine and provisional'))
+def then_first_provisional(chat, name):
+    first = chat.content()["foods"][0]
+    assert (first["name"], first["mine"], first["provisional"]) == (name, True, True)
+
+
+@then(P('the first result is "{name:Q}", marked as mine and not provisional'))
+def then_first_not_provisional(chat, name):
+    first = chat.content()["foods"][0]
+    assert (first["name"], first["mine"], first["provisional"]) == (name, True, False)
+
+
+@then("the chat is told the kcal do not match the macros")
+def then_kcal_mismatch(chat):
+    assert "do not match the macros" in chat.error()
+
+
+def _foods_named(chat, name):
+    async def read(session):
+        rows = await session.scalars(
+            select(Food).where(
+                Food.user_id == chat.user_id, Food.name_folded == fold_exercise_name(name)
+            )
+        )
+        return list(rows)
+
+    return chat.db(read)
+
+
+@then("no food has been created")
+def then_no_food_created(chat):
+    async def count(session):
+        return await session.scalar(
+            select(func.count()).select_from(Food).where(Food.user_id == chat.user_id)
+        )
+
+    assert chat.db(count) == 0
+
+
+@then("the chat is told it already exists, with its food id")
+def then_exists(chat):
+    error = chat.error()
+    assert "already" in error and str(chat.new_food_id) in error
+
+
+@then(P('there is {count:d} food "{name:Q}"'))
+def then_count_foods(chat, count, name):
+    assert len(_foods_named(chat, name)) == count
+
+
+@when(P('I confirm "{name:Q}" in the app'))
+def when_confirm(chat, name):
+    resp = chat.web.post(f"/api/foods/{chat.new_food_id}/confirm")
+    assert resp.status_code == 200, resp.text
+
+
+@when(P('I correct the kcal to {kcal:g} of "{name:Q}" in the app'))
+def when_correct_kcal(chat, kcal, name):
+    resp = chat.web.patch(f"/api/foods/{chat.new_food_id}", json={"kcal_100g": kcal})
+    assert resp.status_code == 200, resp.text
+
+
+@then(P('in the app "{name:Q}" no longer needs review'))
+def then_reviewed(chat, name):
+    assert _app_food(chat, name)["needs_review"] is False
+
+
+@then(P('the chat finds "{name:Q}" no longer provisional'))
+def then_chat_reviewed(chat, name):
+    chat.call("search_foods", text=name)
+    first = chat.content()["foods"][0]
+    assert (first["name"], first["provisional"]) == (name, False)

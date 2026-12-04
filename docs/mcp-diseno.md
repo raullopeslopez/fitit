@@ -42,7 +42,7 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 
 | Dominio | Leer | Hacer |
 |---|---|---|
-| Comida | `get_day(fecha)`, `search_foods(texto)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)` |
+| Comida | `get_day(fecha)`, `search_foods(texto)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food` (§8) |
 | Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
 | Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
 | Planificar | `get_plan(semana)`, `get_pantry()` | `draft_plan(...)`: queda en borrador y se confirma en la app |
@@ -90,7 +90,8 @@ Decidido al implementar la fase 1 (2026-12-04):
   objetivo de hoy al leerlo (`frozen_target`): usa `read_target`, la misma cifra sin
   guardarla.
 - **Fuera del MCP**, porque se deciden en la app con su pantalla: borrar historial,
-  cambiar objetivos o reglas, dar de alta alimentos (`POST /foods`) y el catálogo.
+  cambiar objetivos o reglas, corregir o confirmar un alimento y el catálogo. Dar de
+  alta un alimento sí entra desde el 2026-12-04, provisional y con su fuente (§8).
 
 ## 5. El modelo como catalizador de mejoras
 
@@ -221,5 +222,21 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   No es destructiva para el cliente (anuncia y hace); cambiar de alimento es deshacer y
   apuntar otra vez.
 
-Después: alimentos nuevos provisionales con su fuente, buscados por el chat, que revisas
-cuando quieras en la app.
+- **Un alimento que falta lo busca el chat y lo da de alta, provisional.** Cuando
+  `log_food` devuelve `missing`, el chat busca las cifras por 100 g en una fuente fiable
+  (la etiqueta, la web de la marca o del súper) y llama a `create_food` con esa fuente;
+  luego lo apunta con su `food_id`, en el mismo turno. Nunca de memoria: sin fuente,
+  pregunta. Entra por la misma puerta que `POST /foods` (`add_food`), como
+  `source = 'chat'`, con `source_note` y `needs_review`: se apunta ya y queda marcado
+  hasta que lo revisas en la app (`POST /foods/{id}/confirm`, o corregirlo con
+  `PATCH /foods/{id}`). Fitit no inventa ni completa nada: un nutriente que la fuente no
+  da queda desconocido; rechaza kcal que no cuadran con los macros (`kcal_disagreement`)
+  y un alimento que ya tienes con ese nombre y marca, dando su id. Con `piece_grams`
+  lleva su ración «unidad», y se apunta por piezas. Deshacer lo apuntado no borra el
+  alimento: un alimento no se borra, se corrige. Decidido el 2026-12-04: la fuente la
+  pone el chat (no Fitit consultando Open Food Facts), se apunta antes de revisar, y la
+  pantalla de revisión va en el PR siguiente.
+
+Después: revisar en la app lo que trajo un chat (marca «provisional», su fuente,
+confirmar o corregir). Si al corregir las cifras deben rehacerse sus entradas de varios
+días, es ampliar `POST /food-log/recompute` más allá de un día: se decide entonces.
