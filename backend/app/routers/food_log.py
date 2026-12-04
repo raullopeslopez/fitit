@@ -11,7 +11,7 @@ from time import perf_counter
 from typing import get_args
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -713,6 +713,27 @@ async def delete_entry(
     await session.commit()
 
 
+async def lock_plan_meals(session: AsyncSession, user_id: int, entries: list[LogEntry]) -> None:
+    """Bloquea las filas del plan de las comidas de `entries`, todas a la vez y
+    **por id**. Un orden fijo es lo que evita el interbloqueo: dos lotes que
+    tocan desayuno y comida no pueden quedarse esperando cada uno la del otro.
+    Quien ya las tiene (un lote que las bloqueó antes de borrar una a una)
+    vuelve a pedirlas sin esperar."""
+    meals = sorted({(e.log_date, e.meal_slot) for e in entries if e.meal_slot is not None})
+    if not meals:
+        return
+    await session.execute(
+        select(PlanEntry.id)
+        .join(Plan, Plan.id == PlanEntry.plan_id)
+        .where(
+            Plan.user_id == user_id,
+            or_(*(and_(PlanEntry.log_date == d, PlanEntry.slot == s) for d, s in meals)),
+        )
+        .order_by(PlanEntry.id)
+        .with_for_update(of=PlanEntry)
+    )
+
+
 async def remove_entry(session: AsyncSession, entry: LogEntry, user_id: int) -> None:
     """Borra la entrada y deshace lo que hizo en el plan (ver `delete_entry`).
     La comparte el «deshacer» del MCP. Sin commit.
@@ -724,17 +745,7 @@ async def remove_entry(session: AsyncSession, entry: LogEntry, user_id: int) -> 
     quedaba en `swapped` sin nada detrás. SQLite no bloquea filas (los tests
     van de uno en uno); Postgres sí.
     """
-    if entry.meal_slot is not None:
-        await session.execute(
-            select(PlanEntry.id)
-            .join(Plan, Plan.id == PlanEntry.plan_id)
-            .where(
-                Plan.user_id == user_id,
-                PlanEntry.log_date == entry.log_date,
-                PlanEntry.slot == entry.meal_slot,
-            )
-            .with_for_update(of=PlanEntry)
-        )
+    await lock_plan_meals(session, user_id, [entry])
     enlazadas = (
         await session.execute(select(PlanEntry).where(PlanEntry.log_entry_id == entry.id))
     ).scalars().all()

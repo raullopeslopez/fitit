@@ -321,6 +321,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         """
         async with sessionmaker() as session:
             user_id, client_id = await caller.reader(session)
+            await mcp_food.purge_feedback(session, user_id)
             note = await mcp_food.record_feedback(
                 session,
                 user_id,

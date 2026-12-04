@@ -67,7 +67,8 @@ Decidido al implementar la fase 1 (2026-12-04):
   estaba con la misma regla que borrar en la app. Lo apuntado en la app o por otro chat no
   se toca. Borrar bloquea antes las filas del plan de esa comida (`FOR UPDATE`): dos
   deshacer de la misma comida a la vez van en serie y la comida no se queda en `swapped`
-  sin entrada.
+  sin entrada. Un lote bloquea todas sus comidas de una vez y por id antes de borrar
+  ninguna, para que dos lotes que comparten comidas no se interbloqueen.
 
 ## 4. Permisos y lo que no entra
 
@@ -124,7 +125,9 @@ faltó o qué se propone (`detail`, 500), un ejemplo concreto (`example`, 300), 
   fila abierta en vez de crear otra. Un reintento cuenta, pero no ensucia la lista. Un
   índice único parcial (`uq_mcp_feedback_open_incident`) impide dos incidentes abiertos
   iguales y el recuento sube en una sola sentencia, así que dos llamadas a la vez ni
-  duplican la fila ni pierden una ocurrencia.
+  duplican la fila ni pierden una ocurrencia. Las señales de una llamada se registran en
+  orden de huella (sin repetir) y la purga salta lo bloqueado, para que dos `log_food`
+  con los mismos incidentes no se interbloqueen y pierdan lo que sí se apuntó.
 
 - **Gap e idea van separados** y no pesan igual: un `gap` es evidencia de algo que pediste
   y falló; una `idea` es una propuesta que se evalúa. Las dos se guardan.

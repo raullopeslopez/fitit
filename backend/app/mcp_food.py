@@ -27,7 +27,13 @@ from .models import Food, LogEntry, McpFeedback, McpOperation, User, visible_foo
 from .naming import fold_exercise_name
 from .food_day import read_food_day
 from .nutrition import restante
-from .routers.food_log import add_entries, habits_for, new_entry, remove_entry
+from .routers.food_log import (
+    add_entries,
+    habits_for,
+    lock_plan_meals,
+    new_entry,
+    remove_entry,
+)
 from .routers.targets import read_target
 from .serialization import to_entry_out
 from .routers.foods import search_foods
@@ -317,18 +323,22 @@ async def log_items(
         for entry in entries:
             entry.mcp_operation_id = operation.id
         await add_entries(session, user_id, entries)
-        for line in unresolved:
-            if line.status in ("missing", "ambiguous"):
-                await record_feedback(
-                    session,
-                    user_id,
-                    client_id,
-                    kind="signal",
-                    tool="log_food",
-                    intent="log a food by name",
-                    # Sólo el nombre: ni la cantidad ni el resto de la comida.
-                    detail=f'{line.status}: "{line.text}"',
-                )
+        # Sólo el nombre: ni la cantidad ni el resto de la comida. En orden de
+        # huella y sin repetir, para que dos llamadas que tocan los mismos
+        # incidentes los bloqueen en el mismo orden y no se interbloqueen.
+        details = {f'{u.status}: "{u.text}"' for u in unresolved if u.status != "needs_amount"}
+        if details:
+            await purge_feedback(session, user_id)
+        for detail in sorted(details, key=lambda d: _fingerprint("signal", "log_food", d)):
+            await record_feedback(
+                session,
+                user_id,
+                client_id,
+                kind="signal",
+                tool="log_food",
+                intent="log a food by name",
+                detail=detail,
+            )
         return LogResult(logged=[_entry_from_row(e) for e in entries], unresolved=unresolved)
 
     return await _once(
@@ -427,6 +437,9 @@ async def undo(
                 f"can only undo what this chat logged; entries {foreign} were not logged by it "
                 "(or are already undone)"
             )
+        # Todas las comidas del lote, de una vez y en orden, antes de borrar
+        # ninguna: bloquearlas según se recorren dejaba a dos lotes esperándose.
+        await lock_plan_meals(session, user_id, list(rows))
         for entry in rows:
             await remove_entry(session, entry, user_id)
         return UndoResult(undone=payload["entry_ids"])
@@ -448,6 +461,25 @@ def _fingerprint(kind: str, tool: str, text: str) -> str:
     return hashlib.sha256(f"{kind}|{tool}|{folded}".encode()).hexdigest()
 
 
+async def purge_feedback(session: AsyncSession, user_id: int) -> None:
+    """Borra lo evaluado hace más de 90 días. Una vez por llamada, y saltando lo
+    que otra llamada tenga bloqueado (`SKIP LOCKED`): purgar no espera a nadie
+    ni se cruza con otra purga; lo que quede se borra la próxima vez."""
+    expired = (
+        select(McpFeedback.id)
+        .where(
+            McpFeedback.user_id == user_id,
+            McpFeedback.status.in_(CLOSED),
+            McpFeedback.resolved_at < datetime.now(UTC) - FEEDBACK_RETENTION,
+        )
+        .order_by(McpFeedback.id)
+        .with_for_update(skip_locked=True)
+    )
+    ids = list(await session.scalars(expired))
+    if ids:
+        await session.execute(delete(McpFeedback).where(McpFeedback.id.in_(ids)))
+
+
 async def record_feedback(
     session: AsyncSession,
     user_id: int,
@@ -463,16 +495,10 @@ async def record_feedback(
 
     Igual es la misma clase, la misma herramienta y el mismo texto clave (lo
     que se quería, o el detalle de una señal), sin mayúsculas ni espacios de
-    más. De paso se borra lo evaluado hace más de 90 días. Sin commit.
+    más. Quien la llame varias veces en una transacción lo hace en orden de
+    huella. Sin commit; la purga va aparte (`purge_feedback`).
     """
     now = datetime.now(UTC)
-    await session.execute(
-        delete(McpFeedback).where(
-            McpFeedback.user_id == user_id,
-            McpFeedback.status.in_(CLOSED),
-            McpFeedback.resolved_at < now - FEEDBACK_RETENTION,
-        )
-    )
     fingerprint = _fingerprint(kind, tool, detail if kind == "signal" else intent)
     bumped = await _bump(session, user_id, fingerprint, now)
     if bumped is not None:

@@ -122,3 +122,82 @@ async def test_a_closed_incident_does_not_block_a_new_one(session):
 
     assert again.id != first.id
     assert again.occurrences == 1
+
+
+# --- Bloqueos en orden fijo (los interbloqueos sólo se ven en Postgres) -----------
+
+
+async def _log(session, slot, request_id):
+    result = await log_items(
+        session, 1, "claude", request_id, [ItemIn(food_id=8, grams=100)], slot, datetime.now(UTC)
+    )
+    return result.logged[0].id
+
+
+async def test_undo_locks_every_meal_of_the_batch_before_removing_any(session, monkeypatch):
+    session.add(Food(id=8, user_id=1, name="Pan", name_folded="pan", kcal_100g=250))
+    await session.commit()
+    ids = [await _log(session, "comida", "r-1"), await _log(session, "desayuno", "r-2")]
+    events = []
+    real_lock, real_remove = mcp_food.lock_plan_meals, mcp_food.remove_entry
+
+    async def lock(session_, user_id, entries):
+        events.append(("lock", sorted(e.meal_slot for e in entries)))
+        await real_lock(session_, user_id, entries)
+
+    async def remove(session_, entry, user_id):
+        events.append(("remove", entry.meal_slot))
+        await real_remove(session_, entry, user_id)
+
+    monkeypatch.setattr(mcp_food, "lock_plan_meals", lock)
+    monkeypatch.setattr(mcp_food, "remove_entry", remove)
+
+    await mcp_food.undo(session, 1, "claude", "u-1", ids)
+
+    assert events[0] == ("lock", ["comida", "desayuno"])
+    assert [kind for kind, _ in events[1:]] == ["remove", "remove"]
+
+
+async def test_the_plan_lock_takes_rows_in_id_order(session, monkeypatch):
+    from sqlalchemy.dialects import postgresql
+
+    from app.routers.food_log import lock_plan_meals
+
+    statements = []
+    real_execute = session.execute
+
+    async def spy(statement, *args, **kwargs):
+        statements.append(str(statement.compile(dialect=postgresql.dialect())))
+        return await real_execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "execute", spy)
+    entries = [
+        LogEntry(log_date=datetime(2026, 12, 4).date(), meal_slot=slot)
+        for slot in ("cena", "comida")
+    ]
+
+    await lock_plan_meals(session, 1, entries)
+
+    (sql,) = statements
+    assert sql.rstrip().endswith("ORDER BY plan_entries.id FOR UPDATE OF plan_entries")
+
+
+@pytest.mark.parametrize("names", [["zanahoria", "aguacate"], ["aguacate", "zanahoria"]])
+async def test_signals_are_recorded_in_the_same_order_whatever_the_order_of_the_food(
+    session, monkeypatch, names
+):
+    recorded = []
+
+    async def record(session_, user_id, client_id, **note):
+        recorded.append(note["detail"])
+
+    monkeypatch.setattr(mcp_food, "record_feedback", record)
+    items = [ItemIn(name=n, grams=100) for n in names + names[:1]]
+
+    await log_items(session, 1, "claude", "r-" + names[0], items, None, datetime.now(UTC))
+
+    by_fingerprint = sorted(
+        {'missing: "aguacate"', 'missing: "zanahoria"'},
+        key=lambda d: mcp_food._fingerprint("signal", "log_food", d),
+    )
+    assert recorded == by_fingerprint
