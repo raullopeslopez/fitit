@@ -22,8 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--revoke`); un chat autorizado antes no ve nada hasta tenerlo. Leer no deja nada escrito (ni
   congela el objetivo del día). Repetir una
   llamada con el mismo `request_id` no apunta dos veces. Cuando la app se queda corta, el chat deja
-  una nota (`report_feedback`) y el servidor anota solo los alimentos que no encontró, en
-  `mcp_feedback`: un mismo fallo repetido es un incidente, y lo evaluado se borra a los 90 días.
+  una nota (`report_feedback`) y el servidor anota solo los alimentos que no encontró y las piezas
+  de alimentos sin peso por pieza, en `mcp_feedback`: un mismo fallo repetido es un incidente, y lo evaluado se borra a los 90 días.
   Sustituye a `get_daily_calories`.
 
 ### Changed

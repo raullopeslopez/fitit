@@ -114,7 +114,8 @@ class Unresolved(BaseModel):
     """Una línea que no se apuntó. `ambiguous`: elige uno de `candidates` y vuelve
     a llamar con su `food_id`. `missing`: no está entre tus alimentos ni en el
     catálogo (darlo de alta es cosa de la app). `needs_amount`: di los gramos o
-    las piezas."""
+    las piezas (piezas sólo si el alimento tiene peso por pieza). `text` es lo que
+    se pidió, o el nombre del alimento si se pidió por `food_id`."""
 
     text: str
     status: Literal["ambiguous", "missing", "needs_amount"]
@@ -306,7 +307,7 @@ async def log_items(
     payload = {"items": [i.model_dump() for i in items], "meal_slot": meal_slot}
 
     async def work(operation: McpOperation) -> LogResult:
-        resolved, unresolved = await _resolve(session, user_id, items)
+        resolved, unresolved, no_portion = await _resolve(session, user_id, items)
         entries = [
             new_entry(
                 food,
@@ -326,7 +327,10 @@ async def log_items(
         # Sólo el nombre: ni la cantidad ni el resto de la comida. En orden de
         # huella y sin repetir, para que dos llamadas que tocan los mismos
         # incidentes los bloqueen en el mismo orden y no se interbloqueen.
+        # Sin cantidad no es un hueco de Fitit (el chat tiene que preguntarla);
+        # piezas de un alimento sin peso por pieza, sí.
         details = {f'{u.status}: "{u.text}"' for u in unresolved if u.status != "needs_amount"}
+        details |= {f'no weight per piece: "{name}"' for name in no_portion}
         if details:
             await purge_feedback(session, user_id)
         for detail in sorted(details, key=lambda d: _fingerprint("signal", "log_food", d)):
@@ -366,7 +370,7 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
     )
     habits = await habits_for(session, user_id, [f.id for f in by_name] + list(by_id))
 
-    resolved, unresolved = [], []
+    resolved, unresolved, no_portion = [], [], set()
     for item in items:
         text = item.name or str(item.food_id)
         heard = Heard(
@@ -380,6 +384,8 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
             if food is None:
                 unresolved.append(Unresolved(text=text, status="missing"))
                 continue
+            # Por id, el chat lo reconoce por su nombre, no por el número.
+            text = food.name
             heard = Heard(text=text, name=food.name, quantity=heard.quantity, unit=heard.unit)
             amount = line_amount(heard, food, user_id, habits.get(food.id))
         else:
@@ -401,9 +407,11 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
             }
         if amount.get("grams") is None:
             unresolved.append(Unresolved(text=text, status="needs_amount"))
+            if item.pieces is not None:
+                no_portion.add(food.name)
             continue
         resolved.append((food, amount["grams"], amount.get("measure"), amount.get("measure_count")))
-    return resolved, unresolved
+    return resolved, unresolved, no_portion
 
 
 # --- Deshacer -------------------------------------------------------------------

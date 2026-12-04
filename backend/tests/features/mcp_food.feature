@@ -118,6 +118,26 @@ Feature: Food from any AI chat (MCP)
     When the chat logs "leche" with no amount
     Then nothing is logged and "leche" comes back asking for an amount
 
+  Scenario: A food asked for by id comes back by its name
+    Given writing is granted to client "claude"
+    And a food "Leche" never logged before
+    When the chat logs "Leche" by its id with no amount
+    Then nothing is logged and "Leche" comes back asking for an amount
+
+  Scenario: Pieces of a food without a weight per piece are not guessed, and Fitit notes it
+    Given writing is granted to client "claude"
+    And a food "Aguacate" with 160 kcal per 100 g
+    When the chat logs 0.5 pieces of "Aguacate"
+    Then nothing is logged and "Aguacate" comes back asking for an amount
+    And a signal on log_food is kept saying "Aguacate" has no weight per piece
+    And the signal does not keep the amount
+
+  Scenario: No amount at all is for the chat to ask, not a shortfall of Fitit
+    Given writing is granted to client "claude"
+    And a food "Leche" never logged before
+    When the chat logs "leche" with no amount
+    Then no note is kept
+
   Scenario: The chat cannot create foods
     Given writing is granted to client "claude"
     When the chat logs 100 g of "Salsa de la abuela" that is not among my foods
