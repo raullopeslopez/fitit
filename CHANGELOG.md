@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lo que el chat estima se apunta marcado.** Si no dices cuánto y no hay cantidad de siempre, el
   chat no pregunta: estima una ración, la dice con «≈» y la apunta como estimada. En la app se ve
   como lo comido fuera, «~300 g · estimado».
+- **El chat corrige lo apuntado.** «Eran 200 g», «eso fue la cena de ayer»: el chat cambia la
+  cantidad, la comida o el día de cualquier entrada de la última semana, también las de la app,
+  como «Corregir». Dice cómo estaba, para volver atrás si no era eso.
 - **APK 0.47.0: Entreno primero.** (#366–#373) Hoy abre con la banda de entreno los días que toca,
   con «Entrenar» como única acción mandarina («Comido» pasa a Hueso); sin plan, las macros van
   plegadas en «Macros del día»; el peso sale de Hoy y vive en Progreso → Cuerpo; «Sin decir» entra

@@ -211,5 +211,15 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   `undo_entries`): «de un chat» lo dice la operación MCP de la entrada, no su origen.
   Sin cantidad no hay estimación: `estimated` sin gramos ni piezas se rechaza.
 
-Después, por este orden: corregir una entrada (`edit_entry`) y alimentos nuevos
-provisionales con su fuente, buscados por el chat, que revisas cuando quieras en la app.
+- **Una corrección se corrige, no se deshace.** «Las lentejas eran 200 g», «eso fue la
+  cena de ayer»: `edit_entry` cambia la cantidad (gramos o piezas), la franja o el día de
+  **cualquier entrada** de la última semana, también la apuntada en la app. Es «Corregir»
+  de la app (`correct`): la cantidad reescala lo congelado y no vuelve a leer el alimento;
+  las piezas se pesan con su peso por pieza, que no se adivina. La respuesta trae la
+  entrada antes y después, así que una corrección equivocada se corrige de vuelta: borrar
+  sigue siendo sólo `undo_entries` de lo suyo. Una cantidad dicha deja de ser estimada.
+  No es destructiva para el cliente (anuncia y hace); cambiar de alimento es deshacer y
+  apuntar otra vez.
+
+Después: alimentos nuevos provisionales con su fuente, buscados por el chat, que revisas
+cuando quieras en la app.

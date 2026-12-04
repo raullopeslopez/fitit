@@ -2,8 +2,9 @@
 
 Ninguna regla vive aquí. Leer un día es `get_food_day`, buscar es `search_foods`,
 casar un nombre con tus alimentos y decidir cuánto es lo mismo que hace la voz
-(`voice.choose_food`, con la marca delante), apuntar es `new_entry` + `add_entries` del diario, y
-deshacer es `remove_entry`, que también devuelve el plan a como estaba. Lo único
+(`voice.choose_food`, con la marca delante), apuntar es `new_entry` + `add_entries` del diario,
+corregir es `correct`, lo mismo que «Corregir» en la app, y deshacer es
+`remove_entry`, que también devuelve el plan a como estaba. Lo único
 propio del MCP es quién puede escribir, que una llamada repetida no escriba dos
 veces y el registro de mejoras.
 """
@@ -29,6 +30,7 @@ from .food_day import read_food_day
 from .nutrition import food_log_date, restante
 from .routers.food_log import (
     add_entries,
+    correct,
     habits_for,
     lock_plan_meals,
     new_entry,
@@ -41,7 +43,13 @@ from .ingredient_match import match_ingredient
 from .voice import SUPERMERCADO, Heard, choose_food, line_amount
 
 ToolName = Literal[
-    "get_day", "search_foods", "preview_food", "log_food", "undo_entries", "report_feedback"
+    "get_day",
+    "search_foods",
+    "preview_food",
+    "log_food",
+    "edit_entry",
+    "undo_entries",
+    "report_feedback",
 ]
 SEARCH_RESULTS = 10
 # Lo evaluado (rechazado, duplicado, hecho) se borra a los 90 días de cerrarse.
@@ -171,6 +179,15 @@ class PreviewLine(BaseModel):
 class Preview(BaseModel):
     lines: list[PreviewLine]
     unresolved: list[Unresolved]
+    day: DaySoFar
+
+
+class EditResult(BaseModel):
+    """La entrada como era (`before`) y como queda (`entry`), con cómo va su día.
+    Con `before` se corrige de vuelta si la corrección no era la buena."""
+
+    before: EntryOut
+    entry: EntryOut
     day: DaySoFar
 
 
@@ -605,6 +622,135 @@ def _clear(name: str, foods: list[Food]) -> tuple | None:
             best = next(f for f in foods if f.id == match.food_id)
             return "chosen", best, [best]
     return None
+
+
+# --- Corregir -------------------------------------------------------------------
+
+
+async def edit(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    entry_id: int,
+    *,
+    now: datetime,
+    grams: float | None = None,
+    pieces: float | None = None,
+    estimated: bool = False,
+    meal_slot: MealSlot | None = None,
+    day: date | None = None,
+) -> EditResult:
+    """Corrige una entrada cualquiera del diario, también la apuntada en la app.
+
+    Cambiar la cantidad reescala lo congelado (`correct`, como «Corregir»): no
+    vuelve a leer el alimento. Las piezas se pesan con su peso por pieza, que no
+    se inventa. Una cantidad dicha deja de ser estimada. Sólo la última semana,
+    de donde está a donde va, como al apuntar.
+    """
+    _check_amount(grams, pieces, estimated)
+    payload = {
+        "entry_id": entry_id,
+        "grams": grams,
+        "pieces": pieces,
+        "estimated": estimated,
+        "meal_slot": meal_slot,
+        "day": day,
+    }
+    window = _EditWindow(now)
+
+    async def work(_operation: McpOperation) -> EditResult:
+        entry = await session.scalar(
+            select(LogEntry)
+            .where(LogEntry.id == entry_id, LogEntry.user_id == user_id)
+            .with_for_update()
+        )
+        if entry is None:
+            raise McpRefused(f"entry {entry_id} is not in this diary")
+        window.check(entry.log_date)
+        before = _entry_from_row(entry)
+        fields = _moves(entry, meal_slot, day, window)
+        if grams is not None or pieces is not None:
+            fields["grams"] = grams or await _weigh_pieces(session, user_id, entry, pieces)
+        if not fields:
+            raise McpRefused("nothing to change: give grams, pieces, meal_slot or another day")
+        correct(entry, fields)
+        if "grams" in fields:
+            _mark_estimate(entry, estimated)
+        await session.flush()
+        return EditResult(
+            before=before,
+            entry=_entry_from_row(entry),
+            day=await day_so_far(session, user_id, entry.log_date),
+        )
+
+    try:
+        return await _once(
+            session, user_id, client_id, "edit_entry", request_id, payload, work, EditResult
+        )
+    except McpRefused:
+        await session.rollback()
+        raise
+
+
+def _check_amount(grams: float | None, pieces: float | None, estimated: bool) -> None:
+    if grams is not None and pieces is not None:
+        raise McpRefused("give grams or pieces, not both")
+    if estimated and grams is None and pieces is None:
+        raise McpRefused("estimated needs grams or pieces: the amount you estimated")
+
+
+class _EditWindow:
+    """La última semana, como al apuntar: de donde está la entrada a donde va."""
+
+    def __init__(self, now: datetime):
+        self.now = now
+        self.today = food_log_date(now)
+        self.oldest = self.today - timedelta(days=MAX_DAYS_BACK)
+
+    def check(self, day: date) -> None:
+        if not self.oldest <= day <= self.today:
+            raise McpRefused(
+                f"can only correct entries from {MAX_DAYS_BACK} days ago to today "
+                f"({self.today.isoformat()}); older ones are corrected in the app"
+            )
+
+
+def _moves(entry: LogEntry, meal_slot, day: date | None, window: _EditWindow) -> dict:
+    """Lo que cambia de sitio: la comida y el día (al mediodía de otro día)."""
+    fields: dict = {}
+    if meal_slot is not None and meal_slot != entry.meal_slot:
+        fields["meal_slot"] = meal_slot
+    if day is not None and day != entry.log_date:
+        window.check(day)
+        fields["logged_at"] = moment_for(day, window.now)
+    return fields
+
+
+def _mark_estimate(entry: LogEntry, estimated: bool) -> None:
+    """Una cantidad que dijiste ya no es una estimación; una que el chat estima,
+    sí. El origen de lo demás no cambia."""
+    if estimated:
+        entry.entry_source = "estimated"
+    elif entry.entry_source == "estimated":
+        entry.entry_source = "mcp" if entry.mcp_operation_id else "manual"
+
+
+async def _weigh_pieces(session, user_id: int, entry: LogEntry, pieces: float) -> float:
+    """Los gramos de esas piezas, con el peso por pieza del alimento (el tuyo antes
+    que el del catálogo, como la voz). Sin peso por pieza no se adivina."""
+    food = None
+    if entry.food_id is not None:
+        food = await session.scalar(
+            select(Food).options(selectinload(Food.portions)).where(Food.id == entry.food_id)
+        )
+    name = food.name if food else entry.food_name_snapshot
+    if food is not None:
+        heard = Heard(text=name, name=name, quantity=pieces, unit=None)
+        grams = line_amount(heard, food, user_id, None).get("grams")
+        if grams is not None:
+            return grams
+    raise McpRefused(f'no weight per piece for "{name}": give the grams')
 
 
 # --- Deshacer -------------------------------------------------------------------
