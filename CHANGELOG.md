@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Revisar en la app lo que trajo un chat.** En Comida, la fila de un alimento provisional dice
+  «· provisional» junto a la cantidad. Al tocarla, encima de la cantidad: sus cifras por 100 g, la
+  fuente, «Confirmar cifras» y «Corregir alimento». Confirmar le quita la marca en todos los días.
+  Corregirlo rehace con las cifras nuevas **todas** sus entradas, no sólo las del día: un
+  provisional nunca tuvo una cifra cierta. Una vez revisado, vuelve a congelar como cualquier
+  alimento. `GET /food-log` trae `provisional_food_ids` y `PATCH /foods/{id}` dice `recomputed`.
 - **El chat da de alta lo que no encuentra (MCP).** Si un alimento no está, el chat busca sus
   cifras por 100 g (etiqueta, web de la marca o del súper) y lo crea con `create_food`, con la
   fuente obligatoria; lo apunta en el mismo turno. Queda **provisional** (`needs_review`, con su

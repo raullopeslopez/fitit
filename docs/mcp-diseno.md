@@ -237,6 +237,9 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   pone el chat (no Fitit consultando Open Food Facts), se apunta antes de revisar, y la
   pantalla de revisión va en el PR siguiente.
 
-Después: revisar en la app lo que trajo un chat (marca «provisional», su fuente,
-confirmar o corregir). Si al corregir las cifras deben rehacerse sus entradas de varios
-días, es ampliar `POST /food-log/recompute` más allá de un día: se decide entonces.
+- **Se revisa en la fila del diario.** Decidido el 2026-12-05. La fila de un provisional
+  dice «· provisional»; su hoja enseña las cifras por 100 g y la fuente, con «Confirmar
+  cifras» (tocar la fila y confirmar: 2 toques) y «Corregir alimento». Sin pantalla nueva
+  ni lista aparte. Corregirlo rehace **todas** sus entradas, de cualquier día, porque sus
+  cifras no fueron ciertas ninguno; revisado, vuelve a congelar (`CLAUDE.md`,
+  «`log_entries` congela»).

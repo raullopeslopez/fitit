@@ -1381,6 +1381,7 @@ def then_count_foods(chat, count, name):
     assert len(_foods_named(chat, name)) == count
 
 
+@given(P('I confirm "{name:Q}" in the app'))
 @when(P('I confirm "{name:Q}" in the app'))
 def when_confirm(chat, name):
     resp = chat.web.post(f"/api/foods/{chat.new_food_id}/confirm")
@@ -1391,6 +1392,76 @@ def when_confirm(chat, name):
 def when_correct_kcal(chat, kcal, name):
     resp = chat.web.patch(f"/api/foods/{chat.new_food_id}", json={"kcal_100g": kcal})
     assert resp.status_code == 200, resp.text
+    chat.app_result = resp.json()
+
+
+@given(P("the chat logged {grams:g} g of the new food today"))
+def given_logged_new_today(chat, grams):
+    chat.log([{"food_id": chat.new_food_id, "grams": grams}])
+    chat.content()
+
+
+@given(P("the chat logged {grams:g} g of the new food {days:d} days ago"))
+def given_logged_new_days_ago(chat, grams, days):
+    chat.call(
+        "log_food",
+        request_id=uuid.uuid4().hex,
+        items=[{"food_id": chat.new_food_id, "grams": grams}],
+        day=(today() - timedelta(days=days)).isoformat(),
+    )
+    chat.content()
+
+
+@when("I read today in the app")
+def when_read_today_app(chat):
+    resp = chat.web.get("/api/food-log", params={"date": today().isoformat()})
+    assert resp.status_code == 200, resp.text
+    chat.app_result = resp.json()
+
+
+@then(P('the day marks "{name:Q}" as provisional'))
+def then_day_marks(chat, name):
+    assert chat.app_result["provisional_food_ids"] == [chat.new_food_id]
+    (entry,) = chat.app_result["entries"]
+    assert (entry["food_name"], entry["food_id"]) == (name, chat.new_food_id)
+
+
+@then("the day marks no food as provisional")
+def then_day_marks_none(chat):
+    assert chat.app_result["provisional_food_ids"] == []
+
+
+@then(P("the app is told {count:d} entries were redone"))
+def then_redone(chat, count):
+    assert chat.app_result["recomputed"] == count
+
+
+@then("the app is told no entries were redone")
+def then_none_redone(chat):
+    assert chat.app_result["recomputed"] is None
+
+
+def _kcal_on(chat, name, day):
+    (entry,) = [
+        e for e in chat.entries() if e.food_name_snapshot == name and e.log_date == day
+    ]
+    return entry.kcal
+
+
+@then(P('the diary has "{name:Q}" at {a:g} kcal today and {b:g} kcal {days:d} days ago'))
+def then_diary_kcal_two(chat, name, a, b, days):
+    assert _kcal_on(chat, name, today()) == pytest.approx(a)
+    assert _kcal_on(chat, name, today() - timedelta(days=days)) == pytest.approx(b)
+
+
+@then(P('the diary has "{name:Q}" at {kcal:g} kcal today'))
+def then_diary_kcal_today(chat, name, kcal):
+    assert _kcal_on(chat, name, today()) == pytest.approx(kcal)
+
+
+@then(P('the diary has "{name:Q}" at {kcal:g} kcal {days:d} days ago'))
+def then_diary_kcal_ago(chat, name, kcal, days):
+    assert _kcal_on(chat, name, today() - timedelta(days=days)) == pytest.approx(kcal)
 
 
 @then(P('in the app "{name:Q}" no longer needs review'))
