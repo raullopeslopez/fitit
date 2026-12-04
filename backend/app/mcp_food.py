@@ -2,7 +2,7 @@
 
 Ninguna regla vive aquí. Leer un día es `get_food_day`, buscar es `search_foods`,
 casar un nombre con tus alimentos y decidir cuánto es lo mismo que hace la voz
-(`voice.voice_lines`), apuntar es `new_entry` + `add_entries` del diario, y
+(`voice.choose_food`, con la marca delante), apuntar es `new_entry` + `add_entries` del diario, y
 deshacer es `remove_entry`, que también devuelve el plan a como estaba. Lo único
 propio del MCP es quién puede escribir, que una llamada repetida no escriba dos
 veces y el registro de mejoras.
@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -26,7 +26,7 @@ from .dish_draft import candidate_foods
 from .models import Food, LogEntry, McpFeedback, McpOperation, User, visible_foods
 from .naming import fold_exercise_name
 from .food_day import read_food_day
-from .nutrition import restante
+from .nutrition import food_log_date, restante
 from .routers.food_log import (
     add_entries,
     habits_for,
@@ -38,9 +38,12 @@ from .routers.targets import read_target
 from .serialization import to_entry_out
 from .routers.foods import search_foods
 from .schemas import MealSlot
-from .voice import Heard, line_amount, voice_lines
+from .ingredient_match import match_ingredient
+from .voice import SUPERMERCADO, Heard, choose_food, line_amount
 
-ToolName = Literal["get_day", "search_foods", "log_food", "undo_entries", "report_feedback"]
+ToolName = Literal[
+    "get_day", "search_foods", "preview_food", "log_food", "undo_entries", "report_feedback"
+]
 SEARCH_RESULTS = 10
 # Lo evaluado (rechazado, duplicado, hecho) se borra a los 90 días de cerrarse.
 # Lo que nadie ha mirado todavía se queda: no se pierde una queja sin leer.
@@ -50,6 +53,15 @@ OPEN = ("new", "accepted")
 # Lo que un chat ya apuntó, en sus manos: se acota para que un fallo de bucle
 # no apunte una semana de comidas en una llamada.
 MAX_ITEMS = 20
+# Contar el día a toro pasado es lo normal; una semana atrás basta, y un día
+# que no ha llegado no se apunta.
+MAX_DAYS_BACK = 7
+# La cadena dicha, por su marca blanca: «de Mercadona» es Hacendado. Una marca
+# que no está aquí se busca tal cual.
+CHAIN_BRANDS = {
+    "mercadona": ("hacendado",),
+    "alcampo": ("auchan", "alcampo"),
+}
 
 
 class McpRefused(ValueError):
@@ -108,6 +120,7 @@ class FoodsFound(BaseModel):
 class Candidate(BaseModel):
     id: int
     name: str
+    brand: str | None = None
 
 
 class Unresolved(BaseModel):
@@ -122,9 +135,42 @@ class Unresolved(BaseModel):
     candidates: list[Candidate] = []
 
 
+class DaySoFar(BaseModel):
+    """Cómo va el día con lo apuntado (o, en una vista previa, con lo que se
+    apuntaría). `null` es desconocido, nunca cero."""
+
+    date: date
+    kcal: float | None
+    protein: float | None
+    target_kcal: float | None
+    remaining_kcal: float | None
+
+
 class LogResult(BaseModel):
     logged: list[EntryOut]
     unresolved: list[Unresolved]
+    day: DaySoFar | None = None
+
+
+class PreviewLine(BaseModel):
+    """Lo que se apuntaría, con las cifras de Fitit. Para apuntarlo tal cual,
+    `log_food` con este `food_id` y estos `grams`."""
+
+    food_id: int
+    food: str
+    brand: str | None
+    grams: float
+    meal: str | None
+    kcal: float | None
+    protein: float | None
+    fat: float | None
+    carbs: float | None
+
+
+class Preview(BaseModel):
+    lines: list[PreviewLine]
+    unresolved: list[Unresolved]
+    day: DaySoFar
 
 
 class UndoResult(BaseModel):
@@ -147,6 +193,13 @@ class ItemIn(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=80)
     food_id: int | None = None
+    brand: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=60,
+        description="The brand or supermarket as the user said it (Hacendado, Mercadona, "
+        "Danone), kept out of `name`. Omit it if the user did not say one.",
+    )
     grams: float | None = Field(default=None, gt=0, le=5000)
     pieces: float | None = Field(default=None, gt=0, le=50)
 
@@ -232,6 +285,91 @@ async def find_foods(session: AsyncSession, user_id: int, text: str) -> FoodsFou
     )
 
 
+def moment_for(day: date | None, now: datetime) -> datetime:
+    """El instante con el que se apunta: ahora para hoy, el mediodía de otro día.
+
+    Sólo de `MAX_DAYS_BACK` días atrás a hoy: lo que se cuenta tarde entra en su
+    día, y un día que no ha llegado no se apunta."""
+    today = food_log_date(now)
+    if day is None or day == today:
+        return now
+    if not today - timedelta(days=MAX_DAYS_BACK) <= day < today:
+        raise McpRefused(
+            f"can only log from {MAX_DAYS_BACK} days ago to today ({today.isoformat()})"
+        )
+    return datetime.combine(day, time(12), tzinfo=now.tzinfo)
+
+
+def _plus(total: float | None, values) -> float | None:
+    """Suma que no convierte lo desconocido en cero (`NULL` no es `0`)."""
+    for value in values:
+        if total is None or value is None:
+            return None
+        total += value
+    return total
+
+
+async def day_so_far(session: AsyncSession, user_id: int, day: date, extra=()) -> DaySoFar:
+    """El día como lo lee `get_day`, más las líneas de `extra` (una vista previa)."""
+    read = await read_day(session, user_id, day)
+
+    def base(nutrient):
+        total = read.totals.get(nutrient)
+        return 0.0 if total is None and read.status == "empty" else total
+
+    kcal = _plus(base("kcal"), [line.kcal for line in extra])
+    protein = _plus(base("protein"), [line.protein for line in extra])
+    return DaySoFar(
+        date=day,
+        kcal=kcal,
+        protein=protein,
+        target_kcal=read.target_kcal,
+        remaining_kcal=restante(read.target_kcal, kcal),
+    )
+
+
+async def preview_items(
+    session: AsyncSession,
+    user_id: int,
+    items: list[ItemIn],
+    meal_slot: MealSlot | None,
+    moment: datetime,
+) -> Preview:
+    """Lo que `log_food` apuntaría con estos mismos datos, sin escribir nada.
+
+    Es el mismo `_resolve` y el mismo pesado (`new_entry`, sin añadirla a la
+    sesión): lo que el chat anuncia es lo que luego entra en el diario."""
+    # Leer no escribe: las señales de lo que no se resolvió las deja `log_food`.
+    resolved, unresolved, _ = await _resolve(session, user_id, items)
+    lines = []
+    for food, grams, measure, count in resolved:
+        entry = new_entry(
+            food,
+            grams,
+            user_id=user_id,
+            moment=moment,
+            meal_slot=meal_slot,
+            entry_source="mcp",
+            measure=measure,
+            measure_count=count,
+        )
+        lines.append(
+            PreviewLine(
+                food_id=food.id,
+                food=food.name,
+                brand=food.brand,
+                grams=grams,
+                meal=meal_slot,
+                kcal=entry.kcal,
+                protein=entry.protein,
+                fat=entry.fat,
+                carbs=entry.carbs,
+            )
+        )
+    day = await day_so_far(session, user_id, food_log_date(moment), lines)
+    return Preview(lines=lines, unresolved=unresolved, day=day)
+
+
 # --- Escribir una vez -----------------------------------------------------------
 
 
@@ -303,8 +441,9 @@ async def log_items(
     items: list[ItemIn],
     meal_slot: MealSlot | None,
     moment: datetime,
+    day: date | None = None,
 ) -> LogResult:
-    payload = {"items": [i.model_dump() for i in items], "meal_slot": meal_slot}
+    payload = {"items": [i.model_dump() for i in items], "meal_slot": meal_slot, "day": day}
 
     async def work(operation: McpOperation) -> LogResult:
         resolved, unresolved, no_portion = await _resolve(session, user_id, items)
@@ -343,7 +482,11 @@ async def log_items(
                 intent="log a food by name",
                 detail=detail,
             )
-        return LogResult(logged=[_entry_from_row(e) for e in entries], unresolved=unresolved)
+        return LogResult(
+            logged=[_entry_from_row(e) for e in entries],
+            unresolved=unresolved,
+            day=await day_so_far(session, user_id, food_log_date(moment)),
+        )
 
     return await _once(
         session, user_id, client_id, "log_food", request_id, payload, work, LogResult
@@ -389,22 +532,19 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
             heard = Heard(text=text, name=food.name, quantity=heard.quantity, unit=heard.unit)
             amount = line_amount(heard, food, user_id, habits.get(food.id))
         else:
-            line = voice_lines([heard], by_name, user_id, habits)[0]
-            if line.status != "chosen":
+            status, food, candidates = _pick(item, by_name, user_id, habits)
+            if food is None:
                 unresolved.append(
                     Unresolved(
                         text=text,
-                        status=line.status,
-                        candidates=[Candidate(id=f.id, name=f.name) for f in line.candidates],
+                        status=status,
+                        candidates=[
+                            Candidate(id=f.id, name=f.name, brand=f.brand) for f in candidates
+                        ],
                     )
                 )
                 continue
-            food = line.food
-            amount = {
-                "grams": line.grams,
-                "measure": line.measure,
-                "measure_count": line.measure_count,
-            }
+            amount = line_amount(heard, food, user_id, habits.get(food.id))
         if amount.get("grams") is None:
             unresolved.append(Unresolved(text=text, status="needs_amount"))
             if item.pieces is not None:
@@ -412,6 +552,47 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
             continue
         resolved.append((food, amount["grams"], amount.get("measure"), amount.get("measure_count")))
     return resolved, unresolved, no_portion
+
+
+def _brand_terms(brand: str) -> tuple[str, ...]:
+    folded = fold_exercise_name(brand)
+    return CHAIN_BRANDS.get(folded, (folded,))
+
+
+def _pick(item: ItemIn, foods: list[Food], user_id: int, habits) -> tuple:
+    """Qué alimento, como la voz (`choose_food`), con la marca delante.
+
+    La marca dicha manda, y si no hay ninguno de esa marca no se cambia por
+    otro: vuelve `missing` con los que sí hay. Sin marca, si la voz duda entre
+    varios, gana uno claro de tu súper (`SUPERMERCADO`: Hacendado, Eroski).
+    """
+    if item.brand:
+        terms = _brand_terms(item.brand)
+        branded = [f for f in foods if any(t in (f.brand_folded or "") for t in terms)]
+        status, food, candidates = choose_food(item.name, branded, user_id, habits)
+        if status == "missing":
+            _, other, others = choose_food(item.name, foods, user_id, habits)
+            return "missing", None, others or ([other] if other else [])
+        if status == "ambiguous":
+            return _clear(item.name, candidates) or (status, food, candidates)
+        return status, food, candidates
+    status, food, candidates = choose_food(item.name, foods, user_id, habits)
+    if status == "ambiguous":
+        super_hits = [f for f in candidates if (f.brand_folded or "") in SUPERMERCADO]
+        return _clear(item.name, super_hits) or (status, food, candidates)
+    return status, food, candidates
+
+
+def _clear(name: str, foods: list[Food]) -> tuple | None:
+    """Uno claro entre estos (ya acotados por marca o por súper), o `None`."""
+    if len(foods) == 1:
+        return "chosen", foods[0], foods
+    if foods:
+        match = match_ingredient(name, foods)
+        if match.status == "chosen":
+            best = next(f for f in foods if f.id == match.food_id)
+            return "chosen", best, [best]
+    return None
 
 
 # --- Deshacer -------------------------------------------------------------------

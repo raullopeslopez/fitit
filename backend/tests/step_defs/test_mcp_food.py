@@ -56,7 +56,7 @@ ORIGIN = "https://fitit.test"
 RESOURCE = ORIGIN + "/mcp"
 ISSUER = "https://issuer.test/neondb/auth"
 SUBJECT = "neon-me"
-SLOTS = {"breakfast": "desayuno"}
+SLOTS = {"breakfast": "desayuno", "dinner": "cena"}
 
 
 def today() -> date:
@@ -400,17 +400,24 @@ def when_list_tools(chat):
     chat.result = chat.rpc("tools/list", {})
 
 
-@then("get_day and search_foods are marked read-only")
+@then("get_day, search_foods and preview_food are marked read-only")
 def then_read_only(chat):
     tools = {t["name"]: t for t in chat.result["tools"]}
-    for name in ("get_day", "search_foods"):
+    for name in ("get_day", "search_foods", "preview_food"):
         assert tools[name]["annotations"]["readOnlyHint"] is True
 
 
 @then("log_food and report_feedback are marked as writing, undo_entries as destructive")
 def then_writing(chat):
     tools = {t["name"]: t["annotations"] for t in chat.result["tools"]}
-    assert set(tools) == {"get_day", "search_foods", "log_food", "undo_entries", "report_feedback"}
+    assert set(tools) == {
+        "get_day",
+        "search_foods",
+        "preview_food",
+        "log_food",
+        "undo_entries",
+        "report_feedback",
+    }
     for name in ("log_food", "report_feedback"):
         assert tools[name]["readOnlyHint"] is False
         assert tools[name]["destructiveHint"] is False
@@ -865,3 +872,131 @@ def when_undo_each(chat):
     for entry_id in chat.logged_ids:
         chat.undo([entry_id])
         assert chat.content()["undone"] == [entry_id]
+
+
+# --- Daily use --------------------------------------------------------------------
+
+
+@when("the chat connects")
+def when_connects(chat):
+    chat.result = chat.rpc(
+        "initialize",
+        {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"},
+        },
+    )
+
+
+@then("Fitit tells it to announce what it will log before logging")
+def then_announce(chat):
+    instructions = chat.result["instructions"]
+    assert "preview_food" in instructions
+    assert "announce" in instructions.lower()
+
+
+@then("to keep its replies short enough to be heard")
+def then_short(chat):
+    assert "heard" in chat.result["instructions"]
+
+
+@when(P('the chat previews {grams:g} g of "{name:Q}" for breakfast'))
+def when_preview(chat, grams, name):
+    chat.call("preview_food", items=[{"name": name, "grams": grams}], meal_slot="desayuno")
+
+
+@then(P('the preview has {grams:g} g of "{name:Q}" for breakfast, {kcal:g} kcal, with its food id'))
+def then_preview_line(chat, grams, name, kcal):
+    (line,) = chat.content()["lines"]
+    assert (line["food"], line["grams"], line["meal"]) == (name, grams, "desayuno")
+    assert line["kcal"] == pytest.approx(kcal)
+    assert line["food_id"] == chat.foods[name]["id"]
+
+
+def _day_so_far(chat, kcal, left):
+    day = chat.content()["day"]
+    assert day["date"] == today().isoformat()
+    assert day["kcal"] == pytest.approx(kcal)
+    assert day["remaining_kcal"] == pytest.approx(left)
+
+
+@then(P("with it today would total {kcal:g} kcal, {left:g} kcal left"))
+def then_preview_day(chat, kcal, left):
+    _day_so_far(chat, kcal, left)
+
+
+@then(P("the chat is told today totals {kcal:g} kcal, {left:g} kcal left"))
+def then_logged_day(chat, kcal, left):
+    _day_so_far(chat, kcal, left)
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}" for {slot} {days:d} day ago'))
+def when_log_past(chat, grams, name, slot, days):
+    chat.call(
+        "log_food",
+        request_id=uuid.uuid4().hex,
+        items=[{"name": name, "grams": grams}],
+        meal_slot=SLOTS[slot],
+        day=(today() - timedelta(days=days)).isoformat(),
+    )
+
+
+@then(P('the diary has {grams:g} g of "{name:Q}" for {slot} {days:d} day ago'))
+def then_diary_past(chat, grams, name, slot, days):
+    (entry,) = chat.entries()
+    assert (entry.food_name_snapshot, entry.grams, entry.meal_slot) == (name, grams, SLOTS[slot])
+    assert entry.log_date == today() - timedelta(days=days)
+
+
+@then(P("the chat is told it can only log from {days:d} days ago to today"))
+def then_day_refused(chat, days):
+    assert f"from {days} days ago to today" in chat.error()
+
+
+@given(P('catalogue foods "{name:Q}" from "{first:Q}" and from "{second:Q}"'))
+def given_branded(chat, name, first, second):
+    async def add(session):
+        for brand in (first, second):
+            session.add(
+                Food(
+                    user_id=None,
+                    name=name,
+                    name_folded=fold_exercise_name(name),
+                    brand=brand,
+                    brand_folded=fold_exercise_name(brand),
+                    source="off",
+                    source_ref=f"ean-{brand}",
+                    kcal_100g=46,
+                )
+            )
+
+    chat.db(add)
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}" of the brand "{brand:Q}"'))
+def when_log_brand(chat, grams, name, brand):
+    chat.log([{"name": name, "brand": brand, "grams": grams}])
+
+
+@then(P('the diary has {grams:g} g of the "{brand:Q}" one'))
+def then_diary_brand(chat, grams, brand):
+    (entry,) = chat.entries()
+    assert entry.grams == grams
+
+    async def brand_of(session):
+        return (await session.get(Food, entry.food_id)).brand
+
+    assert chat.db(brand_of) == brand
+
+
+@then(P('nothing is logged and "{text:Q}" comes back as missing'))
+def then_nothing_missing(chat, text):
+    assert chat.entries() == []
+    assert _unresolved(chat, text)["status"] == "missing"
+
+
+@then(P('its candidates say their brands "{first:Q}" and "{second:Q}"'))
+def then_candidate_brands(chat, first, second):
+    (line,) = chat.content()["unresolved"]
+    assert {c["brand"] for c in line["candidates"]} == {first, second}

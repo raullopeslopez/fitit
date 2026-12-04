@@ -45,6 +45,7 @@ from .mcp_food import (
     ItemIn,
     LogResult,
     McpRefused,
+    Preview,
     ToolName,
     UndoResult,
 )
@@ -73,6 +74,32 @@ RequestId = Annotated[
         description="A fresh id per request (e.g. a UUID). Repeat it only to retry the "
         "same call after a lost reply: Fitit then answers the same without writing twice.",
     ),
+]
+
+
+# Lo que el cliente carga al conectar: cómo se trabaja con Fitit en el día a
+# día (docs/mcp-diseno.md §8). Va en inglés, como las herramientas; el chat
+# contesta en el idioma del usuario.
+INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you, in their own words, what they ate, often by voice, and you log it.
+
+1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"). Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
+2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. Then log it with log_food, using each line's food_id and grams from the preview.
+3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food, an amount you had to estimate, or undoing entries. Then ask first.
+4. Never invent foods or nutrition figures. If Fitit needs an amount, ask for it, or estimate a usual portion in grams and say clearly that it is an estimate.
+5. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
+6. When Fitit cannot do what the user wanted, leave a note with report_feedback.
+"""
+
+Day = Annotated[
+    date | None,
+    Field(
+        description="The food day (YYYY-MM-DD) it was eaten, from 7 days ago to today. "
+        "Omit for today."
+    ),
+]
+Slot = Annotated[
+    MealSlot | None,
+    Field(description="desayuno (breakfast), comida (lunch), cena (dinner) or snack"),
 ]
 
 
@@ -139,6 +166,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
 
     server = FastMCP(
         "Fitit",
+        instructions=INSTRUCTIONS,
         token_verifier=NeonVerifier(issuer, resource),
         stateless_http=True,
         json_response=True,
@@ -239,30 +267,43 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             user_id, _ = await caller.reader(session)
             return await mcp_food.find_foods(session, user_id, text)
 
+    Items = Annotated[list[ItemIn], Field(min_length=1, max_length=mcp_food.MAX_ITEMS)]
+
+    @server.tool(annotations=READS)
+    async def preview_food(items: Items, meal_slot: Slot = None, day: Day = None) -> Preview:
+        """See what log_food would log, with Fitit's numbers, without logging anything.
+
+        Same matching and weighing as log_food: each line has the food_id, brand,
+        grams and nutrients it would log, and `day` says how the day would stand.
+        Announce this to the user, then log it with log_food (food_id + grams).
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            moment = mcp_food.moment_for(day, now_in_diary())
+            return await mcp_food.preview_items(session, user_id, items, meal_slot, moment)
+
     @server.tool(
         annotations=ToolAnnotations(
             readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
         )
     )
     async def log_food(
-        request_id: RequestId,
-        items: Annotated[list[ItemIn], Field(min_length=1, max_length=mcp_food.MAX_ITEMS)],
-        meal_slot: Annotated[
-            MealSlot | None,
-            Field(description="desayuno (breakfast), comida (lunch), cena (dinner) or snack"),
-        ] = None,
+        request_id: RequestId, items: Items, meal_slot: Slot = None, day: Day = None
     ) -> LogResult:
-        """Log what was eaten now, each item by name or food_id, with grams or pieces.
+        """Log what was eaten, each item by name or food_id, with grams or pieces.
 
-        Fitit matches names against the user's foods (habits first) and weighs
-        them. Items it resolves are logged; the rest come back in `unresolved`:
-        pick a candidate and call again with its food_id, or give an amount.
-        It never creates foods. Returns the ids of the logged entries, for undo.
+        Fitit matches names against the user's foods (habits first, then the
+        brand said, then the user's supermarket) and weighs them. Items it
+        resolves are logged; the rest come back in `unresolved`: pick a
+        candidate and call again with its food_id, or give an amount. It never
+        creates foods. Returns the ids of the logged entries, for undo, and how
+        the day stands.
         """
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
+            moment = mcp_food.moment_for(day, now_in_diary())
             return await mcp_food.log_items(
-                session, user_id, client_id, request_id, items, meal_slot, now_in_diary()
+                session, user_id, client_id, request_id, items, meal_slot, moment, day
             )
 
     @server.tool(

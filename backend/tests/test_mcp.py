@@ -141,6 +141,7 @@ def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
     assert sorted(t["name"] for t in tools) == [
         "get_day",
         "log_food",
+        "preview_food",
         "report_feedback",
         "search_foods",
         "undo_entries",

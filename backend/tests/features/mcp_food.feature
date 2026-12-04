@@ -63,7 +63,7 @@ Feature: Food from any AI chat (MCP)
 
   Scenario: Every tool says whether it reads or writes
     When the chat lists the tools
-    Then get_day and search_foods are marked read-only
+    Then get_day, search_foods and preview_food are marked read-only
     And log_food and report_feedback are marked as writing, undo_entries as destructive
 
   # --- Writing is granted per client -----------------------------------------
@@ -247,3 +247,72 @@ Feature: Food from any AI chat (MCP)
     Given a gap rejected 91 days ago and a gap still new from 200 days ago
     When the chat reports any note
     Then the rejected gap is gone and the new one is kept
+
+  # --- Daily use: I tell the chat what I ate, it says what it will log ----------
+  # docs/mcp-diseno.md §8. The chat announces before it writes, with Fitit's own
+  # numbers: what it says and what lands in the diary cannot differ.
+
+  Scenario: On connecting, the chat learns how to work with Fitit
+    When the chat connects
+    Then Fitit tells it to announce what it will log before logging
+    And to keep its replies short enough to be heard
+
+  Scenario: A preview says what would be logged, with Fitit's numbers, and writes nothing
+    Given my kcal target is 2000 and today's target has not been frozen yet
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat previews 200 g of "Leche" for breakfast
+    Then the preview has 200 g of "Leche" for breakfast, 98 kcal, with its food id
+    And with it today would total 98 kcal, 1902 kcal left
+    And nothing is logged
+
+  Scenario: After logging, the chat hears how the day stands
+    Given writing is granted to client "claude"
+    And my kcal target is 2000 and today's target has not been frozen yet
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" for breakfast
+    Then the chat is told today totals 98 kcal, 1902 kcal left
+
+  Scenario: A meal told later lands on its own day
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" for dinner 1 day ago
+    Then the diary has 200 g of "Leche" for dinner 1 day ago
+
+  Scenario Outline: The chat cannot log a day that has not come, or one too far back
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" for dinner <days> day ago
+    Then the chat is told it can only log from 7 days ago to today
+    And nothing is logged
+
+    Examples:
+      | days |
+      | -1   |
+      | 8    |
+
+  # --- Brands: Mercadona first, any brand when I say it -------------------------
+
+  Scenario: The brand I say picks that product
+    Given writing is granted to client "claude"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat logs 250 g of "queso fresco batido" of the brand "Pastoret"
+    Then the diary has 250 g of the "Pastoret" one
+
+  Scenario: A supermarket stands for its own brand
+    Given writing is granted to client "claude"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat logs 250 g of "queso fresco batido" of the brand "Mercadona"
+    Then the diary has 250 g of the "Hacendado" one
+
+  Scenario: Without a brand, my supermarket breaks the tie
+    Given writing is granted to client "claude"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat logs 250 g of "queso fresco batido"
+    Then the diary has 250 g of the "Hacendado" one
+
+  Scenario: A brand not on record is not swapped for another
+    Given writing is granted to client "claude"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat logs 250 g of "queso fresco batido" of the brand "Danone"
+    Then nothing is logged and "queso fresco batido" comes back as missing
+    And its candidates say their brands "Hacendado" and "Pastoret"

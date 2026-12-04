@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   una nota (`report_feedback`) y el servidor anota solo los alimentos que no encontró y las piezas
   de alimentos sin peso por pieza, en `mcp_feedback`: un mismo fallo repetido es un incidente, y lo evaluado se borra a los 90 días.
   Sustituye a `get_daily_calories`.
+- **Contarle al chat lo que has comido.** El chat anuncia lo que va a apuntar con las cifras de
+  Fitit (`preview_food`, que no escribe nada) y lo apunta; sólo espera tu «vale» si hay algo que
+  decidir. Al conectar recibe cómo trabajar con Fitit (instrucciones del servidor). Se puede apuntar
+  otro día (de 7 días atrás a hoy) y cada respuesta dice cómo va el día y lo que queda. La marca
+  manda si la dices («de Mercadona» es Hacendado, y una que no hay no se cambia por otra); sin
+  marca, si duda, gana tu súper.
 
 ### Changed
 - **APK 0.47.0: Entreno primero.** (#366–#373) Hoy abre con la banda de entreno los días que toca,
