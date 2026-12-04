@@ -71,7 +71,7 @@ def issue(key, **overrides):
     return jwt.encode(claims | overrides, key, algorithm="EdDSA", headers={"kid": "test"})
 
 
-def rpc(client, token=None, method="tools/call", tool="get_current_user"):
+def rpc(client, token=None, method="tools/call", tool="get_day"):
     headers = {"Accept": "application/json, text/event-stream"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -110,7 +110,11 @@ def link(sessionmaker, subject, entries_kcal, issuer=ISSUER):
 
 
 def calories(client, key, subject):
-    return rpc(client, issue(key, sub=subject), tool="get_daily_calories").json()["result"]
+    return rpc(client, issue(key, sub=subject), tool="get_day").json()["result"]
+
+
+def consumed(result):
+    return result["structuredContent"]["totals"]["kcal"]
 
 
 # --- descubrimiento y credenciales ------------------------------------------
@@ -128,10 +132,17 @@ def test_without_a_token_it_points_to_the_resource_metadata(client):
     assert metadata["scopes_supported"] == ["openid"]
 
 
-def test_it_lists_both_tools_without_parameters(client, signing_key):
+def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
     tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
-    assert sorted(t["name"] for t in tools) == ["get_current_user", "get_daily_calories"]
-    assert all(t["inputSchema"]["properties"] == {} for t in tools)
+    assert sorted(t["name"] for t in tools) == [
+        "get_day",
+        "log_food",
+        "report_feedback",
+        "search_foods",
+        "undo_entries",
+    ]
+    # Para cualquier cliente: cada herramienta se explica sola.
+    assert all(t["description"] for t in tools)
 
 
 @pytest.mark.parametrize(
@@ -157,16 +168,18 @@ def test_a_token_without_the_required_scope_is_forbidden(client, signing_key):
     assert rpc(client, issue(signing_key, scope="profile")).status_code == 403
 
 
-def test_concurrent_calls_keep_each_identity(client, signing_key):
+def test_concurrent_calls_keep_each_identity(client, signing_key, sessionmaker):
+    link(sessionmaker, "neon-a", [100.0])
+    link(sessionmaker, "neon-b", [200.0])
     subjects = ["neon-a", "neon-b"] * 3
 
     def identify(sub):
         result = rpc(client, issue(signing_key, sub=sub)).json()["result"]
         assert not result["isError"]
-        return result["structuredContent"]["sub"]
+        return consumed(result)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert list(pool.map(identify, subjects)) == subjects
+        assert list(pool.map(identify, subjects)) == [100.0, 200.0] * 3
 
 
 # --- el diario --------------------------------------------------------------
@@ -178,33 +191,33 @@ def test_it_reads_todays_calories_from_the_linked_diary(client, signing_key, ses
     result = calories(client, signing_key, "neon-a")
 
     assert not result["isError"]
-    assert result["structuredContent"]["consumed_kcal"] == 98.0
+    assert consumed(result) == 98.0
     assert result["structuredContent"]["status"] == "complete"
 
 
 @pytest.mark.parametrize(
-    ("kcal", "consumed", "status"),
+    ("kcal", "kcal_total", "status"),
     # Ni un día vacío ni uno con un alimento sin kcal suman 0: `NULL` no es `0`.
     [([], None, "empty"), ([250.0, None], None, "incomplete")],
     ids=["no-entries", "unknown-kcal"],
 )
 def test_the_status_says_how_much_of_the_day_is_known(
-    client, signing_key, sessionmaker, kcal, consumed, status
+    client, signing_key, sessionmaker, kcal, kcal_total, status
 ):
     link(sessionmaker, "neon-a", kcal)
 
-    content = calories(client, signing_key, "neon-a")["structuredContent"]
+    result = calories(client, signing_key, "neon-a")
 
-    assert content["consumed_kcal"] == consumed
-    assert content["status"] == status
+    assert consumed(result) == kcal_total
+    assert result["structuredContent"]["status"] == status
 
 
 def test_each_account_sees_only_its_own_diary(client, signing_key, sessionmaker):
     link(sessionmaker, "neon-a", [98.0])
     link(sessionmaker, "neon-b", [500.0, 20.0])
 
-    assert calories(client, signing_key, "neon-a")["structuredContent"]["consumed_kcal"] == 98.0
-    assert calories(client, signing_key, "neon-b")["structuredContent"]["consumed_kcal"] == 520.0
+    assert consumed(calories(client, signing_key, "neon-a")) == 98.0
+    assert consumed(calories(client, signing_key, "neon-b")) == 520.0
 
 
 @pytest.mark.parametrize(
@@ -233,11 +246,12 @@ def test_the_api_and_the_auth_pages_are_still_served(client):
     assert page.headers["x-frame-options"] == "DENY"
 
 
-def test_the_consent_page_says_what_claude_may_read(client):
-    # Neon no admite permisos propios: lo que se concede lo dice esta página.
+def test_the_consent_page_says_what_the_chat_may_do(client):
+    # Neon no admite permisos propios: lo que se concede lo dice esta página. Escribir
+    # es aparte, por cliente (`mcp_write_grants`), y la página lo avisa.
     page = client.get("/consent").text
-    assert "leer las calorías de tu diario" in page
-    assert "No podrá cambiar nada" in page
+    assert "podrá leer tu diario de comidas" in page
+    assert "Sólo podrá apuntar comidas si das permiso de escritura a este chat" in page
 
 
 def test_without_neon_auth_there_is_no_mcp(sessionmaker):

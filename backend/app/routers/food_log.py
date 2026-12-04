@@ -105,13 +105,13 @@ async def log_food(
     )
     session.add(entry)
     await session.flush()
-    await _responder_al_plan(session, user_id, entry)
+    await responder_al_plan(session, user_id, entry)
     await session.commit()
     await session.refresh(entry)
     return to_entry_out(entry)
 
 
-async def _responder_al_plan(session: AsyncSession, user_id: int, entry: LogEntry) -> None:
+async def responder_al_plan(session: AsyncSession, user_id: int, entry: LogEntry) -> None:
     """Apuntar algo en una comida del plan que no tenía respuesta la responde.
 
     Una sola fuente (reorganización Comida/Plan, 17 oct): en prod el diario se
@@ -284,7 +284,7 @@ async def _voice_out(session: AsyncSession, user_id: int, crudo, note, **campos)
         return VoiceOut(transcript=transcript, refusal="unreadable")
 
     foods = await candidate_foods(session, user_id, [h.name for h in heard])
-    habits = await _habits(session, user_id, [f.id for f in foods])
+    habits = await habits_for(session, user_id, [f.id for f in foods])
     lines = voice_lines(heard, foods, user_id, habits)
     note(
         "ok",
@@ -313,7 +313,7 @@ async def _voice_out(session: AsyncSession, user_id: int, crudo, note, **campos)
     )
 
 
-async def _habits(session: AsyncSession, user_id: int, food_ids: list[int]) -> dict[int, Habit]:
+async def habits_for(session: AsyncSession, user_id: int, food_ids: list[int]) -> dict[int, Habit]:
     """Lo que repites de estos alimentos, con la ventana y la moda de `/frequent`:
     lo que la voz elige sola tiene que ser lo mismo que los frecuentes ofrecen."""
     if not food_ids:
@@ -361,37 +361,66 @@ async def log_batch(
         raise HTTPException(status_code=404, detail="food not found")
 
     moment = payload.logged_at or datetime.now(UTC)
-    stamp = moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC)
-    entries = []
-    for item in payload.entries:
-        food = foods[item.food_id]
-        grams = gramos_de_medida(item.measure, item.quantity) if item.measure else item.grams
-        computed, edible = _pesar(food, grams, False)
-        entries.append(
-            LogEntry(
-                user_id=user_id,
-                logged_at=stamp,
-                log_date=food_log_date(moment),
-                meal_slot=payload.meal_slot,
-                food_id=food.id,
-                food_name_snapshot=food.name,
-                grams=grams,
-                edible_grams=edible,
-                nutrients_json=dump_nutrients(computed.pop("nutrients")),
-                entry_source="estimated" if item.estimated else "voice",
-                measure=item.measure,
-                measure_count=item.quantity if item.measure else None,
-                **computed,
-            )
+    entries = [
+        new_entry(
+            foods[item.food_id],
+            gramos_de_medida(item.measure, item.quantity) if item.measure else item.grams,
+            user_id=user_id,
+            moment=moment,
+            meal_slot=payload.meal_slot,
+            entry_source="estimated" if item.estimated else "voice",
+            measure=item.measure,
+            measure_count=item.quantity if item.measure else None,
         )
-    session.add_all(entries)
-    await session.flush()
-    if entries:
-        await _responder_al_plan(session, user_id, entries[0])
+        for item in payload.entries
+    ]
+    await add_entries(session, user_id, entries)
     await session.commit()
     for entry in entries:
         await session.refresh(entry)
     return [to_entry_out(e) for e in entries]
+
+
+def new_entry(
+    food: Food,
+    grams: float,
+    *,
+    user_id: int,
+    moment: datetime,
+    meal_slot: str | None,
+    entry_source: str,
+    measure: str | None = None,
+    measure_count: float | None = None,
+) -> LogEntry:
+    """Una entrada del diario con las cifras congeladas de `food`, sin hueso.
+
+    La comparten el lote de la voz y el MCP: el día sale del reloj de `moment`
+    (`food_log_date`) y se guarda en UTC, como en `log_food`.
+    """
+    computed, edible = _pesar(food, grams, False)
+    return LogEntry(
+        user_id=user_id,
+        logged_at=moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC),
+        log_date=food_log_date(moment),
+        meal_slot=meal_slot,
+        food_id=food.id,
+        food_name_snapshot=food.name,
+        grams=grams,
+        edible_grams=edible,
+        nutrients_json=dump_nutrients(computed.pop("nutrients")),
+        entry_source=entry_source,
+        measure=measure,
+        measure_count=measure_count,
+        **computed,
+    )
+
+
+async def add_entries(session: AsyncSession, user_id: int, entries: list[LogEntry]) -> None:
+    """Las añade y el plan se entera (van todas a la misma comida). Sin commit."""
+    session.add_all(entries)
+    await session.flush()
+    if entries:
+        await responder_al_plan(session, user_id, entries[0])
 
 
 # Lo que se contesta cuando se pesa con hueso un alimento del que no se sabe si
@@ -680,6 +709,13 @@ async def delete_entry(
     detrás. Se hace aquí y no confiando en la base: SQLite ni lo vacía.
     """
     entry = await _load_entry(session, entry_id, user_id)
+    await remove_entry(session, entry, user_id)
+    await session.commit()
+
+
+async def remove_entry(session: AsyncSession, entry: LogEntry, user_id: int) -> None:
+    """Borra la entrada y deshace lo que hizo en el plan (ver `delete_entry`).
+    La comparte el «deshacer» del MCP. Sin commit."""
     enlazadas = (
         await session.execute(select(PlanEntry).where(PlanEntry.log_entry_id == entry.id))
     ).scalars().all()
@@ -704,7 +740,7 @@ async def delete_entry(
         if hermana is None:
             fila.status = None
     await session.delete(entry)
-    await session.commit()
+    await session.flush()
 
 
 async def _load_entry(session: AsyncSession, entry_id: int, user_id: int) -> LogEntry:

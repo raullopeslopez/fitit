@@ -4,8 +4,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.models import Base, ExternalIdentity, User
-from scripts.link_identity import LinkRefused, link_identity
+from app.models import Base, ExternalIdentity, McpWriteGrant, User
+from scripts.link_identity import LinkRefused, grant_write, link_identity, revoke_write
 
 ISSUER = "https://issuer.test/auth"
 
@@ -62,3 +62,42 @@ async def test_it_refuses_to_move_an_existing_link(session, subject, username):
         await link_identity(session, issuer=ISSUER, subject=subject, username=username)
 
     assert len(await _links(session)) == 1
+
+
+# --- El permiso de escritura, por cliente ----------------------------------------
+
+
+async def _grants(session):
+    return (await session.execute(select(McpWriteGrant.subject, McpWriteGrant.client_id))).all()
+
+
+async def test_writing_is_granted_to_one_client_of_a_link_and_is_idempotent(session):
+    session.add(User(username="raul"))
+    await session.commit()
+    await link_identity(session, issuer=ISSUER, subject="neon-a", username="raul")
+
+    first = await grant_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
+    again = await grant_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
+
+    assert (first, again) == ("write granted", "already granted")
+    assert await _grants(session) == [("neon-a", "claude")]
+
+
+async def test_writing_is_not_granted_to_an_account_without_a_link(session):
+    with pytest.raises(LinkRefused):
+        await grant_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
+    assert await _grants(session) == []
+
+
+async def test_revoking_removes_only_that_client(session):
+    session.add(User(username="raul"))
+    await session.commit()
+    await link_identity(session, issuer=ISSUER, subject="neon-a", username="raul")
+    for client_id in ("claude", "chatgpt"):
+        await grant_write(session, issuer=ISSUER, subject="neon-a", client_id=client_id)
+
+    first = await revoke_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
+    again = await revoke_write(session, issuer=ISSUER, subject="neon-a", client_id="claude")
+
+    assert (first, again) == ("write revoked", "was not granted")
+    assert await _grants(session) == [("neon-a", "chatgpt")]

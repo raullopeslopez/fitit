@@ -1,0 +1,496 @@
+"""La comida desde un chat (MCP), fase 1 de `docs/mcp-diseno.md`.
+
+Ninguna regla vive aquí. Leer un día es `get_food_day`, buscar es `search_foods`,
+casar un nombre con tus alimentos y decidir cuánto es lo mismo que hace la voz
+(`voice.voice_lines`), apuntar es `new_entry` + `add_entries` del diario, y
+deshacer es `remove_entry`, que también devuelve el plan a como estaba. Lo único
+propio del MCP es quién puede escribir, que una llamada repetida no escriba dos
+veces y el registro de mejoras.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import UTC, date, datetime, timedelta
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from .dish_draft import candidate_foods
+from .models import Food, LogEntry, McpFeedback, McpOperation, visible_foods
+from .naming import fold_exercise_name
+from .routers.food_log import add_entries, get_food_day, habits_for, new_entry, remove_entry
+from .routers.foods import search_foods
+from .schemas import MealSlot
+from .voice import Heard, line_amount, voice_lines
+
+ToolName = Literal["get_day", "search_foods", "log_food", "undo_entries", "report_feedback"]
+SEARCH_RESULTS = 10
+# Lo evaluado (rechazado, duplicado, hecho) se borra a los 90 días de cerrarse.
+# Lo que nadie ha mirado todavía se queda: no se pierde una queja sin leer.
+FEEDBACK_RETENTION = timedelta(days=90)
+CLOSED = ("rejected", "duplicate", "done")
+OPEN = ("new", "accepted")
+# Lo que un chat ya apuntó, en sus manos: se acota para que un fallo de bucle
+# no apunte una semana de comidas en una llamada.
+MAX_ITEMS = 20
+
+
+class McpRefused(ValueError):
+    """Lo que el chat pidió y Fitit no hace. El mensaje es para el modelo."""
+
+
+# --- Lo que se devuelve ----------------------------------------------------------
+
+
+class EntryOut(BaseModel):
+    id: int
+    food: str
+    grams: float
+    meal: str | None
+    kcal: float | None
+    protein: float | None
+    fat: float | None
+    carbs: float | None
+    from_chat: bool
+
+
+class DayOut(BaseModel):
+    """Un día alimentario (corta a las 04:00). Un total `null` es desconocido,
+    nunca cero: `unknown` dice cuántas entradas no tienen ese nutriente."""
+
+    date: date
+    status: Literal["complete", "empty", "incomplete"]
+    entries: list[EntryOut]
+    totals: dict[str, float | None]
+    unknown: dict[str, int]
+    target_kcal: float | None
+    remaining_kcal: float | None
+
+
+class Portion(BaseModel):
+    label: str
+    grams: float
+
+
+class FoundFood(BaseModel):
+    id: int
+    name: str
+    brand: str | None
+    mine: bool
+    kcal_100g: float | None
+    protein_100g: float | None
+    fat_100g: float | None
+    carbs_100g: float | None
+    portions: list[Portion]
+
+
+class FoodsFound(BaseModel):
+    foods: list[FoundFood]
+
+
+class Candidate(BaseModel):
+    id: int
+    name: str
+
+
+class Unresolved(BaseModel):
+    """Una línea que no se apuntó. `ambiguous`: elige uno de `candidates` y vuelve
+    a llamar con su `food_id`. `missing`: no está entre tus alimentos ni en el
+    catálogo (darlo de alta es cosa de la app). `needs_amount`: di los gramos o
+    las piezas."""
+
+    text: str
+    status: Literal["ambiguous", "missing", "needs_amount"]
+    candidates: list[Candidate] = []
+
+
+class LogResult(BaseModel):
+    logged: list[EntryOut]
+    unresolved: list[Unresolved]
+
+
+class UndoResult(BaseModel):
+    undone: list[int]
+
+
+class FeedbackOut(BaseModel):
+    id: int
+    status: str
+    occurrences: int
+
+
+# --- Lo que entra ---------------------------------------------------------------
+
+
+class ItemIn(BaseModel):
+    """Una cosa comida: por nombre (`name`) o por id (`food_id`), con `grams` o
+    `pieces` (unidades: «2 huevos»). Sin cantidad, Fitit usa la tuya de siempre
+    si la hay."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    food_id: int | None = None
+    grams: float | None = Field(default=None, gt=0, le=5000)
+    pieces: float | None = Field(default=None, gt=0, le=50)
+
+    @model_validator(mode="after")
+    def _one_food_one_amount(self) -> ItemIn:
+        if (self.name is None) == (self.food_id is None):
+            raise ValueError("give either name or food_id")
+        if self.grams is not None and self.pieces is not None:
+            raise ValueError("give grams or pieces, not both")
+        return self
+
+
+# --- Leer -----------------------------------------------------------------------
+
+
+def _entry_out(entry) -> EntryOut:
+    return EntryOut(
+        id=entry.id,
+        food=entry.food_name,
+        grams=entry.grams,
+        meal=entry.meal_slot,
+        kcal=entry.kcal,
+        protein=entry.protein,
+        fat=entry.fat,
+        carbs=entry.carbs,
+        from_chat=entry.entry_source == "mcp",
+    )
+
+
+def _entry_from_row(entry: LogEntry) -> EntryOut:
+    return EntryOut(
+        id=entry.id,
+        food=entry.food_name_snapshot,
+        grams=entry.grams,
+        meal=entry.meal_slot,
+        kcal=entry.kcal,
+        protein=entry.protein,
+        fat=entry.fat,
+        carbs=entry.carbs,
+        from_chat=True,
+    )
+
+
+MAIN_NUTRIENTS = ("kcal", "protein", "fat", "carbs", "fiber")
+
+
+async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
+    out = await get_food_day(date_=day, user_id=user_id, session=session)
+    status = "empty" if not out.entries else "incomplete" if out.unknown.get("kcal") else "complete"
+    return DayOut(
+        date=out.date,
+        status=status,
+        entries=[_entry_out(e) for e in out.entries],
+        totals={n: out.totals.get(n) for n in MAIN_NUTRIENTS},
+        unknown={n: out.unknown.get(n, 0) for n in MAIN_NUTRIENTS},
+        target_kcal=out.target_kcal,
+        remaining_kcal=out.remaining_kcal,
+    )
+
+
+async def find_foods(session: AsyncSession, user_id: int, text: str) -> FoodsFound:
+    found = await search_foods(q=text, user_id=user_id, session=session)
+    return FoodsFound(
+        foods=[
+            FoundFood(
+                id=f.id,
+                name=f.name,
+                brand=f.brand,
+                mine=f.is_mine,
+                kcal_100g=f.kcal_100g,
+                protein_100g=f.protein_100g,
+                fat_100g=f.fat_100g,
+                carbs_100g=f.carbs_100g,
+                portions=[Portion(label=p.label, grams=p.grams) for p in f.portions],
+            )
+            for f in found[:SEARCH_RESULTS]
+        ]
+    )
+
+
+# --- Escribir una vez -----------------------------------------------------------
+
+
+def _request_hash(payload: dict) -> str:
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+
+
+async def _replay(session, user_id, client_id, tool, request_id, request_hash) -> str | None:
+    """Lo que ya se contestó a esta misma petición, o `None` si es nueva."""
+    done = await session.scalar(
+        select(McpOperation).where(
+            McpOperation.user_id == user_id,
+            McpOperation.client_id == client_id,
+            McpOperation.tool == tool,
+            McpOperation.request_id == request_id,
+        )
+    )
+    if done is None:
+        return None
+    if done.request_hash != request_hash:
+        raise McpRefused(
+            f"request id {request_id!r} was already used for another request; "
+            "use a new request id for a new request"
+        )
+    return done.result_json
+
+
+async def _once(session, user_id, client_id, tool, request_id, payload, work, result_type):
+    """Hace `work` una sola vez por `request_id`: repetirla devuelve lo mismo."""
+    request_hash = _request_hash(payload)
+    stored = await _replay(session, user_id, client_id, tool, request_id, request_hash)
+    if stored is not None:
+        return result_type.model_validate_json(stored)
+    operation = McpOperation(
+        user_id=user_id,
+        client_id=client_id,
+        tool=tool,
+        request_id=request_id,
+        request_hash=request_hash,
+        result_json="{}",
+    )
+    try:
+        # La operación va primero: con dos llamadas iguales a la vez, la segunda
+        # choca aquí con la clave única (Postgres la hace esperar a que la
+        # primera confirme) antes de escribir nada.
+        session.add(operation)
+        await session.flush()
+        result = await work(operation)
+        operation.result_json = result.model_dump_json()
+        await session.commit()
+    except IntegrityError:
+        # Gana la primera, y esta contesta lo mismo que ella.
+        await session.rollback()
+        stored = await _replay(session, user_id, client_id, tool, request_id, request_hash)
+        if stored is None:  # pragma: no cover - otro choque, no el de la clave: que suba
+            raise
+        return result_type.model_validate_json(stored)
+    return result
+
+
+# --- Apuntar --------------------------------------------------------------------
+
+
+async def log_items(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    items: list[ItemIn],
+    meal_slot: MealSlot | None,
+    moment: datetime,
+) -> LogResult:
+    payload = {"items": [i.model_dump() for i in items], "meal_slot": meal_slot}
+
+    async def work(operation: McpOperation) -> LogResult:
+        resolved, unresolved = await _resolve(session, user_id, items)
+        entries = [
+            new_entry(
+                food,
+                grams,
+                user_id=user_id,
+                moment=moment,
+                meal_slot=meal_slot,
+                entry_source="mcp",
+                measure=measure,
+                measure_count=count,
+            )
+            for food, grams, measure, count in resolved
+        ]
+        for entry in entries:
+            entry.mcp_operation_id = operation.id
+        await add_entries(session, user_id, entries)
+        for line in unresolved:
+            if line.status in ("missing", "ambiguous"):
+                await record_feedback(
+                    session,
+                    user_id,
+                    client_id,
+                    kind="signal",
+                    tool="log_food",
+                    intent="log a food by name",
+                    # Sólo el nombre: ni la cantidad ni el resto de la comida.
+                    detail=f'{line.status}: "{line.text}"',
+                )
+        return LogResult(logged=[_entry_from_row(e) for e in entries], unresolved=unresolved)
+
+    return await _once(
+        session, user_id, client_id, "log_food", request_id, payload, work, LogResult
+    )
+
+
+async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
+    names = [i.name for i in items if i.name]
+    by_name = await candidate_foods(session, user_id, names) if names else []
+    ids = [i.food_id for i in items if i.food_id is not None]
+    by_id = (
+        {
+            f.id: f
+            for f in (
+                await session.execute(
+                    select(Food)
+                    .options(selectinload(Food.aliases), selectinload(Food.portions))
+                    .where(Food.id.in_(ids), visible_foods(user_id))
+                )
+            ).scalars()
+        }
+        if ids
+        else {}
+    )
+    habits = await habits_for(session, user_id, [f.id for f in by_name] + list(by_id))
+
+    resolved, unresolved = [], []
+    for item in items:
+        text = item.name or str(item.food_id)
+        heard = Heard(
+            text=text,
+            name=item.name or "",
+            quantity=item.grams if item.grams is not None else item.pieces,
+            unit="g" if item.grams is not None else None,
+        )
+        if item.food_id is not None:
+            food = by_id.get(item.food_id)
+            if food is None:
+                unresolved.append(Unresolved(text=text, status="missing"))
+                continue
+            heard = Heard(text=text, name=food.name, quantity=heard.quantity, unit=heard.unit)
+            amount = line_amount(heard, food, user_id, habits.get(food.id))
+        else:
+            line = voice_lines([heard], by_name, user_id, habits)[0]
+            if line.status != "chosen":
+                unresolved.append(
+                    Unresolved(
+                        text=text,
+                        status=line.status,
+                        candidates=[Candidate(id=f.id, name=f.name) for f in line.candidates],
+                    )
+                )
+                continue
+            food = line.food
+            amount = {
+                "grams": line.grams,
+                "measure": line.measure,
+                "measure_count": line.measure_count,
+            }
+        if amount.get("grams") is None:
+            unresolved.append(Unresolved(text=text, status="needs_amount"))
+            continue
+        resolved.append((food, amount["grams"], amount.get("measure"), amount.get("measure_count")))
+    return resolved, unresolved
+
+
+# --- Deshacer -------------------------------------------------------------------
+
+
+async def undo(
+    session: AsyncSession, user_id: int, client_id: str, request_id: str, entry_ids: list[int]
+) -> UndoResult:
+    payload = {"entry_ids": sorted(set(entry_ids))}
+
+    async def work(_operation: McpOperation) -> UndoResult:
+        rows = (
+            (
+                await session.execute(
+                    select(LogEntry)
+                    .join(McpOperation, McpOperation.id == LogEntry.mcp_operation_id)
+                    .where(
+                        LogEntry.id.in_(payload["entry_ids"]),
+                        LogEntry.user_id == user_id,
+                        McpOperation.user_id == user_id,
+                        McpOperation.client_id == client_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        foreign = sorted(set(payload["entry_ids"]) - {r.id for r in rows})
+        if foreign:
+            raise McpRefused(
+                f"can only undo what this chat logged; entries {foreign} were not logged by it "
+                "(or are already undone)"
+            )
+        for entry in rows:
+            await remove_entry(session, entry, user_id)
+        return UndoResult(undone=payload["entry_ids"])
+
+    try:
+        return await _once(
+            session, user_id, client_id, "undo_entries", request_id, payload, work, UndoResult
+        )
+    except McpRefused:
+        await session.rollback()
+        raise
+
+
+# --- Mejoras --------------------------------------------------------------------
+
+
+def _fingerprint(kind: str, tool: str, text: str) -> str:
+    folded = re.sub(r"\s+", " ", fold_exercise_name(text)).strip()
+    return hashlib.sha256(f"{kind}|{tool}|{folded}".encode()).hexdigest()
+
+
+async def record_feedback(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    *,
+    kind: str,
+    tool: str,
+    intent: str,
+    detail: str | None = None,
+    example: str | None = None,
+) -> McpFeedback:
+    """Guarda un tropiezo o una idea. Si ya hay uno abierto igual, lo cuenta otra vez.
+
+    Igual es la misma clase, la misma herramienta y el mismo texto clave (lo
+    que se quería, o el detalle de una señal), sin mayúsculas ni espacios de
+    más. De paso se borra lo evaluado hace más de 90 días. Sin commit.
+    """
+    now = datetime.now(UTC)
+    await session.execute(
+        delete(McpFeedback).where(
+            McpFeedback.user_id == user_id,
+            McpFeedback.status.in_(CLOSED),
+            McpFeedback.resolved_at < now - FEEDBACK_RETENTION,
+        )
+    )
+    fingerprint = _fingerprint(kind, tool, detail if kind == "signal" else intent)
+    same = await session.scalar(
+        select(McpFeedback).where(
+            McpFeedback.user_id == user_id,
+            McpFeedback.fingerprint == fingerprint,
+            McpFeedback.status.in_(OPEN),
+        )
+    )
+    if same is not None:
+        same.occurrences += 1
+        same.last_seen_at = now
+        await session.flush()
+        return same
+    note = McpFeedback(
+        user_id=user_id,
+        client_id=client_id,
+        kind=kind,
+        tool=tool,
+        intent=intent,
+        detail=detail,
+        example=example,
+        fingerprint=fingerprint,
+        occurrences=1,
+        created_at=now,
+        last_seen_at=now,
+        status="new",
+    )
+    session.add(note)
+    await session.flush()
+    return note

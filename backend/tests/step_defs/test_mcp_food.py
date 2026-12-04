@@ -1,0 +1,777 @@
+"""Pasos de `mcp_food.feature`: un chat que habla con `/mcp` por la app de verdad.
+
+Las claves de Neon se sustituyen por unas efímeras, como en `tests/test_mcp.py`.
+Lo que "hago en la app" va por la API REST (`/api/...`) del mismo `create_web`,
+contra la misma base, para que lo que lee el chat sea lo que escribió la app.
+"""
+
+import asyncio
+import time
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from unittest.mock import patch
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi.testclient import TestClient
+from pytest_bdd import given, parsers, scenarios, then, when
+from sqlalchemy import func, select
+
+from app.auth import get_current_user, hash_password
+from app.main import app
+from app.mcp_server import DIARY_TIMEZONE
+from app.models import (
+    ExternalIdentity,
+    Food,
+    LogEntry,
+    McpFeedback,
+    McpWriteGrant,
+    Plan,
+    PlanEntry,
+    User,
+)
+from app.naming import fold_exercise_name
+from app.nutrition import food_log_date
+from app.web import create_web
+
+scenarios("../features/mcp_food.feature")
+
+
+def _quoted(text):
+    return text
+
+
+# Lo que va entre comillas no lleva comillas: sin esto, `"{name}"` casaría
+# también con `"Leche" as client "other"` y dos pasos se pisarían.
+_quoted.pattern = r'[^"]+'
+
+
+def P(fmt):
+    return parsers.parse(fmt, extra_types={"Q": _quoted})
+
+
+ORIGIN = "https://fitit.test"
+RESOURCE = ORIGIN + "/mcp"
+ISSUER = "https://issuer.test/neondb/auth"
+SUBJECT = "neon-me"
+SLOTS = {"breakfast": "desayuno"}
+
+
+def today() -> date:
+    return food_log_date(datetime.now(DIARY_TIMEZONE))
+
+
+def now_iso() -> str:
+    return datetime.now(DIARY_TIMEZONE).isoformat()
+
+
+class Chat:
+    """Lo que el escenario va sabiendo: la app, la base, el usuario y lo último que contestó el chat."""
+
+    def __init__(self, web, sessionmaker, user_id, key):
+        self.web = web
+        self.sessionmaker = sessionmaker
+        self.user_id = user_id
+        self.key = key
+        self.client_id = "claude"
+        self.foods: dict[str, dict] = {}
+        self.result: dict | None = None
+        self.first: dict | None = None
+        self.entry_id: int | None = None
+
+    # --- la base ---------------------------------------------------------------
+
+    def db(self, fn):
+        async def run():
+            async with self.sessionmaker() as session:
+                out = await fn(session)
+                await session.commit()
+                return out
+
+        return asyncio.run(run())
+
+    def entries(self):
+        async def read(session):
+            rows = await session.scalars(select(LogEntry).where(LogEntry.user_id == self.user_id))
+            return list(rows)
+
+        return self.db(read)
+
+    def feedback(self):
+        async def read(session):
+            return list(await session.scalars(select(McpFeedback).order_by(McpFeedback.id)))
+
+        return self.db(read)
+
+    # --- la app ----------------------------------------------------------------
+
+    def create_food(self, name, kcal=None, protein=None):
+        resp = self.web.post(
+            "/api/foods", json={"name": name, "kcal_100g": kcal, "protein_100g": protein}
+        )
+        assert resp.status_code == 201, resp.text
+        self.foods[name] = resp.json()
+        return resp.json()
+
+    def log_in_app(self, name, grams, slot=None, logged_at=None):
+        body = {
+            "food_id": self.foods[name]["id"],
+            "grams": grams,
+            "logged_at": logged_at or now_iso(),
+        }
+        if slot:
+            body["meal_slot"] = slot
+        resp = self.web.post("/api/food-log", json=body)
+        assert resp.status_code == 201, resp.text
+        self.entry_id = resp.json()["id"]
+        return resp.json()
+
+    # --- el chat ---------------------------------------------------------------
+
+    def rpc(self, method, params, client_id=None):
+        claims = dict(
+            iss=ISSUER,
+            aud=[RESOURCE],
+            sub=SUBJECT,
+            exp=int(time.time()) + 600,
+            client_id=client_id or self.client_id,
+            scope="openid",
+        )
+        token = jwt.encode(claims, self.key, algorithm="EdDSA", headers={"kid": "test"})
+        resp = self.web.post(
+            "/mcp",
+            headers={
+                "Accept": "application/json, text/event-stream",
+                "Authorization": "Bearer " + token,
+            },
+            json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+        )
+        assert resp.status_code == 200, resp.text
+        return resp.json()["result"]
+
+    def call(self, tool_name, client_id=None, **arguments):
+        self.result = self.rpc("tools/call", {"name": tool_name, "arguments": arguments}, client_id)
+        return self.result
+
+    def content(self):
+        assert not self.result["isError"], self.result["content"][0]["text"]
+        return self.result["structuredContent"]
+
+    def error(self):
+        assert self.result["isError"], self.result
+        return self.result["content"][0]["text"]
+
+    def log(self, items, client_id=None, request_id=None, meal_slot=None):
+        args = {"request_id": request_id or uuid.uuid4().hex, "items": items}
+        if meal_slot:
+            args["meal_slot"] = meal_slot
+        return self.call("log_food", client_id=client_id, **args)
+
+    def undo(self, ids, request_id=None, client_id=None):
+        return self.call(
+            "undo_entries",
+            client_id=client_id,
+            request_id=request_id or uuid.uuid4().hex,
+            entry_ids=ids,
+        )
+
+    def grant(self, client_id):
+        async def add(session):
+            session.add(McpWriteGrant(issuer=ISSUER, subject=SUBJECT, client_id=client_id))
+
+        self.db(add)
+
+    def report(self, kind, tool, intent, example):
+        return self.call("report_feedback", kind=kind, tool=tool, intent=intent, example=example)
+
+
+@pytest.fixture()
+def signing_key():
+    key = Ed25519PrivateKey.generate()
+    jwk = jwt.algorithms.OKPAlgorithm.to_jwk(key.public_key(), as_dict=True)
+    jwk.update(kid="test", use="sig", alg="EdDSA")
+    with patch.object(jwt.PyJWKClient, "fetch_data", return_value={"keys": [jwk]}):
+        yield key
+
+
+@pytest.fixture()
+def chat(unauthed_stack, signing_key):
+    _, sessionmaker = unauthed_stack
+
+    async def seed(session):
+        user = User(username="me", password_hash=hash_password("x"))
+        session.add(user)
+        await session.flush()
+        return user.id
+
+    async def run():
+        async with sessionmaker() as session:
+            uid = await seed(session)
+            await session.commit()
+            return uid
+
+    user_id = asyncio.run(run())
+    # Lo que hago "en la app" entra como ese mismo usuario.
+    app.dependency_overrides[get_current_user] = lambda: user_id
+    with TestClient(create_web(ISSUER, ORIGIN, sessionmaker), base_url=ORIGIN) as web:
+        yield Chat(web, sessionmaker, user_id, signing_key)
+
+
+# --- Background -----------------------------------------------------------------
+
+
+@given("my chat account is linked to my Fitit diary")
+def given_linked(chat):
+    async def add(session):
+        session.add(ExternalIdentity(issuer=ISSUER, subject=SUBJECT, user_id=chat.user_id))
+
+    chat.db(add)
+
+
+@given(P('the chat calls as client "{client_id:Q}"'))
+def given_client(chat, client_id):
+    chat.client_id = client_id
+
+
+# --- Foods ----------------------------------------------------------------------
+
+
+@given(P('a food "{name:Q}" with {kcal:g} kcal and {protein:g} g of protein per 100 g'))
+def given_food_protein(chat, name, kcal, protein):
+    chat.create_food(name, kcal, protein)
+
+
+@given(P('a food "{name:Q}" with {kcal:g} kcal per 100 g'))
+@given(P('a food of mine "{name:Q}" with {kcal:g} kcal per 100 g'))
+def given_food(chat, name, kcal):
+    chat.create_food(name, kcal)
+
+
+@given(P('a food "{name:Q}" with no kcal on record'))
+@given(P('a food "{name:Q}" never logged before'))
+def given_food_bare(chat, name):
+    chat.create_food(name)
+
+
+@given(P('a catalogue food "{name:Q}" with {kcal:g} kcal per 100 g'))
+def given_catalogue_food(chat, name, kcal):
+    async def add(session):
+        session.add(
+            Food(
+                user_id=None,
+                name=name,
+                name_folded=fold_exercise_name(name),
+                source="ciqual",
+                kcal_100g=kcal,
+            )
+        )
+
+    chat.db(add)
+
+
+@given(P('foods "{first:Q}" and "{second:Q}", and I usually log {grams:g} g of "{usual:Q}"'))
+def given_foods_with_habit(chat, first, second, grams, usual):
+    chat.create_food(first, 60)
+    chat.create_food(second, 35)
+    chat.log_in_app(usual, grams)
+    chat.log_in_app(usual, grams)
+
+
+@given(P('foods "{a:Q}", "{b:Q}" and "{c:Q}", none of them logged before'))
+def given_three_foods(chat, a, b, c):
+    for name in (a, b, c):
+        chat.create_food(name, 100)
+
+
+# --- In the app -----------------------------------------------------------------
+
+
+@given(P('I logged {grams:g} g of "{name:Q}" for breakfast today in the app'))
+def given_logged_breakfast(chat, grams, name):
+    chat.log_in_app(name, grams, slot="desayuno")
+
+
+@given(P('I logged {grams:g} g of "{name:Q}" today in the app'))
+def given_logged_today(chat, grams, name):
+    chat.log_in_app(name, grams)
+
+
+@given(P('I logged {grams:g} g of "{name:Q}" on {day} in the app'))
+def given_logged_on(chat, grams, name, day):
+    chat.log_in_app(name, grams, logged_at=f"{day}T12:00:00+01:00")
+
+
+@given("today's breakfast in the plan has no answer yet")
+def given_plan_breakfast(chat):
+    async def add(session):
+        monday = today() - timedelta(days=today().weekday())
+        plan = Plan(user_id=chat.user_id, week_start=monday, seed=1)
+        session.add(plan)
+        await session.flush()
+        session.add(PlanEntry(plan_id=plan.id, log_date=today(), slot="desayuno", dish_id=1))
+
+    chat.db(add)
+
+
+def _breakfast_row(chat):
+    async def read(session):
+        return await session.scalar(select(PlanEntry).where(PlanEntry.slot == "desayuno"))
+
+    return chat.db(read)
+
+
+# --- Reading --------------------------------------------------------------------
+
+
+@when("the chat reads today")
+def when_read_today(chat):
+    chat.call("get_day")
+
+
+@when(P("the chat reads {day:d}-{month:d}-{dom:d}"))
+def when_read_day(chat, day, month, dom):
+    chat.call("get_day", day=date(day, month, dom).isoformat())
+
+
+@then(P('it gets 1 entry: {grams:g} g of "{name:Q}" for breakfast, {kcal:g} kcal, with its id'))
+def then_one_entry(chat, grams, name, kcal):
+    (entry,) = chat.content()["entries"]
+    assert (entry["food"], entry["grams"], entry["meal"], entry["kcal"]) == (
+        name,
+        grams,
+        "desayuno",
+        kcal,
+    )
+    assert entry["id"] == chat.entry_id
+
+
+@then(P('the day totals {kcal:g} kcal and {protein:g} g of protein, status "{status:Q}"'))
+def then_totals_protein(chat, kcal, protein, status):
+    day = chat.content()
+    assert day["totals"]["kcal"] == pytest.approx(kcal)
+    assert day["totals"]["protein"] == pytest.approx(protein)
+    assert day["status"] == status
+
+
+@then(P('the day\'s kcal is unknown, not zero, status "{status:Q}"'))
+def then_unknown(chat, status):
+    day = chat.content()
+    assert day["totals"]["kcal"] is None
+    assert day["status"] == status
+
+
+@then(P("the day totals {kcal:g} kcal"))
+def then_totals(chat, kcal):
+    assert chat.content()["totals"]["kcal"] == pytest.approx(kcal)
+
+
+@when(P('the chat searches foods for "{text:Q}"'))
+def when_search(chat, text):
+    chat.call("search_foods", text=text)
+
+
+@then(P('the first result is "{name:Q}", marked as mine'))
+def then_first_mine(chat, name):
+    first = chat.content()["foods"][0]
+    assert first["name"] == name
+    assert first["mine"] is True
+
+
+@then("every result says its id and its kcal per 100 g")
+def then_every_result(chat):
+    foods = chat.content()["foods"]
+    assert len(foods) >= 2
+    assert all(isinstance(f["id"], int) and f["kcal_100g"] is not None for f in foods)
+
+
+@when("the chat lists the tools")
+def when_list_tools(chat):
+    chat.result = chat.rpc("tools/list", {})
+
+
+@then("get_day and search_foods are marked read-only")
+def then_read_only(chat):
+    tools = {t["name"]: t for t in chat.result["tools"]}
+    for name in ("get_day", "search_foods"):
+        assert tools[name]["annotations"]["readOnlyHint"] is True
+
+
+@then("log_food and report_feedback are marked as writing, undo_entries as destructive")
+def then_writing(chat):
+    tools = {t["name"]: t["annotations"] for t in chat.result["tools"]}
+    assert set(tools) == {"get_day", "search_foods", "log_food", "undo_entries", "report_feedback"}
+    for name in ("log_food", "report_feedback"):
+        assert tools[name]["readOnlyHint"] is False
+        assert tools[name]["destructiveHint"] is False
+    assert tools["undo_entries"]["destructiveHint"] is True
+
+
+# --- Grants ---------------------------------------------------------------------
+
+
+@given(P('writing is granted to client "{client_id:Q}"'))
+def given_grant(chat, client_id):
+    chat.grant(client_id)
+
+
+@given(P('writing is granted to clients "{first:Q}" and "{second:Q}"'))
+def given_grants(chat, first, second):
+    chat.grant(first)
+    chat.grant(second)
+
+
+@given(P('the grant to client "{client_id:Q}" is revoked'))
+def given_revoked(chat, client_id):
+    async def drop(session):
+        grant = await session.get(McpWriteGrant, (ISSUER, SUBJECT, client_id))
+        await session.delete(grant)
+
+    chat.db(drop)
+
+
+@then(P('the chat is told writing is not granted to client "{client_id:Q}"'))
+def then_not_granted(chat, client_id):
+    message = chat.error()
+    assert "writing is not granted" in message
+    assert client_id in message
+
+
+@then("nothing is logged")
+def then_nothing_logged(chat):
+    assert chat.entries() == []
+
+
+# --- Logging --------------------------------------------------------------------
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}"'))
+def when_log_grams(chat, grams, name):
+    chat.log([{"name": name, "grams": grams}])
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}" as client "{client_id:Q}"'))
+def when_log_as(chat, grams, name, client_id):
+    chat.log([{"name": name, "grams": grams}], client_id=client_id)
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}" for breakfast'))
+def when_log_breakfast(chat, grams, name):
+    chat.log([{"name": name, "grams": grams}], meal_slot="desayuno")
+    chat.entry_id = chat.content()["logged"][0]["id"]
+
+
+@given(P('the chat logged {grams:g} g of "{name:Q}" for breakfast'))
+def given_chat_logged_breakfast(chat, grams, name):
+    when_log_breakfast(chat, grams, name)
+
+
+@then(
+    P(
+        'the diary has {grams:g} g of "{name:Q}" for breakfast today, {kcal:g} kcal, logged from the chat'
+    )
+)
+def then_diary_breakfast(chat, grams, name, kcal):
+    (entry,) = chat.entries()
+    assert (entry.food_name_snapshot, entry.grams, entry.meal_slot) == (name, grams, "desayuno")
+    assert entry.kcal == pytest.approx(kcal)
+    assert entry.log_date == today()
+    assert entry.entry_source == "mcp"
+
+
+@then("the chat gets that entry's id back")
+def then_id_back(chat):
+    (entry,) = chat.entries()
+    assert chat.content()["logged"][0]["id"] == entry.id
+
+
+@when(P('the chat logs "{name:Q}" with no amount'))
+def when_log_no_amount(chat, name):
+    chat.log([{"name": name}])
+
+
+@then(P('the diary has {grams:g} g of "{name:Q}"'))
+def then_diary_has(chat, grams, name):
+    mine = [e for e in chat.entries() if e.entry_source == "mcp"]
+    assert [(e.food_name_snapshot, e.grams) for e in mine] == [(name, grams)]
+
+
+@when(P('the chat logs {grams:g} g of "{first:Q}", {pan:g} g of "{second:Q}" and 1 "{third:Q}"'))
+def when_log_three(chat, grams, first, pan, second, third):
+    chat.log(
+        [
+            {"name": first, "grams": grams},
+            {"name": second, "grams": pan},
+            {"name": third, "pieces": 1},
+        ]
+    )
+
+
+@then(P('the diary has only the "{name:Q}"'))
+def then_only(chat, name):
+    assert [e.food_name_snapshot for e in chat.entries()] == [name]
+    assert [x["food"] for x in chat.content()["logged"]] == [name]
+
+
+def _unresolved(chat, text):
+    return next(u for u in chat.content()["unresolved"] if u["text"] == text)
+
+
+@then(P('"{text:Q}" comes back as ambiguous with "{a:Q}" and "{b:Q}" as candidates'))
+def then_ambiguous(chat, text, a, b):
+    line = _unresolved(chat, text)
+    assert line["status"] == "ambiguous"
+    assert {c["name"] for c in line["candidates"]} == {a, b}
+
+
+@then(P('"{text:Q}" comes back as missing'))
+def then_missing(chat, text):
+    assert _unresolved(chat, text)["status"] == "missing"
+
+
+@then(P('the chat can log "{text:Q}" in a new call by the id of the candidate it picks'))
+def then_log_by_id(chat, text):
+    picked = _unresolved(chat, text)["candidates"][0]
+    chat.log([{"food_id": picked["id"], "grams": 60}])
+    assert [x["food"] for x in chat.content()["logged"]] == [picked["name"]]
+
+
+@then(P('nothing is logged and "{text:Q}" comes back asking for an amount'))
+def then_asks_amount(chat, text):
+    assert chat.entries() == []
+    assert _unresolved(chat, text)["status"] == "needs_amount"
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}" that is not among my foods'))
+def when_log_unknown(chat, grams, name):
+    chat.log([{"name": name, "grams": grams}])
+
+
+@then("nothing is logged and no food is created")
+def then_no_food(chat):
+    assert chat.entries() == []
+
+    async def count(session):
+        return await session.scalar(select(func.count()).select_from(Food))
+
+    assert chat.db(count) == 0
+
+
+@given(P('the chat logged {grams:g} g of "{name:Q}" with request id "{rid:Q}"'))
+def given_logged_rid(chat, grams, name, rid):
+    chat.log([{"name": name, "grams": grams}], request_id=rid)
+    chat.first = chat.content()
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}" with request id "{rid:Q}" again'))
+@when(P('the chat logs {grams:g} g of "{name:Q}" with request id "{rid:Q}"'))
+def when_log_rid(chat, grams, name, rid):
+    chat.log([{"name": name, "grams": grams}], request_id=rid)
+
+
+@then(P('the diary has {grams:g} g of "{name:Q}" once'))
+def then_once(chat, grams, name):
+    assert [(e.food_name_snapshot, e.grams) for e in chat.entries()] == [(name, grams)]
+
+
+@then("the chat gets the same entry id as the first time")
+def then_same_id(chat):
+    assert chat.content()["logged"][0]["id"] == chat.first["logged"][0]["id"]
+
+
+@then(P('the chat is told request id "{rid:Q}" was already used for another request'))
+def then_rid_used(chat, rid):
+    message = chat.error()
+    assert rid in message and "another request" in message
+
+
+@then("today's breakfast in the plan is answered with that entry")
+def then_plan_answered(chat):
+    row = _breakfast_row(chat)
+    assert (row.status, row.log_entry_id) == ("swapped", chat.entry_id)
+
+
+# --- Undo -----------------------------------------------------------------------
+
+
+@given(P('the chat logged {grams:g} g of "{name:Q}"'))
+def given_chat_logged(chat, grams, name):
+    chat.log([{"name": name, "grams": grams}])
+    chat.entry_id = chat.content()["logged"][0]["id"]
+
+
+@given(P('client "{client_id:Q}" logged {grams:g} g of "{name:Q}"'))
+def given_other_logged(chat, client_id, grams, name):
+    chat.log([{"name": name, "grams": grams}], client_id=client_id)
+    chat.entry_id = chat.content()["logged"][0]["id"]
+
+
+@given(P('I in the app logged {grams:g} g of "{name:Q}"'))
+def given_app_logged(chat, grams, name):
+    chat.log_in_app(name, grams)
+
+
+@when("the chat undoes that entry")
+@when("the chat tries to undo that entry")
+def when_undo(chat):
+    chat.undo([chat.entry_id])
+
+
+@given(P('the chat undid that entry with request id "{rid:Q}"'))
+def given_undid(chat, rid):
+    chat.undo([chat.entry_id], request_id=rid)
+    chat.first = chat.content()
+
+
+@when(P('the chat undoes that entry with request id "{rid:Q}" again'))
+def when_undo_again(chat, rid):
+    chat.undo([chat.entry_id], request_id=rid)
+
+
+@then("the chat gets the same answer as the first time")
+def then_same_answer(chat):
+    assert chat.content() == chat.first
+
+
+@then("the diary no longer has it")
+def then_gone(chat):
+    assert chat.content()["undone"] == [chat.entry_id]
+    assert chat.entries() == []
+
+
+@then("today's breakfast in the plan has no answer again")
+def then_plan_unanswered(chat):
+    row = _breakfast_row(chat)
+    assert (row.status, row.log_entry_id) == (None, None)
+
+
+@then("the chat is told it can only undo what it logged")
+def then_only_own(chat):
+    assert "only undo what this chat logged" in chat.error()
+
+
+@then("the entry is still in the diary")
+def then_still_there(chat):
+    assert [e.id for e in chat.entries()] == [chat.entry_id]
+
+
+# --- Feedback -------------------------------------------------------------------
+
+
+@when(P('the chat reports a {kind} on {tool} wanting "{intent:Q}" with the example "{example:Q}"'))
+def when_report(chat, kind, tool, intent, example):
+    chat.report(kind, tool, intent, example)
+
+
+@then(P("a new {kind} is kept with that example, the tool and the client it came from"))
+def then_kept_full(chat, kind):
+    (note,) = chat.feedback()
+    assert (note.kind, note.status, note.client_id) == (kind, "new", "claude")
+    assert note.tool in ("log_food", "get_day")
+    assert note.example
+    assert chat.content()["id"] == note.id
+
+
+@then(P("a new {kind} is kept"))
+def then_kept(chat, kind):
+    (note,) = chat.feedback()
+    assert (note.kind, note.status) == (kind, "new")
+
+
+@when(P("the chat reports a gap with an example of {length:d} characters"))
+def when_report_long(chat, length):
+    chat.report("gap", "log_food", "log a meal", "x" * length)
+
+
+@then("the chat is told the example is too long")
+def then_too_long(chat):
+    message = chat.error()
+    assert "example" in message and "300" in message
+
+
+@then("no note is kept")
+def then_no_note(chat):
+    assert chat.feedback() == []
+
+
+@given(P('the chat reported a gap on {tool} wanting "{intent:Q}"'))
+def given_reported(chat, tool, intent):
+    chat.report("gap", tool, intent, "first time")
+
+
+@when(P('the chat reports a gap on {tool} wanting "{intent:Q}" again'))
+def when_report_again(chat, tool, intent):
+    chat.report("gap", tool, intent, "second time")
+
+
+@then(P("there is 1 gap about it, seen {times:d} times"))
+def then_one_gap(chat, times):
+    (note,) = chat.feedback()
+    assert (note.kind, note.occurrences) == ("gap", times)
+
+
+@then(P('a signal on {tool} is kept saying "{name:Q}" was missing'))
+def then_signal(chat, tool, name):
+    (note,) = chat.feedback()
+    assert (note.kind, note.tool, note.client_id) == ("signal", tool, "claude")
+    assert name in note.detail and "missing" in note.detail
+
+
+@then("the signal does not keep the amount")
+def then_no_amount(chat):
+    (note,) = chat.feedback()
+    texts = " ".join(t for t in (note.intent, note.detail, note.example) if t)
+    assert "150" not in texts
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}" twice with different request ids'))
+def when_log_twice(chat, grams, name):
+    chat.log([{"name": name, "grams": grams}])
+    chat.log([{"name": name, "grams": grams}])
+
+
+@then(P('there is 1 signal about "{name:Q}", seen {times:d} times'))
+def then_one_signal(chat, name, times):
+    (note,) = chat.feedback()
+    assert (note.kind, note.occurrences) == ("signal", times)
+
+
+@given(P("a gap rejected {old:d} days ago and a gap still new from {older:d} days ago"))
+def given_old_notes(chat, old, older):
+    now = datetime.now(UTC)
+
+    async def add(session):
+        common = dict(user_id=chat.user_id, client_id="claude", kind="gap", tool="log_food")
+        session.add(
+            McpFeedback(
+                **common,
+                intent="rejected one",
+                fingerprint="a",
+                status="rejected",
+                resolution="not worth it",
+                resolved_at=now - timedelta(days=old),
+            )
+        )
+        session.add(
+            McpFeedback(
+                **common,
+                intent="still new",
+                fingerprint="b",
+                created_at=now - timedelta(days=older),
+                last_seen_at=now - timedelta(days=older),
+            )
+        )
+
+    chat.db(add)
+
+
+@when("the chat reports any note")
+def when_any_note(chat):
+    chat.report("idea", "get_day", "something else", "an example")
+
+
+@then("the rejected gap is gone and the new one is kept")
+def then_retention(chat):
+    intents = [n.intent for n in chat.feedback()]
+    assert "rejected one" not in intents
+    assert "still new" in intents

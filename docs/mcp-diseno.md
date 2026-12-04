@@ -51,12 +51,34 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 
 `get_daily_calories` se queda en `get_day`.
 
+Decidido al implementar la fase 1 (2026-12-04):
+
+- **Las escrituras llevan `request_id`**, que pone el cliente. Si la respuesta se pierde y
+  repite la llamada con la misma clave, Fitit contesta lo mismo sin escribir otra vez
+  (`mcp_operations`); la misma clave con otra petición se rechaza.
+- **`log_food` apunta cada línea resuelta** y devuelve el resto sin apuntar: `ambiguous`
+  (con candidatos, para volver a llamar con su `food_id`), `missing` (no está: darlo de
+  alta es de la app) y `needs_amount`. No es todo o nada, a diferencia del lote de la voz:
+  ahí una persona revisa la lista entera antes; aquí el chat ve qué entró y qué no, y lo
+  apuntado se deshace. Cantidad: gramos, piezas o, sin nada, la tuya de siempre; nunca se
+  inventa.
+- **`undo_entries` sólo deshace lo que apuntó ese mismo cliente** (cada entrada guarda su
+  operación, `log_entries.mcp_operation_id`), todo o nada, y devuelve el plan a como
+  estaba con la misma regla que borrar en la app. Lo apuntado en la app o por otro chat no
+  se toca.
+
 ## 4. Permisos y lo que no entra
 
-- **Escribir se activa por vínculo**: columna `can_write` en `external_identities`, apagada
-  por defecto, que enciende `scripts/link_identity.py`. Un chat conectado sólo lee hasta
-  que lo actives. Es la decisión que el paso 2 de `docs/entorno-dev.md` dejó con su
-  disparador (la primera herramienta que escribe).
+- **Escribir se concede por cliente**, no por vínculo: tabla `mcp_write_grants`
+  (vínculo + `client_id` del token), vacía por defecto. Una misma cuenta de Neon puede
+  autorizar a varios chats, y dar escritura a uno no se la da a los demás. El
+  consentimiento explícito es el comando, que sólo ejecuta el dueño:
+  `scripts/link_identity.py --subject <sub> --allow-write <client_id>` (y
+  `--revoke-write`). El error del MCP dice el `client_id` que hay que conceder. El
+  servidor lo comprueba en cada llamada que escribe; las anotaciones (`readOnlyHint`,
+  `destructiveHint`) sólo orientan al cliente sobre cuándo pedir confirmación. Es la
+  decisión que el paso 2 de `docs/entorno-dev.md` dejó con su disparador (la primera
+  herramienta que escribe).
 - **Fuera del MCP**, porque se deciden en la app con su pantalla: borrar historial,
   cambiar objetivos o reglas, dar de alta alimentos (`POST /foods`) y el catálogo.
 
@@ -75,9 +97,22 @@ Una tabla, `mcp_feedback`, con tres clases:
 | `idea` | El modelo, con `report_feedback` | Propone una mejora a raíz de lo que estabas haciendo. Ej.: «`get_day` debería dar la proteína por comida» |
 | `signal` | El servidor, solo | Una herramienta falla validando, un alimento queda en «falta», un emparejado duda, o se repite la misma cadena de llamadas (pide una herramienta nueva) |
 
-Cada fila: qué se quería hacer, qué se intentó, qué faltó o qué se propone, un ejemplo
-concreto, el cliente (`client_id` del token: qué chat), la fecha y su **evaluación**
-(`status`, `resolution`, `resolved_at`).
+Cada fila: la herramienta (`tool`), qué se quería hacer (`intent`, 200 caracteres), qué
+faltó o qué se propone (`detail`, 500), un ejemplo concreto (`example`, 300), el cliente
+(`client_id` del token: qué chat), las fechas y su **evaluación** (`status`, `resolution`,
+`resolved_at`). Un texto más largo se rechaza, no se recorta.
+
+- **Datos del diario, los justos.** La descripción de `report_feedback` pide al modelo no
+  meter más datos personales que los necesarios. Las `signal` guardan sólo el nombre de lo
+  que no se resolvió, sin cantidades ni el resto de la comida.
+- **Quién lo lee:** sólo el dueño, desde la base (Claude Code). Ninguna herramienta MCP
+  lee `mcp_feedback`, y cada fila es de su usuario (se borra con él).
+- **Cuánto dura:** lo evaluado (`rejected`, `duplicate`, `done`) se borra a los 90 días de
+  cerrarse; lo que nadie ha mirado se queda hasta que se evalúe. Se purga al escribir otra
+  nota, sin tareas programadas.
+- **Un fallo repetido es un incidente:** misma clase, herramienta y texto clave (`intent`,
+  o `detail` en una `signal`), sin mayúsculas ni espacios de más, suma `occurrences` a la
+  fila abierta en vez de crear otra. Un reintento cuenta, pero no ensucia la lista.
 
 - **Gap e idea van separados** y no pesan igual: un `gap` es evidencia de algo que pediste
   y falló; una `idea` es una propuesta que se evalúa. Las dos se guardan.
@@ -104,16 +139,22 @@ Las fases siguientes (§6) se reordenan por lo que diga esta tabla, no por supos
 ## 6. Fases
 
 1. **Comida + mejora**: `get_day`, `search_foods`, `log_food`, `undo_entries`,
-   `can_write` y `report_feedback` con la tabla. Las `signal` del servidor, en la misma
-   fase si salen baratas; si no, en la siguiente.
+   permiso de escritura por cliente y `report_feedback` con la tabla. Entra la `signal`
+   barata (lo que `log_food` no encontró o no supo elegir); los fallos de validación y las
+   cadenas repetidas, en la siguiente. Spec: `backend/tests/features/mcp_food.feature`.
+   **Aceptación en `fitit-dev`, con Claude y con ChatGPT**: OAuth, lectura con un vínculo
+   de sólo lectura, escritura rechazada sin permiso y aceptada tras `--allow-write` de ese
+   cliente. Se adelanta de la fase 4 porque las siguientes dependen de que el flujo valga
+   para más de un cliente.
 2. **Entreno y cuerpo.**
 3. **Tendencias y planificación.**
-4. **Producción**: `integration/mcp` → `main` con `NEON_AUTH_URL`, y prueba con un
-   segundo cliente además de Claude.
+4. **Producción**: `integration/mcp` → `main` con `NEON_AUTH_URL`, repitiendo con los
+   dos clientes la prueba de la fase 1.
 
 ## 7. Abierto
 
-- **Qué chats además de Claude.** Neon admite CIMD por defecto y DCR si se activa
-  (`mcp.dynamic_registration`). Hay que comprobar con qué se conecta cada cliente antes
-  de la fase 4; sin verificar, ChatGPT podría necesitar DCR.
+- **ChatGPT y el registro de clientes.** Neon admite CIMD por defecto y DCR si se activa
+  (`mcp.dynamic_registration`). Sin verificar, ChatGPT podría necesitar DCR: se comprueba
+  en la aceptación de la fase 1. Si hace falta activarlo, cualquier cliente podría
+  registrarse, pero sin vínculo no ve ningún diario y sin permiso no escribe.
 - **Orden de las fases 2 y 3**: lo decide la tabla de §5 en cuanto haya uso.

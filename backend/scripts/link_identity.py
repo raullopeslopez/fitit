@@ -16,6 +16,13 @@ cerrado, así que es la forma de dar de alta las cuentas de prueba.
 Es idempotente: repetirlo con los mismos datos no cambia nada. Si la cuenta de
 Neon ya está vinculada a otro usuario, o el usuario a otra cuenta de ese emisor,
 se niega en vez de mover el vínculo.
+
+Escribir en el diario es aparte y por cliente: un vínculo empieza en sólo
+lectura, y cada chat que deba apuntar comidas recibe su permiso con su
+`client_id` (el que dice el error del MCP cuando lo intenta sin él):
+
+    uv run python -m scripts.link_identity --subject <sub> --allow-write <client_id>
+    uv run python -m scripts.link_identity --subject <sub> --revoke-write <client_id>
 """
 
 import argparse
@@ -29,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.auth import hash_password
 from app.config import Settings, settings
-from app.models import ExternalIdentity, User
+from app.models import ExternalIdentity, McpWriteGrant, User
 
 
 class LinkRefused(Exception):
@@ -68,10 +75,34 @@ async def link_identity(
     return "user created and linked" if created else "linked"
 
 
+async def grant_write(session: AsyncSession, *, issuer: str, subject: str, client_id: str) -> str:
+    """Deja escribir a `client_id` en el diario de ese vínculo."""
+    if await session.get(ExternalIdentity, (issuer, subject)) is None:
+        raise LinkRefused("that Neon account is not linked; link it first")
+    if await session.get(McpWriteGrant, (issuer, subject, client_id)) is not None:
+        return "already granted"
+    session.add(McpWriteGrant(issuer=issuer, subject=subject, client_id=client_id))
+    await session.commit()
+    return "write granted"
+
+
+async def revoke_write(session: AsyncSession, *, issuer: str, subject: str, client_id: str) -> str:
+    """Quita el permiso: la siguiente llamada de ese cliente que escriba se rechaza."""
+    grant = await session.get(McpWriteGrant, (issuer, subject, client_id))
+    if grant is None:
+        return "was not granted"
+    await session.delete(grant)
+    await session.commit()
+    return "write revoked"
+
+
 async def _main(args) -> int:
     issuer = args.issuer or settings.neon_auth_url
     if not issuer:
         print("Falta el emisor: NEON_AUTH_URL o --issuer", file=sys.stderr)
+        return 2
+    if not (args.username or args.allow_write or args.revoke_write):
+        print("Falta --username, --allow-write o --revoke-write", file=sys.stderr)
         return 2
     password = None
     if args.create:
@@ -82,29 +113,38 @@ async def _main(args) -> int:
         else settings.database_url
     )
     engine = create_async_engine(url)
+    outcomes = []
     try:
         async with async_sessionmaker(engine)() as session:
-            outcome = await link_identity(
-                session,
-                issuer=issuer,
-                subject=args.subject,
-                username=args.username,
-                password=password,
-            )
+            if args.username:
+                linked = await link_identity(
+                    session,
+                    issuer=issuer,
+                    subject=args.subject,
+                    username=args.username,
+                    password=password,
+                )
+                outcomes.append(f"{args.username} ↔ {issuer} {args.subject}: {linked}")
+            for client_id, change in ((args.allow_write, grant_write), (args.revoke_write, revoke_write)):
+                if client_id:
+                    done = await change(session, issuer=issuer, subject=args.subject, client_id=client_id)
+                    outcomes.append(f"{args.subject} · {client_id}: {done}")
     except LinkRefused as refusal:
         print(f"No se vincula: {refusal}", file=sys.stderr)
         return 1
     finally:
         await engine.dispose()
-    print(f"{args.username} ↔ {issuer} {args.subject}: {outcome}")
+    print("\n".join(outcomes))
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--subject", required=True, help="el sub de la cuenta en Neon Auth")
-    parser.add_argument("--username", required=True, help="el usuario de Fitit")
+    parser.add_argument("--username", help="el usuario de Fitit (para crear el vínculo)")
     parser.add_argument("--create", action="store_true", help="crea el usuario si no existe")
+    parser.add_argument("--allow-write", metavar="CLIENT_ID", help="deja escribir a ese chat")
+    parser.add_argument("--revoke-write", metavar="CLIENT_ID", help="le quita el permiso")
     parser.add_argument("--issuer", help="por defecto, NEON_AUTH_URL")
     parser.add_argument("--database-url", help="por defecto, DATABASE_URL")
     return asyncio.run(_main(parser.parse_args()))

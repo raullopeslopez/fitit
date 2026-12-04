@@ -108,7 +108,7 @@ def voice_lines(
 
 def _line(heard: Heard, foods: list[Food], user_id: int, habits: dict[int, Habit]) -> VoiceLine:
     status, food, candidates = choose_food(heard.name, foods, user_id, habits)
-    amount = _amount(heard, food, user_id, habits.get(food.id) if food else None)
+    amount = line_amount(heard, food, user_id, habits.get(food.id) if food else None)
     return VoiceLine(text=heard.text, status=status, food=food, candidates=candidates, **amount)
 
 
@@ -147,7 +147,7 @@ def choose_food(
     return "ambiguous", None, sorted(hits, key=rank)[:MAX_CANDIDATES]
 
 
-def _amount(heard: Heard, food: Food | None, user_id: int, habit: Habit | None) -> dict:
+def line_amount(heard: Heard, food: Food | None, user_id: int, habit: Habit | None) -> dict:
     unit = (heard.unit or "").lower() or None
     quantity = heard.quantity
 
