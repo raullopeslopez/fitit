@@ -1,6 +1,7 @@
 Feature: Food from any AI chat (MCP)
   A chat connected to /mcp reads my food day, finds my foods, logs what I tell
-  it and takes back what it logged. The model understands and decides; Fitit
+  it, adds a food I lack (provisional, with its source) and takes back what it
+  logged. The model understands and decides; Fitit
   matches, weighs and keeps its rules (docs/mcp-diseno.md). When Fitit cannot
   do what was asked, the chat leaves a note so the app can get better.
 
@@ -64,7 +65,7 @@ Feature: Food from any AI chat (MCP)
   Scenario: Every tool says whether it reads or writes
     When the chat lists the tools
     Then get_day, search_foods and preview_food are marked read-only
-    And log_food, edit_entry and report_feedback are marked as writing, undo_entries as destructive
+    And log_food, edit_entry, create_food and report_feedback are marked as writing, undo_entries as destructive
 
   # --- Writing is granted per client -----------------------------------------
 
@@ -450,3 +451,81 @@ Feature: Food from any AI chat (MCP)
     When the chat corrects that entry to 250 g
     Then the chat is told writing is not granted to client "claude"
     And the diary still has 200 g of "Leche"
+
+  # --- New foods from the chat -----------------------------------------------------
+  # docs/mcp-diseno.md §8. A food Fitit does not have is looked up by the chat
+  # (the label, the brand's or the supermarket's website) and created with the
+  # source of its figures. It is provisional: it can be logged at once, and it
+  # stays marked until I review it in the app. Fitit checks the figures add up;
+  # it never makes them up, and neither may the chat.
+
+  Scenario: On connecting, the chat learns to create a missing food from a source
+    When the chat connects
+    Then Fitit tells it to create a missing food with create_food and its source
+
+  Scenario: A missing food is created provisional, with its source, and logged at once
+    Given writing is granted to client "claude"
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal, 8 g protein, 0.2 g fat and 3.4 g carbs per 100 g from "https://tienda.mercadona.es/product/queso-batido"
+    Then the chat gets the new food's id, marked provisional
+    And in the app "Queso batido" is mine, needs review and says it came from "https://tienda.mercadona.es/product/queso-batido"
+    When the chat logs 250 g of the new food by its id
+    Then the diary has 250 g of the new food "Queso batido" at 115 kcal
+
+  Scenario: A provisional food is found as provisional
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    When the chat searches foods for "queso batido"
+    Then the first result is "Queso batido", marked as mine and provisional
+
+  Scenario: A weight per piece lets it be logged in pieces
+    Given writing is granted to client "claude"
+    When the chat creates "Croissant" with 406 kcal per 100 g and a piece of 60 g from "the label"
+    And the chat logs 2 pieces of the new food by its id
+    Then the diary has 120 g of the new food "Croissant" at 487.2 kcal
+
+  Scenario: A nutrient the source does not give stays unknown
+    Given writing is granted to client "claude"
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    Then in the app "Queso batido" has 46 kcal and unknown protein, fat and carbs
+
+  Scenario: Figures that do not add up are refused
+    Given writing is granted to client "claude"
+    When the chat creates "Queso batido" by "Hacendado" with 460 kcal, 8 g protein, 0.2 g fat and 3.4 g carbs per 100 g from "the label"
+    Then the chat is told the kcal do not match the macros
+    And no food has been created
+
+  Scenario: A food I already have is not created again
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    When the chat creates "queso  batido" by "HACENDADO" with 46 kcal per 100 g from "the label"
+    Then the chat is told it already exists, with its food id
+    And there is 1 food "Queso batido"
+
+  Scenario: Creating twice after a lost reply gives the same answer and one food
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label" with request id "f-1"
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label" with request id "f-1" again
+    Then the chat gets the same answer as the first time
+    And there is 1 food "Queso batido"
+
+  Scenario: Reading does not let the chat create foods
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    Then the chat is told writing is not granted to client "claude"
+    And no food has been created
+
+  Scenario Outline: Reviewing it in the app takes the mark off
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    When I <review> "Queso batido" in the app
+    Then in the app "Queso batido" no longer needs review
+    And the chat finds "Queso batido" no longer provisional
+
+    Examples:
+      | review                    |
+      | confirm                   |
+      | correct the kcal to 48 of |
+
+  Scenario: A food I create in the app is not provisional
+    Given a food "Leche" with 49 kcal per 100 g
+    When the chat searches foods for "leche"
+    Then the first result is "Leche", marked as mine and not provisional

@@ -311,3 +311,12 @@ def test_correcting_a_food_still_leaves_the_diary_frozen(client):
     )
     client.patch(f"/foods/{food['id']}", json={"kcal_100g": 400})
     assert client.get("/food-log?date=2026-09-08").json()["totals"]["kcal"] == 250
+
+
+def test_a_food_you_add_in_the_app_needs_no_review(client):
+    food = create(client, "Pan de la panadería", kcal_100g=250)
+    assert (food["source"], food["needs_review"], food["source_note"]) == ("manual", False, None)
+
+
+def test_confirming_a_food_that_is_not_yours_is_not_found(client):
+    assert client.post("/foods/999999/confirm").status_code == 404

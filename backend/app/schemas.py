@@ -515,6 +515,10 @@ class FoodOut(BaseModel):
     # 'tuyo' | 'referencia'
     refuse_source: str | None = None
     kcal_basis: KcalBasis | None = None
+    # Lo dio de alta un chat con cifras que buscó él, y nadie lo ha revisado
+    # todavía. `source_note` dice de dónde salen.
+    needs_review: bool = False
+    source_note: str | None = None
 
 
 class BoneReferenceOut(BaseModel):

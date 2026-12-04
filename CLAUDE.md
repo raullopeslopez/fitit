@@ -62,6 +62,11 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   un modelo mirando una foto, no hay código que las identifique, y la pantalla de «Revisa la
   lectura» sigue siendo obligatoria. La frontera es esa —dato identificado contra dato
   interpretado—, no el ahorro.
+  Un **chat** (MCP, `create_food`) también la cruza desde el 2026-12-04, por la misma
+  función (`add_food`): da de alta lo que no encuentra con cifras que buscó él y su fuente
+  obligatoria. Es dato interpretado, así que la revisión no desaparece: se mueve de antes
+  a después. Entra como `source = 'chat'` con `needs_review`, se puede apuntar ya y queda
+  marcado hasta que lo confirmas o lo corriges en la app (`docs/mcp-diseno.md` §8).
 - **Los alimentos van en la misma BD que los entrenos.** No propongas separarlos; poder
   cruzarlos es el motivo del proyecto.
 - **Un alimento no se borra: se corrige.** No hay `DELETE /foods/{id}` ni control que lo
