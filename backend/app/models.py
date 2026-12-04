@@ -888,3 +888,23 @@ class LlmUsage(Base):
     )
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     calls: Mapped[int] = mapped_column(Integer)
+
+
+class ExternalIdentity(Base):
+    """Una cuenta de un proveedor de identidad externo vinculada a un usuario de Fitit.
+
+    La identidad es el par `(issuer, subject)` y no el `subject` solo: dos
+    emisores pueden repetir un `sub`, y aceptar el de otro emisor abriría el
+    diario de alguien que nunca autorizó nada. Hoy el único emisor es Neon Auth,
+    que firma los tokens con los que Claude llama a `/mcp`.
+
+    El vínculo es explícito: lo crea `scripts/link_identity.py`, nunca el primer
+    acceso. Una cuenta de Neon sin vínculo no ve ningún diario.
+    """
+
+    __tablename__ = "external_identities"
+    __table_args__ = (UniqueConstraint("issuer", "user_id"),)
+
+    issuer: Mapped[str] = mapped_column(String(255), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
