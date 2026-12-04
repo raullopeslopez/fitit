@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from . import mcp_food
 from .mcp_food import (
     DayOut,
+    EditResult,
     FeedbackOut,
     FoodsFound,
     ItemIn,
@@ -86,8 +87,9 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. Then log it with log_food, using each line's food_id and grams from the preview.
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food or undoing entries. Then ask first.
 4. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). The diary keeps it marked as an estimate.
-5. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
-6. When Fitit cannot do what the user wanted, leave a note with report_feedback.
+5. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
+6. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
+7. When Fitit cannot do what the user wanted, leave a note with report_feedback.
 """
 
 Day = Annotated[
@@ -304,6 +306,51 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             moment = mcp_food.moment_for(day, now_in_diary())
             return await mcp_food.log_items(
                 session, user_id, client_id, request_id, items, meal_slot, moment, day
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def edit_entry(
+        request_id: RequestId,
+        entry_id: Annotated[int, Field(description="The entry's id, from get_day or log_food.")],
+        grams: Annotated[float | None, Field(gt=0, le=5000)] = None,
+        pieces: Annotated[
+            float | None,
+            Field(gt=0, le=50, description='Units ("2 eggs"), if the food has a weight per piece.'),
+        ] = None,
+        estimated: Annotated[
+            bool,
+            Field(
+                description="True if you estimated the new amount; an amount the user said is not."
+            ),
+        ] = False,
+        meal_slot: Slot = None,
+        day: Day = None,
+    ) -> EditResult:
+        """Correct an entry of the diary: its amount, its meal or its day.
+
+        Any entry from 7 days ago to today, also ones logged in the app. A new
+        amount rescales the entry's own numbers. Returns the entry before and
+        after, and how its day stands: to put it back, correct it again with
+        `before`. To change the food itself, undo and log again.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_food.edit(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                entry_id,
+                now=now_in_diary(),
+                grams=grams,
+                pieces=pieces,
+                estimated=estimated,
+                meal_slot=meal_slot,
+                day=day,
             )
 
     @server.tool(

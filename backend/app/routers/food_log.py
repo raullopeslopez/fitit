@@ -662,7 +662,16 @@ async def correct_entry(
     when it happened, for the same reason.
     """
     entry = await _load_entry(session, entry_id, user_id)
-    fields = payload.model_dump(exclude_unset=True)
+    correct(entry, payload.model_dump(exclude_unset=True))
+    await session.commit()
+    await session.refresh(entry)
+    return to_entry_out(entry)
+
+
+def correct(entry: LogEntry, fields: dict) -> None:
+    """Repesa, cambia de comida o de momento una entrada (ver `correct_entry`).
+    La comparte `edit_entry` del MCP. `fields` trae sólo lo que cambia
+    (`grams`, `meal_slot`, `logged_at`). Sin commit."""
     if "meal_slot" in fields:
         entry.meal_slot = fields["meal_slot"]
     moment = fields.get("logged_at")
@@ -687,9 +696,6 @@ async def correct_entry(
         # Repesada en gramos, ya no es «2 cdas»: lo que hiciste ahora es pesar.
         entry.measure = None
         entry.measure_count = None
-    await session.commit()
-    await session.refresh(entry)
-    return to_entry_out(entry)
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)

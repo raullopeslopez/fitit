@@ -407,7 +407,7 @@ def then_read_only(chat):
         assert tools[name]["annotations"]["readOnlyHint"] is True
 
 
-@then("log_food and report_feedback are marked as writing, undo_entries as destructive")
+@then("log_food, edit_entry and report_feedback are marked as writing, undo_entries as destructive")
 def then_writing(chat):
     tools = {t["name"]: t["annotations"] for t in chat.result["tools"]}
     assert set(tools) == {
@@ -415,10 +415,11 @@ def then_writing(chat):
         "search_foods",
         "preview_food",
         "log_food",
+        "edit_entry",
         "undo_entries",
         "report_feedback",
     }
-    for name in ("log_food", "report_feedback"):
+    for name in ("log_food", "edit_entry", "report_feedback"):
         assert tools[name]["readOnlyHint"] is False
         assert tools[name]["destructiveHint"] is False
     assert tools["undo_entries"]["destructiveHint"] is True
@@ -1068,3 +1069,130 @@ def when_log_estimated_no_amount(chat, name):
 @then("the chat is told an estimate needs grams or pieces")
 def then_estimate_needs_amount(chat):
     assert "estimated needs grams or pieces" in chat.error()
+
+
+# --- Correcting an entry ----------------------------------------------------------
+
+
+@then("Fitit tells it to correct an entry with edit_entry")
+def then_edit_instructions(chat):
+    assert "edit_entry" in chat.result["instructions"]
+
+
+@given(P('the chat logged an estimated {grams:g} g of "{name:Q}"'))
+def given_logged_estimated(chat, grams, name):
+    when_log_estimated(chat, grams, name)
+
+
+@given(P('I logged {grams:g} g of "{name:Q}" {days:d} days ago in the app'))
+def given_logged_days_ago(chat, grams, name, days):
+    day = today() - timedelta(days=days)
+    chat.log_in_app(name, grams, logged_at=f"{day.isoformat()}T12:00:00+01:00")
+
+
+@given(P('"{name:Q}" is corrected in the app to {kcal:g} kcal per 100 g'))
+def given_food_corrected(chat, name, kcal):
+    resp = chat.web.patch(f"/api/foods/{chat.foods[name]['id']}", json={"kcal_100g": kcal})
+    assert resp.status_code == 200, resp.text
+
+
+@given(P('a food "{name:Q}" with {kcal:g} kcal per 100 g and a piece of {grams:g} g'))
+def given_food_piece(chat, name, kcal, grams):
+    resp = chat.web.post(
+        "/api/foods",
+        json={"name": name, "kcal_100g": kcal, "portions": [{"label": "unidad", "grams": grams}]},
+    )
+    assert resp.status_code == 201, resp.text
+    chat.foods[name] = resp.json()
+
+
+def _edit(chat, entry_id=None, request_id=None, **change):
+    return chat.call(
+        "edit_entry",
+        request_id=request_id or uuid.uuid4().hex,
+        entry_id=entry_id if entry_id is not None else chat.entry_id,
+        **change,
+    )
+
+
+@when(P("the chat corrects that entry to {grams:g} g"))
+def when_edit_grams(chat, grams):
+    _edit(chat, grams=grams)
+
+
+@when(P("the chat corrects that entry to {pieces:g} pieces"))
+def when_edit_pieces(chat, pieces):
+    _edit(chat, pieces=pieces)
+
+
+@when(P("the chat corrects entry {entry_id:d} to {grams:g} g"))
+def when_edit_other(chat, entry_id, grams):
+    _edit(chat, entry_id=entry_id, grams=grams)
+
+
+@when(P("the chat moves that entry to {slot} {days:d} day ago"))
+@when(P("the chat moves that entry to {slot} {days:d} days ago"))
+def when_move(chat, slot, days):
+    _edit(chat, meal_slot=SLOTS[slot], day=(today() - timedelta(days=days)).isoformat())
+
+
+@given(P('the chat corrected that entry to {grams:g} g with request id "{rid:Q}"'))
+def given_edited_rid(chat, grams, rid):
+    _edit(chat, request_id=rid, grams=grams)
+    chat.first = chat.content()
+
+
+@when(P('the chat corrects that entry to {grams:g} g with request id "{rid:Q}" again'))
+def when_edit_rid(chat, grams, rid):
+    _edit(chat, request_id=rid, grams=grams)
+
+
+@when("the chat corrects that entry with nothing to change")
+def when_edit_nothing(chat):
+    _edit(chat)
+
+
+@then(P('the diary has {grams:g} g of "{name:Q}" at {kcal:g} kcal, not estimated'))
+def then_diary_corrected(chat, grams, name, kcal):
+    (entry,) = chat.entries()
+    assert (entry.food_name_snapshot, entry.grams) == (name, grams)
+    assert entry.kcal == pytest.approx(kcal)
+    assert entry.entry_source != "estimated"
+    read = chat.content()["entry"]
+    assert (read["grams"], read["estimated"]) == (grams, False)
+
+
+@then(P('the diary still has {grams:g} g of "{name:Q}"'))
+def then_diary_still(chat, grams, name):
+    assert [(e.food_name_snapshot, e.grams) for e in chat.entries()] == [(name, grams)]
+
+
+@then(P("the chat is told it was {grams:g} g before"))
+def then_before(chat, grams):
+    assert chat.content()["before"]["grams"] == grams
+
+
+@then(P("the chat is told today totals {kcal:g} kcal"))
+def then_day_total(chat, kcal):
+    assert chat.content()["day"]["kcal"] == pytest.approx(kcal)
+
+
+@then(P('the chat is told "{name:Q}" has no weight per piece'))
+def then_no_piece(chat, name):
+    error = chat.error()
+    assert "no weight per piece" in error and name in error
+
+
+@then(P("the chat is told it can only correct from {days:d} days ago to today"))
+def then_edit_window(chat, days):
+    assert f"can only correct entries from {days} days ago to today" in chat.error()
+
+
+@then("the chat is told there is nothing to change")
+def then_nothing_to_change(chat):
+    assert "nothing to change" in chat.error()
+
+
+@then(P("the chat is told entry {entry_id:d} is not in this diary"))
+def then_not_in_diary(chat, entry_id):
+    assert f"entry {entry_id} is not in this diary" in chat.error()

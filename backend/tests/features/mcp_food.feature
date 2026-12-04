@@ -64,7 +64,7 @@ Feature: Food from any AI chat (MCP)
   Scenario: Every tool says whether it reads or writes
     When the chat lists the tools
     Then get_day, search_foods and preview_food are marked read-only
-    And log_food and report_feedback are marked as writing, undo_entries as destructive
+    And log_food, edit_entry and report_feedback are marked as writing, undo_entries as destructive
 
   # --- Writing is granted per client -----------------------------------------
 
@@ -351,3 +351,102 @@ Feature: Food from any AI chat (MCP)
     When the chat logs "Lentejas" marked estimated with no amount
     Then the chat is told an estimate needs grams or pieces
     And nothing is logged
+
+  # --- Correcting an entry -----------------------------------------------------
+  # docs/mcp-diseno.md §8. "The lentils were 200 g, not 300", "that was dinner,
+  # yesterday": the chat corrects the entry instead of undoing and logging again.
+  # Any entry of my diary, also what I logged in the app; the reply says what it
+  # was before, so a wrong correction is corrected back. Like "Corregir" in the
+  # app, a new amount rescales what was frozen and never re-reads the food.
+
+  Scenario: On connecting, the chat learns to correct rather than undo and log again
+    When the chat connects
+    Then Fitit tells it to correct an entry with edit_entry
+
+  Scenario: A corrected amount rescales the entry and is no longer an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged an estimated 300 g of "Lentejas"
+    When the chat corrects that entry to 200 g
+    Then the diary has 200 g of "Lentejas" at 232 kcal, not estimated
+    And the chat is told it was 300 g before
+    And the chat is told today totals 232 kcal
+
+  Scenario: An entry I logged in the app can be corrected from the chat
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    When the chat corrects that entry to 250 g
+    Then the diary has 250 g of "Leche" at 122.5 kcal, not estimated
+    And the chat is told it was 200 g before
+
+  Scenario: A new amount does not re-read a food corrected since
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    And "Leche" is corrected in the app to 60 kcal per 100 g
+    When the chat corrects that entry to 100 g
+    Then the diary has 100 g of "Leche" at 49 kcal, not estimated
+
+  Scenario: An amount in pieces is weighed by the food's weight per piece
+    Given writing is granted to client "claude"
+    And a food "Huevo" with 143 kcal per 100 g and a piece of 60 g
+    And I logged 60 g of "Huevo" today in the app
+    When the chat corrects that entry to 2 pieces
+    Then the diary has 120 g of "Huevo" at 171.6 kcal, not estimated
+
+  Scenario: Pieces of a food without a weight per piece are not guessed
+    Given writing is granted to client "claude"
+    And a food "Aguacate" with 160 kcal per 100 g
+    And I logged 100 g of "Aguacate" today in the app
+    When the chat corrects that entry to 0.5 pieces
+    Then the chat is told "Aguacate" has no weight per piece
+    And the diary still has 100 g of "Aguacate"
+
+  Scenario: An entry moves to another meal and another day
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" for breakfast
+    When the chat moves that entry to dinner 1 day ago
+    Then the diary has 200 g of "Leche" for dinner 1 day ago
+    And the chat can undo it
+
+  Scenario Outline: Only the last week is corrected from the chat
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" <when> in the app
+    When the chat <does>
+    Then the chat is told it can only correct from 7 days ago to today
+    And the diary still has 200 g of "Leche"
+
+    Examples:
+      | when         | does                                     |
+      | today        | moves that entry to dinner 8 days ago    |
+      | 8 days ago   | corrects that entry to 250 g             |
+
+  Scenario: Correcting twice after a lost reply gives the same answer
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    And the chat corrected that entry to 250 g with request id "e-1"
+    When the chat corrects that entry to 250 g with request id "e-1" again
+    Then the chat gets the same answer as the first time
+
+  Scenario: A correction that changes nothing is refused
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    When the chat corrects that entry with nothing to change
+    Then the chat is told there is nothing to change
+
+  Scenario: An entry that is not in my diary cannot be corrected
+    Given writing is granted to client "claude"
+    When the chat corrects entry 999999 to 250 g
+    Then the chat is told entry 999999 is not in this diary
+
+  Scenario: Reading does not let the chat correct
+    Given a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    When the chat corrects that entry to 250 g
+    Then the chat is told writing is not granted to client "claude"
+    And the diary still has 200 g of "Leche"
