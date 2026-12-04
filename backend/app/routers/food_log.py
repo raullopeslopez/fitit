@@ -21,7 +21,6 @@ from ..db import get_session
 from ..models import Food, LogEntry, Plan, PlanEntry, User, visible_foods, visible_portions
 from ..schemas import MealSlot
 from ..nutrition import (
-    calcular_nutrientes,
     desperdicio_de_sobras,
     dump_nutrients,
     escalar_gramos,
@@ -32,6 +31,7 @@ from ..nutrition import (
     restante,
     sumar_nutrientes,
 )
+from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado
 from ..schemas import (
     BoneIn,
@@ -473,6 +473,7 @@ async def get_food_day(
     return FoodDayOut(
         date=log_date,
         entries=[to_entry_out(e) for e in entries],
+        provisional_food_ids=await _provisional_food_ids(session, user_id, entries),
         totals=totals,
         unknown=unknown,
         by_slot=_by_slot(entries),
@@ -510,6 +511,23 @@ def _by_slot(entries) -> list[SlotTotalsOut]:
         totals, unknown = sumar_nutrientes([e for e in entries if (e.meal_slot or None) == slot])
         out.append(SlotTotalsOut(slot=slot, totals=totals, unknown=unknown))
     return out
+
+
+async def _provisional_food_ids(session: AsyncSession, user_id: int, entries) -> list[int]:
+    """Los alimentos del día que trajo un chat y nadie ha revisado todavía.
+
+    Aparte de cada entrada a propósito: la entrada congela, y esto es del
+    alimento **ahora** — al confirmarlo deja de salir en todos los días a la vez.
+    """
+    ids = {e.food_id for e in entries if e.food_id is not None}
+    if not ids:
+        return []
+    rows = await session.scalars(
+        select(Food.id).where(
+            Food.id.in_(ids), Food.user_id == user_id, Food.needs_review.is_(True)
+        )
+    )
+    return sorted(rows)
 
 
 @router.post("/recompute", response_model=RecomputeOut)
@@ -564,32 +582,9 @@ async def recompute_day(
         .scalars()
         .all()
     )
-    for entry in entries:
-        computed, edible = _rehacer(food, entry)
-        entry.edible_grams = edible
-        entry.nutrients_json = dump_nutrients(computed.pop("nutrients"))
-        for field, value in computed.items():
-            setattr(entry, field, value)
-        # El nombre viaja con las cifras: si corregiste la errata del nombre, la
-        # fila del diario tiene que dejar de enseñarla también.
-        entry.food_name_snapshot = food.name
+    updated = rehacer_entradas(food, entries)
     await session.commit()
-    return RecomputeOut(updated=len(entries))
-
-
-def _rehacer(food: Food, entry: LogEntry) -> tuple[dict, float | None]:
-    """Vuelve a leer el alimento para una entrada, pesada como se pesó.
-
-    Una entrada pesada con hueso se rehace con el hueso que el alimento dice
-    **ahora** — corregirlo es justo para lo que existe `recompute`. Si ahora
-    nadie sabe a qué se refieren sus kcal, se queda con los comestibles que ya
-    tenía: rehacer no puede convertir una cifra en un error.
-    """
-    with_bone = entry.edible_grams is not None
-    try:
-        return nutrientes_de_lo_pesado(food, entry.grams, with_bone)
-    except ValueError:
-        return calcular_nutrientes(food, entry.edible_grams), entry.edible_grams
+    return RecomputeOut(updated=updated)
 
 
 @router.post("/{entry_id}/bone", response_model=BoneOut)

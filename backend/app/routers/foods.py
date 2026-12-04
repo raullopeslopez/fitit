@@ -35,6 +35,7 @@ from ..openfoodfacts import (
 from ..models import Food, FoodAlias, LogEntry, Portion, visible_foods, visible_portions
 from ..naming import fold_exercise_name as fold
 from ..nutrition import NUTRIENTS, kcal_disagreement
+from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado, referencia
 from ..schemas import (
     BarcodeLookupOut,
@@ -881,6 +882,10 @@ async def correct_food(
     Nothing already in the diary moves. `log_entries` froze its numbers when the
     entry was written, and this endpoint does not go looking for them — a label
     you misread in March must not silently restate what February's totals were.
+
+    The one exception is a provisional food (a chat created it, nobody reviewed
+    it): its figures were never true on any day, so correcting it redoes every
+    entry logged with it, and says how many in `recomputed`.
     """
     food = await _load(session, food_id, user_id)
     if food.user_id != user_id:
@@ -921,12 +926,23 @@ async def correct_food(
         food.portions.extend(_portion_rows(payload.portions or [], food.id))
     for field, value in fields.items():
         setattr(food, field, value)
+    # Un provisional nunca tuvo una cifra cierta: lo apuntado con él se rehace
+    # entero, todos sus días (`app/recompute.py`). Revisado, vuelve a congelar.
+    recomputed = None
+    if food.needs_review:
+        await session.flush()
+        entries = list(
+            await session.scalars(
+                select(LogEntry).where(LogEntry.user_id == user_id, LogEntry.food_id == food.id)
+            )
+        )
+        recomputed = rehacer_entradas(food, entries)
     # Corregirlo en la app es revisarlo: lo que trajo un chat deja de estar
     # marcado.
     food.needs_review = False
     await session.commit()
     await session.refresh(food, ["portions"])
-    return to_food_out(food, user_id)
+    return to_food_out(food, user_id).model_copy(update={"recomputed": recomputed})
 
 
 @router.post("/{food_id}/confirm", response_model=FoodOut)

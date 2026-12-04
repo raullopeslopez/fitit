@@ -525,6 +525,51 @@ Feature: Food from any AI chat (MCP)
       | confirm                   |
       | correct the kcal to 48 of |
 
+  Scenario: The day in the app says which foods are provisional
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    When I read today in the app
+    Then the day marks "Queso batido" as provisional
+
+  Scenario: Once reviewed, the day no longer marks it
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    And I confirm "Queso batido" in the app
+    When I read today in the app
+    Then the day marks no food as provisional
+
+  # Un provisional nunca tuvo una cifra cierta: es el caso «mal tecleado» de
+  # `recompute`, en todos sus días a la vez (CLAUDE.md, `log_entries` congela).
+  Scenario: Correcting a provisional food redoes every entry logged with it
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    And the chat logged 100 g of the new food 3 days ago
+    When I correct the kcal to 60 of "Queso batido" in the app
+    Then the app is told 2 entries were redone
+    And the diary has "Queso batido" at 120 kcal today and 60 kcal 3 days ago
+
+  Scenario: Once reviewed, correcting it again leaves the diary frozen
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    And I confirm "Queso batido" in the app
+    When I correct the kcal to 60 of "Queso batido" in the app
+    Then the app is told no entries were redone
+    And the diary has "Queso batido" at 92 kcal today
+
+  Scenario: Correcting a provisional food leaves other foods' entries alone
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 100 g of "Leche" 1 days ago in the app
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    When I correct the kcal to 60 of "Queso batido" in the app
+    Then the app is told 1 entries were redone
+    And the diary has "Leche" at 49 kcal 1 days ago
+
   Scenario: A food I create in the app is not provisional
     Given a food "Leche" with 49 kcal per 100 g
     When the chat searches foods for "leche"
