@@ -233,6 +233,13 @@ def test_the_api_and_the_auth_pages_are_still_served(client):
     assert page.headers["x-frame-options"] == "DENY"
 
 
+def test_the_consent_page_says_what_claude_may_read(client):
+    # Neon no admite permisos propios: lo que se concede lo dice esta página.
+    page = client.get("/consent").text
+    assert "leer las calorías de tu diario" in page
+    assert "No podrá cambiar nada" in page
+
+
 def test_without_neon_auth_there_is_no_mcp(sessionmaker):
     with TestClient(create_web("", "", sessionmaker), base_url=ORIGIN) as plain:
         assert plain.post("/mcp", json={}).status_code in (404, 405)
