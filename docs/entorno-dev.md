@@ -162,8 +162,8 @@ uv run python -m pytest tests/test_mcp.py tests/step_defs/test_mcp_food.py tests
   deshacer una entrada apuntada por Claude: se rechazó entera y no quedó ni la
   operación. «aguacate» volvió `ambiguous` (con «Aceite de aguacate») y dejó la señal
   `ambiguous: "aguacate"` sin cantidades; media pieza volvió `needs_amount`.
-  Pendiente de esa prueba, sin bloquear: el modelo eligió 70 g por su cuenta y no
-  llamó a `report_feedback`; `needs_amount` no deja señal (era justo el hueco de las
+  Pendiente de esa prueba, sin bloquear: con Claude Haiku, el modelo eligió 70 g por
+  su cuenta y no llamó a `report_feedback` (no se ha repetido con un modelo mayor); `needs_amount` no deja señal (era justo el hueco de las
   fracciones de pieza), y pedido por `food_id` el `unresolved` devuelve el id en vez
   del nombre.
   **La cuenta de Neon de `qa-1` es ahora `fitit-dev-qa1b@example.com`** (sub
