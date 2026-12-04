@@ -7,6 +7,8 @@ mismas 98 kcal con `status: complete`. Las piezas que se quedan viven ya en el
 backend; las de la PoC que no (diarios precargados, fechas fijas, cuentas de prueba
 cableadas en variables, tablas creadas al arrancar) no se han traído.
 
+Hacia dónde crece: `docs/mcp-diseno.md`.
+
 Trabajo en la rama `integration/mcp`. Producción no cambia hasta que se decida
 mergear: sin `NEON_AUTH_URL`, `/mcp` no existe.
 
