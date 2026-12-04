@@ -35,7 +35,6 @@ from .routers.food_log import (
     remove_entry,
 )
 from .routers.targets import read_target
-from .serialization import to_entry_out
 from .routers.foods import search_foods
 from .schemas import MealSlot
 from .ingredient_match import match_ingredient
@@ -81,6 +80,7 @@ class EntryOut(BaseModel):
     fat: float | None
     carbs: float | None
     from_chat: bool
+    estimated: bool
 
 
 class DayOut(BaseModel):
@@ -165,6 +165,7 @@ class PreviewLine(BaseModel):
     protein: float | None
     fat: float | None
     carbs: float | None
+    estimated: bool
 
 
 class Preview(BaseModel):
@@ -202,6 +203,11 @@ class ItemIn(BaseModel):
     )
     grams: float | None = Field(default=None, gt=0, le=5000)
     pieces: float | None = Field(default=None, gt=0, le=50)
+    estimated: bool = Field(
+        default=False,
+        description="True when you estimated the grams or pieces because the user did not "
+        "say how much. Fitit logs it marked as an estimate.",
+    )
 
     @model_validator(mode="after")
     def _one_food_one_amount(self) -> ItemIn:
@@ -209,24 +215,12 @@ class ItemIn(BaseModel):
             raise ValueError("give either name or food_id")
         if self.grams is not None and self.pieces is not None:
             raise ValueError("give grams or pieces, not both")
+        if self.estimated and self.grams is None and self.pieces is None:
+            raise ValueError("estimated needs grams or pieces: the amount you estimated")
         return self
 
 
 # --- Leer -----------------------------------------------------------------------
-
-
-def _entry_out(entry) -> EntryOut:
-    return EntryOut(
-        id=entry.id,
-        food=entry.food_name,
-        grams=entry.grams,
-        meal=entry.meal_slot,
-        kcal=entry.kcal,
-        protein=entry.protein,
-        fat=entry.fat,
-        carbs=entry.carbs,
-        from_chat=entry.entry_source == "mcp",
-    )
 
 
 def _entry_from_row(entry: LogEntry) -> EntryOut:
@@ -239,7 +233,10 @@ def _entry_from_row(entry: LogEntry) -> EntryOut:
         protein=entry.protein,
         fat=entry.fat,
         carbs=entry.carbs,
-        from_chat=True,
+        # De un chat es lo que apuntó una llamada MCP, estimado o no: el origen
+        # ya no basta, porque lo estimado va como `estimated`, igual que en la app.
+        from_chat=entry.mcp_operation_id is not None,
+        estimated=entry.entry_source == "estimated",
     )
 
 
@@ -257,7 +254,7 @@ async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
     return DayOut(
         date=day,
         status=status,
-        entries=[_entry_out(to_entry_out(e)) for e in entries],
+        entries=[_entry_from_row(e) for e in entries],
         totals={n: totals.get(n) for n in MAIN_NUTRIENTS},
         unknown={n: unknown.get(n, 0) for n in MAIN_NUTRIENTS},
         target_kcal=target,
@@ -342,14 +339,14 @@ async def preview_items(
     # Leer no escribe: las señales de lo que no se resolvió las deja `log_food`.
     resolved, unresolved, _ = await _resolve(session, user_id, items)
     lines = []
-    for food, grams, measure, count in resolved:
+    for food, grams, measure, count, estimated in resolved:
         entry = new_entry(
             food,
             grams,
             user_id=user_id,
             moment=moment,
             meal_slot=meal_slot,
-            entry_source="mcp",
+            entry_source=_source(estimated),
             measure=measure,
             measure_count=count,
         )
@@ -364,10 +361,17 @@ async def preview_items(
                 protein=entry.protein,
                 fat=entry.fat,
                 carbs=entry.carbs,
+                estimated=estimated,
             )
         )
     day = await day_so_far(session, user_id, food_log_date(moment), lines)
     return Preview(lines=lines, unresolved=unresolved, day=day)
+
+
+def _source(estimated: bool) -> str:
+    """Unos gramos que puso el chat sin que los dijeras van como `estimated`, la
+    misma marca que lo comido fuera: la app los enseña «~300 g · estimado»."""
+    return "estimated" if estimated else "mcp"
 
 
 # --- Escribir una vez -----------------------------------------------------------
@@ -454,11 +458,11 @@ async def log_items(
                 user_id=user_id,
                 moment=moment,
                 meal_slot=meal_slot,
-                entry_source="mcp",
+                entry_source=_source(estimated),
                 measure=measure,
                 measure_count=count,
             )
-            for food, grams, measure, count in resolved
+            for food, grams, measure, count, estimated in resolved
         ]
         for entry in entries:
             entry.mcp_operation_id = operation.id
@@ -550,7 +554,15 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
             if item.pieces is not None:
                 no_portion.add(food.name)
             continue
-        resolved.append((food, amount["grams"], amount.get("measure"), amount.get("measure_count")))
+        resolved.append(
+            (
+                food,
+                amount["grams"],
+                amount.get("measure"),
+                amount.get("measure_count"),
+                item.estimated,
+            )
+        )
     return resolved, unresolved, no_portion
 
 

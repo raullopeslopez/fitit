@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marca, si duda, gana tu súper.
 
 ### Changed
+- **Lo que el chat estima se apunta marcado.** Si no dices cuánto y no hay cantidad de siempre, el
+  chat no pregunta: estima una ración, la dice con «≈» y la apunta como estimada. En la app se ve
+  como lo comido fuera, «~300 g · estimado».
 - **APK 0.47.0: Entreno primero.** (#366–#373) Hoy abre con la banda de entreno los días que toca,
   con «Entrenar» como única acción mandarina («Comido» pasa a Hueso); sin plan, las macros van
   plegadas en «Macros del día»; el peso sale de Hoy y vive en Progreso → Cuerpo; «Sin decir» entra
