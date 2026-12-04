@@ -1000,3 +1000,71 @@ def then_nothing_missing(chat, text):
 def then_candidate_brands(chat, first, second):
     (line,) = chat.content()["unresolved"]
     assert {c["brand"] for c in line["candidates"]} == {first, second}
+
+
+# --- Estimated amounts ------------------------------------------------------------
+
+
+@then("Fitit tells it to mark an amount it estimated and not to ask for it")
+def then_estimate_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "estimated" in instructions
+    assert "≈" in instructions
+    assert "an amount you had to estimate" not in instructions
+
+
+@when(P('the chat logs an estimated {grams:g} g of "{name:Q}"'))
+def when_log_estimated(chat, grams, name):
+    chat.log([{"name": name, "grams": grams, "estimated": True}])
+    chat.entry_id = chat.content()["logged"][0]["id"]
+
+
+@then(P('the diary has {grams:g} g of "{name:Q}" marked as estimated'))
+def then_diary_estimated(chat, grams, name):
+    (entry,) = chat.entries()
+    assert (entry.food_name_snapshot, entry.grams) == (name, grams)
+    # La misma marca que lo comido fuera: la app lo pinta «~300 g · estimado».
+    assert entry.entry_source == "estimated"
+    assert entry.mcp_operation_id is not None
+
+
+@then("reading today, that entry says it is estimated and logged from the chat")
+def then_read_estimated(chat):
+    chat.call("get_day")
+    (entry,) = chat.content()["entries"]
+    assert (entry["estimated"], entry["from_chat"]) == (True, True)
+
+
+@then("reading today, that entry is not estimated")
+def then_read_not_estimated(chat):
+    chat.call("get_day")
+    (entry,) = chat.content()["entries"]
+    assert entry["estimated"] is False
+
+
+@then("the chat can undo it")
+def then_can_undo(chat):
+    chat.undo([chat.entry_id])
+    assert chat.content()["undone"] == [chat.entry_id]
+    assert chat.entries() == []
+
+
+@when(P('the chat previews an estimated {grams:g} g of "{name:Q}"'))
+def when_preview_estimated(chat, grams, name):
+    chat.call("preview_food", items=[{"name": name, "grams": grams, "estimated": True}])
+
+
+@then(P('the preview line for "{name:Q}" says it is estimated'))
+def then_preview_estimated(chat, name):
+    (line,) = chat.content()["lines"]
+    assert (line["food"], line["estimated"]) == (name, True)
+
+
+@when(P('the chat logs "{name:Q}" marked estimated with no amount'))
+def when_log_estimated_no_amount(chat, name):
+    chat.log([{"name": name, "estimated": True}])
+
+
+@then("the chat is told an estimate needs grams or pieces")
+def then_estimate_needs_amount(chat):
+    assert "estimated needs grams or pieces" in chat.error()

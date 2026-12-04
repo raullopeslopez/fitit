@@ -203,6 +203,13 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   marca blanca (Mercadona → Hacendado). Sin marca, la voz decide (costumbres, lo tuyo) y,
   si duda, gana uno claro de tu súper (Hacendado, Eroski). La voz de la app no cambia.
 
-Después, por este orden: cantidades estimadas marcadas («≈», sin preguntar), corregir una
-entrada (`edit_entry`) y alimentos nuevos provisionales con su fuente, buscados por el
-chat, que revisas cuando quieras en la app.
+- **Una cantidad estimada se marca, no se pregunta.** Si no dices cuánto y Fitit no tiene
+  tu cantidad de siempre, el chat estima una ración y la pasa con `estimated: true`; la
+  dice con «≈» («lentejas ≈300 g»). Se apunta como lo comido fuera
+  (`entry_source = 'estimated'`, que la app ya enseña «~300 g · estimado») y `get_day` y
+  `preview_food` lo devuelven en cada línea. Sigue siendo del chat (se deshace con
+  `undo_entries`): «de un chat» lo dice la operación MCP de la entrada, no su origen.
+  Sin cantidad no hay estimación: `estimated` sin gramos ni piezas se rechaza.
+
+Después, por este orden: corregir una entrada (`edit_entry`) y alimentos nuevos
+provisionales con su fuente, buscados por el chat, que revisas cuando quieras en la app.

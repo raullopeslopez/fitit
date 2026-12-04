@@ -316,3 +316,38 @@ Feature: Food from any AI chat (MCP)
     When the chat logs 250 g of "queso fresco batido" of the brand "Danone"
     Then nothing is logged and "queso fresco batido" comes back as missing
     And its candidates say their brands "Hacendado" and "Pastoret"
+
+  # --- Estimated amounts: marked, not asked --------------------------------------
+  # docs/mcp-diseno.md §8. When I don't say how much and Fitit has no usual amount,
+  # the chat estimates a portion and logs it marked as an estimate, without a turn
+  # to ask. The diary says so, like a meal out (the app shows "~150 g · estimado").
+
+  Scenario: On connecting, the chat learns to estimate without asking and say so
+    When the chat connects
+    Then Fitit tells it to mark an amount it estimated and not to ask for it
+
+  Scenario: An amount the chat estimated is logged marked as an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs an estimated 300 g of "Lentejas"
+    Then the diary has 300 g of "Lentejas" marked as estimated
+    And reading today, that entry says it is estimated and logged from the chat
+    And the chat can undo it
+
+  Scenario: The preview carries the estimate it will log
+    Given a food "Lentejas" with 116 kcal per 100 g
+    When the chat previews an estimated 300 g of "Lentejas"
+    Then the preview line for "Lentejas" says it is estimated
+
+  Scenario: An amount I said is not an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs 300 g of "Lentejas"
+    Then reading today, that entry is not estimated
+
+  Scenario: There is no estimate without an amount
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs "Lentejas" marked estimated with no amount
+    Then the chat is told an estimate needs grams or pieces
+    And nothing is logged
