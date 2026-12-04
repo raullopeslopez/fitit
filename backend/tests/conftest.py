@@ -1,6 +1,8 @@
 import asyncio
+from datetime import date, datetime, time
 
 import pytest
+import time_machine
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
@@ -9,6 +11,21 @@ from app.auth import get_current_user, hash_password
 from app.db import get_session
 from app.main import app
 from app.models import Base, User
+
+
+@pytest.fixture(autouse=True)
+def _mediodia():
+    """Cada test arranca a las 12:00 de hoy, hora local, con el reloj en marcha.
+
+    Los pasos dicen «hoy» con `date.today()`, que es el calendario; la app dice
+    «hoy» con el día alimentario, que corta a las 04:00 (`food_log_date`). Entre
+    las 00:00 y las 04:00 no son el mismo día y fallaban dos docenas de tests
+    que no tienen nada que ver con la hora. A mediodía coinciden en cualquier
+    zona. Los tests del corte fijan su propio instante y no dependen de esto.
+    """
+    mediodia = datetime.combine(date.today(), time(12)).astimezone()
+    with time_machine.travel(mediodia, tick=True):
+        yield
 
 
 def _install_overrides(*, bypass_auth: bool):
