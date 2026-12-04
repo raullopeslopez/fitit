@@ -29,6 +29,7 @@ dev = [
     "debugpy>=1.8",
     "xlrd>=2.0.2",
     "pytest-xdist>=3.6",
+    "time-machine>=3.6.0",
 ]
 
 [tool.uv]
