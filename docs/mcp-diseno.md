@@ -26,8 +26,7 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 1. **Para cualquier cliente, no para Claude.** La descripción de cada herramienta se
    entiende sola: qué hace, qué devuelve, cuándo usarla. Para el modelo es la única
    documentación.
-2. **Pocas herramientas y por tarea, no un espejo de la API.** La API tiene 89
-   endpoints (contados el 2026-12-04), lo normal para unos 16 recursos. Al modelo cada
+2. **Pocas herramientas y por tarea, no un espejo de la API.** Al modelo cada
    herramienta le cuesta contexto y es una opción más entre las que equivocarse: el
    objetivo es del orden de 15.
 3. **Anotadas.** `readOnlyHint`, `destructiveHint`, etc. del protocolo, para que los
