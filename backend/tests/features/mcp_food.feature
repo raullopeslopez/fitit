@@ -65,7 +65,7 @@ Feature: Food from any AI chat (MCP)
   Scenario: Every tool says whether it reads or writes
     When the chat lists the tools
     Then get_day, search_foods and preview_food are marked read-only
-    And log_food, edit_entry, create_food and report_feedback are marked as writing, undo_entries as destructive
+    And log_food, edit_entry, create_food, log_weight and report_feedback are marked as writing, undo_entries as destructive
 
   # --- Writing is granted per client -----------------------------------------
 
@@ -542,6 +542,45 @@ Feature: Food from any AI chat (MCP)
     When the chat reads yesterday and logs its breakfast again today
     Then today's breakfast has 200 g of "Leche" at 98 kcal, logged from the chat
     And yesterday's breakfast still has 200 g of "Leche"
+
+  # --- My weight, said in a sentence ------------------------------------------------
+  # Decidido el 2026-12-05. Lo que hace fiable un registro a ojo es la tendencia del
+  # peso, y pesarse sólo sirve si apuntarlo no cuesta: «hoy 98,6». Es la misma
+  # pesada que la app (una por día; la segunda la corrige) y la respuesta trae la
+  # tendencia, no el número suelto.
+
+  Scenario: On connecting, the chat learns to log my weight when I say it
+    When the chat connects
+    Then Fitit tells it to log the user's weight with log_weight and answer with the trend
+
+  Scenario: My weight said to the chat is the app's weigh-in, with the trend
+    Given writing is granted to client "claude"
+    And I weighed 99.4 kg 3 days ago in the app
+    When the chat logs my weight as 98.6 kg
+    Then the app has a weigh-in of 98.6 kg today
+    And the chat is told the trend is 99 kg over 2 weigh-ins
+
+  Scenario: Saying it twice the same day corrects it
+    Given writing is granted to client "claude"
+    And the chat logged my weight as 98.6 kg
+    When the chat logs my weight as 98.2 kg
+    Then the app has a weigh-in of 98.2 kg today and no other
+
+  Scenario: A weight from a past day lands on that day
+    Given writing is granted to client "claude"
+    When the chat logs my weight as 98.6 kg 2 days ago
+    Then the app has a weigh-in of 98.6 kg 2 days ago
+
+  Scenario: A weight no body has is refused
+    Given writing is granted to client "claude"
+    When the chat logs my weight as 9.86 kg
+    Then the chat is told the weight is not believable
+    And the app has no weigh-ins
+
+  Scenario: Reading does not let the chat log my weight
+    When the chat logs my weight as 98.6 kg
+    Then the chat is told writing is not granted to client "claude"
+    And the app has no weigh-ins
 
   # --- New foods from the chat -----------------------------------------------------
   # docs/mcp-diseno.md §8. A food Fitit does not have is looked up by the chat

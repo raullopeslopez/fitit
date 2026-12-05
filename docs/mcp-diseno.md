@@ -278,6 +278,10 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   chat lee ese día con `get_day` (para «el de siempre», el último día que tuvo esa
   comida) y apunta sus entradas otra vez por `food_id` y gramos, en una llamada. No hay
   herramienta nueva: sólo que cada entrada de `get_day` dice de qué alimento es.
+- **El peso, en una frase.** «Hoy 98,6»: `log_weight` guarda la pesada del día como la
+  app (una por día; la segunda la corrige; hasta 7 días atrás) y devuelve la tendencia
+  (`app/weight.py`), que es lo que el chat contesta, no el número suelto. Es lo que
+  hace fiable un registro a ojo, así que pesarse no puede costar abrir la app.
 - **Quitar la franja.** `edit_entry` con `clear_meal_slot` deja una entrada sin comida
   asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
   en la primera nota de producción.

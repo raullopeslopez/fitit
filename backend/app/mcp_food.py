@@ -26,6 +26,7 @@ from sqlalchemy.orm import selectinload
 
 from .dish_draft import candidate_foods
 from .models import (
+    BodyWeight,
     Food,
     LogEntry,
     McpFeedback,
@@ -48,7 +49,8 @@ from .routers.food_log import (
 )
 from .routers.targets import read_target
 from .routers.foods import add_food, search_foods
-from .schemas import FoodIn, MealSlot, PortionIn
+from .schemas import MAX_KG, MIN_KG, FoodIn, MealSlot, PortionIn
+from .weight import tendencia
 from .ingredient_match import match_ingredient
 from .voice import SUPERMERCADO, UNIDAD, Heard, choose_food, line_amount
 
@@ -60,6 +62,7 @@ ToolName = Literal[
     "edit_entry",
     "undo_entries",
     "create_food",
+    "log_weight",
     "report_feedback",
 ]
 SEARCH_RESULTS = 10
@@ -1007,6 +1010,79 @@ async def create(
             new.model_dump(),
             work,
             CreatedFood,
+        )
+    except McpRefused:
+        await session.rollback()
+        raise
+
+
+# --- El peso --------------------------------------------------------------------
+
+
+class WeightOut(BaseModel):
+    """La pesada apuntada y la tendencia que sale con ella (`app/weight.py`).
+    `trend_kg` nulo es que aún no hay tendencia, no que sea esta pesada."""
+
+    measured_on: date
+    kg: float
+    trend_kg: float | None
+    weigh_ins: int
+
+
+async def log_weight(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    kg: float,
+    *,
+    today: date,
+    day: date | None = None,
+) -> WeightOut:
+    """La pesada del día, como `POST /body-weight`: una por día, y la segunda la
+    corrige. Sólo la última semana, como la comida."""
+    measured_on = day or today
+    if not today - timedelta(days=MAX_DAYS_BACK) <= measured_on <= today:
+        raise McpRefused(
+            f"can only log a weight from {MAX_DAYS_BACK} days ago to today "
+            f"({today.isoformat()})"
+        )
+    if not MIN_KG <= kg <= MAX_KG:
+        raise McpRefused(f"a body weight is between {MIN_KG:g} and {MAX_KG:g} kg")
+
+    async def work(_operation: McpOperation) -> WeightOut:
+        row = await session.scalar(
+            select(BodyWeight).where(
+                BodyWeight.user_id == user_id, BodyWeight.measured_on == measured_on
+            )
+        )
+        if row is None:
+            session.add(BodyWeight(user_id=user_id, measured_on=measured_on, kg=kg))
+        else:
+            row.kg = kg
+        await session.flush()
+        rows = (
+            await session.execute(
+                select(BodyWeight.measured_on, BodyWeight.kg)
+                .where(BodyWeight.user_id == user_id)
+                .order_by(BodyWeight.measured_on.desc())
+            )
+        ).all()
+        trend = tendencia([(d, w) for d, w in rows])
+        return WeightOut(
+            measured_on=measured_on, kg=kg, trend_kg=trend.kg, weigh_ins=trend.pesadas
+        )
+
+    try:
+        return await _once(
+            session,
+            user_id,
+            client_id,
+            "log_weight",
+            request_id,
+            {"kg": kg, "day": day},
+            work,
+            WeightOut,
         )
     except McpRefused:
         await session.rollback()

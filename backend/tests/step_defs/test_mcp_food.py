@@ -409,7 +409,7 @@ def then_read_only(chat):
 
 
 @then(
-    "log_food, edit_entry, create_food and report_feedback are marked as writing, "
+    "log_food, edit_entry, create_food, log_weight and report_feedback are marked as writing, "
     "undo_entries as destructive"
 )
 def then_writing(chat):
@@ -422,9 +422,10 @@ def then_writing(chat):
         "edit_entry",
         "undo_entries",
         "create_food",
+        "log_weight",
         "report_feedback",
     }
-    for name in ("log_food", "edit_entry", "create_food", "report_feedback"):
+    for name in ("log_food", "edit_entry", "create_food", "log_weight", "report_feedback"):
         assert tools[name]["readOnlyHint"] is False
         assert tools[name]["destructiveHint"] is False
     assert tools["undo_entries"]["destructiveHint"] is True
@@ -1685,3 +1686,74 @@ def then_today_breakfast(chat, grams, name, kcal):
 def then_yesterday_breakfast(chat, grams, name):
     (entry,) = _breakfast_on(chat, today() - timedelta(days=1))
     assert (entry.food_name_snapshot, entry.grams) == (name, grams)
+
+
+# --- My weight ----------------------------------------------------------------------
+
+
+@then("Fitit tells it to log the user's weight with log_weight and answer with the trend")
+def then_weight_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "log_weight" in instructions and "trend" in instructions
+
+
+def _civil_today():
+    return datetime.now(DIARY_TIMEZONE).date()
+
+
+@given(P("I weighed {kg:g} kg {days:d} days ago in the app"))
+def given_weighed(chat, kg, days):
+    day = _civil_today() - timedelta(days=days)
+    resp = chat.web.post("/api/body-weight", json={"measured_on": day.isoformat(), "kg": kg})
+    assert resp.status_code == 201, resp.text
+
+
+@given(P("the chat logged my weight as {kg:g} kg"))
+@when(P("the chat logs my weight as {kg:g} kg"))
+def when_log_weight(chat, kg):
+    chat.call("log_weight", request_id=uuid.uuid4().hex, kg=kg)
+
+
+@when(P("the chat logs my weight as {kg:g} kg {days:d} days ago"))
+def when_log_weight_ago(chat, kg, days):
+    day = _civil_today() - timedelta(days=days)
+    chat.call("log_weight", request_id=uuid.uuid4().hex, kg=kg, day=day.isoformat())
+
+
+def _weigh_ins(chat):
+    resp = chat.web.get("/api/body-weight")
+    assert resp.status_code == 200, resp.text
+    return {w["measured_on"]: w["kg"] for w in resp.json()}
+
+
+@then(P("the app has a weigh-in of {kg:g} kg today"))
+def then_weigh_in_today(chat, kg):
+    assert _weigh_ins(chat)[_civil_today().isoformat()] == kg
+
+
+@then(P("the app has a weigh-in of {kg:g} kg today and no other"))
+def then_weigh_in_only(chat, kg):
+    assert _weigh_ins(chat) == {_civil_today().isoformat(): kg}
+
+
+@then(P("the app has a weigh-in of {kg:g} kg {days:d} days ago"))
+def then_weigh_in_ago(chat, kg, days):
+    day = _civil_today() - timedelta(days=days)
+    assert _weigh_ins(chat) == {day.isoformat(): kg}
+
+
+@then("the app has no weigh-ins")
+def then_no_weigh_ins(chat):
+    assert _weigh_ins(chat) == {}
+
+
+@then(P("the chat is told the trend is {kg:g} kg over {n:d} weigh-ins"))
+def then_weight_trend(chat, kg, n):
+    out = chat.content()
+    assert out["trend_kg"] == pytest.approx(kg)
+    assert out["weigh_ins"] == n
+
+
+@then("the chat is told the weight is not believable")
+def then_weight_unbelievable(chat):
+    assert "body weight" in chat.error()
