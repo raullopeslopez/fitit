@@ -99,6 +99,9 @@ class KeptMeasure(BaseModel):
 
 class EntryOut(BaseModel):
     id: int
+    # De qué alimento es, para apuntarlo otra vez («lo mismo que ayer»). Nulo si
+    # la entrada no tiene alimento detrás.
+    food_id: int | None = None
     food: str
     grams: float
     meal: str | None
@@ -315,6 +318,7 @@ class ItemIn(BaseModel):
 def _entry_from_row(entry: LogEntry) -> EntryOut:
     return EntryOut(
         id=entry.id,
+        food_id=entry.food_id,
         food=entry.food_name_snapshot,
         grams=entry.grams,
         meal=entry.meal_slot,

@@ -527,6 +527,22 @@ Feature: Food from any AI chat (MCP)
     Then the preview has an estimated 300 g of "Lentejas" that would keep "plato"
     And in the app "Lentejas" has no portion "plato"
 
+  # --- The same as yesterday -------------------------------------------------------
+  # «Lo mismo que ayer en la cena»: el chat lee ese día y apunta lo mismo por id.
+  # No hace falta otra herramienta, sólo que cada entrada diga de qué alimento es.
+
+  Scenario: On connecting, the chat learns to repeat a meal from another day
+    When the chat connects
+    Then Fitit tells it to repeat a meal by reading that day and logging the same food ids
+
+  Scenario: Yesterday's breakfast is logged again by its food ids
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" for breakfast 1 day ago in the app
+    When the chat reads yesterday and logs its breakfast again today
+    Then today's breakfast has 200 g of "Leche" at 98 kcal, logged from the chat
+    And yesterday's breakfast still has 200 g of "Leche"
+
   # --- New foods from the chat -----------------------------------------------------
   # docs/mcp-diseno.md §8. A food Fitit does not have is looked up by the chat
   # (the label, the brand's or the supermarket's website) and created with the

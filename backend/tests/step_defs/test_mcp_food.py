@@ -1642,3 +1642,46 @@ def then_preview_keeps(chat, grams, name, measure):
     (line,) = chat.content()["lines"]
     assert (line["food"], line["grams"], line["estimated"]) == (name, grams, True)
     assert line["kept_measure"] == {"label": measure, "grams": grams}
+
+
+# --- The same as yesterday ----------------------------------------------------------
+
+
+@then("Fitit tells it to repeat a meal by reading that day and logging the same food ids")
+def then_repeat_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "same as yesterday" in instructions.lower()
+    assert "food_id" in instructions
+
+
+@given(P('I logged {grams:g} g of "{name:Q}" for breakfast {days:d} day ago in the app'))
+def given_logged_breakfast_ago(chat, grams, name, days):
+    moment = datetime.now(DIARY_TIMEZONE).replace(hour=9) - timedelta(days=days)
+    chat.log_in_app(name, grams, slot="desayuno", logged_at=moment.isoformat())
+
+
+@when("the chat reads yesterday and logs its breakfast again today")
+def when_repeat_breakfast(chat):
+    chat.call("get_day", day=(today() - timedelta(days=1)).isoformat())
+    breakfast = [e for e in chat.content()["entries"] if e["meal"] == "desayuno"]
+    chat.log(
+        [{"food_id": e["food_id"], "grams": e["grams"]} for e in breakfast],
+        meal_slot="desayuno",
+    )
+
+
+def _breakfast_on(chat, day):
+    return [e for e in chat.entries() if e.log_date == day and e.meal_slot == "desayuno"]
+
+
+@then(P('today\'s breakfast has {grams:g} g of "{name:Q}" at {kcal:g} kcal, logged from the chat'))
+def then_today_breakfast(chat, grams, name, kcal):
+    (entry,) = _breakfast_on(chat, today())
+    assert (entry.food_name_snapshot, entry.grams, entry.entry_source) == (name, grams, "mcp")
+    assert entry.kcal == pytest.approx(kcal)
+
+
+@then(P('yesterday\'s breakfast still has {grams:g} g of "{name:Q}"'))
+def then_yesterday_breakfast(chat, grams, name):
+    (entry,) = _breakfast_on(chat, today() - timedelta(days=1))
+    assert (entry.food_name_snapshot, entry.grams) == (name, grams)

@@ -92,8 +92,9 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking. The diary keeps it marked as an estimate.
 6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
 7. When a food is missing from Fitit, look up its nutrition facts per 100 g in a reliable source (the product label, the brand's or the supermarket's website). Before creating it, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source and `user_confirmed: true`, and log it with its food_id. Never create a food from memory or with figures you made up: without a source, ask the user for the label.
-8. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
-9. When Fitit cannot do what the user wanted, leave a note with report_feedback.
+8. "The same as yesterday", "the usual breakfast": read that day with get_day (for the usual one, the latest day that had that meal) and log its entries again by food_id and grams, in one call. Announce it like any other log.
+9. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
+10. When Fitit cannot do what the user wanted, leave a note with report_feedback.
 """
 
 Day = Annotated[

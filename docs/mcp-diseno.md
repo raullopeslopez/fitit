@@ -274,6 +274,10 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   fiable el registro es que la medida no cambie, no que sea exacta: la tendencia del peso
   corrige el resto. Pesar el plato una vez en la app (tu ración) la fija para siempre.
   Comiendo fuera, el chat estima la ración de restaurante, aceite incluido, sin preguntar.
+- **Lo mismo que ayer.** «Lo mismo que ayer en la cena», «el desayuno de siempre»: el
+  chat lee ese día con `get_day` (para «el de siempre», el último día que tuvo esa
+  comida) y apunta sus entradas otra vez por `food_id` y gramos, en una llamada. No hay
+  herramienta nueva: sólo que cada entrada de `get_day` dice de qué alimento es.
 - **Quitar la franja.** `edit_entry` con `clear_meal_slot` deja una entrada sin comida
   asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
   en la primera nota de producción.
