@@ -37,10 +37,22 @@ self.addEventListener('activate', (event) => {
   self.clients.claim()
 })
 
+// Lo que sirve el servidor y no es la app: las páginas del OAuth con que un chat
+// se conecta (`backend/app/mcp_auth.html`), el MCP y sus metadatos, y la
+// política de privacidad. No llevan la marca del shell, así que la guarda de
+// abajo las tomaba por la página de espera de Render y ponía la app en su
+// lugar: al conectar Claude salía el login de la app, no el del chat. Van
+// siempre a la red, sin tocarlas.
+const SERVER_PAGES = new Set(['/login', '/consent', '/mcp', '/auth-config'])
+const SERVER_PREFIXES = ['/api/', '/mcp/', '/.well-known/', '/privacidad/']
+
+const isServerPage = (path) =>
+  SERVER_PAGES.has(path) || SERVER_PREFIXES.some((prefix) => path.startsWith(prefix))
+
 self.addEventListener('fetch', (event) => {
   const req = event.request
   const url = new URL(req.url)
-  if (req.method !== 'GET' || url.pathname.startsWith('/api/')) return
+  if (req.method !== 'GET' || isServerPage(url.pathname)) return
 
   // The HTML shell (navigations) is network-first, so a new deploy is seen on the
   // next load instead of being pinned to whatever was cached first — the fix for
