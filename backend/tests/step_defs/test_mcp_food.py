@@ -1141,6 +1141,33 @@ def when_move(chat, slot, days):
     _edit(chat, meal_slot=SLOTS[slot], day=(today() - timedelta(days=days)).isoformat())
 
 
+@when("the chat takes that entry out of its meal")
+def when_unslot(chat):
+    _edit(chat, clear_meal_slot=True)
+
+
+@when("the chat moves that entry to dinner and out of its meal at once")
+def when_slot_and_unslot(chat):
+    _edit(chat, meal_slot="cena", clear_meal_slot=True)
+
+
+@then(P('the diary has {grams:g} g of "{name:Q}" in no meal'))
+def then_no_meal(chat, grams, name):
+    (entry,) = chat.entries()
+    assert (entry.food_name_snapshot, entry.grams, entry.meal_slot) == (name, grams, None)
+    assert chat.content()["entry"]["meal"] is None
+
+
+@then("the chat is told it was for breakfast before")
+def then_was_breakfast(chat):
+    assert chat.content()["before"]["meal"] == "desayuno"
+
+
+@then("the chat is told to give a meal or no meal, not both")
+def then_slot_or_not(chat):
+    assert "meal_slot or clear_meal_slot, not both" in chat.error()
+
+
 @given(P('the chat corrected that entry to {grams:g} g with request id "{rid:Q}"'))
 def given_edited_rid(chat, grams, rid):
     _edit(chat, request_id=rid, grams=grams)
@@ -1213,13 +1240,15 @@ def then_create_instructions(chat):
 
 
 def _create(chat, name, kcal, source, *, brand=None, protein=None, fat=None, carbs=None,
-            piece=None, request_id=None):
+            piece=None, request_id=None, confirmed=False):
     args = {
         "request_id": request_id or uuid.uuid4().hex,
         "name": name,
         "kcal_100g": kcal,
         "source": source,
     }
+    if confirmed:
+        args["user_confirmed"] = True
     for key, value in (
         ("brand", brand),
         ("protein_100g", protein),
@@ -1248,6 +1277,41 @@ def when_create_full(chat, name, brand, kcal, protein, fat, carbs, source):
 @when(P('the chat creates "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g from "{source:Q}"'))
 def when_create(chat, name, brand, kcal, source):
     _create(chat, name, kcal, source, brand=brand)
+
+
+@given(
+    P(
+        'the chat created "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g '
+        'from "{source:Q}", confirmed by me'
+    )
+)
+@when(
+    P(
+        'the chat creates "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g '
+        'from "{source:Q}", confirmed by me'
+    )
+)
+def when_create_confirmed(chat, name, brand, kcal, source):
+    _create(chat, name, kcal, source, brand=brand, confirmed=True)
+
+
+@then("Fitit tells it to show the figures and their source and wait for the user's OK before create_food")
+def then_ask_before_create(chat):
+    instructions = chat.result["instructions"]
+    assert "user_confirmed" in instructions
+    assert "wait for" in instructions.lower()
+
+
+@then("the chat gets the new food's id, not provisional")
+def then_new_food_reviewed(chat):
+    food = chat.content()
+    assert isinstance(food["id"], int)
+    assert food["provisional"] is False
+
+
+@then(P('in the app "{name:Q}" says it came from "{source:Q}"'))
+def then_app_source(chat, name, source):
+    assert _app_food(chat, name)["source_note"] == source
 
 
 @given(

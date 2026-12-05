@@ -412,6 +412,21 @@ Feature: Food from any AI chat (MCP)
     Then the diary has 200 g of "Leche" for dinner 1 day ago
     And the chat can undo it
 
+  Scenario: An entry can be taken out of its meal
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" for breakfast
+    When the chat takes that entry out of its meal
+    Then the diary has 200 g of "Leche" in no meal
+    And the chat is told it was for breakfast before
+
+  Scenario: A meal and no meal at once is refused
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" for breakfast
+    When the chat moves that entry to dinner and out of its meal at once
+    Then the chat is told to give a meal or no meal, not both
+
   Scenario Outline: Only the last week is corrected from the chat
     Given writing is granted to client "claude"
     And a food "Leche" with 49 kcal per 100 g
@@ -462,6 +477,29 @@ Feature: Food from any AI chat (MCP)
   Scenario: On connecting, the chat learns to create a missing food from a source
     When the chat connects
     Then Fitit tells it to create a missing food with create_food and its source
+
+  # Decidido el 2026-12-05: la revisión en la app no la hacía nadie. El chat
+  # enseña las cifras y su fuente y espera tu «vale»; confirmado ahí, el alimento
+  # entra revisado y congela como cualquier otro. Sin ese «vale» (no hubo a quién
+  # preguntar) sigue entrando provisional.
+  Scenario: On connecting, the chat learns to ask before creating a food
+    When the chat connects
+    Then Fitit tells it to show the figures and their source and wait for the user's OK before create_food
+
+  Scenario: A food I confirmed in the chat is created reviewed
+    Given writing is granted to client "claude"
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label", confirmed by me
+    Then the chat gets the new food's id, not provisional
+    And in the app "Queso batido" no longer needs review
+    And in the app "Queso batido" says it came from "the label"
+
+  Scenario: A food I confirmed in the chat freezes like any other
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label", confirmed by me
+    And the chat logged 200 g of the new food today
+    When I correct the kcal to 60 of "Queso batido" in the app
+    Then the app is told no entries were redone
+    And the diary has "Queso batido" at 92 kcal today
 
   Scenario: A missing food is created provisional, with its source, and logged at once
     Given writing is granted to client "claude"

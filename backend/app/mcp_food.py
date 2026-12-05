@@ -197,8 +197,9 @@ class EditResult(BaseModel):
 
 
 class CreatedFood(BaseModel):
-    """El alimento nuevo, provisional hasta que el usuario lo revise en la app.
-    Se apunta ya con `log_food` y este `id`."""
+    """El alimento nuevo: revisado si el usuario lo confirmó en el chat, y si no
+    provisional hasta que lo revise en la app. Se apunta ya con `log_food` y
+    este `id`."""
 
     id: int
     name: str
@@ -662,6 +663,7 @@ async def edit(
     pieces: float | None = None,
     estimated: bool = False,
     meal_slot: MealSlot | None = None,
+    clear_meal_slot: bool = False,
     day: date | None = None,
 ) -> EditResult:
     """Corrige una entrada cualquiera del diario, también la apuntada en la app.
@@ -672,12 +674,15 @@ async def edit(
     de donde está a donde va, como al apuntar.
     """
     _check_amount(grams, pieces, estimated)
+    if meal_slot is not None and clear_meal_slot:
+        raise McpRefused("give meal_slot or clear_meal_slot, not both")
     payload = {
         "entry_id": entry_id,
         "grams": grams,
         "pieces": pieces,
         "estimated": estimated,
         "meal_slot": meal_slot,
+        "clear_meal_slot": clear_meal_slot,
         "day": day,
     }
     window = _EditWindow(now)
@@ -693,10 +698,14 @@ async def edit(
         window.check(entry.log_date)
         before = _entry_from_row(entry)
         fields = _moves(entry, meal_slot, day, window)
+        if clear_meal_slot and entry.meal_slot is not None:
+            fields["meal_slot"] = None
         if grams is not None or pieces is not None:
             fields["grams"] = grams or await _weigh_pieces(session, user_id, entry, pieces)
         if not fields:
-            raise McpRefused("nothing to change: give grams, pieces, meal_slot or another day")
+            raise McpRefused(
+                "nothing to change: give grams, pieces, meal_slot, clear_meal_slot or another day"
+            )
         correct(entry, fields)
         if "grams" in fields:
             _mark_estimate(entry, estimated)
@@ -791,14 +800,18 @@ class NewFood(BaseModel):
     fiber_100g: float | None = Field(default=None, ge=0, le=100)
     piece_grams: float | None = Field(default=None, gt=0, le=5000)
     source: str = Field(min_length=1, max_length=300)
+    # El chat enseñó las cifras y su fuente y el usuario dijo que sí: ya está
+    # revisado y entra como cualquier alimento tuyo (docs/mcp-diseno.md §8).
+    user_confirmed: bool = False
 
 
 async def create(
     session: AsyncSession, user_id: int, client_id: str, request_id: str, new: NewFood
 ) -> CreatedFood:
     """Da de alta, por la puerta de `POST /foods` (`add_food`), un alimento que
-    buscó el chat: provisional, con su fuente. Fitit no se inventa cifras, sólo
-    comprueba que las kcal cuadran con los macros y que no lo tienes ya."""
+    buscó el chat, con su fuente. Si lo confirmaste en el chat entra revisado;
+    si no, provisional. Fitit no se inventa cifras, sólo comprueba que las kcal
+    cuadran con los macros y que no lo tienes ya."""
     mismatch = kcal_disagreement(
         new.kcal_100g, new.protein_100g, new.fat_100g, new.carbs_100g, new.fiber_100g
     )
@@ -827,10 +840,16 @@ async def create(
             )
         portions = [PortionIn(label=UNIDAD, grams=new.piece_grams)] if new.piece_grams else []
         payload = FoodIn(
-            **new.model_dump(exclude={"piece_grams", "source"}), portions=portions
+            **new.model_dump(exclude={"piece_grams", "source", "user_confirmed"}),
+            portions=portions,
         )
         food = await add_food(
-            session, user_id, payload, source_note=new.source, mcp_operation_id=operation.id
+            session,
+            user_id,
+            payload,
+            source_note=new.source,
+            mcp_operation_id=operation.id,
+            reviewed=new.user_confirmed,
         )
         return CreatedFood(
             id=food.id,

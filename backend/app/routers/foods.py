@@ -312,11 +312,13 @@ async def add_food(
     *,
     source_note: str | None = None,
     mcp_operation_id: int | None = None,
+    reviewed: bool = False,
 ) -> Food:
     """La única puerta para tus alimentos: el formulario de la app y un chat.
 
     Un chat (`mcp_operation_id`) trae cifras que buscó él: el alimento entra
-    como `source = 'chat'`, con su fuente y marcado `needs_review` hasta que lo
+    como `source = 'chat'`, con su fuente. Si las confirmaste en el chat
+    (`reviewed`) ya está revisado; si no, queda `needs_review` hasta que lo
     revises en la app. Sin commit: lo hace quien llama.
     """
     if payload.barcode:
@@ -340,7 +342,7 @@ async def add_food(
         fiber_100g=payload.fiber_100g,
         refuse_pct=payload.refuse_pct,
         kcal_basis=payload.kcal_basis,
-        needs_review=from_chat,
+        needs_review=from_chat and not reviewed,
         source_note=source_note,
         mcp_operation_id=mcp_operation_id,
         **dict(zip(("group_code", "subgroup_code"), _codigos_de_familia(payload.familia), strict=True)),

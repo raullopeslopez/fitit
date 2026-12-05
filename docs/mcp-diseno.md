@@ -251,9 +251,20 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   pone el chat (no Fitit consultando Open Food Facts), se apunta antes de revisar, y la
   pantalla de revisión va en el PR siguiente.
 
+- **Se confirma en el chat, antes de darlo de alta.** Decidido el 2026-12-05, más tarde
+  y por encima del punto siguiente: la revisión en la app no la hacía nadie, porque la
+  app no se abre. El chat enseña nombre, marca, cifras por 100 g, el peso de la unidad y
+  la fuente, y espera tu «vale» o tu corrección; con él llama a `create_food` con
+  `user_confirmed` y el alimento entra revisado. Cuesta un turno más, sólo la primera vez
+  que aparece un alimento. Sin «vale» (no hubo a quién preguntar) entra provisional, y
+  vale lo de abajo.
 - **Se revisa en la fila del diario.** Decidido el 2026-12-05. La fila de un provisional
   dice «· provisional»; su hoja enseña las cifras por 100 g y la fuente, con «Confirmar
   cifras» (tocar la fila y confirmar: 2 toques) y «Corregir alimento». Sin pantalla nueva
   ni lista aparte. Corregirlo rehace **todas** sus entradas, de cualquier día, porque sus
   cifras no fueron ciertas ninguno; revisado, vuelve a congelar (`CLAUDE.md`,
   «`log_entries` congela»).
+
+- **Quitar la franja.** `edit_entry` con `clear_meal_slot` deja una entrada sin comida
+  asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
+  en la primera nota de producción.

@@ -90,7 +90,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food or undoing entries. Then ask first.
 4. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). The diary keeps it marked as an estimate.
 5. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
-6. When a food is missing from Fitit, look up its nutrition facts per 100 g in a reliable source (the product label, the brand's or the supermarket's website) and create it with create_food, giving that source; then log it with its food_id. Never create a food from memory or with figures you made up: without a source, ask the user. Tell the user it is provisional until they review it in the app.
+6. When a food is missing from Fitit, look up its nutrition facts per 100 g in a reliable source (the product label, the brand's or the supermarket's website). Before creating it, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source and `user_confirmed: true`, and log it with its food_id. Never create a food from memory or with figures you made up: without a source, ask the user for the label.
 7. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
 8. When Fitit cannot do what the user wanted, leave a note with report_feedback.
 """
@@ -331,6 +331,10 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             ),
         ] = False,
         meal_slot: Slot = None,
+        clear_meal_slot: Annotated[
+            bool,
+            Field(description="True to take the entry out of any meal. Not with meal_slot."),
+        ] = False,
         day: Day = None,
     ) -> EditResult:
         """Correct an entry of the diary: its amount, its meal or its day.
@@ -353,6 +357,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 pieces=pieces,
                 estimated=estimated,
                 meal_slot=meal_slot,
+                clear_meal_slot=clear_meal_slot,
                 day=day,
             )
 
@@ -383,6 +388,13 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             float | None,
             Field(gt=0, le=5000, description="Weight of one unit, if it is eaten by units."),
         ] = None,
+        user_confirmed: Annotated[
+            bool,
+            Field(
+                description="True once you showed the user these figures and their source "
+                "and they said yes (or corrected them). Then the food is reviewed."
+            ),
+        ] = False,
     ) -> CreatedFood:
         """Add a food Fitit does not have, with its nutrition facts per 100 g and their source.
 
@@ -390,8 +402,10 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         figures from a reliable source (product label, brand or supermarket
         website), never from memory; leave out a nutrient the source does not
         give (it stays unknown, not zero). Fitit refuses kcal that do not match
-        the macros, and a food the user already has. The food is provisional
-        until the user reviews it in the app, but can be logged at once with
+        the macros, and a food the user already has. Show the figures and the
+        source to the user and wait for their OK first: with `user_confirmed`
+        the food is reviewed; without it, it stays provisional until they
+        review it in the app. Either way it can be logged at once with
         log_food and its id.
         """
         new = NewFood(
@@ -404,6 +418,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             fiber_100g=fiber_100g,
             piece_grams=piece_grams,
             source=source,
+            user_confirmed=user_confirmed,
         )
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
