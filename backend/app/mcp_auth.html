@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitit · Autorización de prueba</title>
+<h1>Fitit · Autorización de prueba</h1>
+<p id="info" role="status">Cargando la solicitud…</p>
+<form id="login" hidden><label>Correo de prueba <input name="email" type="email" required></label>
+<label>Contraseña <input name="password" type="password" required></label><button>Entrar</button></form>
+<div id="consent" hidden><p>Si autorizas, este chat podrá leer tu diario de comidas de Fitit cuando le des permiso en Fitit. Sólo podrá apuntar comidas si le das permiso de escritura, y sólo podrá deshacer lo que apunte él.</p>
+<button id="yes">Autorizar</button> <button id="no">Denegar</button></div>
+<script type="module">
+const info = document.querySelector('#info');
+const query = location.search.slice(1);
+const params = new URLSearchParams(query);
+const login = document.querySelector('#login');
+const consent = document.querySelector('#consent');
+try {
+  const {issuer} = await (await fetch('/auth-config')).json();
+  async function call(path, body) {
+    const options = {credentials: 'include', referrerPolicy: 'no-referrer'};
+    if (body) Object.assign(options, {method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({...body, oauth_query: query})});
+    const response = await fetch(issuer + path, options);
+    if (!response.ok) throw Error('Neon ha rechazado la solicitud (' + response.status + ').');
+    return await response.json();
+  }
+  async function resume(path, body) {
+    try {
+      const result = await call(path, body);
+      const next = new URL(result.url);
+      if (next.protocol !== 'https:') throw Error('Destino no válido');
+      location.assign(next.href);
+    } catch (error) { info.textContent = error.message; }
+  }
+  if (!query) throw Error('Inicia la conexión desde Claude.');
+  if (location.pathname === '/login') {
+    const session = await call('/get-session');
+    if (session?.user) await resume('/oauth2/continue', {selected:true});
+    else {
+      info.textContent = 'Accede con tu cuenta del sandbox.';
+      login.hidden = false;
+      login.onsubmit = event => {
+        event.preventDefault();
+        resume('/sign-in/email', Object.fromEntries(new FormData(login)));
+      };
+    }
+  } else {
+    const client = await call('/oauth2/public-client?client_id=' + encodeURIComponent(params.get('client_id')));
+    const destination = new URL(params.get('redirect_uri'));
+    if (destination.protocol !== 'https:') throw Error('Esta prueba requiere un retorno HTTPS.');
+    info.textContent = [
+      'Cliente: ' + client.client_name,
+      client.client_uri && 'Sitio: ' + new URL(client.client_uri).host,
+      'Retorno: ' + destination.host, 'Permisos: ' + params.get('scope'),
+      'Recurso: ' + params.get('resource')
+    ].filter(Boolean).join(' · ');
+    consent.hidden = false;
+    document.querySelector('#yes').onclick = () => resume('/oauth2/consent', {accept:true});
+    document.querySelector('#no').onclick = () => resume('/oauth2/consent', {accept:false});
+  }
+} catch (error) { info.textContent = error.message; }
+</script></html>

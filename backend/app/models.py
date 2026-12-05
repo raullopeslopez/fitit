@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     false,
     func,
     or_,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -241,7 +243,7 @@ class Food(Base):
     # mismo yogur en pack de 4 y de 8—, esto se promueve a tabla sin perder
     # nada por el camino.
     barcode: Mapped[str | None] = mapped_column(String(14), index=True, nullable=True)
-    # 'ciqual' | 'off' | 'manual' | 'fdc'
+    # 'ciqual' | 'off' | 'manual' | 'fdc' | 'chat'
     source: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
     source_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # 'available' (the European convention CIQUAL uses, fibre counted apart) or
@@ -288,6 +290,18 @@ class Food(Base):
     is_recipe: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Hidden from search without breaking the entries that point at it.
     archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Dado de alta por un chat (`source = 'chat'`) con cifras que buscó él: se
+    # apunta ya, pero queda marcado hasta que lo revises en la app (confirmar o
+    # corregir). Es la frontera de «dato interpretado» de CLAUDE.md, movida de
+    # antes del alta a después: el chat no espera, y nada lo da por bueno solo.
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # De dónde salen las cifras de un alimento que trajo un chat: la URL o
+    # «etiqueta del envase». Sin ella no se da de alta (docs/mcp-diseno.md §8).
+    source_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # La llamada MCP que lo dio de alta: qué chat fue.
+    mcp_operation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mcp_operations.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     aliases: Mapped[list["FoodAlias"]] = relationship(
@@ -414,6 +428,12 @@ class LogEntry(Base):
     # so that, a month in, "how much do I actually use the voice parser?" is a
     # query rather than a guess.
     entry_source: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
+    # La llamada MCP que la apuntó (`entry_source = 'mcp'`). Es lo que deja a un
+    # chat deshacer lo suyo y nada más: ni lo apuntado en la app ni lo de otro
+    # cliente (docs/mcp-diseno.md §4).
+    mcp_operation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mcp_operations.id", ondelete="SET NULL"), index=True, nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -888,3 +908,126 @@ class LlmUsage(Base):
     )
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     calls: Mapped[int] = mapped_column(Integer)
+
+
+class ExternalIdentity(Base):
+    """Una cuenta de un proveedor de identidad externo vinculada a un usuario de Fitit.
+
+    La identidad es el par `(issuer, subject)` y no el `subject` solo: dos
+    emisores pueden repetir un `sub`, y aceptar el de otro emisor abriría el
+    diario de alguien que nunca autorizó nada. Hoy el único emisor es Neon Auth,
+    que firma los tokens con los que Claude llama a `/mcp`.
+
+    El vínculo es explícito: lo crea `scripts/link_identity.py`, nunca el primer
+    acceso. Una cuenta de Neon sin vínculo no ve ningún diario.
+    """
+
+    __tablename__ = "external_identities"
+    __table_args__ = (UniqueConstraint("issuer", "user_id"),)
+
+    issuer: Mapped[str] = mapped_column(String(255), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+
+
+class McpGrant(Base):
+    """Lo que un cliente MCP concreto puede hacer con el diario de un vínculo.
+
+    El permiso es del par vínculo + `client_id` del token, no del vínculo solo:
+    la misma cuenta de Neon puede autorizar a varios chats, y conceder algo a
+    uno no se lo da a los demás. Es también el consentimiento que el servidor
+    puede comprobar: lo que se aceptó en `/consent` lo guarda Neon, que lo
+    recuerda por cliente y renueva tokens sin volver a preguntar, así que un
+    chat autorizado con un texto anterior no se distingue por su token. Sin
+    fila, el cliente no ve nada.
+
+    `access`: `read` (leer el diario y dejar notas) o `write` (además, apuntar y
+    deshacer lo suyo). Sólo lo crea, cambia y quita `scripts/link_identity.py`,
+    y el servidor lo consulta en cada llamada.
+    """
+
+    __tablename__ = "mcp_grants"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["issuer", "subject"],
+            ["external_identities.issuer", "external_identities.subject"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("access IN ('read', 'write')", name="ck_mcp_grants_access"),
+    )
+
+    issuer: Mapped[str] = mapped_column(String(255), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    access: Mapped[str] = mapped_column(String(8))
+    granted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+
+class McpOperation(Base):
+    """Una llamada MCP que escribió, con lo que contestó.
+
+    `request_id` lo pone el cliente: si la respuesta se pierde y repite la
+    llamada, se le devuelve `result_json` en vez de escribir otra vez. La misma
+    clave con otra petición (`request_hash` distinto) se rechaza.
+    """
+
+    __tablename__ = "mcp_operations"
+    __table_args__ = (UniqueConstraint("user_id", "client_id", "tool", "request_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    client_id: Mapped[str] = mapped_column(String(255))
+    tool: Mapped[str] = mapped_column(String(32))
+    request_id: Mapped[str] = mapped_column(String(64))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    result_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+
+class McpFeedback(Base):
+    """Lo que un chat no pudo hacer con Fitit, o propone (docs/mcp-diseno.md §5).
+
+    `gap` e `idea` los escribe el modelo; `signal`, el servidor. Un mismo
+    tropiezo repetido es una fila con `occurrences`, no muchas: la agrupa
+    `fingerprint` mientras no se haya cerrado. Los textos tienen tope y se
+    rechazan, no se recortan. Sólo se leen desde la base (Claude Code), nunca por
+    el MCP, y lo evaluado se borra a los 90 días de cerrarse.
+    """
+
+    __tablename__ = "mcp_feedback"
+    # Un solo incidente abierto por huella: dos llamadas a la vez no crean dos.
+    __table_args__ = (
+        Index(
+            "uq_mcp_feedback_open_incident",
+            "user_id",
+            "fingerprint",
+            unique=True,
+            postgresql_where=text("status IN ('new', 'accepted')"),
+            sqlite_where=text("status IN ('new', 'accepted')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    client_id: Mapped[str] = mapped_column(String(255))
+    kind: Mapped[str] = mapped_column(String(8))  # 'gap' | 'idea' | 'signal'
+    tool: Mapped[str] = mapped_column(String(32))
+    intent: Mapped[str] = mapped_column(String(200))
+    detail: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    example: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    occurrences: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+    # 'new' → 'accepted' | 'rejected' | 'duplicate' → 'done'
+    status: Mapped[str] = mapped_column(String(12), default="new")
+    resolution: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

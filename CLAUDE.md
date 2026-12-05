@@ -41,6 +41,11 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   y congelarla conserva el error). Rehace **un solo día**, el que se está mirando, y sólo
   cuando alguien lo pide desde la hoja de «Corregir». Nada más puede llamarla, y ampliar
   su alcance a más de un día es rediscutir esta regla, no un detalle de implementación.
+  Rediscutida el 2026-12-05 para un solo caso: corregir un alimento **provisional** (lo
+  dio de alta un chat y sigue `needs_review`) rehace **todas** sus entradas, en
+  `PATCH /foods/{id}`. Es el «mal tecleado» puro: sus cifras no fueron ciertas ningún
+  día. Confirmado o corregido una vez, deja de ser provisional y congela como los demás.
+  Los dos caminos comparten `app/recompute.py`.
 - **Toda la aritmética nutricional vive en `backend/app/nutrition.py`.** No la dupliques
   y no la muevas al router.
 - **`POST /foods` es la única puerta para tus alimentos** (`user_id` no nulo). Ni un
@@ -62,6 +67,11 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   un modelo mirando una foto, no hay código que las identifique, y la pantalla de «Revisa la
   lectura» sigue siendo obligatoria. La frontera es esa —dato identificado contra dato
   interpretado—, no el ahorro.
+  Un **chat** (MCP, `create_food`) también la cruza desde el 2026-12-04, por la misma
+  función (`add_food`): da de alta lo que no encuentra con cifras que buscó él y su fuente
+  obligatoria. Es dato interpretado, así que la revisión no desaparece: se mueve de antes
+  a después. Entra como `source = 'chat'` con `needs_review`, se puede apuntar ya y queda
+  marcado hasta que lo confirmas o lo corriges en la app (`docs/mcp-diseno.md` §8).
 - **Los alimentos van en la misma BD que los entrenos.** No propongas separarlos; poder
   cruzarlos es el motivo del proyecto.
 - **Un alimento no se borra: se corrige.** No hay `DELETE /foods/{id}` ni control que lo

@@ -11,7 +11,7 @@ from time import perf_counter
 from typing import get_args
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,7 +21,6 @@ from ..db import get_session
 from ..models import Food, LogEntry, Plan, PlanEntry, User, visible_foods, visible_portions
 from ..schemas import MealSlot
 from ..nutrition import (
-    calcular_nutrientes,
     desperdicio_de_sobras,
     dump_nutrients,
     escalar_gramos,
@@ -32,6 +31,7 @@ from ..nutrition import (
     restante,
     sumar_nutrientes,
 )
+from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado
 from ..schemas import (
     BoneIn,
@@ -47,6 +47,7 @@ from ..schemas import (
 from ..routers.targets import frozen_target
 from ..serialization import to_entry_out
 from ..dish_draft import candidate_foods
+from ..food_day import read_food_day
 from ..gemini import LabelUnreadable, VoiceUnavailable, read_voice, read_voice_text
 from ..llm_quota import spend_llm_call
 from ..groq import transcribe
@@ -104,13 +105,13 @@ async def log_food(
     )
     session.add(entry)
     await session.flush()
-    await _responder_al_plan(session, user_id, entry)
+    await responder_al_plan(session, user_id, entry)
     await session.commit()
     await session.refresh(entry)
     return to_entry_out(entry)
 
 
-async def _responder_al_plan(session: AsyncSession, user_id: int, entry: LogEntry) -> None:
+async def responder_al_plan(session: AsyncSession, user_id: int, entry: LogEntry) -> None:
     """Apuntar algo en una comida del plan que no tenía respuesta la responde.
 
     Una sola fuente (reorganización Comida/Plan, 17 oct): en prod el diario se
@@ -283,7 +284,7 @@ async def _voice_out(session: AsyncSession, user_id: int, crudo, note, **campos)
         return VoiceOut(transcript=transcript, refusal="unreadable")
 
     foods = await candidate_foods(session, user_id, [h.name for h in heard])
-    habits = await _habits(session, user_id, [f.id for f in foods])
+    habits = await habits_for(session, user_id, [f.id for f in foods])
     lines = voice_lines(heard, foods, user_id, habits)
     note(
         "ok",
@@ -312,7 +313,7 @@ async def _voice_out(session: AsyncSession, user_id: int, crudo, note, **campos)
     )
 
 
-async def _habits(session: AsyncSession, user_id: int, food_ids: list[int]) -> dict[int, Habit]:
+async def habits_for(session: AsyncSession, user_id: int, food_ids: list[int]) -> dict[int, Habit]:
     """Lo que repites de estos alimentos, con la ventana y la moda de `/frequent`:
     lo que la voz elige sola tiene que ser lo mismo que los frecuentes ofrecen."""
     if not food_ids:
@@ -360,37 +361,66 @@ async def log_batch(
         raise HTTPException(status_code=404, detail="food not found")
 
     moment = payload.logged_at or datetime.now(UTC)
-    stamp = moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC)
-    entries = []
-    for item in payload.entries:
-        food = foods[item.food_id]
-        grams = gramos_de_medida(item.measure, item.quantity) if item.measure else item.grams
-        computed, edible = _pesar(food, grams, False)
-        entries.append(
-            LogEntry(
-                user_id=user_id,
-                logged_at=stamp,
-                log_date=food_log_date(moment),
-                meal_slot=payload.meal_slot,
-                food_id=food.id,
-                food_name_snapshot=food.name,
-                grams=grams,
-                edible_grams=edible,
-                nutrients_json=dump_nutrients(computed.pop("nutrients")),
-                entry_source="estimated" if item.estimated else "voice",
-                measure=item.measure,
-                measure_count=item.quantity if item.measure else None,
-                **computed,
-            )
+    entries = [
+        new_entry(
+            foods[item.food_id],
+            gramos_de_medida(item.measure, item.quantity) if item.measure else item.grams,
+            user_id=user_id,
+            moment=moment,
+            meal_slot=payload.meal_slot,
+            entry_source="estimated" if item.estimated else "voice",
+            measure=item.measure,
+            measure_count=item.quantity if item.measure else None,
         )
-    session.add_all(entries)
-    await session.flush()
-    if entries:
-        await _responder_al_plan(session, user_id, entries[0])
+        for item in payload.entries
+    ]
+    await add_entries(session, user_id, entries)
     await session.commit()
     for entry in entries:
         await session.refresh(entry)
     return [to_entry_out(e) for e in entries]
+
+
+def new_entry(
+    food: Food,
+    grams: float,
+    *,
+    user_id: int,
+    moment: datetime,
+    meal_slot: str | None,
+    entry_source: str,
+    measure: str | None = None,
+    measure_count: float | None = None,
+) -> LogEntry:
+    """Una entrada del diario con las cifras congeladas de `food`, sin hueso.
+
+    La comparten el lote de la voz y el MCP: el día sale del reloj de `moment`
+    (`food_log_date`) y se guarda en UTC, como en `log_food`.
+    """
+    computed, edible = _pesar(food, grams, False)
+    return LogEntry(
+        user_id=user_id,
+        logged_at=moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC),
+        log_date=food_log_date(moment),
+        meal_slot=meal_slot,
+        food_id=food.id,
+        food_name_snapshot=food.name,
+        grams=grams,
+        edible_grams=edible,
+        nutrients_json=dump_nutrients(computed.pop("nutrients")),
+        entry_source=entry_source,
+        measure=measure,
+        measure_count=measure_count,
+        **computed,
+    )
+
+
+async def add_entries(session: AsyncSession, user_id: int, entries: list[LogEntry]) -> None:
+    """Las añade y el plan se entera (van todas a la misma comida). Sin commit."""
+    session.add_all(entries)
+    await session.flush()
+    if entries:
+        await responder_al_plan(session, user_id, entries[0])
 
 
 # Lo que se contesta cuando se pesa con hueso un alimento del que no se sabe si
@@ -437,23 +467,13 @@ async def get_food_day(
 ) -> FoodDayOut:
     """One food day, with its totals. Defaults to the day you are in now."""
     log_date = date_ or food_log_date(datetime.now(UTC))
-    entries = list(
-        (
-            await session.execute(
-                select(LogEntry)
-                .where(LogEntry.user_id == user_id, LogEntry.log_date == log_date)
-                .order_by(LogEntry.logged_at, LogEntry.id)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    totals, unknown = sumar_nutrientes(entries)
+    entries, totals, unknown = await read_food_day(session, user_id, log_date)
     user = await session.get(User, user_id)
     kcal_del_dia = await frozen_target(session, user_id, log_date, user.objetivo_kcal)
     return FoodDayOut(
         date=log_date,
         entries=[to_entry_out(e) for e in entries],
+        provisional_food_ids=await _provisional_food_ids(session, user_id, entries),
         totals=totals,
         unknown=unknown,
         by_slot=_by_slot(entries),
@@ -491,6 +511,23 @@ def _by_slot(entries) -> list[SlotTotalsOut]:
         totals, unknown = sumar_nutrientes([e for e in entries if (e.meal_slot or None) == slot])
         out.append(SlotTotalsOut(slot=slot, totals=totals, unknown=unknown))
     return out
+
+
+async def _provisional_food_ids(session: AsyncSession, user_id: int, entries) -> list[int]:
+    """Los alimentos del día que trajo un chat y nadie ha revisado todavía.
+
+    Aparte de cada entrada a propósito: la entrada congela, y esto es del
+    alimento **ahora** — al confirmarlo deja de salir en todos los días a la vez.
+    """
+    ids = {e.food_id for e in entries if e.food_id is not None}
+    if not ids:
+        return []
+    rows = await session.scalars(
+        select(Food.id).where(
+            Food.id.in_(ids), Food.user_id == user_id, Food.needs_review.is_(True)
+        )
+    )
+    return sorted(rows)
 
 
 @router.post("/recompute", response_model=RecomputeOut)
@@ -545,32 +582,9 @@ async def recompute_day(
         .scalars()
         .all()
     )
-    for entry in entries:
-        computed, edible = _rehacer(food, entry)
-        entry.edible_grams = edible
-        entry.nutrients_json = dump_nutrients(computed.pop("nutrients"))
-        for field, value in computed.items():
-            setattr(entry, field, value)
-        # El nombre viaja con las cifras: si corregiste la errata del nombre, la
-        # fila del diario tiene que dejar de enseñarla también.
-        entry.food_name_snapshot = food.name
+    updated = rehacer_entradas(food, entries)
     await session.commit()
-    return RecomputeOut(updated=len(entries))
-
-
-def _rehacer(food: Food, entry: LogEntry) -> tuple[dict, float | None]:
-    """Vuelve a leer el alimento para una entrada, pesada como se pesó.
-
-    Una entrada pesada con hueso se rehace con el hueso que el alimento dice
-    **ahora** — corregirlo es justo para lo que existe `recompute`. Si ahora
-    nadie sabe a qué se refieren sus kcal, se queda con los comestibles que ya
-    tenía: rehacer no puede convertir una cifra en un error.
-    """
-    with_bone = entry.edible_grams is not None
-    try:
-        return nutrientes_de_lo_pesado(food, entry.grams, with_bone)
-    except ValueError:
-        return calcular_nutrientes(food, entry.edible_grams), entry.edible_grams
+    return RecomputeOut(updated=updated)
 
 
 @router.post("/{entry_id}/bone", response_model=BoneOut)
@@ -643,7 +657,16 @@ async def correct_entry(
     when it happened, for the same reason.
     """
     entry = await _load_entry(session, entry_id, user_id)
-    fields = payload.model_dump(exclude_unset=True)
+    correct(entry, payload.model_dump(exclude_unset=True))
+    await session.commit()
+    await session.refresh(entry)
+    return to_entry_out(entry)
+
+
+def correct(entry: LogEntry, fields: dict) -> None:
+    """Repesa, cambia de comida o de momento una entrada (ver `correct_entry`).
+    La comparte `edit_entry` del MCP. `fields` trae sólo lo que cambia
+    (`grams`, `meal_slot`, `logged_at`). Sin commit."""
     if "meal_slot" in fields:
         entry.meal_slot = fields["meal_slot"]
     moment = fields.get("logged_at")
@@ -668,9 +691,6 @@ async def correct_entry(
         # Repesada en gramos, ya no es «2 cdas»: lo que hiciste ahora es pesar.
         entry.measure = None
         entry.measure_count = None
-    await session.commit()
-    await session.refresh(entry)
-    return to_entry_out(entry)
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -690,6 +710,43 @@ async def delete_entry(
     detrás. Se hace aquí y no confiando en la base: SQLite ni lo vacía.
     """
     entry = await _load_entry(session, entry_id, user_id)
+    await remove_entry(session, entry, user_id)
+    await session.commit()
+
+
+async def lock_plan_meals(session: AsyncSession, user_id: int, entries: list[LogEntry]) -> None:
+    """Bloquea las filas del plan de las comidas de `entries`, todas a la vez y
+    **por id**. Un orden fijo es lo que evita el interbloqueo: dos lotes que
+    tocan desayuno y comida no pueden quedarse esperando cada uno la del otro.
+    Quien ya las tiene (un lote que las bloqueó antes de borrar una a una)
+    vuelve a pedirlas sin esperar."""
+    meals = sorted({(e.log_date, e.meal_slot) for e in entries if e.meal_slot is not None})
+    if not meals:
+        return
+    await session.execute(
+        select(PlanEntry.id)
+        .join(Plan, Plan.id == PlanEntry.plan_id)
+        .where(
+            Plan.user_id == user_id,
+            or_(*(and_(PlanEntry.log_date == d, PlanEntry.slot == s) for d, s in meals)),
+        )
+        .order_by(PlanEntry.id)
+        .with_for_update(of=PlanEntry)
+    )
+
+
+async def remove_entry(session: AsyncSession, entry: LogEntry, user_id: int) -> None:
+    """Borra la entrada y deshace lo que hizo en el plan (ver `delete_entry`).
+    La comparte el «deshacer» del MCP. Sin commit.
+
+    Antes de mirar el plan bloquea las filas de esa comida (`FOR UPDATE`), así
+    que dos borrados de la misma comida van uno detrás de otro. Sin eso, uno
+    podía pasar el enlace a la otra entrada mientras el otro, que ya la había
+    visto sin enlaces, la borraba: la base vaciaba el enlace y la comida se
+    quedaba en `swapped` sin nada detrás. SQLite no bloquea filas (los tests
+    van de uno en uno); Postgres sí.
+    """
+    await lock_plan_meals(session, user_id, [entry])
     enlazadas = (
         await session.execute(select(PlanEntry).where(PlanEntry.log_entry_id == entry.id))
     ).scalars().all()
@@ -714,7 +771,7 @@ async def delete_entry(
         if hermana is None:
             fila.status = None
     await session.delete(entry)
-    await session.commit()
+    await session.flush()
 
 
 async def _load_entry(session: AsyncSession, entry_id: int, user_id: int) -> LogEntry:

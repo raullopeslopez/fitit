@@ -1,0 +1,259 @@
+# Fitit desde cualquier chat de IA (MCP)
+
+Diseño del 2026-12-04, acordado en conversación. Parte de lo que ya funciona en
+`docs/entorno-dev.md` (servidor `/mcp`, OAuth de Neon Auth, vínculo
+`external_identities`) y dice hacia dónde crece. Es dirección, no alcance: cada fase
+entra con su spec.
+
+## 0. En una frase
+
+> **Desde cualquier chat que hable MCP (Claude, ChatGPT, Cursor…) se usa Fitit: el
+> modelo entiende y decide, Fitit guarda, calcula y hace cumplir sus reglas. Y cuando la
+> app no da para lo que se le pide, queda registrado para mejorarla.**
+
+## 1. Reparto del trabajo
+
+| El modelo | Fitit |
+|---|---|
+| Entender lo que dices o una foto, preguntar si duda, planificar, analizar, explicar | Los datos, la aritmética nutricional (`nutrition.py`), emparejar con tus alimentos, validar |
+| Proponer | Las reglas de siempre: `NULL` no es `0`, `log_entries` congela, `POST /foods` es la única puerta para tus alimentos |
+
+El MCP es la frontera. **Ninguna herramienta tiene lógica propia**: cada una llama a la
+misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calories`.
+
+## 2. Principios
+
+1. **Para cualquier cliente, no para Claude.** La descripción de cada herramienta se
+   entiende sola: qué hace, qué devuelve, cuándo usarla. Para el modelo es la única
+   documentación.
+2. **Pocas herramientas y por tarea, no un espejo de la API.** Al modelo cada
+   herramienta le cuesta contexto y es una opción más entre las que equivocarse: el
+   objetivo es del orden de 15.
+3. **Anotadas.** `readOnlyHint`, `destructiveHint`, etc. del protocolo, para que los
+   clientes pidan confirmación antes de escribir.
+4. **Datos, no texto maquetado.** Respuestas compactas, con unidades, con
+   `complete`/`incomplete` cuando falte algún nutriente, y con el día de Madrid.
+5. **Rangos acotados.** Fecha o intervalo con tope (31 días) para que una pregunta no se
+   coma el contexto.
+6. **Lo que escribe se deshace.** Toda escritura devuelve sus ids y tiene su deshacer.
+7. **Nada destructivo por el MCP.** Ver §4.
+
+## 3. Herramientas por dominio
+
+| Dominio | Leer | Hacer |
+|---|---|---|
+| Comida | `get_day(fecha)`, `search_foods(texto)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food` (§8) |
+| Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
+| Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
+| Planificar | `get_plan(semana)`, `get_pantry()` | `draft_plan(...)`: queda en borrador y se confirma en la app |
+| Contexto | `get_profile()`: objetivos y reglas | — |
+| Mejora | — | `report_feedback(...)`, ver §5 |
+
+`get_daily_calories` se queda en `get_day`.
+
+Decidido al implementar la fase 1 (2026-12-04):
+
+- **Las escrituras llevan `request_id`**, que pone el cliente. Si la respuesta se pierde y
+  repite la llamada con la misma clave, Fitit contesta lo mismo sin escribir otra vez
+  (`mcp_operations`); la misma clave con otra petición se rechaza.
+- **`log_food` apunta cada línea resuelta** y devuelve el resto sin apuntar: `ambiguous`
+  (con candidatos, para volver a llamar con su `food_id`), `missing` (no está: darlo de
+  alta es de la app) y `needs_amount`. No es todo o nada, a diferencia del lote de la voz:
+  ahí una persona revisa la lista entera antes; aquí el chat ve qué entró y qué no, y lo
+  apuntado se deshace. Cantidad: gramos, piezas o, sin nada, la tuya de siempre; nunca se
+  inventa.
+- **`undo_entries` sólo deshace lo que apuntó ese mismo cliente** (cada entrada guarda su
+  operación, `log_entries.mcp_operation_id`), todo o nada, y devuelve el plan a como
+  estaba con la misma regla que borrar en la app. Lo apuntado en la app o por otro chat no
+  se toca. Borrar bloquea antes las filas del plan de esa comida (`FOR UPDATE`): dos
+  deshacer de la misma comida a la vez van en serie y la comida no se queda en `swapped`
+  sin entrada. Un lote bloquea todas sus comidas de una vez y por id antes de borrar
+  ninguna, para que dos lotes que comparten comidas no se interbloqueen.
+
+## 4. Permisos y lo que no entra
+
+- **Leer y escribir se conceden por cliente**, no por vínculo: tabla `mcp_grants`
+  (vínculo + `client_id` del token + `access`: `read` o `write`), vacía por defecto. Una
+  misma cuenta de Neon puede autorizar a varios chats, y lo que se da a uno no se da a los
+  demás. Sin permiso, el cliente no ve nada.
+- **Por qué también leer:** el consentimiento de `/consent` lo guarda Neon, que lo
+  recuerda por cliente y renueva tokens sin volver a preguntar. Un chat que autorizó el
+  texto anterior («leer las calorías») no se distingue por su token de uno que leyó el
+  nuevo, y `get_day` da ya el diario entero y días pasados. Lo que el servidor sí puede
+  comprobar es una fila suya: el consentimiento explícito es el comando, que sólo ejecuta
+  el dueño, `scripts/link_identity.py --subject <sub> --allow-read <client_id>` (o
+  `--allow-write`, y `--revoke`). El error del MCP dice el `client_id`. Se comprueba en
+  cada llamada; las anotaciones (`readOnlyHint`, `destructiveHint`) sólo orientan al
+  cliente sobre cuándo pedir confirmación. Cierra el disparador que el paso 2 de
+  `docs/entorno-dev.md` dejó para la primera herramienta que escribe.
+- **Leer no escribe nada.** `get_day` no pasa por la ruta de la app, que congela el
+  objetivo de hoy al leerlo (`frozen_target`): usa `read_target`, la misma cifra sin
+  guardarla.
+- **Fuera del MCP**, porque se deciden en la app con su pantalla: borrar historial,
+  cambiar objetivos o reglas, corregir o confirmar un alimento y el catálogo. Dar de
+  alta un alimento sí entra desde el 2026-12-04, provisional y con su fuente (§8).
+
+## 5. El modelo como catalizador de mejoras
+
+Cuando un chat intenta hacer algo con Fitit y la app no da para ello, ese tropiezo es la
+información que hoy se pierde. Se guarda, se cuenta y se decide.
+
+### Qué se registra
+
+Una tabla, `mcp_feedback`, con tres clases:
+
+| Clase | Quién la escribe | Cuándo |
+|---|---|---|
+| `gap` | El modelo, con `report_feedback` | Una petición concreta tuya no se pudo cumplir con las herramientas o los datos que hay. Ej.: «medio aguacate: no hay fracciones de unidad» |
+| `idea` | El modelo, con `report_feedback` | Propone una mejora a raíz de lo que estabas haciendo. Ej.: «`get_day` debería dar la proteína por comida» |
+| `signal` | El servidor, solo | Una herramienta falla validando, un alimento queda en «falta», un emparejado duda, o se repite la misma cadena de llamadas (pide una herramienta nueva) |
+
+Cada fila: la herramienta (`tool`), qué se quería hacer (`intent`, 200 caracteres), qué
+faltó o qué se propone (`detail`, 500), un ejemplo concreto (`example`, 300), el cliente
+(`client_id` del token: qué chat), las fechas y su **evaluación** (`status`, `resolution`,
+`resolved_at`). Un texto más largo se rechaza, no se recorta.
+
+- **Datos del diario, los justos.** La descripción de `report_feedback` pide al modelo no
+  meter más datos personales que los necesarios. Las `signal` guardan sólo el nombre de lo
+  que no se resolvió, sin cantidades ni el resto de la comida. Piezas de un alimento sin
+  peso por pieza también dejan señal (`no weight per piece`); una línea sin cantidad, no:
+  preguntarla es cosa del chat, no un hueco de Fitit.
+- **Quién lo lee:** sólo el dueño, desde la base (Claude Code). Ninguna herramienta MCP
+  lee `mcp_feedback`, y cada fila es de su usuario (se borra con él).
+- **Cuánto dura:** lo evaluado (`rejected`, `duplicate`, `done`) se borra a los 90 días de
+  cerrarse; lo que nadie ha mirado se queda hasta que se evalúe. Se purga al escribir otra
+  nota, sin tareas programadas.
+- **Un fallo repetido es un incidente:** misma clase, herramienta y texto clave (`intent`,
+  o `detail` en una `signal`), sin mayúsculas ni espacios de más, suma `occurrences` a la
+  fila abierta en vez de crear otra. Un reintento cuenta, pero no ensucia la lista. Un
+  índice único parcial (`uq_mcp_feedback_open_incident`) impide dos incidentes abiertos
+  iguales y el recuento sube en una sola sentencia, así que dos llamadas a la vez ni
+  duplican la fila ni pierden una ocurrencia. Las señales de una llamada se registran en
+  orden de huella (sin repetir) y la purga salta lo bloqueado, para que dos `log_food`
+  con los mismos incidentes no se interbloqueen y pierdan lo que sí se apuntó.
+
+- **Gap e idea van separados** y no pesan igual: un `gap` es evidencia de algo que pediste
+  y falló; una `idea` es una propuesta que se evalúa. Las dos se guardan.
+- **Siempre con el ejemplo real** del momento: ni ideas en abstracto ni conversaciones
+  enteras. Lo justo para entender el hueco.
+- **Escribir pide confirmación** en los clientes (herramienta anotada como escritura): ves
+  cada informe antes de que se guarde.
+
+### Cómo se evalúa
+
+`status`: `new` → `accepted` | `rejected` | `duplicate` → `done`. Toda decisión lleva
+su `resolution` (por qué), también los rechazos: es el registro de lo que se evaluó.
+
+1. **Ver.** Cuando lo pidas, Claude Code lee `mcp_feedback` en la base y trae la lista
+   agrupada por tema y ordenada por frecuencia: diez `gap` iguales pesan más que una
+   `idea` suelta. Sin pantallas nuevas.
+2. **Decidir.** Tú decides; lo aceptado entra por el ciclo normal (spec, rama, PR). El
+   modelo propone y **nunca cambia la app por su cuenta**, ni abre issues solo.
+3. **Comprobar.** Al cerrar algo como `done`, los `gap` y `signal` de ese tema deben
+   dejar de aparecer. Si siguen, no estaba arreglado.
+
+Las fases siguientes (§6) se reordenan por lo que diga esta tabla, no por suposición.
+
+## 6. Fases
+
+1. **Comida + mejora**: `get_day`, `search_foods`, `log_food`, `undo_entries`,
+   permiso de escritura por cliente y `report_feedback` con la tabla. Entra la `signal`
+   barata (lo que `log_food` no encontró o no supo elegir); los fallos de validación y las
+   cadenas repetidas, en la siguiente. Spec: `backend/tests/features/mcp_food.feature`.
+   **Aceptación en `fitit-dev`, con Claude y con ChatGPT**: OAuth; nada visible sin
+   permiso; lectura tras `--allow-read` con la escritura rechazada; escritura aceptada
+   tras `--allow-write` de ese cliente. Se adelanta de la fase 4 porque las siguientes dependen de que el flujo valga
+   para más de un cliente.
+2. **Entreno y cuerpo.**
+3. **Tendencias y planificación.**
+4. **Producción.** Partida en dos el 2026-12-05. El usuario había pedido «Neon Auth para
+   todo», y eso incluía el login de la web y del APK.
+   - **4a, el chat en producción.** `integration/mcp` → `main` con `NEON_AUTH_URL`.
+     Neon Auth autentica sólo al chat, como en `fitit-dev`, y la web y el APK entran
+     como siempre. Se repite con los dos clientes la prueba de la fase 1. Pasos y
+     estado: `docs/mcp-produccion.md`.
+   - **4b, la app con Neon Auth: es una prueba, no un plan.** La web podría (el SDK
+     soporta Vite + React y el backend ya comprueba JWT de Neon por JWKS). El APK es
+     lo que la frena. Con Neon sólo hay un plugin de la comunidad
+     (`@capgo/capacitor-neon`), y su Google abre el navegador del sistema y vuelve
+     por App Links: no acepta el token de Google nativo que usa hoy el APK. Eso son
+     más toques para entrar y una dependencia que Neon no mantiene. Además, las
+     contraseñas no se importan, y el alta con Google compartido no se cierra.
+     Se prueba en `fitit-dev` con el APK de verdad, contando los toques para entrar.
+     Sólo sigue adelante si entrar no empeora; si empeora, el login de la app se
+     queda como está.
+
+## 7. Abierto
+
+- **ChatGPT y el registro de clientes.** Neon admite CIMD por defecto y DCR si se activa
+  (`mcp.dynamic_registration`). Sin verificar, ChatGPT podría necesitar DCR: se comprueba
+  en la aceptación de la fase 1. Si hace falta activarlo, cualquier cliente podría
+  registrarse, pero sin vínculo y sin permiso de ese cliente no ve ningún diario.
+- **Orden de las fases 2 y 3**: lo decide la tabla de §5 en cuanto haya uso.
+
+## 8. Uso diario: contarle al chat lo que has comido
+
+Decidido el 2026-12-04, tras la aceptación de la fase 1. El uso de cada día es abrir el
+chat (a menudo por voz, en el móvil) y contar lo comido de un tirón: «esta mañana café
+con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar es el
+único gesto; el chat **anuncia lo que va a apuntar** y lo apunta.
+
+- **Anuncia y hace; espera sólo si hay algo que decidir.** Antes de escribir, el chat
+  llama a `preview_food` (sólo lee) y dice qué va a apuntar con las cifras de Fitit y la
+  marca de cada producto. Luego llama a `log_food` con los `food_id` y gramos de esa
+  vista previa, así lo anunciado y lo apuntado no pueden diferir. Pide tu «vale» antes
+  sólo con un alimento dudoso, una cantidad estimada o al deshacer. Es la regla de los
+  mínimos toques llevada al chat: el caso normal no cuesta un turno de más.
+- **Las instrucciones del servidor** (`instructions` del MCP, que el cliente carga al
+  conectar) dicen todo esto al modelo, para que no dependa de cuál sea: un modelo pequeño
+  estimaba 70 g sin decirlo en la aceptación. También: respuestas cortas, para oírse
+  (una línea por comida, el total y lo que queda, sin tablas).
+- **El día y la franja se dicen.** `log_food` y `preview_food` aceptan `day`, de 7 días
+  atrás a hoy (un día que no ha llegado no se apunta); otro día se apunta a su mediodía.
+- **La respuesta dice cómo va el día** (`day`: kcal, proteína, objetivo y lo que queda),
+  para cerrar con «te quedan 580» sin otra llamada. Desconocido es `null`, no cero.
+- **La marca.** Mercadona por defecto, cualquier marca si la dices. En orden: la marca
+  dicha manda (`brand`, aparte del nombre), y si no hay ninguno de esa marca no se cambia
+  por otro: vuelve `missing` con los que sí hay y su marca. Una cadena se traduce a su
+  marca blanca (Mercadona → Hacendado). Sin marca, la voz decide (costumbres, lo tuyo) y,
+  si duda, gana uno claro de tu súper (Hacendado, Eroski). La voz de la app no cambia.
+
+- **Una cantidad estimada se marca, no se pregunta.** Si no dices cuánto y Fitit no tiene
+  tu cantidad de siempre, el chat estima una ración y la pasa con `estimated: true`; la
+  dice con «≈» («lentejas ≈300 g»). Se apunta como lo comido fuera
+  (`entry_source = 'estimated'`, que la app ya enseña «~300 g · estimado») y `get_day` y
+  `preview_food` lo devuelven en cada línea. Sigue siendo del chat (se deshace con
+  `undo_entries`): «de un chat» lo dice la operación MCP de la entrada, no su origen.
+  Sin cantidad no hay estimación: `estimated` sin gramos ni piezas se rechaza.
+
+- **Una corrección se corrige, no se deshace.** «Las lentejas eran 200 g», «eso fue la
+  cena de ayer»: `edit_entry` cambia la cantidad (gramos o piezas), la franja o el día de
+  **cualquier entrada** de la última semana, también la apuntada en la app. Es «Corregir»
+  de la app (`correct`): la cantidad reescala lo congelado y no vuelve a leer el alimento;
+  las piezas se pesan con su peso por pieza, que no se adivina. La respuesta trae la
+  entrada antes y después, así que una corrección equivocada se corrige de vuelta: borrar
+  sigue siendo sólo `undo_entries` de lo suyo. Una cantidad dicha deja de ser estimada.
+  No es destructiva para el cliente (anuncia y hace); cambiar de alimento es deshacer y
+  apuntar otra vez.
+
+- **Un alimento que falta lo busca el chat y lo da de alta, provisional.** Cuando
+  `log_food` devuelve `missing`, el chat busca las cifras por 100 g en una fuente fiable
+  (la etiqueta, la web de la marca o del súper) y llama a `create_food` con esa fuente;
+  luego lo apunta con su `food_id`, en el mismo turno. Nunca de memoria: sin fuente,
+  pregunta. Entra por la misma puerta que `POST /foods` (`add_food`), como
+  `source = 'chat'`, con `source_note` y `needs_review`: se apunta ya y queda marcado
+  hasta que lo revisas en la app (`POST /foods/{id}/confirm`, o corregirlo con
+  `PATCH /foods/{id}`). Fitit no inventa ni completa nada: un nutriente que la fuente no
+  da queda desconocido; rechaza kcal que no cuadran con los macros (`kcal_disagreement`)
+  y un alimento que ya tienes con ese nombre y marca, dando su id. Con `piece_grams`
+  lleva su ración «unidad», y se apunta por piezas. Deshacer lo apuntado no borra el
+  alimento: un alimento no se borra, se corrige. Decidido el 2026-12-04: la fuente la
+  pone el chat (no Fitit consultando Open Food Facts), se apunta antes de revisar, y la
+  pantalla de revisión va en el PR siguiente.
+
+- **Se revisa en la fila del diario.** Decidido el 2026-12-05. La fila de un provisional
+  dice «· provisional»; su hoja enseña las cifras por 100 g y la fuente, con «Confirmar
+  cifras» (tocar la fila y confirmar: 2 toques) y «Corregir alimento». Sin pantalla nueva
+  ni lista aparte. Corregirlo rehace **todas** sus entradas, de cualquier día, porque sus
+  cifras no fueron ciertas ninguno; revisado, vuelve a congelar (`CLAUDE.md`,
+  «`log_entries` congela»).

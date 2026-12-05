@@ -7,7 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Revisar en la app lo que trajo un chat.** En Comida, la fila de un alimento provisional dice
+  «· provisional» junto a la cantidad. Al tocarla, encima de la cantidad: sus cifras por 100 g, la
+  fuente, «Confirmar cifras» y «Corregir alimento». Confirmar le quita la marca en todos los días.
+  Corregirlo rehace con las cifras nuevas **todas** sus entradas, no sólo las del día: un
+  provisional nunca tuvo una cifra cierta. Una vez revisado, vuelve a congelar como cualquier
+  alimento. `GET /food-log` trae `provisional_food_ids` y `PATCH /foods/{id}` dice `recomputed`.
+- **El chat da de alta lo que no encuentra (MCP).** Si un alimento no está, el chat busca sus
+  cifras por 100 g (etiqueta, web de la marca o del súper) y lo crea con `create_food`, con la
+  fuente obligatoria; lo apunta en el mismo turno. Queda **provisional** (`needs_review`, con su
+  fuente en `source_note`) hasta que lo confirmas (`POST /foods/{id}/confirm`) o lo corriges en la
+  app. Fitit rechaza kcal que no cuadran con los macros y un alimento que ya tienes; lo que la
+  fuente no da queda desconocido. `search_foods` dice qué alimentos son provisionales.
+- **Claude lee tu diario (entorno de desarrollo).** Con `NEON_AUTH_URL` puesta, el servicio sirve
+  un servidor MCP en `/mcp`: Claude se conecta con OAuth de Neon Auth y `get_daily_calories` le da
+  las kcal de hoy de tu diario, con `complete`, `incomplete` o `empty`. Sólo ve el diario de la
+  cuenta de Neon vinculada a tu usuario con `scripts/link_identity.py`. Sin la variable, nada cambia.
+  Al conectar, la pantalla de autorización dice qué podrá hacer el chat.
+- **La comida desde cualquier chat (MCP, fase 1).** El chat lee un día con todas sus entradas y
+  totales (`get_day`), busca tus alimentos (`search_foods`), apunta lo que le dices (`log_food`,
+  casado con tus alimentos como la voz, tus costumbres primero; lo que no resuelve vuelve sin
+  apuntar, con candidatos) y deshace lo que apuntó él (`undo_entries`, que también devuelve el plan
+  a como estaba). Nunca da de alta alimentos ni borra lo que apuntaste en la app. Leer y escribir
+  piden permiso **por chat**: `link_identity --allow-read <client_id>` o `--allow-write` (y
+  `--revoke`); un chat autorizado antes no ve nada hasta tenerlo. Leer no deja nada escrito (ni
+  congela el objetivo del día). Repetir una
+  llamada con el mismo `request_id` no apunta dos veces. Cuando la app se queda corta, el chat deja
+  una nota (`report_feedback`) y el servidor anota solo los alimentos que no encontró y las piezas
+  de alimentos sin peso por pieza, en `mcp_feedback`: un mismo fallo repetido es un incidente, y lo evaluado se borra a los 90 días.
+  Sustituye a `get_daily_calories`.
+- **Contarle al chat lo que has comido.** El chat anuncia lo que va a apuntar con las cifras de
+  Fitit (`preview_food`, que no escribe nada) y lo apunta; sólo espera tu «vale» si hay algo que
+  decidir. Al conectar recibe cómo trabajar con Fitit (instrucciones del servidor). Se puede apuntar
+  otro día (de 7 días atrás a hoy) y cada respuesta dice cómo va el día y lo que queda. La marca
+  manda si la dices («de Mercadona» es Hacendado, y una que no hay no se cambia por otra); sin
+  marca, si duda, gana tu súper.
+
 ### Changed
+- **Lo que el chat estima se apunta marcado.** Si no dices cuánto y no hay cantidad de siempre, el
+  chat no pregunta: estima una ración, la dice con «≈» y la apunta como estimada. En la app se ve
+  como lo comido fuera, «~300 g · estimado».
+- **El chat corrige lo apuntado.** «Eran 200 g», «eso fue la cena de ayer»: el chat cambia la
+  cantidad, la comida o el día de cualquier entrada de la última semana, también las de la app,
+  como «Corregir». Dice cómo estaba, para volver atrás si no era eso.
 - **APK 0.47.0: Entreno primero.** (#366–#373) Hoy abre con la banda de entreno los días que toca,
   con «Entrenar» como única acción mandarina («Comido» pasa a Hueso); sin plan, las macros van
   plegadas en «Macros del día»; el peso sale de Hoy y vive en Progreso → Cuerpo; «Sin decir» entra

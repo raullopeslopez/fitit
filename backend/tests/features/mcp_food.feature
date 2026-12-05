@@ -1,0 +1,576 @@
+Feature: Food from any AI chat (MCP)
+  A chat connected to /mcp reads my food day, finds my foods, logs what I tell
+  it, adds a food I lack (provisional, with its source) and takes back what it
+  logged. The model understands and decides; Fitit
+  matches, weighs and keeps its rules (docs/mcp-diseno.md). When Fitit cannot
+  do what was asked, the chat leaves a note so the app can get better.
+
+  A chat is one client (the token's client_id) acting for one linked account.
+  It needs a grant for that very client: "read" to read the diary and leave
+  notes, "write" to also log and undo what it logged. The grant is the consent
+  the server can check: an authorization given in Neon for an older text does
+  not show in the token, so a client without a grant sees nothing.
+
+  Background:
+    Given my chat account is linked to my Fitit diary
+    And the chat calls as client "claude"
+    And reading is granted to client "claude"
+
+  # --- Reading ---------------------------------------------------------------
+
+  Scenario: The day comes with every entry and what it adds up to
+    Given a food "Leche" with 49 kcal and 3.3 g of protein per 100 g
+    And I logged 200 g of "Leche" for breakfast today in the app
+    When the chat reads today
+    Then it gets 1 entry: 200 g of "Leche" for breakfast, 98 kcal, with its id
+    And the day totals 98 kcal and 6.6 g of protein, status "complete"
+
+  Scenario: A day with something unmeasured does not pretend to know the total
+    Given a food "Piquillos de mi madre" with no kcal on record
+    And I logged 150 g of "Piquillos de mi madre" today in the app
+    When the chat reads today
+    Then the day's kcal is unknown, not zero, status "incomplete"
+
+  Scenario: Reading the diary freezes nothing
+    Given my kcal target is 2000 and today's target has not been frozen yet
+    When the chat reads today
+    Then the day's target is 2000 kcal
+    And no daily target has been stored
+
+  Scenario Outline: A client without a grant sees nothing, even if it was authorized before
+    Given a food "Leche" with 49 kcal per 100 g
+    When the chat <does> as client "old-chat"
+    Then the chat is told reading is not granted to client "old-chat"
+
+    Examples:
+      | does                       |
+      | reads today                |
+      | searches foods for "leche" |
+      | reports a gap              |
+
+  Scenario: A past day can be read by its date
+    Given a food "Leche" with 49 kcal per 100 g
+    And I logged 100 g of "Leche" on 2026-11-30 in the app
+    When the chat reads 2026-11-30
+    Then the day totals 49 kcal
+
+  Scenario: Searching ranks like the app: best match first, mine ahead at an equal match
+    Given a food of mine "Yogur natural" with 60 kcal per 100 g
+    And a catalogue food "Yogur natural" with 61 kcal per 100 g
+    And a catalogue food "Yogur natural azucarado" with 90 kcal per 100 g
+    When the chat searches foods for "yogur natural"
+    Then the first result is "Yogur natural", marked as mine
+    And every result says its id and its kcal per 100 g
+
+  Scenario: Every tool says whether it reads or writes
+    When the chat lists the tools
+    Then get_day, search_foods and preview_food are marked read-only
+    And log_food, edit_entry, create_food and report_feedback are marked as writing, undo_entries as destructive
+
+  # --- Writing is granted per client -----------------------------------------
+
+  Scenario: Reading does not let the chat write
+    Given a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche"
+    Then the chat is told writing is not granted to client "claude"
+    And nothing is logged
+
+  Scenario: A grant for one client does not let another write
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" as client "other-chat"
+    Then the chat is told writing is not granted to client "other-chat"
+    And nothing is logged
+
+  Scenario: Revoking the grant stops the very next write
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the grant to client "claude" is revoked
+    When the chat logs 200 g of "Leche"
+    Then nothing is logged
+
+  # --- Logging ---------------------------------------------------------------
+
+  Scenario: What the chat logs lands in the diary with Fitit's numbers
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" for breakfast
+    Then the diary has 200 g of "Leche" for breakfast today, 98 kcal, logged from the chat
+    And the chat gets that entry's id back
+
+  Scenario: A name is matched the way voice matches it, habits first
+    Given writing is granted to client "claude"
+    And foods "Leche entera" and "Leche desnatada", and I usually log 250 g of "Leche desnatada"
+    When the chat logs "leche" with no amount
+    Then the diary has 250 g of "Leche desnatada"
+
+  Scenario: Each resolved item is logged; what Fitit cannot resolve comes back unlogged
+    Given writing is granted to client "claude"
+    And foods "Leche", "Pan blanco" and "Pan integral", none of them logged before
+    When the chat logs 200 g of "Leche", 60 g of "pan" and 1 "aguacate"
+    Then the diary has only the "Leche"
+    And "pan" comes back as ambiguous with "Pan blanco" and "Pan integral" as candidates
+    And "aguacate" comes back as missing
+    And the chat can log "pan" in a new call by the id of the candidate it picks
+
+  Scenario: A food without an amount and without a habit is not guessed
+    Given writing is granted to client "claude"
+    And a food "Leche" never logged before
+    When the chat logs "leche" with no amount
+    Then nothing is logged and "leche" comes back asking for an amount
+
+  Scenario: A food asked for by id comes back by its name
+    Given writing is granted to client "claude"
+    And a food "Leche" never logged before
+    When the chat logs "Leche" by its id with no amount
+    Then nothing is logged and "Leche" comes back asking for an amount
+
+  Scenario: Pieces of a food without a weight per piece are not guessed, and Fitit notes it
+    Given writing is granted to client "claude"
+    And a food "Aguacate" with 160 kcal per 100 g
+    When the chat logs 0.5 pieces of "Aguacate"
+    Then nothing is logged and "Aguacate" comes back asking for an amount
+    And a signal on log_food is kept saying "Aguacate" has no weight per piece
+    And the signal does not keep the amount
+
+  Scenario: No amount at all is for the chat to ask, not a shortfall of Fitit
+    Given writing is granted to client "claude"
+    And a food "Leche" never logged before
+    When the chat logs "leche" with no amount
+    Then no note is kept
+
+  Scenario: The chat cannot create foods
+    Given writing is granted to client "claude"
+    When the chat logs 100 g of "Salsa de la abuela" that is not among my foods
+    Then nothing is logged and no food is created
+
+  Scenario: Repeating a call after a lost reply does not log twice
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" with request id "r-1"
+    When the chat logs 200 g of "Leche" with request id "r-1" again
+    Then the diary has 200 g of "Leche" once
+    And the chat gets the same entry id as the first time
+
+  Scenario: The same request id with a different request is refused
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" with request id "r-1"
+    When the chat logs 300 g of "Leche" with request id "r-1"
+    Then the chat is told request id "r-1" was already used for another request
+    And the diary has 200 g of "Leche" once
+
+  Scenario: A meal of the plan answered from the chat
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And today's breakfast in the plan has no answer yet
+    When the chat logs 200 g of "Leche" for breakfast
+    Then today's breakfast in the plan is answered with that entry
+
+  # --- Undo ------------------------------------------------------------------
+
+  Scenario: The chat takes back what it logged, and the plan with it
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And today's breakfast in the plan has no answer yet
+    And the chat logged 200 g of "Leche" for breakfast
+    When the chat undoes that entry
+    Then the diary no longer has it
+    And today's breakfast in the plan has no answer again
+
+  Scenario: Undoing twice after a lost reply gives the same answer
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche"
+    And the chat undid that entry with request id "u-1"
+    When the chat undoes that entry with request id "u-1" again
+    Then the chat gets the same answer as the first time
+
+  Scenario: Two undos of the same meal leave the plan unanswered
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And today's breakfast in the plan has no answer yet
+    And the chat logged 200 g of "Leche" for breakfast
+    And the chat logged 100 g of "Leche" for breakfast
+    When the chat undoes each of them with its own request id
+    Then today's breakfast in the plan has no answer again
+
+  Scenario Outline: The chat only undoes what this same client logged
+    Given writing is granted to clients "claude" and "other-chat"
+    And a food "Leche" with 49 kcal per 100 g
+    And <who> logged 200 g of "Leche"
+    When the chat tries to undo that entry
+    Then the chat is told it can only undo what it logged
+    And the entry is still in the diary
+
+    Examples:
+      | who                      |
+      | I in the app             |
+      | client "other-chat"      |
+
+  # --- Feedback --------------------------------------------------------------
+
+  Scenario Outline: The chat leaves a note when Fitit falls short
+    When the chat reports a <kind> on <tool> wanting "<intent>" with the example "<example>"
+    Then a new <kind> is kept with that example, the tool and the client it came from
+
+    Examples:
+      | kind | tool     | intent              | example                           |
+      | gap  | log_food | log half an avocado | medio aguacate: no hay fracciones |
+      | idea | get_day  | see protein per meal| get_day could total each meal     |
+
+  Scenario: A read-only grant can still leave notes
+    When the chat reports a gap on log_food wanting "log a meal" with the example "writing is off"
+    Then a new gap is kept
+
+  Scenario: A note longer than allowed is refused, not cut
+    When the chat reports a gap with an example of 301 characters
+    Then the chat is told the example is too long
+    And no note is kept
+
+  Scenario: The same shortfall again counts as one incident
+    Given the chat reported a gap on log_food wanting "log half an avocado"
+    When the chat reports a gap on log_food wanting "Log half an avocado " again
+    Then there is 1 gap about it, seen 2 times
+
+  Scenario: Fitit notes on its own what it could not resolve, without amounts
+    Given writing is granted to client "claude"
+    When the chat logs 150 g of "aguacate" that is not among my foods
+    Then a signal on log_food is kept saying "aguacate" was missing
+    And the signal does not keep the amount
+
+  Scenario: A retried call that misses again is the same incident
+    Given writing is granted to client "claude"
+    When the chat logs 150 g of "aguacate" twice with different request ids
+    Then there is 1 signal about "aguacate", seen 2 times
+
+  Scenario: Evaluated notes are dropped after 90 days
+    Given a gap rejected 91 days ago and a gap still new from 200 days ago
+    When the chat reports any note
+    Then the rejected gap is gone and the new one is kept
+
+  # --- Daily use: I tell the chat what I ate, it says what it will log ----------
+  # docs/mcp-diseno.md §8. The chat announces before it writes, with Fitit's own
+  # numbers: what it says and what lands in the diary cannot differ.
+
+  Scenario: On connecting, the chat learns how to work with Fitit
+    When the chat connects
+    Then Fitit tells it to announce what it will log before logging
+    And to keep its replies short enough to be heard
+
+  Scenario: A preview says what would be logged, with Fitit's numbers, and writes nothing
+    Given my kcal target is 2000 and today's target has not been frozen yet
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat previews 200 g of "Leche" for breakfast
+    Then the preview has 200 g of "Leche" for breakfast, 98 kcal, with its food id
+    And with it today would total 98 kcal, 1902 kcal left
+    And nothing is logged
+
+  Scenario: After logging, the chat hears how the day stands
+    Given writing is granted to client "claude"
+    And my kcal target is 2000 and today's target has not been frozen yet
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" for breakfast
+    Then the chat is told today totals 98 kcal, 1902 kcal left
+
+  Scenario: A meal told later lands on its own day
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" for dinner 1 day ago
+    Then the diary has 200 g of "Leche" for dinner 1 day ago
+
+  Scenario Outline: The chat cannot log a day that has not come, or one too far back
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    When the chat logs 200 g of "Leche" for dinner <days> day ago
+    Then the chat is told it can only log from 7 days ago to today
+    And nothing is logged
+
+    Examples:
+      | days |
+      | -1   |
+      | 8    |
+
+  # --- Brands: Mercadona first, any brand when I say it -------------------------
+
+  Scenario: The brand I say picks that product
+    Given writing is granted to client "claude"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat logs 250 g of "queso fresco batido" of the brand "Pastoret"
+    Then the diary has 250 g of the "Pastoret" one
+
+  Scenario: A supermarket stands for its own brand
+    Given writing is granted to client "claude"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat logs 250 g of "queso fresco batido" of the brand "Mercadona"
+    Then the diary has 250 g of the "Hacendado" one
+
+  Scenario: Without a brand, my supermarket breaks the tie
+    Given writing is granted to client "claude"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat logs 250 g of "queso fresco batido"
+    Then the diary has 250 g of the "Hacendado" one
+
+  Scenario: A brand not on record is not swapped for another
+    Given writing is granted to client "claude"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat logs 250 g of "queso fresco batido" of the brand "Danone"
+    Then nothing is logged and "queso fresco batido" comes back as missing
+    And its candidates say their brands "Hacendado" and "Pastoret"
+
+  # --- Estimated amounts: marked, not asked --------------------------------------
+  # docs/mcp-diseno.md §8. When I don't say how much and Fitit has no usual amount,
+  # the chat estimates a portion and logs it marked as an estimate, without a turn
+  # to ask. The diary says so, like a meal out (the app shows "~150 g · estimado").
+
+  Scenario: On connecting, the chat learns to estimate without asking and say so
+    When the chat connects
+    Then Fitit tells it to mark an amount it estimated and not to ask for it
+
+  Scenario: An amount the chat estimated is logged marked as an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs an estimated 300 g of "Lentejas"
+    Then the diary has 300 g of "Lentejas" marked as estimated
+    And reading today, that entry says it is estimated and logged from the chat
+    And the chat can undo it
+
+  Scenario: The preview carries the estimate it will log
+    Given a food "Lentejas" with 116 kcal per 100 g
+    When the chat previews an estimated 300 g of "Lentejas"
+    Then the preview line for "Lentejas" says it is estimated
+
+  Scenario: An amount I said is not an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs 300 g of "Lentejas"
+    Then reading today, that entry is not estimated
+
+  Scenario: There is no estimate without an amount
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs "Lentejas" marked estimated with no amount
+    Then the chat is told an estimate needs grams or pieces
+    And nothing is logged
+
+  # --- Correcting an entry -----------------------------------------------------
+  # docs/mcp-diseno.md §8. "The lentils were 200 g, not 300", "that was dinner,
+  # yesterday": the chat corrects the entry instead of undoing and logging again.
+  # Any entry of my diary, also what I logged in the app; the reply says what it
+  # was before, so a wrong correction is corrected back. Like "Corregir" in the
+  # app, a new amount rescales what was frozen and never re-reads the food.
+
+  Scenario: On connecting, the chat learns to correct rather than undo and log again
+    When the chat connects
+    Then Fitit tells it to correct an entry with edit_entry
+
+  Scenario: A corrected amount rescales the entry and is no longer an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged an estimated 300 g of "Lentejas"
+    When the chat corrects that entry to 200 g
+    Then the diary has 200 g of "Lentejas" at 232 kcal, not estimated
+    And the chat is told it was 300 g before
+    And the chat is told today totals 232 kcal
+
+  Scenario: An entry I logged in the app can be corrected from the chat
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    When the chat corrects that entry to 250 g
+    Then the diary has 250 g of "Leche" at 122.5 kcal, not estimated
+    And the chat is told it was 200 g before
+
+  Scenario: A new amount does not re-read a food corrected since
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    And "Leche" is corrected in the app to 60 kcal per 100 g
+    When the chat corrects that entry to 100 g
+    Then the diary has 100 g of "Leche" at 49 kcal, not estimated
+
+  Scenario: An amount in pieces is weighed by the food's weight per piece
+    Given writing is granted to client "claude"
+    And a food "Huevo" with 143 kcal per 100 g and a piece of 60 g
+    And I logged 60 g of "Huevo" today in the app
+    When the chat corrects that entry to 2 pieces
+    Then the diary has 120 g of "Huevo" at 171.6 kcal, not estimated
+
+  Scenario: Pieces of a food without a weight per piece are not guessed
+    Given writing is granted to client "claude"
+    And a food "Aguacate" with 160 kcal per 100 g
+    And I logged 100 g of "Aguacate" today in the app
+    When the chat corrects that entry to 0.5 pieces
+    Then the chat is told "Aguacate" has no weight per piece
+    And the diary still has 100 g of "Aguacate"
+
+  Scenario: An entry moves to another meal and another day
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" for breakfast
+    When the chat moves that entry to dinner 1 day ago
+    Then the diary has 200 g of "Leche" for dinner 1 day ago
+    And the chat can undo it
+
+  Scenario Outline: Only the last week is corrected from the chat
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" <when> in the app
+    When the chat <does>
+    Then the chat is told it can only correct from 7 days ago to today
+    And the diary still has 200 g of "Leche"
+
+    Examples:
+      | when         | does                                     |
+      | today        | moves that entry to dinner 8 days ago    |
+      | 8 days ago   | corrects that entry to 250 g             |
+
+  Scenario: Correcting twice after a lost reply gives the same answer
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    And the chat corrected that entry to 250 g with request id "e-1"
+    When the chat corrects that entry to 250 g with request id "e-1" again
+    Then the chat gets the same answer as the first time
+
+  Scenario: A correction that changes nothing is refused
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    When the chat corrects that entry with nothing to change
+    Then the chat is told there is nothing to change
+
+  Scenario: An entry that is not in my diary cannot be corrected
+    Given writing is granted to client "claude"
+    When the chat corrects entry 999999 to 250 g
+    Then the chat is told entry 999999 is not in this diary
+
+  Scenario: Reading does not let the chat correct
+    Given a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    When the chat corrects that entry to 250 g
+    Then the chat is told writing is not granted to client "claude"
+    And the diary still has 200 g of "Leche"
+
+  # --- New foods from the chat -----------------------------------------------------
+  # docs/mcp-diseno.md §8. A food Fitit does not have is looked up by the chat
+  # (the label, the brand's or the supermarket's website) and created with the
+  # source of its figures. It is provisional: it can be logged at once, and it
+  # stays marked until I review it in the app. Fitit checks the figures add up;
+  # it never makes them up, and neither may the chat.
+
+  Scenario: On connecting, the chat learns to create a missing food from a source
+    When the chat connects
+    Then Fitit tells it to create a missing food with create_food and its source
+
+  Scenario: A missing food is created provisional, with its source, and logged at once
+    Given writing is granted to client "claude"
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal, 8 g protein, 0.2 g fat and 3.4 g carbs per 100 g from "https://tienda.mercadona.es/product/queso-batido"
+    Then the chat gets the new food's id, marked provisional
+    And in the app "Queso batido" is mine, needs review and says it came from "https://tienda.mercadona.es/product/queso-batido"
+    When the chat logs 250 g of the new food by its id
+    Then the diary has 250 g of the new food "Queso batido" at 115 kcal
+
+  Scenario: A provisional food is found as provisional
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    When the chat searches foods for "queso batido"
+    Then the first result is "Queso batido", marked as mine and provisional
+
+  Scenario: A weight per piece lets it be logged in pieces
+    Given writing is granted to client "claude"
+    When the chat creates "Croissant" with 406 kcal per 100 g and a piece of 60 g from "the label"
+    And the chat logs 2 pieces of the new food by its id
+    Then the diary has 120 g of the new food "Croissant" at 487.2 kcal
+
+  Scenario: A nutrient the source does not give stays unknown
+    Given writing is granted to client "claude"
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    Then in the app "Queso batido" has 46 kcal and unknown protein, fat and carbs
+
+  Scenario: Figures that do not add up are refused
+    Given writing is granted to client "claude"
+    When the chat creates "Queso batido" by "Hacendado" with 460 kcal, 8 g protein, 0.2 g fat and 3.4 g carbs per 100 g from "the label"
+    Then the chat is told the kcal do not match the macros
+    And no food has been created
+
+  Scenario: A food I already have is not created again
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    When the chat creates "queso  batido" by "HACENDADO" with 46 kcal per 100 g from "the label"
+    Then the chat is told it already exists, with its food id
+    And there is 1 food "Queso batido"
+
+  Scenario: Creating twice after a lost reply gives the same answer and one food
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label" with request id "f-1"
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label" with request id "f-1" again
+    Then the chat gets the same answer as the first time
+    And there is 1 food "Queso batido"
+
+  Scenario: Reading does not let the chat create foods
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    Then the chat is told writing is not granted to client "claude"
+    And no food has been created
+
+  Scenario Outline: Reviewing it in the app takes the mark off
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    When I <review> "Queso batido" in the app
+    Then in the app "Queso batido" no longer needs review
+    And the chat finds "Queso batido" no longer provisional
+
+    Examples:
+      | review                    |
+      | confirm                   |
+      | correct the kcal to 48 of |
+
+  Scenario: The day in the app says which foods are provisional
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    When I read today in the app
+    Then the day marks "Queso batido" as provisional
+
+  Scenario: Once reviewed, the day no longer marks it
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    And I confirm "Queso batido" in the app
+    When I read today in the app
+    Then the day marks no food as provisional
+
+  # Un provisional nunca tuvo una cifra cierta: es el caso «mal tecleado» de
+  # `recompute`, en todos sus días a la vez (CLAUDE.md, `log_entries` congela).
+  Scenario: Correcting a provisional food redoes every entry logged with it
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    And the chat logged 100 g of the new food 3 days ago
+    When I correct the kcal to 60 of "Queso batido" in the app
+    Then the app is told 2 entries were redone
+    And the diary has "Queso batido" at 120 kcal today and 60 kcal 3 days ago
+
+  Scenario: Once reviewed, correcting it again leaves the diary frozen
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    And I confirm "Queso batido" in the app
+    When I correct the kcal to 60 of "Queso batido" in the app
+    Then the app is told no entries were redone
+    And the diary has "Queso batido" at 92 kcal today
+
+  Scenario: Correcting a provisional food leaves other foods' entries alone
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 100 g of "Leche" 1 days ago in the app
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    When I correct the kcal to 60 of "Queso batido" in the app
+    Then the app is told 1 entries were redone
+    And the diary has "Leche" at 49 kcal 1 days ago
+
+  Scenario: A food I create in the app is not provisional
+    Given a food "Leche" with 49 kcal per 100 g
+    When the chat searches foods for "leche"
+    Then the first result is "Leche", marked as mine and not provisional

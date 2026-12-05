@@ -4912,6 +4912,33 @@ button.set-chip:active:not(:disabled) {
   flex-wrap: wrap;
 }
 
+/* Lo que dio de alta un chat, sin revisar (docs/mcp-diseno.md §8). Encima de
+   la cantidad y separado por una línea: es del alimento, no de esta entrada. */
+.food-provisional {
+  margin: 0 0 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.food-provisional-titulo {
+  margin: 0 0 0.3rem;
+  font-weight: 600;
+}
+.food-provisional-cifras {
+  margin: 0 0 0.3rem;
+  font-variant-numeric: tabular-nums;
+}
+/* Una URL entera no cabe en 430 px: se parte donde haga falta. */
+.food-provisional-fuente {
+  margin: 0 0 0.7rem;
+  overflow-wrap: anywhere;
+}
+.food-provisional-acciones {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
 /* «Corregir» dentro de la hoja de cuánto: es un acto raro y «Añadir» es el de
    cada comida, así que se va al final de la fila y no toma peso de botón
    (DESIGN.md: cuando un acto raro y uno por serie se pelean por el sitio, gana

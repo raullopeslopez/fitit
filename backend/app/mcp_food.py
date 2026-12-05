@@ -1,0 +1,1005 @@
+"""La comida desde un chat (MCP), fase 1 de `docs/mcp-diseno.md`.
+
+Ninguna regla vive aquí. Leer un día es `get_food_day`, buscar es `search_foods`,
+casar un nombre con tus alimentos y decidir cuánto es lo mismo que hace la voz
+(`voice.choose_food`, con la marca delante), apuntar es `new_entry` + `add_entries` del diario,
+corregir es `correct`, lo mismo que «Corregir» en la app, dar de alta un
+alimento es `add_food`, la puerta de `POST /foods`, y deshacer es
+`remove_entry`, que también devuelve el plan a como estaba. Lo único
+propio del MCP es quién puede escribir, que una llamada repetida no escriba dos
+veces y el registro de mejoras.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from .dish_draft import candidate_foods
+from .models import Food, LogEntry, McpFeedback, McpOperation, User, visible_foods
+from .naming import fold_exercise_name
+from .food_day import read_food_day
+from .nutrition import food_log_date, kcal_disagreement, restante
+from .routers.food_log import (
+    add_entries,
+    correct,
+    habits_for,
+    lock_plan_meals,
+    new_entry,
+    remove_entry,
+)
+from .routers.targets import read_target
+from .routers.foods import add_food, search_foods
+from .schemas import FoodIn, MealSlot, PortionIn
+from .ingredient_match import match_ingredient
+from .voice import SUPERMERCADO, UNIDAD, Heard, choose_food, line_amount
+
+ToolName = Literal[
+    "get_day",
+    "search_foods",
+    "preview_food",
+    "log_food",
+    "edit_entry",
+    "undo_entries",
+    "create_food",
+    "report_feedback",
+]
+SEARCH_RESULTS = 10
+# Lo evaluado (rechazado, duplicado, hecho) se borra a los 90 días de cerrarse.
+# Lo que nadie ha mirado todavía se queda: no se pierde una queja sin leer.
+FEEDBACK_RETENTION = timedelta(days=90)
+CLOSED = ("rejected", "duplicate", "done")
+OPEN = ("new", "accepted")
+# Lo que un chat ya apuntó, en sus manos: se acota para que un fallo de bucle
+# no apunte una semana de comidas en una llamada.
+MAX_ITEMS = 20
+# Contar el día a toro pasado es lo normal; una semana atrás basta, y un día
+# que no ha llegado no se apunta.
+MAX_DAYS_BACK = 7
+# La cadena dicha, por su marca blanca: «de Mercadona» es Hacendado. Una marca
+# que no está aquí se busca tal cual.
+CHAIN_BRANDS = {
+    "mercadona": ("hacendado",),
+    "alcampo": ("auchan", "alcampo"),
+}
+
+
+class McpRefused(ValueError):
+    """Lo que el chat pidió y Fitit no hace. El mensaje es para el modelo."""
+
+
+# --- Lo que se devuelve ----------------------------------------------------------
+
+
+class EntryOut(BaseModel):
+    id: int
+    food: str
+    grams: float
+    meal: str | None
+    kcal: float | None
+    protein: float | None
+    fat: float | None
+    carbs: float | None
+    from_chat: bool
+    estimated: bool
+
+
+class DayOut(BaseModel):
+    """Un día alimentario (corta a las 04:00). Un total `null` es desconocido,
+    nunca cero: `unknown` dice cuántas entradas no tienen ese nutriente."""
+
+    date: date
+    status: Literal["complete", "empty", "incomplete"]
+    entries: list[EntryOut]
+    totals: dict[str, float | None]
+    unknown: dict[str, int]
+    target_kcal: float | None
+    remaining_kcal: float | None
+
+
+class Portion(BaseModel):
+    label: str
+    grams: float
+
+
+class FoundFood(BaseModel):
+    """`provisional`: lo dio de alta un chat y el usuario aún no lo ha revisado."""
+
+    id: int
+    name: str
+    brand: str | None
+    mine: bool
+    provisional: bool
+    kcal_100g: float | None
+    protein_100g: float | None
+    fat_100g: float | None
+    carbs_100g: float | None
+    portions: list[Portion]
+
+
+class FoodsFound(BaseModel):
+    foods: list[FoundFood]
+
+
+class Candidate(BaseModel):
+    id: int
+    name: str
+    brand: str | None = None
+
+
+class Unresolved(BaseModel):
+    """Una línea que no se apuntó. `ambiguous`: elige uno de `candidates` y vuelve
+    a llamar con su `food_id`. `missing`: no está entre tus alimentos ni en el
+    catálogo: el chat lo busca y lo da de alta con `create_food`. `needs_amount`: di los gramos o
+    las piezas (piezas sólo si el alimento tiene peso por pieza). `text` es lo que
+    se pidió, o el nombre del alimento si se pidió por `food_id`."""
+
+    text: str
+    status: Literal["ambiguous", "missing", "needs_amount"]
+    candidates: list[Candidate] = []
+
+
+class DaySoFar(BaseModel):
+    """Cómo va el día con lo apuntado (o, en una vista previa, con lo que se
+    apuntaría). `null` es desconocido, nunca cero."""
+
+    date: date
+    kcal: float | None
+    protein: float | None
+    target_kcal: float | None
+    remaining_kcal: float | None
+
+
+class LogResult(BaseModel):
+    logged: list[EntryOut]
+    unresolved: list[Unresolved]
+    day: DaySoFar | None = None
+
+
+class PreviewLine(BaseModel):
+    """Lo que se apuntaría, con las cifras de Fitit. Para apuntarlo tal cual,
+    `log_food` con este `food_id` y estos `grams`."""
+
+    food_id: int
+    food: str
+    brand: str | None
+    grams: float
+    meal: str | None
+    kcal: float | None
+    protein: float | None
+    fat: float | None
+    carbs: float | None
+    estimated: bool
+
+
+class Preview(BaseModel):
+    lines: list[PreviewLine]
+    unresolved: list[Unresolved]
+    day: DaySoFar
+
+
+class EditResult(BaseModel):
+    """La entrada como era (`before`) y como queda (`entry`), con cómo va su día.
+    Con `before` se corrige de vuelta si la corrección no era la buena."""
+
+    before: EntryOut
+    entry: EntryOut
+    day: DaySoFar
+
+
+class CreatedFood(BaseModel):
+    """El alimento nuevo, provisional hasta que el usuario lo revise en la app.
+    Se apunta ya con `log_food` y este `id`."""
+
+    id: int
+    name: str
+    brand: str | None
+    provisional: bool
+    kcal_100g: float | None
+    protein_100g: float | None
+    fat_100g: float | None
+    carbs_100g: float | None
+    fiber_100g: float | None
+    portions: list[Portion]
+    source: str
+
+
+class UndoResult(BaseModel):
+    undone: list[int]
+
+
+class FeedbackOut(BaseModel):
+    id: int
+    status: str
+    occurrences: int
+
+
+# --- Lo que entra ---------------------------------------------------------------
+
+
+class ItemIn(BaseModel):
+    """Una cosa comida: por nombre (`name`) o por id (`food_id`), con `grams` o
+    `pieces` (unidades: «2 huevos»). Sin cantidad, Fitit usa la tuya de siempre
+    si la hay."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    food_id: int | None = None
+    brand: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=60,
+        description="The brand or supermarket as the user said it (Hacendado, Mercadona, "
+        "Danone), kept out of `name`. Omit it if the user did not say one.",
+    )
+    grams: float | None = Field(default=None, gt=0, le=5000)
+    pieces: float | None = Field(default=None, gt=0, le=50)
+    estimated: bool = Field(
+        default=False,
+        description="True when you estimated the grams or pieces because the user did not "
+        "say how much. Fitit logs it marked as an estimate.",
+    )
+
+    @model_validator(mode="after")
+    def _one_food_one_amount(self) -> ItemIn:
+        if (self.name is None) == (self.food_id is None):
+            raise ValueError("give either name or food_id")
+        if self.grams is not None and self.pieces is not None:
+            raise ValueError("give grams or pieces, not both")
+        if self.estimated and self.grams is None and self.pieces is None:
+            raise ValueError("estimated needs grams or pieces: the amount you estimated")
+        return self
+
+
+# --- Leer -----------------------------------------------------------------------
+
+
+def _entry_from_row(entry: LogEntry) -> EntryOut:
+    return EntryOut(
+        id=entry.id,
+        food=entry.food_name_snapshot,
+        grams=entry.grams,
+        meal=entry.meal_slot,
+        kcal=entry.kcal,
+        protein=entry.protein,
+        fat=entry.fat,
+        carbs=entry.carbs,
+        # De un chat es lo que apuntó una llamada MCP, estimado o no: el origen
+        # ya no basta, porque lo estimado va como `estimated`, igual que en la app.
+        from_chat=entry.mcp_operation_id is not None,
+        estimated=entry.entry_source == "estimated",
+    )
+
+
+MAIN_NUTRIENTS = ("kcal", "protein", "fat", "carbs", "fiber")
+
+
+async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
+    """Lo mismo que lee la app (`read_food_day`, los totales de `sumar_nutrientes`),
+    pero sin `get_food_day`: esa congela el objetivo de hoy al leerlo, y un chat
+    que sólo lee no escribe en la base. El objetivo sale de `read_target`."""
+    entries, totals, unknown = await read_food_day(session, user_id, day)
+    user = await session.get(User, user_id)
+    target = await read_target(session, user_id, day, user.objetivo_kcal)
+    status = "empty" if not entries else "incomplete" if unknown.get("kcal") else "complete"
+    return DayOut(
+        date=day,
+        status=status,
+        entries=[_entry_from_row(e) for e in entries],
+        totals={n: totals.get(n) for n in MAIN_NUTRIENTS},
+        unknown={n: unknown.get(n, 0) for n in MAIN_NUTRIENTS},
+        target_kcal=target,
+        remaining_kcal=restante(target, totals.get("kcal")),
+    )
+
+
+async def find_foods(session: AsyncSession, user_id: int, text: str) -> FoodsFound:
+    found = await search_foods(q=text, user_id=user_id, session=session)
+    return FoodsFound(
+        foods=[
+            FoundFood(
+                id=f.id,
+                name=f.name,
+                brand=f.brand,
+                mine=f.is_mine,
+                provisional=f.needs_review,
+                kcal_100g=f.kcal_100g,
+                protein_100g=f.protein_100g,
+                fat_100g=f.fat_100g,
+                carbs_100g=f.carbs_100g,
+                portions=[Portion(label=p.label, grams=p.grams) for p in f.portions],
+            )
+            for f in found[:SEARCH_RESULTS]
+        ]
+    )
+
+
+def moment_for(day: date | None, now: datetime) -> datetime:
+    """El instante con el que se apunta: ahora para hoy, el mediodía de otro día.
+
+    Sólo de `MAX_DAYS_BACK` días atrás a hoy: lo que se cuenta tarde entra en su
+    día, y un día que no ha llegado no se apunta."""
+    today = food_log_date(now)
+    if day is None or day == today:
+        return now
+    if not today - timedelta(days=MAX_DAYS_BACK) <= day < today:
+        raise McpRefused(
+            f"can only log from {MAX_DAYS_BACK} days ago to today ({today.isoformat()})"
+        )
+    return datetime.combine(day, time(12), tzinfo=now.tzinfo)
+
+
+def _plus(total: float | None, values) -> float | None:
+    """Suma que no convierte lo desconocido en cero (`NULL` no es `0`)."""
+    for value in values:
+        if total is None or value is None:
+            return None
+        total += value
+    return total
+
+
+async def day_so_far(session: AsyncSession, user_id: int, day: date, extra=()) -> DaySoFar:
+    """El día como lo lee `get_day`, más las líneas de `extra` (una vista previa)."""
+    read = await read_day(session, user_id, day)
+
+    def base(nutrient):
+        total = read.totals.get(nutrient)
+        return 0.0 if total is None and read.status == "empty" else total
+
+    kcal = _plus(base("kcal"), [line.kcal for line in extra])
+    protein = _plus(base("protein"), [line.protein for line in extra])
+    return DaySoFar(
+        date=day,
+        kcal=kcal,
+        protein=protein,
+        target_kcal=read.target_kcal,
+        remaining_kcal=restante(read.target_kcal, kcal),
+    )
+
+
+async def preview_items(
+    session: AsyncSession,
+    user_id: int,
+    items: list[ItemIn],
+    meal_slot: MealSlot | None,
+    moment: datetime,
+) -> Preview:
+    """Lo que `log_food` apuntaría con estos mismos datos, sin escribir nada.
+
+    Es el mismo `_resolve` y el mismo pesado (`new_entry`, sin añadirla a la
+    sesión): lo que el chat anuncia es lo que luego entra en el diario."""
+    # Leer no escribe: las señales de lo que no se resolvió las deja `log_food`.
+    resolved, unresolved, _ = await _resolve(session, user_id, items)
+    lines = []
+    for food, grams, measure, count, estimated in resolved:
+        entry = new_entry(
+            food,
+            grams,
+            user_id=user_id,
+            moment=moment,
+            meal_slot=meal_slot,
+            entry_source=_source(estimated),
+            measure=measure,
+            measure_count=count,
+        )
+        lines.append(
+            PreviewLine(
+                food_id=food.id,
+                food=food.name,
+                brand=food.brand,
+                grams=grams,
+                meal=meal_slot,
+                kcal=entry.kcal,
+                protein=entry.protein,
+                fat=entry.fat,
+                carbs=entry.carbs,
+                estimated=estimated,
+            )
+        )
+    day = await day_so_far(session, user_id, food_log_date(moment), lines)
+    return Preview(lines=lines, unresolved=unresolved, day=day)
+
+
+def _source(estimated: bool) -> str:
+    """Unos gramos que puso el chat sin que los dijeras van como `estimated`, la
+    misma marca que lo comido fuera: la app los enseña «~300 g · estimado»."""
+    return "estimated" if estimated else "mcp"
+
+
+# --- Escribir una vez -----------------------------------------------------------
+
+
+def _request_hash(payload: dict) -> str:
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+
+
+async def _replay(session, user_id, client_id, tool, request_id, request_hash) -> str | None:
+    """Lo que ya se contestó a esta misma petición, o `None` si es nueva."""
+    done = await session.scalar(
+        select(McpOperation).where(
+            McpOperation.user_id == user_id,
+            McpOperation.client_id == client_id,
+            McpOperation.tool == tool,
+            McpOperation.request_id == request_id,
+        )
+    )
+    if done is None:
+        return None
+    if done.request_hash != request_hash:
+        raise McpRefused(
+            f"request id {request_id!r} was already used for another request; "
+            "use a new request id for a new request"
+        )
+    return done.result_json
+
+
+async def _once(session, user_id, client_id, tool, request_id, payload, work, result_type):
+    """Hace `work` una sola vez por `request_id`: repetirla devuelve lo mismo."""
+    request_hash = _request_hash(payload)
+    stored = await _replay(session, user_id, client_id, tool, request_id, request_hash)
+    if stored is not None:
+        return result_type.model_validate_json(stored)
+    operation = McpOperation(
+        user_id=user_id,
+        client_id=client_id,
+        tool=tool,
+        request_id=request_id,
+        request_hash=request_hash,
+        result_json="{}",
+    )
+    try:
+        # La operación va primero: con dos llamadas iguales a la vez, la segunda
+        # choca aquí con la clave única (Postgres la hace esperar a que la
+        # primera confirme) antes de escribir nada.
+        session.add(operation)
+        await session.flush()
+        result = await work(operation)
+        operation.result_json = result.model_dump_json()
+        await session.commit()
+    except IntegrityError:
+        # Gana la primera, y esta contesta lo mismo que ella.
+        await session.rollback()
+        stored = await _replay(session, user_id, client_id, tool, request_id, request_hash)
+        if stored is None:  # pragma: no cover - otro choque, no el de la clave: que suba
+            raise
+        return result_type.model_validate_json(stored)
+    return result
+
+
+# --- Apuntar --------------------------------------------------------------------
+
+
+async def log_items(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    items: list[ItemIn],
+    meal_slot: MealSlot | None,
+    moment: datetime,
+    day: date | None = None,
+) -> LogResult:
+    payload = {"items": [i.model_dump() for i in items], "meal_slot": meal_slot, "day": day}
+
+    async def work(operation: McpOperation) -> LogResult:
+        resolved, unresolved, no_portion = await _resolve(session, user_id, items)
+        entries = [
+            new_entry(
+                food,
+                grams,
+                user_id=user_id,
+                moment=moment,
+                meal_slot=meal_slot,
+                entry_source=_source(estimated),
+                measure=measure,
+                measure_count=count,
+            )
+            for food, grams, measure, count, estimated in resolved
+        ]
+        for entry in entries:
+            entry.mcp_operation_id = operation.id
+        await add_entries(session, user_id, entries)
+        # Sólo el nombre: ni la cantidad ni el resto de la comida. En orden de
+        # huella y sin repetir, para que dos llamadas que tocan los mismos
+        # incidentes los bloqueen en el mismo orden y no se interbloqueen.
+        # Sin cantidad no es un hueco de Fitit (el chat tiene que preguntarla);
+        # piezas de un alimento sin peso por pieza, sí.
+        details = {f'{u.status}: "{u.text}"' for u in unresolved if u.status != "needs_amount"}
+        details |= {f'no weight per piece: "{name}"' for name in no_portion}
+        if details:
+            await purge_feedback(session, user_id)
+        for detail in sorted(details, key=lambda d: _fingerprint("signal", "log_food", d)):
+            await record_feedback(
+                session,
+                user_id,
+                client_id,
+                kind="signal",
+                tool="log_food",
+                intent="log a food by name",
+                detail=detail,
+            )
+        return LogResult(
+            logged=[_entry_from_row(e) for e in entries],
+            unresolved=unresolved,
+            day=await day_so_far(session, user_id, food_log_date(moment)),
+        )
+
+    return await _once(
+        session, user_id, client_id, "log_food", request_id, payload, work, LogResult
+    )
+
+
+async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
+    names = [i.name for i in items if i.name]
+    by_name = await candidate_foods(session, user_id, names) if names else []
+    ids = [i.food_id for i in items if i.food_id is not None]
+    by_id = (
+        {
+            f.id: f
+            for f in (
+                await session.execute(
+                    select(Food)
+                    .options(selectinload(Food.aliases), selectinload(Food.portions))
+                    .where(Food.id.in_(ids), visible_foods(user_id))
+                )
+            ).scalars()
+        }
+        if ids
+        else {}
+    )
+    habits = await habits_for(session, user_id, [f.id for f in by_name] + list(by_id))
+
+    resolved, unresolved, no_portion = [], [], set()
+    for item in items:
+        text = item.name or str(item.food_id)
+        heard = Heard(
+            text=text,
+            name=item.name or "",
+            quantity=item.grams if item.grams is not None else item.pieces,
+            unit="g" if item.grams is not None else None,
+        )
+        if item.food_id is not None:
+            food = by_id.get(item.food_id)
+            if food is None:
+                unresolved.append(Unresolved(text=text, status="missing"))
+                continue
+            # Por id, el chat lo reconoce por su nombre, no por el número.
+            text = food.name
+            heard = Heard(text=text, name=food.name, quantity=heard.quantity, unit=heard.unit)
+            amount = line_amount(heard, food, user_id, habits.get(food.id))
+        else:
+            status, food, candidates = _pick(item, by_name, user_id, habits)
+            if food is None:
+                unresolved.append(
+                    Unresolved(
+                        text=text,
+                        status=status,
+                        candidates=[
+                            Candidate(id=f.id, name=f.name, brand=f.brand) for f in candidates
+                        ],
+                    )
+                )
+                continue
+            amount = line_amount(heard, food, user_id, habits.get(food.id))
+        if amount.get("grams") is None:
+            unresolved.append(Unresolved(text=text, status="needs_amount"))
+            if item.pieces is not None:
+                no_portion.add(food.name)
+            continue
+        resolved.append(
+            (
+                food,
+                amount["grams"],
+                amount.get("measure"),
+                amount.get("measure_count"),
+                item.estimated,
+            )
+        )
+    return resolved, unresolved, no_portion
+
+
+def _brand_terms(brand: str) -> tuple[str, ...]:
+    folded = fold_exercise_name(brand)
+    return CHAIN_BRANDS.get(folded, (folded,))
+
+
+def _pick(item: ItemIn, foods: list[Food], user_id: int, habits) -> tuple:
+    """Qué alimento, como la voz (`choose_food`), con la marca delante.
+
+    La marca dicha manda, y si no hay ninguno de esa marca no se cambia por
+    otro: vuelve `missing` con los que sí hay. Sin marca, si la voz duda entre
+    varios, gana uno claro de tu súper (`SUPERMERCADO`: Hacendado, Eroski).
+    """
+    if item.brand:
+        terms = _brand_terms(item.brand)
+        branded = [f for f in foods if any(t in (f.brand_folded or "") for t in terms)]
+        status, food, candidates = choose_food(item.name, branded, user_id, habits)
+        if status == "missing":
+            _, other, others = choose_food(item.name, foods, user_id, habits)
+            return "missing", None, others or ([other] if other else [])
+        if status == "ambiguous":
+            return _clear(item.name, candidates) or (status, food, candidates)
+        return status, food, candidates
+    status, food, candidates = choose_food(item.name, foods, user_id, habits)
+    if status == "ambiguous":
+        super_hits = [f for f in candidates if (f.brand_folded or "") in SUPERMERCADO]
+        return _clear(item.name, super_hits) or (status, food, candidates)
+    return status, food, candidates
+
+
+def _clear(name: str, foods: list[Food]) -> tuple | None:
+    """Uno claro entre estos (ya acotados por marca o por súper), o `None`."""
+    if len(foods) == 1:
+        return "chosen", foods[0], foods
+    if foods:
+        match = match_ingredient(name, foods)
+        if match.status == "chosen":
+            best = next(f for f in foods if f.id == match.food_id)
+            return "chosen", best, [best]
+    return None
+
+
+# --- Corregir -------------------------------------------------------------------
+
+
+async def edit(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    entry_id: int,
+    *,
+    now: datetime,
+    grams: float | None = None,
+    pieces: float | None = None,
+    estimated: bool = False,
+    meal_slot: MealSlot | None = None,
+    day: date | None = None,
+) -> EditResult:
+    """Corrige una entrada cualquiera del diario, también la apuntada en la app.
+
+    Cambiar la cantidad reescala lo congelado (`correct`, como «Corregir»): no
+    vuelve a leer el alimento. Las piezas se pesan con su peso por pieza, que no
+    se inventa. Una cantidad dicha deja de ser estimada. Sólo la última semana,
+    de donde está a donde va, como al apuntar.
+    """
+    _check_amount(grams, pieces, estimated)
+    payload = {
+        "entry_id": entry_id,
+        "grams": grams,
+        "pieces": pieces,
+        "estimated": estimated,
+        "meal_slot": meal_slot,
+        "day": day,
+    }
+    window = _EditWindow(now)
+
+    async def work(_operation: McpOperation) -> EditResult:
+        entry = await session.scalar(
+            select(LogEntry)
+            .where(LogEntry.id == entry_id, LogEntry.user_id == user_id)
+            .with_for_update()
+        )
+        if entry is None:
+            raise McpRefused(f"entry {entry_id} is not in this diary")
+        window.check(entry.log_date)
+        before = _entry_from_row(entry)
+        fields = _moves(entry, meal_slot, day, window)
+        if grams is not None or pieces is not None:
+            fields["grams"] = grams or await _weigh_pieces(session, user_id, entry, pieces)
+        if not fields:
+            raise McpRefused("nothing to change: give grams, pieces, meal_slot or another day")
+        correct(entry, fields)
+        if "grams" in fields:
+            _mark_estimate(entry, estimated)
+        await session.flush()
+        return EditResult(
+            before=before,
+            entry=_entry_from_row(entry),
+            day=await day_so_far(session, user_id, entry.log_date),
+        )
+
+    try:
+        return await _once(
+            session, user_id, client_id, "edit_entry", request_id, payload, work, EditResult
+        )
+    except McpRefused:
+        await session.rollback()
+        raise
+
+
+def _check_amount(grams: float | None, pieces: float | None, estimated: bool) -> None:
+    if grams is not None and pieces is not None:
+        raise McpRefused("give grams or pieces, not both")
+    if estimated and grams is None and pieces is None:
+        raise McpRefused("estimated needs grams or pieces: the amount you estimated")
+
+
+class _EditWindow:
+    """La última semana, como al apuntar: de donde está la entrada a donde va."""
+
+    def __init__(self, now: datetime):
+        self.now = now
+        self.today = food_log_date(now)
+        self.oldest = self.today - timedelta(days=MAX_DAYS_BACK)
+
+    def check(self, day: date) -> None:
+        if not self.oldest <= day <= self.today:
+            raise McpRefused(
+                f"can only correct entries from {MAX_DAYS_BACK} days ago to today "
+                f"({self.today.isoformat()}); older ones are corrected in the app"
+            )
+
+
+def _moves(entry: LogEntry, meal_slot, day: date | None, window: _EditWindow) -> dict:
+    """Lo que cambia de sitio: la comida y el día (al mediodía de otro día)."""
+    fields: dict = {}
+    if meal_slot is not None and meal_slot != entry.meal_slot:
+        fields["meal_slot"] = meal_slot
+    if day is not None and day != entry.log_date:
+        window.check(day)
+        fields["logged_at"] = moment_for(day, window.now)
+    return fields
+
+
+def _mark_estimate(entry: LogEntry, estimated: bool) -> None:
+    """Una cantidad que dijiste ya no es una estimación; una que el chat estima,
+    sí. El origen de lo demás no cambia."""
+    if estimated:
+        entry.entry_source = "estimated"
+    elif entry.entry_source == "estimated":
+        entry.entry_source = "mcp" if entry.mcp_operation_id else "manual"
+
+
+async def _weigh_pieces(session, user_id: int, entry: LogEntry, pieces: float) -> float:
+    """Los gramos de esas piezas, con el peso por pieza del alimento (el tuyo antes
+    que el del catálogo, como la voz). Sin peso por pieza no se adivina."""
+    food = None
+    if entry.food_id is not None:
+        food = await session.scalar(
+            select(Food).options(selectinload(Food.portions)).where(Food.id == entry.food_id)
+        )
+    name = food.name if food else entry.food_name_snapshot
+    if food is not None:
+        heard = Heard(text=name, name=name, quantity=pieces, unit=None)
+        grams = line_amount(heard, food, user_id, None).get("grams")
+        if grams is not None:
+            return grams
+    raise McpRefused(f'no weight per piece for "{name}": give the grams')
+
+
+# --- Dar de alta ----------------------------------------------------------------
+
+
+class NewFood(BaseModel):
+    """Un alimento que Fitit no tiene, con las cifras por 100 g y de dónde salen."""
+
+    name: str = Field(min_length=1, max_length=160)
+    brand: str | None = Field(default=None, min_length=1, max_length=120)
+    kcal_100g: float = Field(ge=0, le=1000)
+    protein_100g: float | None = Field(default=None, ge=0, le=100)
+    fat_100g: float | None = Field(default=None, ge=0, le=100)
+    carbs_100g: float | None = Field(default=None, ge=0, le=100)
+    fiber_100g: float | None = Field(default=None, ge=0, le=100)
+    piece_grams: float | None = Field(default=None, gt=0, le=5000)
+    source: str = Field(min_length=1, max_length=300)
+
+
+async def create(
+    session: AsyncSession, user_id: int, client_id: str, request_id: str, new: NewFood
+) -> CreatedFood:
+    """Da de alta, por la puerta de `POST /foods` (`add_food`), un alimento que
+    buscó el chat: provisional, con su fuente. Fitit no se inventa cifras, sólo
+    comprueba que las kcal cuadran con los macros y que no lo tienes ya."""
+    mismatch = kcal_disagreement(
+        new.kcal_100g, new.protein_100g, new.fat_100g, new.carbs_100g, new.fiber_100g
+    )
+    if mismatch is not None:
+        declared, computed = mismatch
+        raise McpRefused(
+            f"{declared:g} kcal do not match the macros ({computed:g} kcal from protein, fat "
+            "and carbs): check the source per 100 g"
+        )
+
+    async def work(operation: McpOperation) -> CreatedFood:
+        same = await session.scalar(
+            select(Food)
+            .where(
+                visible_foods(user_id),
+                Food.name_folded == fold_exercise_name(new.name),
+                Food.brand_folded.is_(None)
+                if new.brand is None
+                else Food.brand_folded == fold_exercise_name(new.brand),
+            )
+            .limit(1)
+        )
+        if same is not None:
+            raise McpRefused(
+                f'"{same.name}" already exists as food_id {same.id}: log it with that id'
+            )
+        portions = [PortionIn(label=UNIDAD, grams=new.piece_grams)] if new.piece_grams else []
+        payload = FoodIn(
+            **new.model_dump(exclude={"piece_grams", "source"}), portions=portions
+        )
+        food = await add_food(
+            session, user_id, payload, source_note=new.source, mcp_operation_id=operation.id
+        )
+        return CreatedFood(
+            id=food.id,
+            name=food.name,
+            brand=food.brand,
+            provisional=food.needs_review,
+            kcal_100g=food.kcal_100g,
+            protein_100g=food.protein_100g,
+            fat_100g=food.fat_100g,
+            carbs_100g=food.carbs_100g,
+            fiber_100g=food.fiber_100g,
+            portions=[Portion(label=p.label, grams=p.grams) for p in portions],
+            source=new.source,
+        )
+
+    try:
+        return await _once(
+            session,
+            user_id,
+            client_id,
+            "create_food",
+            request_id,
+            new.model_dump(),
+            work,
+            CreatedFood,
+        )
+    except McpRefused:
+        await session.rollback()
+        raise
+
+
+# --- Deshacer -------------------------------------------------------------------
+
+
+async def undo(
+    session: AsyncSession, user_id: int, client_id: str, request_id: str, entry_ids: list[int]
+) -> UndoResult:
+    payload = {"entry_ids": sorted(set(entry_ids))}
+
+    async def work(_operation: McpOperation) -> UndoResult:
+        rows = (
+            (
+                await session.execute(
+                    select(LogEntry)
+                    .join(McpOperation, McpOperation.id == LogEntry.mcp_operation_id)
+                    .where(
+                        LogEntry.id.in_(payload["entry_ids"]),
+                        LogEntry.user_id == user_id,
+                        McpOperation.user_id == user_id,
+                        McpOperation.client_id == client_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        foreign = sorted(set(payload["entry_ids"]) - {r.id for r in rows})
+        if foreign:
+            raise McpRefused(
+                f"can only undo what this chat logged; entries {foreign} were not logged by it "
+                "(or are already undone)"
+            )
+        # Todas las comidas del lote, de una vez y en orden, antes de borrar
+        # ninguna: bloquearlas según se recorren dejaba a dos lotes esperándose.
+        await lock_plan_meals(session, user_id, list(rows))
+        for entry in rows:
+            await remove_entry(session, entry, user_id)
+        return UndoResult(undone=payload["entry_ids"])
+
+    try:
+        return await _once(
+            session, user_id, client_id, "undo_entries", request_id, payload, work, UndoResult
+        )
+    except McpRefused:
+        await session.rollback()
+        raise
+
+
+# --- Mejoras --------------------------------------------------------------------
+
+
+def _fingerprint(kind: str, tool: str, text: str) -> str:
+    folded = re.sub(r"\s+", " ", fold_exercise_name(text)).strip()
+    return hashlib.sha256(f"{kind}|{tool}|{folded}".encode()).hexdigest()
+
+
+async def purge_feedback(session: AsyncSession, user_id: int) -> None:
+    """Borra lo evaluado hace más de 90 días. Una vez por llamada, y saltando lo
+    que otra llamada tenga bloqueado (`SKIP LOCKED`): purgar no espera a nadie
+    ni se cruza con otra purga; lo que quede se borra la próxima vez."""
+    expired = (
+        select(McpFeedback.id)
+        .where(
+            McpFeedback.user_id == user_id,
+            McpFeedback.status.in_(CLOSED),
+            McpFeedback.resolved_at < datetime.now(UTC) - FEEDBACK_RETENTION,
+        )
+        .order_by(McpFeedback.id)
+        .with_for_update(skip_locked=True)
+    )
+    ids = list(await session.scalars(expired))
+    if ids:
+        await session.execute(delete(McpFeedback).where(McpFeedback.id.in_(ids)))
+
+
+async def record_feedback(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    *,
+    kind: str,
+    tool: str,
+    intent: str,
+    detail: str | None = None,
+    example: str | None = None,
+) -> McpFeedback:
+    """Guarda un tropiezo o una idea. Si ya hay uno abierto igual, lo cuenta otra vez.
+
+    Igual es la misma clase, la misma herramienta y el mismo texto clave (lo
+    que se quería, o el detalle de una señal), sin mayúsculas ni espacios de
+    más. Quien la llame varias veces en una transacción lo hace en orden de
+    huella. Sin commit; la purga va aparte (`purge_feedback`).
+    """
+    now = datetime.now(UTC)
+    fingerprint = _fingerprint(kind, tool, detail if kind == "signal" else intent)
+    bumped = await _bump(session, user_id, fingerprint, now)
+    if bumped is not None:
+        return bumped
+    note = McpFeedback(
+        user_id=user_id,
+        client_id=client_id,
+        kind=kind,
+        tool=tool,
+        intent=intent,
+        detail=detail,
+        example=example,
+        fingerprint=fingerprint,
+        occurrences=1,
+        created_at=now,
+        last_seen_at=now,
+        status="new",
+    )
+    try:
+        async with session.begin_nested():
+            session.add(note)
+    except IntegrityError:
+        # Otra llamada abrió el mismo incidente entre el `_bump` y este insert:
+        # el índice único (`uq_mcp_feedback_open_incident`) lo ha parado, y
+        # esta ocurrencia se suma a la suya.
+        bumped = await _bump(session, user_id, fingerprint, now)
+        if bumped is None:  # pragma: no cover - otro choque, no el del incidente: que suba
+            raise
+        return bumped
+    return note
+
+
+async def _bump(session: AsyncSession, user_id: int, fingerprint: str, now: datetime):
+    """Suma una ocurrencia al incidente abierto, en una sola sentencia (dos a la
+    vez no se pisan el recuento). Devuelve la fila, o `None` si no hay abierto."""
+    note_id = await session.scalar(
+        update(McpFeedback)
+        .where(
+            McpFeedback.user_id == user_id,
+            McpFeedback.fingerprint == fingerprint,
+            McpFeedback.status.in_(OPEN),
+        )
+        .values(occurrences=McpFeedback.occurrences + 1, last_seen_at=now)
+        .returning(McpFeedback.id)
+    )
+    if note_id is None:
+        return None
+    return await session.get(McpFeedback, note_id, populate_existing=True)

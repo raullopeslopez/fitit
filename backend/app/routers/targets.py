@@ -495,20 +495,31 @@ async def answer_review(
     return propuesta
 
 
-async def frozen_target(session: AsyncSession, user_id: int, day: date, fallback: float | None):
-    """El objetivo de ese día: el congelado si lo hay, y si no se congela ahora.
-
-    Se llama al leer el diario. Un día que nunca se leyó y ya pasó **no** recibe
-    fila: no hubo objetivo congelado, y escribirlo hacia atrás sería inventarse
-    lo que aquel día decía la pantalla.
-    """
-    fila = (
+async def _frozen_row(session: AsyncSession, user_id: int, day: date) -> DailyTarget | None:
+    return (
         await session.execute(
             select(DailyTarget).where(
                 DailyTarget.user_id == user_id, DailyTarget.log_date == day
             )
         )
     ).scalar_one_or_none()
+
+
+async def read_target(session: AsyncSession, user_id: int, day: date, fallback: float | None):
+    """El objetivo de ese día tal como lo diría `frozen_target`, **sin congelar
+    nada**: para quien sólo lee (el MCP), que no debe dejar huella en la base."""
+    fila = await _frozen_row(session, user_id, day)
+    return fila.kcal if fila is not None else fallback
+
+
+async def frozen_target(session: AsyncSession, user_id: int, day: date, fallback: float | None):
+    """El objetivo de ese día: el congelado si lo hay, y si no se congela ahora.
+
+    Se llama al leer el diario en la app. Un día que nunca se leyó y ya pasó
+    **no** recibe fila: no hubo objetivo congelado, y escribirlo hacia atrás
+    sería inventarse lo que aquel día decía la pantalla.
+    """
+    fila = await _frozen_row(session, user_id, day)
     if fila is not None:
         return fila.kcal
     if fallback is None or day != datetime.now(UTC).date():

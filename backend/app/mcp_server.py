@@ -1,0 +1,496 @@
+"""Servidor MCP: Claude lee el diario de quien lo autorizó.
+
+Claude descubre el recurso en `/mcp`, el usuario entra y consiente en Neon Auth
+(con las páginas `/login` y `/consent`, que Neon exige alojar aquí) y Claude
+llama con un access token que firma Neon. Este módulo comprueba ese token y
+traduce su identidad `(issuer, sub)` a un usuario de Fitit por el vínculo de
+`external_identities`. Una cuenta sin vínculo no ve ningún diario.
+
+El login de la app no cambia: la web y el APK siguen con el JWT propio de
+Fitit. Neon sólo autentica a Claude.
+
+Permiso: se exige `openid`. Neon Auth no admite permisos propios (sus scopes
+son fijos), así que leer el diario lo conceden tres cosas: el token sólo vale
+para este recurso (`aud`), el usuario lo autoriza en `/consent`, que dice qué
+podrá leer Claude, y el vínculo de `external_identities` (paso 2 de
+`docs/entorno-dev.md`).
+
+Además, cada cliente concreto (`client_id` del token) necesita su permiso en
+`mcp_grants`: `read` para leer y `write` para apuntar. Es el consentimiento que
+el servidor puede comprobar (ver `McpGrant`), y se mira en cada llamada. Las
+herramientas están en `mcp_food.py`; aquí sólo se decide quién llama.
+"""
+
+import asyncio
+from datetime import date, datetime
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+import jwt
+from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.provider import AccessToken
+from mcp.server.auth.settings import AuthSettings
+from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
+from pydantic import Field
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from . import mcp_food
+from .mcp_food import (
+    CreatedFood,
+    DayOut,
+    EditResult,
+    FeedbackOut,
+    FoodsFound,
+    ItemIn,
+    LogResult,
+    McpRefused,
+    NewFood,
+    Preview,
+    ToolName,
+    UndoResult,
+)
+from .models import ExternalIdentity, McpGrant
+from .nutrition import food_log_date
+from .schemas import MealSlot
+
+REQUIRED_SCOPES = ["openid"]
+
+# Claude no manda el reloj del usuario, y el día alimentario se decide por el
+# reloj local (`food_log_date`). Hasta que haga falta otro, es el de Madrid.
+DIARY_TIMEZONE = ZoneInfo("Europe/Madrid")
+
+
+def is_mcp_path(path: str) -> bool:
+    """Las rutas que atiende el servidor MCP. Todo lo demás es la app."""
+    return path == "/mcp" or path.startswith(("/mcp/", "/.well-known/oauth-protected-resource"))
+
+
+READS = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+RequestId = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=64,
+        description="A fresh id per request (e.g. a UUID). Repeat it only to retry the "
+        "same call after a lost reply: Fitit then answers the same without writing twice.",
+    ),
+]
+
+
+# Lo que el cliente carga al conectar: cómo se trabaja con Fitit en el día a
+# día (docs/mcp-diseno.md §8). Va en inglés, como las herramientas; el chat
+# contesta en el idioma del usuario.
+INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you, in their own words, what they ate, often by voice, and you log it.
+
+1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"). Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
+2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. Then log it with log_food, using each line's food_id and grams from the preview.
+3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food or undoing entries. Then ask first.
+4. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). The diary keeps it marked as an estimate.
+5. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
+6. When a food is missing from Fitit, look up its nutrition facts per 100 g in a reliable source (the product label, the brand's or the supermarket's website) and create it with create_food, giving that source; then log it with its food_id. Never create a food from memory or with figures you made up: without a source, ask the user. Tell the user it is provisional until they review it in the app.
+7. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
+8. When Fitit cannot do what the user wanted, leave a note with report_feedback.
+"""
+
+Day = Annotated[
+    date | None,
+    Field(
+        description="The food day (YYYY-MM-DD) it was eaten, from 7 days ago to today. "
+        "Omit for today."
+    ),
+]
+Slot = Annotated[
+    MealSlot | None,
+    Field(description="desayuno (breakfast), comida (lunch), cena (dinner) or snack"),
+]
+
+
+def now_in_diary() -> datetime:
+    return datetime.now(DIARY_TIMEZONE)
+
+
+class NeonVerifier:
+    """Acepta sólo JWT de este emisor, dirigidos a este recurso y vigentes.
+
+    Neon da tokens opacos si el cliente no pide `resource`; esos no se aceptan.
+    """
+
+    def __init__(self, issuer: str, resource: str):
+        self.issuer = issuer
+        self.resource = resource
+        self.keys = jwt.PyJWKClient(issuer + "/.well-known/jwks.json", timeout=5)
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        try:
+            key = await asyncio.to_thread(self.keys.get_signing_key_from_jwt, token)
+            claims = jwt.decode(
+                token,
+                key.key,
+                algorithms=["EdDSA"],
+                issuer=self.issuer,
+                audience=self.resource,
+                options={"require": ["iss", "aud", "exp", "sub", "client_id"]},
+            )
+        except (jwt.PyJWTError, ValueError, TypeError, OverflowError):
+            return None
+        scope = claims.get("scope", "")
+        if not isinstance(scope, str):
+            return None
+        if not all(isinstance(claims[k], str) and claims[k] for k in ("sub", "client_id")):
+            return None
+        return AccessToken(
+            token=token,
+            subject=claims["sub"],
+            client_id=claims["client_id"],
+            scopes=scope.split(),
+            expires_at=claims["exp"],
+            resource=self.resource,
+        )
+
+
+def _require_public_https(url: str) -> None:
+    parts = urlsplit(url)
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.username
+        or parts.password
+        or parts.query
+        or parts.fragment
+    ):
+        raise ValueError(f"{url!r} must be a public HTTPS URL without credentials or query")
+
+
+def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) -> FastMCP:
+    resource = public_url.rstrip("/") + "/mcp"
+    for url in (issuer, resource):
+        _require_public_https(url)
+
+    server = FastMCP(
+        "Fitit",
+        instructions=INSTRUCTIONS,
+        token_verifier=NeonVerifier(issuer, resource),
+        stateless_http=True,
+        json_response=True,
+        auth=AuthSettings(
+            issuer_url=issuer,
+            resource_server_url=resource,
+            required_scopes=REQUIRED_SCOPES,
+            # La audiencia ya la exige `NeonVerifier` contra el `aud` firmado.
+            validate_token_resource=False,
+        ),
+        transport_security=TransportSecuritySettings(
+            allowed_hosts=[urlsplit(resource).netloc],
+            allowed_origins=[resource.removesuffix("/mcp")],
+        ),
+    )
+
+    _register_tools(server, sessionmaker, Caller(issuer))
+    return server
+
+
+class Caller:
+    """Quién llama: la cuenta del token, su diario y si ese cliente puede escribir."""
+
+    def __init__(self, issuer: str):
+        self.issuer = issuer
+
+    def token(self) -> AccessToken:
+        token = get_access_token()
+        if token is None or not token.subject:
+            raise ValueError("missing authenticated identity")
+        return token
+
+    def client_id(self) -> str:
+        return self.token().client_id
+
+    async def user_id(self, session: AsyncSession) -> int:
+        identity = await session.get(ExternalIdentity, (self.issuer, self.token().subject))
+        if identity is None:
+            raise McpRefused("this account is not linked to a Fitit diary")
+        return identity.user_id
+
+    async def _grant(self, session: AsyncSession) -> tuple[int, McpGrant | None]:
+        user_id = await self.user_id(session)
+        token = self.token()
+        return user_id, await session.get(McpGrant, (self.issuer, token.subject, token.client_id))
+
+    async def reader(self, session: AsyncSession) -> tuple[int, str]:
+        """El usuario y el cliente, sólo si ese cliente puede leer el diario."""
+        user_id, grant = await self._grant(session)
+        if grant is None:
+            raise self._refused("reading", "--allow-read")
+        return user_id, grant.client_id
+
+    async def writer(self, session: AsyncSession) -> tuple[int, str]:
+        """El usuario y el cliente, sólo si ese cliente puede escribir.
+
+        Se mira en cada llamada: retirar el permiso corta la siguiente escritura.
+        """
+        user_id, grant = await self._grant(session)
+        if grant is None or grant.access != "write":
+            raise self._refused("writing", "--allow-write")
+        return user_id, grant.client_id
+
+    def _refused(self, what: str, flag: str) -> McpRefused:
+        client_id = self.client_id()
+        return McpRefused(
+            f"{what} is not granted to client {client_id!r} for this account. "
+            f"The owner grants it in Fitit with: scripts/link_identity.py {flag} {client_id}"
+        )
+
+
+def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
+    @server.tool(annotations=READS)
+    async def get_day(
+        day: Annotated[
+            date | None, Field(description="The food day (YYYY-MM-DD). Omit for today.")
+        ] = None,
+    ) -> DayOut:
+        """Read one food day of the diary: every entry (with its id), the totals and the kcal target.
+
+        A food day runs from 04:00 to 04:00 Madrid time. A total that is null is
+        unknown (some entry lacks that nutrient), never zero; `status` says whether
+        the day is complete, incomplete or empty.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_food.read_day(session, user_id, day or food_log_date(now_in_diary()))
+
+    @server.tool(annotations=READS)
+    async def search_foods(
+        text: Annotated[str, Field(min_length=1, max_length=80)],
+    ) -> FoodsFound:
+        """Find foods by name: the user's own first, then the shared catalogue.
+
+        Each result has the id to log it with, nutrients per 100 g and its portions.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_food.find_foods(session, user_id, text)
+
+    Items = Annotated[list[ItemIn], Field(min_length=1, max_length=mcp_food.MAX_ITEMS)]
+
+    @server.tool(annotations=READS)
+    async def preview_food(items: Items, meal_slot: Slot = None, day: Day = None) -> Preview:
+        """See what log_food would log, with Fitit's numbers, without logging anything.
+
+        Same matching and weighing as log_food: each line has the food_id, brand,
+        grams and nutrients it would log, and `day` says how the day would stand.
+        Announce this to the user, then log it with log_food (food_id + grams).
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            moment = mcp_food.moment_for(day, now_in_diary())
+            return await mcp_food.preview_items(session, user_id, items, meal_slot, moment)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def log_food(
+        request_id: RequestId, items: Items, meal_slot: Slot = None, day: Day = None
+    ) -> LogResult:
+        """Log what was eaten, each item by name or food_id, with grams or pieces.
+
+        Fitit matches names against the user's foods (habits first, then the
+        brand said, then the user's supermarket) and weighs them. Items it
+        resolves are logged; the rest come back in `unresolved`: pick a
+        candidate and call again with its food_id, or give an amount. It never
+        creates foods: for a missing one, see create_food. Returns the ids of the logged entries, for undo, and how
+        the day stands.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            moment = mcp_food.moment_for(day, now_in_diary())
+            return await mcp_food.log_items(
+                session, user_id, client_id, request_id, items, meal_slot, moment, day
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def edit_entry(
+        request_id: RequestId,
+        entry_id: Annotated[int, Field(description="The entry's id, from get_day or log_food.")],
+        grams: Annotated[float | None, Field(gt=0, le=5000)] = None,
+        pieces: Annotated[
+            float | None,
+            Field(gt=0, le=50, description='Units ("2 eggs"), if the food has a weight per piece.'),
+        ] = None,
+        estimated: Annotated[
+            bool,
+            Field(
+                description="True if you estimated the new amount; an amount the user said is not."
+            ),
+        ] = False,
+        meal_slot: Slot = None,
+        day: Day = None,
+    ) -> EditResult:
+        """Correct an entry of the diary: its amount, its meal or its day.
+
+        Any entry from 7 days ago to today, also ones logged in the app. A new
+        amount rescales the entry's own numbers. Returns the entry before and
+        after, and how its day stands: to put it back, correct it again with
+        `before`. To change the food itself, undo and log again.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_food.edit(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                entry_id,
+                now=now_in_diary(),
+                grams=grams,
+                pieces=pieces,
+                estimated=estimated,
+                meal_slot=meal_slot,
+                day=day,
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def create_food(
+        request_id: RequestId,
+        name: Annotated[str, Field(min_length=1, max_length=160, description="Without the brand.")],
+        kcal_100g: Annotated[float, Field(ge=0, le=1000, description="kcal per 100 g.")],
+        source: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=300,
+                description="Where the figures come from: the URL you read them on, or "
+                '"product label".',
+            ),
+        ],
+        brand: Annotated[str | None, Field(min_length=1, max_length=120)] = None,
+        protein_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        fat_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        carbs_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        fiber_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        piece_grams: Annotated[
+            float | None,
+            Field(gt=0, le=5000, description="Weight of one unit, if it is eaten by units."),
+        ] = None,
+    ) -> CreatedFood:
+        """Add a food Fitit does not have, with its nutrition facts per 100 g and their source.
+
+        Only for a food that search_foods and log_food did not find. Take the
+        figures from a reliable source (product label, brand or supermarket
+        website), never from memory; leave out a nutrient the source does not
+        give (it stays unknown, not zero). Fitit refuses kcal that do not match
+        the macros, and a food the user already has. The food is provisional
+        until the user reviews it in the app, but can be logged at once with
+        log_food and its id.
+        """
+        new = NewFood(
+            name=name,
+            brand=brand,
+            kcal_100g=kcal_100g,
+            protein_100g=protein_100g,
+            fat_100g=fat_100g,
+            carbs_100g=carbs_100g,
+            fiber_100g=fiber_100g,
+            piece_grams=piece_grams,
+            source=source,
+        )
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_food.create(session, user_id, client_id, request_id, new)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def undo_entries(
+        request_id: RequestId,
+        entry_ids: Annotated[list[int], Field(min_length=1, max_length=50)],
+    ) -> UndoResult:
+        """Take back diary entries that this same chat logged with log_food.
+
+        All or nothing: if any id was not logged by this chat, nothing is undone.
+        Entries logged in the app or by another chat cannot be removed here.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_food.undo(session, user_id, client_id, request_id, entry_ids)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False
+        )
+    )
+    async def report_feedback(
+        kind: Annotated[
+            Literal["gap", "idea"],
+            Field(
+                description="gap: something the user asked for that Fitit could not do. "
+                "idea: an improvement you propose from what the user was doing."
+            ),
+        ],
+        tool: Annotated[ToolName, Field(description="The tool it is about.")],
+        intent: Annotated[
+            str, Field(min_length=1, max_length=200, description="What the user wanted to do.")
+        ],
+        example: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=300,
+                description="The concrete case, in a few words. No more personal data "
+                "than needed to understand it.",
+            ),
+        ],
+        detail: Annotated[
+            str | None,
+            Field(max_length=500, description="What was missing, or what you propose."),
+        ] = None,
+    ) -> FeedbackOut:
+        """Leave a note when Fitit falls short, so the app can improve. The owner reviews them.
+
+        Needs only read permission. The same note again counts as another
+        occurrence of it, not a new note.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.reader(session)
+            await mcp_food.purge_feedback(session, user_id)
+            note = await mcp_food.record_feedback(
+                session,
+                user_id,
+                client_id,
+                kind=kind,
+                tool=tool,
+                intent=intent,
+                detail=detail,
+                example=example,
+            )
+            await session.commit()
+            return FeedbackOut(id=note.id, status=note.status, occurrences=note.occurrences)
+
+
+def route_mcp(site, mcp_app):
+    """Envía a `mcp_app` las rutas MCP y el resto (y el lifespan) a `site`.
+
+    No se monta en `/` porque ahí está la SPA, y un mount en `/` no deja pasar
+    nada a lo que va detrás.
+    """
+
+    async def app(scope, receive, send):
+        if scope["type"] in ("http", "websocket") and is_mcp_path(scope["path"]):
+            await mcp_app(scope, receive, send)
+        else:
+            await site(scope, receive, send)
+
+    return app

@@ -515,6 +515,14 @@ class FoodOut(BaseModel):
     # 'tuyo' | 'referencia'
     refuse_source: str | None = None
     kcal_basis: KcalBasis | None = None
+    # Lo dio de alta un chat con cifras que buscó él, y nadie lo ha revisado
+    # todavía. `source_note` dice de dónde salen.
+    needs_review: bool = False
+    source_note: str | None = None
+    # Sólo en la respuesta de `PATCH /foods/{id}` de un provisional: cuántas
+    # entradas se rehicieron con las cifras corregidas. `None` es que no se
+    # tocó el diario (lo normal: corregir no reescribe lo registrado).
+    recomputed: int | None = None
 
 
 class BoneReferenceOut(BaseModel):
@@ -708,6 +716,9 @@ class FoodDayOut(BaseModel):
 
     date: Date
     entries: list[LogEntryOut]
+    # Los alimentos de este día que dio de alta un chat y siguen sin revisar:
+    # la fila lo dice y su hoja ofrece confirmarlo o corregirlo.
+    provisional_food_ids: list[int] = Field(default_factory=list)
     totals: dict[str, float | None]
     unknown: dict[str, int]
     by_slot: list[SlotTotalsOut] = Field(default_factory=list)

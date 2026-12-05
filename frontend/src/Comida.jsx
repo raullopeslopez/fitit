@@ -4,6 +4,7 @@ import { BandaEntreno, useEntrenoDeHoy } from './HoyEntreno.jsx'
 import Rueda from './Rueda.jsx'
 
 import {
+  confirmFood,
   correctFood,
   correctFoodEntry,
   boneReference,
@@ -212,6 +213,9 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
   const totals = day?.totals ?? {}
   const note = unknownNote(day?.unknown)
   const editingEntry = editing != null ? (day?.entries.find((e) => e.id === editing) ?? null) : null
+  // Lo que dio de alta un chat y nadie ha revisado (docs/mcp-diseno.md §8). Es
+  // del alimento y no de la entrada: confirmarlo lo quita de todos los días.
+  const provisionales = new Set(day?.provisional_food_ids ?? [])
 
   async function afterWrite() {
     setAdding(null)
@@ -418,6 +422,7 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
                 onAdd={() => setAdding({ slot: rail.key })}
                 onEdit={setEditing}
                 onDelete={setConfirming}
+                provisionales={provisionales}
                 cifras={!hayPlan || fuera.some((e) => (e.meal_slot ?? null) === rail.key)}
                 fueraKcal={hayPlan ? kcalFuera(fuera, rail.key) : undefined}
                 planificado={
@@ -564,7 +569,13 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
             aria-label="Editar entrada"
             onClick={(e) => e.stopPropagation()}
           >
-            <EntryEditor entry={editingEntry} onDone={afterWrite} onCancel={closeSheet} />
+            <EntryEditor
+              entry={editingEntry}
+              provisional={provisionales.has(editingEntry.food_id)}
+              dayIso={dayIso}
+              onDone={afterWrite}
+              onCancel={closeSheet}
+            />
           </div>
         </div>
       )}
@@ -999,6 +1010,7 @@ function SlotCard({
   hecha = false,
   cifras = true,
   fueraKcal = undefined,
+  provisionales = new Set(),
 }) {
   const label = slotLabel(rail.key)
   const vacia = entries.length === 0
@@ -1081,6 +1093,7 @@ function SlotCard({
                     key={entry.id}
                     entry={entry}
                     movimiento={entry.id === saliendo ? 'is-sale' : entry.id === vuelve ? 'is-vuelve' : ''}
+                    provisional={provisionales.has(entry.food_id)}
                     onEdit={() => onEdit(entry.id)}
                     onDelete={onDelete}
                   />
@@ -1149,7 +1162,7 @@ const SWIPE_ARM = -34
 // La fila de una entrada. Deslizarla revela «Borrar» detrás; tocarla —sin
 // arrastre— la abre para editar. Un segundo toque con la fila abierta la
 // vuelve a cerrar, en vez de abrir el editor por sorpresa.
-function EntryRow({ entry, movimiento = '', onEdit, onDelete }) {
+function EntryRow({ entry, movimiento = '', provisional = false, onEdit, onDelete }) {
   const dragXRef = useRef(0)
   const startX = useRef(0)
   const originX = useRef(0)
@@ -1250,6 +1263,9 @@ function EntryRow({ entry, movimiento = '', onEdit, onDelete }) {
             ) : (
               entryAmount(entry)
             )}
+            {/* Lo dio de alta un chat y está sin revisar: se dice en la fila,
+                como «estimado», y su hoja ofrece revisarlo. */}
+            {provisional && ' · provisional'}
           </span>
         </span>
         <span className="food-entry-protein">{formatMacro(entry.protein)} P</span>
@@ -1292,17 +1308,81 @@ export function entryAmount(entry) {
   return `${formatAmount(entry.grams)} con hueso · ${formatAmount(entry.edible_grams)} comestibles`
 }
 
+// Lo que trajo un chat, sin revisar: sus cifras por 100 g y de dónde salen,
+// con las dos salidas. «Confirmar cifras» no es el botón principal de la hoja
+// —ese sigue siendo guardar la cantidad—, así que va en `secondary`.
+// Hasta un decimal, como en la etiqueta: «0,2 G» redondeado a «0 G» parecería
+// medido y nulo, que es justo lo que se está comprobando.
+const cifra = (value) => (value == null ? '—' : value.toLocaleString('es-ES', { maximumFractionDigits: 1 }))
+
+function Provisional({ food, busy, onConfirm, onCorrect }) {
+  return (
+    <div className="food-provisional">
+      <p className="food-provisional-titulo">Provisional: lo dio de alta un chat.</p>
+      <p className="food-provisional-cifras">
+        {cifra(food.kcal_100g)} kcal · {cifra(food.protein_100g)} P · {cifra(food.fat_100g)} G ·{' '}
+        {cifra(food.carbs_100g)} H · {cifra(food.fiber_100g)} fibra por 100 g
+      </p>
+      {food.source_note && <p className="hint food-provisional-fuente">Fuente: {food.source_note}</p>}
+      <div className="food-provisional-acciones">
+        <button type="button" className="secondary" onClick={onConfirm} disabled={busy}>
+          Confirmar cifras
+        </button>
+        <button type="button" className="link-btn" onClick={onCorrect} disabled={busy}>
+          Corregir alimento
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // Repesar lo ya registrado. Los gramos son lo único editable aquí: los
 // nutrientes se reescalan en el servidor desde lo que se congeló, y no hay
 // ninguna pantalla desde la que se puedan escribir a mano. Borrar ya no vive
 // aquí — se desliza la fila que abrió este editor.
-function EntryEditor({ entry, onDone, onCancel }) {
+function EntryEditor({ entry, provisional = false, dayIso, onDone, onCancel }) {
   const [grams, setGrams] = useState(String(entry.grams))
+  // El alimento provisional, leído al abrir: sus cifras y su fuente son lo que
+  // se confirma, y confirmar sin verlas sería firmar sin leer.
+  const [food, setFood] = useState(null)
+  const [correcting, setCorrecting] = useState(false)
   const [bone, setBone] = useState('')
   const [busy, setBusy] = useState(false)
   // Sólo una entrada pesada con hueso, y con kcal de la carne, tiene un hueso
   // que pesar: en las demás no cambiaría ninguna cifra.
   const withBone = entry.edible_grams != null
+
+  useEffect(() => {
+    if (!provisional || entry.food_id == null) return
+    let vivo = true
+    getFood(entry.food_id)
+      .then((f) => vivo && setFood(f))
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [provisional, entry.food_id])
+
+  async function confirm() {
+    setBusy(true)
+    await confirmFood(food.id)
+    await onDone()
+  }
+
+  // Corregir un provisional es el mismo formulario de siempre; el servidor
+  // rehace él todo lo apuntado con el alimento, así que aquí no se pregunta
+  // por el día (`affected` a 0).
+  if (correcting && food) {
+    return (
+      <FoodEditor
+        food={food}
+        dayIso={dayIso}
+        affected={0}
+        onSaved={() => onDone()}
+        onCancel={() => setCorrecting(false)}
+      />
+    )
+  }
 
   async function save(event) {
     event.preventDefault()
@@ -1322,6 +1402,9 @@ function EntryEditor({ entry, onDone, onCancel }) {
   return (
     <form className="card card-compose food-editor" onSubmit={save}>
       <p className="food-editor-name">{entry.food_name}</p>
+      {provisional && food && (
+        <Provisional food={food} busy={busy} onConfirm={confirm} onCorrect={() => setCorrecting(true)} />
+      )}
       <div className="field">
         <label htmlFor={`grams-${entry.id}`}>Cantidad</label>
         <input
@@ -3236,7 +3319,9 @@ function FoodEditor({ food, dayIso, affected = 0, onSaved, onCancel }) {
     // El congelado sigue siendo la regla: si no hay nada de este alimento en el
     // día que se está mirando, no hay nada que preguntar y esto se comporta
     // como siempre.
-    if (affected > 0) {
+    // Un provisional ya lo rehízo el servidor entero (`PATCH`, `recomputed`):
+    // no queda nada que preguntar.
+    if (affected > 0 && !food.needs_review) {
       setPending(saved)
       setBusy(false)
       return
@@ -3394,7 +3479,11 @@ function FoodEditor({ food, dayIso, affected = 0, onSaved, onCancel }) {
       </fieldset>
 
       <p className="hint">Lo que dejes en blanco queda como desconocido, no como cero.</p>
-      <p className="hint">Corregir un alimento no cambia nada de lo que ya registraste.</p>
+      <p className="hint">
+        {food.needs_review
+          ? 'Es provisional: al guardar, todo lo que apuntaste con él se rehace con estas cifras.'
+          : 'Corregir un alimento no cambia nada de lo que ya registraste.'}
+      </p>
 
       <div className="food-editor-actions">
         <button type="submit" className="primary" disabled={busy || boneBlocked}>

@@ -354,6 +354,12 @@ export function correctFood(foodId, fields) {
   return apiFetch(`/foods/${foodId}`, { method: 'PATCH', body: JSON.stringify(fields) })
 }
 
+// Da por buenas, sin cambiar nada, las cifras de un alimento que trajo un chat
+// (provisional): deja de estar marcado. No toca el diario.
+export function confirmFood(foodId) {
+  return apiFetch(`/foods/${foodId}/confirm`, { method: 'POST' })
+}
+
 // Vuelve a aplicar un alimento corregido a lo registrado de **un** día.
 //
 // La única excepción a que el diario congela sus cifras, y por eso viaja sola y

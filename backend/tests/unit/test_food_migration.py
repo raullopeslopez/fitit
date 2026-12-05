@@ -61,6 +61,12 @@ COLUMN_MIGRATIONS = (
     "e4b8c1f37a20_log_entry_measure.py",
     # Añade `portions.user_id`: raciones tuyas sobre el catálogo.
     "f8a2d4c61e93_portions_user_id.py",
+    # Añade `log_entries.mcp_operation_id`: lo apuntado desde un chat (MCP).
+    # Lo demás que crea se comprueba en `test_mcp_migration.py`.
+    "a7c4e9f2b318_mcp_writes_and_feedback.py",
+    # Añade `foods.needs_review`, `source_note` y `mcp_operation_id`: los
+    # alimentos que da de alta un chat, provisionales y con su fuente.
+    "c5e1a9d7f342_foods_from_a_chat.py",
 )
 
 FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries")

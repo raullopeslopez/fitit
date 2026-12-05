@@ -17,6 +17,8 @@ Datos, con «hoy» el día en que se arranca:
 - Una comida de fuera estimada en tres líneas, una por elegir.
 - Dos sitios («Bar Paco», «Táper de mamá»), y la cena de hoy reservada en
   «Bar Paco».
+- Hoy, en el desayuno, 200 g de «Queso batido» que dio de alta un chat y sigue
+  provisional (docs/mcp-diseno.md §8): «Confirmar cifras» le quita la marca.
 - Seis semanas de entrenos para Días: empuje, tirón y pierna a días alternos,
   que encienden los diez músculos.
 
@@ -105,8 +107,23 @@ AISLES = [{"name": f"Pasillo {p}", "items": [
      "packs": None, "package_grams": None} for i in range(5)]} for p in range(1, 8)]
 
 
+# Lo que dio de alta un chat, sin revisar. `needs_review` cambia al confirmarlo.
+QUESO = {"id": 77, "name": "Queso batido", "brand": "Hacendado", "source": "chat",
+         "kcal_100g": 46, "protein_100g": 8, "fat_100g": 0.2, "carbs_100g": 3.4,
+         "fiber_100g": None, "portions": [], "is_mine": True, "needs_review": True,
+         "source_note": "https://tienda.mercadona.es/product/10380/queso-fresco-batido-desnatado-hacendado"}
+
+
 def dia_comida(iso):
-    return {"date": iso, "entries": [], "totals": {"kcal": 1450, "protein": 98, "fat": 50,
+    entradas = []
+    if iso == HOY.isoformat():
+        entradas = [{"id": 501, "logged_at": f"{iso}T08:00:00Z", "log_date": iso,
+                     "meal_slot": "desayuno", "food_id": 77, "food_name": "Queso batido",
+                     "grams": 200, "kcal": 92, "protein": 16, "fat": 0.4, "carbs": 6.8,
+                     "fiber": None, "entry_source": "manual"}]
+    return {"date": iso, "entries": entradas,
+            "provisional_food_ids": [77] if entradas and QUESO["needs_review"] else [],
+            "totals": {"kcal": 1450, "protein": 98, "fat": 50,
             "carbs": 140, "fiber": 20}, "target_kcal": 2150, "target_protein": 160,
             "remaining_protein": 62, "unknown": {}, "label_reading": True}
 
@@ -177,6 +194,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, [{"food_id": 100 + i, "name": n, "brand": None, "grams": g,
                                      "kcal": None, "meal_slot": "cena", "times": 3, "with_bone": False,
                                      "measure": None, "measure_count": None} for i, (n, g) in enumerate(filas)])
+        if ruta == "/foods/77":
+            return self._send(200, QUESO)
         if ruta == "/food-log":
             return self._send(200, dia_comida(query.removeprefix("date=")))
         if m := re.fullmatch(r"/plans/(\d{4}-\d\d-\d\d)/shopping", ruta):
@@ -243,6 +262,9 @@ class H(BaseHTTPRequestHandler):
                 linea("un filete", 2, "Filete de ternera a la plancha", 150),
                 linea("patatas", 3, "Patatas fritas", 120),
                 linea("aceite", 4, "Aceite de oliva", 15)]})
+        if self.path == "/foods/77/confirm":
+            QUESO["needs_review"] = False
+            return self._send(200, QUESO)
         if self.path == "/dishes/generate":
             # «Proponme algo nuevo»: tres platos, tardando 2,5 s para ver la espera.
             import time
