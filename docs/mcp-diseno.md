@@ -166,8 +166,22 @@ Las fases siguientes (§6) se reordenan por lo que diga esta tabla, no por supos
    para más de un cliente.
 2. **Entreno y cuerpo.**
 3. **Tendencias y planificación.**
-4. **Producción**: `integration/mcp` → `main` con `NEON_AUTH_URL`, repitiendo con los
-   dos clientes la prueba de la fase 1.
+4. **Producción.** Partida en dos el 2026-12-05. El usuario había pedido «Neon Auth para
+   todo», y eso incluía el login de la web y del APK.
+   - **4a, el chat en producción.** `integration/mcp` → `main` con `NEON_AUTH_URL`.
+     Neon Auth autentica sólo al chat, como en `fitit-dev`, y la web y el APK entran
+     como siempre. Se repite con los dos clientes la prueba de la fase 1. Pasos y
+     estado: `docs/mcp-produccion.md`.
+   - **4b, la app con Neon Auth: es una prueba, no un plan.** La web podría (el SDK
+     soporta Vite + React y el backend ya comprueba JWT de Neon por JWKS). El APK es
+     lo que la frena. Con Neon sólo hay un plugin de la comunidad
+     (`@capgo/capacitor-neon`), y su Google abre el navegador del sistema y vuelve
+     por App Links: no acepta el token de Google nativo que usa hoy el APK. Eso son
+     más toques para entrar y una dependencia que Neon no mantiene. Además, las
+     contraseñas no se importan, y el alta con Google compartido no se cierra.
+     Se prueba en `fitit-dev` con el APK de verdad, contando los toques para entrar.
+     Sólo sigue adelante si entrar no empeora; si empeora, el login de la app se
+     queda como está.
 
 ## 7. Abierto
 
