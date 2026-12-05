@@ -161,6 +161,38 @@ describe('opening the app on a sleeping backend', () => {
   })
 })
 
+// Lo que sirve el servidor y no es la app: las páginas del OAuth del chat
+// (`backend/app/mcp_auth.html`), el MCP y sus metadatos, y la política de
+// privacidad. No llevan la marca del shell, y tratarlas como la página de espera
+// de Render cambiaba la página de login del chat por el login de la app.
+describe('pages the server owns', () => {
+  it.each([
+    '/login?client_id=x',
+    '/consent?client_id=x',
+    '/mcp',
+    '/.well-known/oauth-protected-resource/mcp',
+    '/auth-config',
+    '/privacidad/',
+  ])('leaves %s to the network, untouched', async (path) => {
+    const worker = bootWorker({ fetch: vi.fn(async () => new FakeResponse('<html>no es la app</html>')) })
+    await (await worker.caches.open('fitit-v5')).put('/', new FakeResponse(SHELL()))
+
+    const res = await worker.navigate(`https://fitit.test${path}`)
+
+    expect(res).toBeUndefined()
+    expect(worker.fetch).not.toHaveBeenCalled()
+  })
+
+  it("still guards the app's own routes against the hosting page", async () => {
+    const worker = bootWorker({ fetch: vi.fn(async () => new FakeResponse(RENDER_WAITING_PAGE)) })
+    await (await worker.caches.open('fitit-v5')).put('/', new FakeResponse(SHELL()))
+
+    const res = await worker.navigate('https://fitit.test/loginx')
+
+    expect(await res.text()).toContain('id="root"')
+  })
+})
+
 describe('the shell cache', () => {
   it('purges old builds without taking the queued sets with them', async () => {
     const worker = bootWorker()
