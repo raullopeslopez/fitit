@@ -72,6 +72,10 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   obligatoria. Es dato interpretado, así que la revisión no desaparece: se mueve de antes
   a después. Entra como `source = 'chat'` con `needs_review`, se puede apuntar ya y queda
   marcado hasta que lo confirmas o lo corriges en la app (`docs/mcp-diseno.md` §8).
+  Rediscutido el 2026-12-05: la revisión en la app no la hacía nadie, así que vuelve a ir
+  **antes**, en el chat. Enseña las cifras y su fuente y espera tu «vale»; con él
+  (`user_confirmed`) el alimento entra revisado y congela como cualquier otro. Sin él
+  sigue entrando provisional.
 - **Los alimentos van en la misma BD que los entrenos.** No propongas separarlos; poder
   cruzarlos es el motivo del proyecto.
 - **Un alimento no se borra: se corrige.** No hay `DELETE /foods/{id}` ni control que lo

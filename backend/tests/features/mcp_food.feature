@@ -65,7 +65,7 @@ Feature: Food from any AI chat (MCP)
   Scenario: Every tool says whether it reads or writes
     When the chat lists the tools
     Then get_day, search_foods and preview_food are marked read-only
-    And log_food, edit_entry, create_food and report_feedback are marked as writing, undo_entries as destructive
+    And log_food, edit_entry, create_food, log_weight and report_feedback are marked as writing, undo_entries as destructive
 
   # --- Writing is granted per client -----------------------------------------
 
@@ -412,6 +412,21 @@ Feature: Food from any AI chat (MCP)
     Then the diary has 200 g of "Leche" for dinner 1 day ago
     And the chat can undo it
 
+  Scenario: An entry can be taken out of its meal
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" for breakfast
+    When the chat takes that entry out of its meal
+    Then the diary has 200 g of "Leche" in no meal
+    And the chat is told it was for breakfast before
+
+  Scenario: A meal and no meal at once is refused
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And the chat logged 200 g of "Leche" for breakfast
+    When the chat moves that entry to dinner and out of its meal at once
+    Then the chat is told to give a meal or no meal, not both
+
   Scenario Outline: Only the last week is corrected from the chat
     Given writing is granted to client "claude"
     And a food "Leche" with 49 kcal per 100 g
@@ -452,6 +467,121 @@ Feature: Food from any AI chat (MCP)
     Then the chat is told writing is not granted to client "claude"
     And the diary still has 200 g of "Leche"
 
+  # --- House measures: nobody weighs ---------------------------------------------
+  # Decidido el 2026-12-05. Por voz se dicen cosas que se cuentan: «dos
+  # cucharadas», «un plato», «medio plato». Las de cocina tienen su tamaño
+  # estándar. Una que Fitit no conoce la estima el chat la primera vez y queda
+  # como medida tuya de ese alimento: la segunda vale lo mismo, porque lo que
+  # hace fiable el registro es que no cambie, no que sea exacto.
+
+  Scenario: On connecting, the chat learns to speak in house measures, not to weigh
+    When the chat connects
+    Then Fitit tells it to log house measures with measure and never to ask the user to weigh or take photos
+
+  Scenario: A kitchen measure is weighed by its standard size
+    Given writing is granted to client "claude"
+    And a food "Aceite de oliva" with 900 kcal per 100 g
+    When the chat logs 2 "cucharada" of "Aceite de oliva"
+    Then the last entry is 30 g of "Aceite de oliva", not estimated
+
+  Scenario: The first plate is estimated and kept as my measure
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs 1 "plato" of "Lentejas", estimating 300 g each
+    Then the last entry is 300 g of "Lentejas", estimated
+    And the chat is told "plato" of "Lentejas" was kept as 300 g
+    And in the app "Lentejas" has my portion "plato" of 300 g
+
+  Scenario: The next plate weighs the same, and is no longer an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    When the chat logs 1 "plato" of "Lentejas", estimating 350 g each
+    Then the last entry is 300 g of "Lentejas", not estimated
+
+  Scenario: Half a plate is half my measure
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    When the chat logs 0.5 "plato" of "Lentejas"
+    Then the last entry is 150 g of "Lentejas", not estimated
+
+  Scenario: Weighing my plate once in the app fixes the measure for good
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    And I set my portion "plato" of "Lentejas" to 260 g in the app
+    When the chat logs 1 "plato" of "Lentejas"
+    Then the last entry is 260 g of "Lentejas", not estimated
+
+  Scenario: A measure Fitit does not know is not guessed
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs 1 "plato" of "Lentejas"
+    Then nothing is logged
+    And the chat is told to estimate one "plato" of "Lentejas"
+
+  Scenario: A preview with a new measure says it would keep it, and keeps nothing
+    Given a food "Lentejas" with 116 kcal per 100 g
+    When the chat previews 1 "plato" of "Lentejas", estimating 300 g each
+    Then the preview has an estimated 300 g of "Lentejas" that would keep "plato"
+    And in the app "Lentejas" has no portion "plato"
+
+  # --- The same as yesterday -------------------------------------------------------
+  # «Lo mismo que ayer en la cena»: el chat lee ese día y apunta lo mismo por id.
+  # No hace falta otra herramienta, sólo que cada entrada diga de qué alimento es.
+
+  Scenario: On connecting, the chat learns to repeat a meal from another day
+    When the chat connects
+    Then Fitit tells it to repeat a meal by reading that day and logging the same food ids
+
+  Scenario: Yesterday's breakfast is logged again by its food ids
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" for breakfast 1 day ago in the app
+    When the chat reads yesterday and logs its breakfast again today
+    Then today's breakfast has 200 g of "Leche" at 98 kcal, logged from the chat
+    And yesterday's breakfast still has 200 g of "Leche"
+
+  # --- My weight, said in a sentence ------------------------------------------------
+  # Decidido el 2026-12-05. Lo que hace fiable un registro a ojo es la tendencia del
+  # peso, y pesarse sólo sirve si apuntarlo no cuesta: «hoy 98,6». Es la misma
+  # pesada que la app (una por día; la segunda la corrige) y la respuesta trae la
+  # tendencia, no el número suelto.
+
+  Scenario: On connecting, the chat learns to log my weight when I say it
+    When the chat connects
+    Then Fitit tells it to log the user's weight with log_weight and answer with the trend
+
+  Scenario: My weight said to the chat is the app's weigh-in, with the trend
+    Given writing is granted to client "claude"
+    And I weighed 99.4 kg 3 days ago in the app
+    When the chat logs my weight as 98.6 kg
+    Then the app has a weigh-in of 98.6 kg today
+    And the chat is told the trend is 99 kg over 2 weigh-ins
+
+  Scenario: Saying it twice the same day corrects it
+    Given writing is granted to client "claude"
+    And the chat logged my weight as 98.6 kg
+    When the chat logs my weight as 98.2 kg
+    Then the app has a weigh-in of 98.2 kg today and no other
+
+  Scenario: A weight from a past day lands on that day
+    Given writing is granted to client "claude"
+    When the chat logs my weight as 98.6 kg 2 days ago
+    Then the app has a weigh-in of 98.6 kg 2 days ago
+
+  Scenario: A weight no body has is refused
+    Given writing is granted to client "claude"
+    When the chat logs my weight as 9.86 kg
+    Then the chat is told the weight is not believable
+    And the app has no weigh-ins
+
+  Scenario: Reading does not let the chat log my weight
+    When the chat logs my weight as 98.6 kg
+    Then the chat is told writing is not granted to client "claude"
+    And the app has no weigh-ins
+
   # --- New foods from the chat -----------------------------------------------------
   # docs/mcp-diseno.md §8. A food Fitit does not have is looked up by the chat
   # (the label, the brand's or the supermarket's website) and created with the
@@ -462,6 +592,29 @@ Feature: Food from any AI chat (MCP)
   Scenario: On connecting, the chat learns to create a missing food from a source
     When the chat connects
     Then Fitit tells it to create a missing food with create_food and its source
+
+  # Decidido el 2026-12-05: la revisión en la app no la hacía nadie. El chat
+  # enseña las cifras y su fuente y espera tu «vale»; confirmado ahí, el alimento
+  # entra revisado y congela como cualquier otro. Sin ese «vale» (no hubo a quién
+  # preguntar) sigue entrando provisional.
+  Scenario: On connecting, the chat learns to ask before creating a food
+    When the chat connects
+    Then Fitit tells it to show the figures and their source and wait for the user's OK before create_food
+
+  Scenario: A food I confirmed in the chat is created reviewed
+    Given writing is granted to client "claude"
+    When the chat creates "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label", confirmed by me
+    Then the chat gets the new food's id, not provisional
+    And in the app "Queso batido" no longer needs review
+    And in the app "Queso batido" says it came from "the label"
+
+  Scenario: A food I confirmed in the chat freezes like any other
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label", confirmed by me
+    And the chat logged 200 g of the new food today
+    When I correct the kcal to 60 of "Queso batido" in the app
+    Then the app is told no entries were redone
+    And the diary has "Queso batido" at 92 kcal today
 
   Scenario: A missing food is created provisional, with its source, and logged at once
     Given writing is granted to client "claude"

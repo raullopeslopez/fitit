@@ -51,6 +51,7 @@ from .mcp_food import (
     Preview,
     ToolName,
     UndoResult,
+    WeightOut,
 )
 from .models import ExternalIdentity, McpGrant
 from .nutrition import food_log_date
@@ -86,13 +87,16 @@ RequestId = Annotated[
 INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you, in their own words, what they ate, often by voice, and you log it.
 
 1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"). Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
-2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. Then log it with log_food, using each line's food_id and grams from the preview.
-3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food or undoing entries. Then ask first.
-4. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). The diary keeps it marked as an estimate.
-5. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
-6. When a food is missing from Fitit, look up its nutrition facts per 100 g in a reliable source (the product label, the brand's or the supermarket's website) and create it with create_food, giving that source; then log it with its food_id. Never create a food from memory or with figures you made up: without a source, ask the user. Tell the user it is provisional until they review it in the app.
-7. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
-8. When Fitit cannot do what the user wanted, leave a note with report_feedback.
+2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. Then log it with log_food, giving each line's food_id instead of the name and keeping the rest of the item as you previewed it.
+3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food, a food Fitit does not have yet (rule 7) or undoing entries. Then ask first.
+4. Never ask the user to weigh their food or to take a photo. They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same. Say it with "≈" ("un plato de lentejas ≈300 g").
+5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking. The diary keeps it marked as an estimate.
+6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
+7. When a food is missing from Fitit, look up its nutrition facts per 100 g in a reliable source (the product label, the brand's or the supermarket's website). Before creating it, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source and `user_confirmed: true`, and log it with its food_id. Never create a food from memory or with figures you made up: without a source, ask the user for the label.
+8. "The same as yesterday", "the usual breakfast": read that day with get_day (for the usual one, the latest day that had that meal) and log its entries again by food_id and grams, in one call. Announce it like any other log.
+9. When the user says their weight ("hoy 98,6"), log it with log_weight, in the same turn as any food. Answer with the trend it returns, not the single reading.
+10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
+11. When Fitit cannot do what the user wanted, leave a note with report_feedback.
 """
 
 Day = Annotated[
@@ -331,6 +335,10 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             ),
         ] = False,
         meal_slot: Slot = None,
+        clear_meal_slot: Annotated[
+            bool,
+            Field(description="True to take the entry out of any meal. Not with meal_slot."),
+        ] = False,
         day: Day = None,
     ) -> EditResult:
         """Correct an entry of the diary: its amount, its meal or its day.
@@ -353,6 +361,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 pieces=pieces,
                 estimated=estimated,
                 meal_slot=meal_slot,
+                clear_meal_slot=clear_meal_slot,
                 day=day,
             )
 
@@ -383,6 +392,13 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             float | None,
             Field(gt=0, le=5000, description="Weight of one unit, if it is eaten by units."),
         ] = None,
+        user_confirmed: Annotated[
+            bool,
+            Field(
+                description="True once you showed the user these figures and their source "
+                "and they said yes (or corrected them). Then the food is reviewed."
+            ),
+        ] = False,
     ) -> CreatedFood:
         """Add a food Fitit does not have, with its nutrition facts per 100 g and their source.
 
@@ -390,8 +406,10 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         figures from a reliable source (product label, brand or supermarket
         website), never from memory; leave out a nutrient the source does not
         give (it stays unknown, not zero). Fitit refuses kcal that do not match
-        the macros, and a food the user already has. The food is provisional
-        until the user reviews it in the app, but can be logged at once with
+        the macros, and a food the user already has. Show the figures and the
+        source to the user and wait for their OK first: with `user_confirmed`
+        the food is reviewed; without it, it stays provisional until they
+        review it in the app. Either way it can be logged at once with
         log_food and its id.
         """
         new = NewFood(
@@ -404,10 +422,35 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             fiber_100g=fiber_100g,
             piece_grams=piece_grams,
             source=source,
+            user_confirmed=user_confirmed,
         )
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
             return await mcp_food.create(session, user_id, client_id, request_id, new)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def log_weight(
+        request_id: RequestId,
+        kg: Annotated[float, Field(description="The user's body weight in kg, as they said it.")],
+        day: Annotated[
+            date | None,
+            Field(description="The day they weighed (YYYY-MM-DD), up to 7 days ago. Omit for today."),
+        ] = None,
+    ) -> WeightOut:
+        """Log the user's body weight for a day. One per day: a second one corrects it.
+
+        Returns the weight trend with it (`trend_kg`, null while there is none yet).
+        Tell the user the trend, not the single reading.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_food.log_weight(
+                session, user_id, client_id, request_id, kg, today=now_in_diary().date(), day=day
+            )
 
     @server.tool(
         annotations=ToolAnnotations(

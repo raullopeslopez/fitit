@@ -251,9 +251,37 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   pone el chat (no Fitit consultando Open Food Facts), se apunta antes de revisar, y la
   pantalla de revisión va en el PR siguiente.
 
+- **Se confirma en el chat, antes de darlo de alta.** Decidido el 2026-12-05, más tarde
+  y por encima del punto siguiente: la revisión en la app no la hacía nadie, porque la
+  app no se abre. El chat enseña nombre, marca, cifras por 100 g, el peso de la unidad y
+  la fuente, y espera tu «vale» o tu corrección; con él llama a `create_food` con
+  `user_confirmed` y el alimento entra revisado. Cuesta un turno más, sólo la primera vez
+  que aparece un alimento. Sin «vale» (no hubo a quién preguntar) entra provisional, y
+  vale lo de abajo.
 - **Se revisa en la fila del diario.** Decidido el 2026-12-05. La fila de un provisional
   dice «· provisional»; su hoja enseña las cifras por 100 g y la fuente, con «Confirmar
   cifras» (tocar la fila y confirmar: 2 toques) y «Corregir alimento». Sin pantalla nueva
   ni lista aparte. Corregirlo rehace **todas** sus entradas, de cualquier día, porque sus
   cifras no fueron ciertas ninguno; revisado, vuelve a congelar (`CLAUDE.md`,
   «`log_entries` congela»).
+
+- **Nadie pesa: medidas de casa.** Decidido el 2026-12-05. Por voz se dicen cosas que
+  se cuentan, y el chat no pide pesar ni hacer fotos. `log_food` acepta `measure` y
+  `count` («dos cucharadas», «medio plato»). Las de cocina (cucharada, cucharadita, vaso,
+  taza) tienen su tamaño estándar. Una de casa («plato», «cuenco», «cucharón») la estima
+  el chat la primera vez (`measure_grams`), entra como estimada y queda como ración tuya
+  de ese alimento; las siguientes pesan lo mismo y ya no son estimación. Lo que hace
+  fiable el registro es que la medida no cambie, no que sea exacta: la tendencia del peso
+  corrige el resto. Pesar el plato una vez en la app (tu ración) la fija para siempre.
+  Comiendo fuera, el chat estima la ración de restaurante, aceite incluido, sin preguntar.
+- **Lo mismo que ayer.** «Lo mismo que ayer en la cena», «el desayuno de siempre»: el
+  chat lee ese día con `get_day` (para «el de siempre», el último día que tuvo esa
+  comida) y apunta sus entradas otra vez por `food_id` y gramos, en una llamada. No hay
+  herramienta nueva: sólo que cada entrada de `get_day` dice de qué alimento es.
+- **El peso, en una frase.** «Hoy 98,6»: `log_weight` guarda la pesada del día como la
+  app (una por día; la segunda la corrige; hasta 7 días atrás) y devuelve la tendencia
+  (`app/weight.py`), que es lo que el chat contesta, no el número suelto. Es lo que
+  hace fiable un registro a ojo, así que pesarse no puede costar abrir la app.
+- **Quitar la franja.** `edit_entry` con `clear_meal_slot` deja una entrada sin comida
+  asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
+  en la primera nota de producción.

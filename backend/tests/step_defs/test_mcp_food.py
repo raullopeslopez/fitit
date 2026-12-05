@@ -409,7 +409,7 @@ def then_read_only(chat):
 
 
 @then(
-    "log_food, edit_entry, create_food and report_feedback are marked as writing, "
+    "log_food, edit_entry, create_food, log_weight and report_feedback are marked as writing, "
     "undo_entries as destructive"
 )
 def then_writing(chat):
@@ -422,9 +422,10 @@ def then_writing(chat):
         "edit_entry",
         "undo_entries",
         "create_food",
+        "log_weight",
         "report_feedback",
     }
-    for name in ("log_food", "edit_entry", "create_food", "report_feedback"):
+    for name in ("log_food", "edit_entry", "create_food", "log_weight", "report_feedback"):
         assert tools[name]["readOnlyHint"] is False
         assert tools[name]["destructiveHint"] is False
     assert tools["undo_entries"]["destructiveHint"] is True
@@ -1141,6 +1142,33 @@ def when_move(chat, slot, days):
     _edit(chat, meal_slot=SLOTS[slot], day=(today() - timedelta(days=days)).isoformat())
 
 
+@when("the chat takes that entry out of its meal")
+def when_unslot(chat):
+    _edit(chat, clear_meal_slot=True)
+
+
+@when("the chat moves that entry to dinner and out of its meal at once")
+def when_slot_and_unslot(chat):
+    _edit(chat, meal_slot="cena", clear_meal_slot=True)
+
+
+@then(P('the diary has {grams:g} g of "{name:Q}" in no meal'))
+def then_no_meal(chat, grams, name):
+    (entry,) = chat.entries()
+    assert (entry.food_name_snapshot, entry.grams, entry.meal_slot) == (name, grams, None)
+    assert chat.content()["entry"]["meal"] is None
+
+
+@then("the chat is told it was for breakfast before")
+def then_was_breakfast(chat):
+    assert chat.content()["before"]["meal"] == "desayuno"
+
+
+@then("the chat is told to give a meal or no meal, not both")
+def then_slot_or_not(chat):
+    assert "meal_slot or clear_meal_slot, not both" in chat.error()
+
+
 @given(P('the chat corrected that entry to {grams:g} g with request id "{rid:Q}"'))
 def given_edited_rid(chat, grams, rid):
     _edit(chat, request_id=rid, grams=grams)
@@ -1213,13 +1241,15 @@ def then_create_instructions(chat):
 
 
 def _create(chat, name, kcal, source, *, brand=None, protein=None, fat=None, carbs=None,
-            piece=None, request_id=None):
+            piece=None, request_id=None, confirmed=False):
     args = {
         "request_id": request_id or uuid.uuid4().hex,
         "name": name,
         "kcal_100g": kcal,
         "source": source,
     }
+    if confirmed:
+        args["user_confirmed"] = True
     for key, value in (
         ("brand", brand),
         ("protein_100g", protein),
@@ -1248,6 +1278,41 @@ def when_create_full(chat, name, brand, kcal, protein, fat, carbs, source):
 @when(P('the chat creates "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g from "{source:Q}"'))
 def when_create(chat, name, brand, kcal, source):
     _create(chat, name, kcal, source, brand=brand)
+
+
+@given(
+    P(
+        'the chat created "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g '
+        'from "{source:Q}", confirmed by me'
+    )
+)
+@when(
+    P(
+        'the chat creates "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g '
+        'from "{source:Q}", confirmed by me'
+    )
+)
+def when_create_confirmed(chat, name, brand, kcal, source):
+    _create(chat, name, kcal, source, brand=brand, confirmed=True)
+
+
+@then("Fitit tells it to show the figures and their source and wait for the user's OK before create_food")
+def then_ask_before_create(chat):
+    instructions = chat.result["instructions"]
+    assert "user_confirmed" in instructions
+    assert "wait for" in instructions.lower()
+
+
+@then("the chat gets the new food's id, not provisional")
+def then_new_food_reviewed(chat):
+    food = chat.content()
+    assert isinstance(food["id"], int)
+    assert food["provisional"] is False
+
+
+@then(P('in the app "{name:Q}" says it came from "{source:Q}"'))
+def then_app_source(chat, name, source):
+    assert _app_food(chat, name)["source_note"] == source
 
 
 @given(
@@ -1474,3 +1539,221 @@ def then_chat_reviewed(chat, name):
     chat.call("search_foods", text=name)
     first = chat.content()["foods"][0]
     assert (first["name"], first["provisional"]) == (name, False)
+
+
+# --- House measures -----------------------------------------------------------------
+
+
+@then(
+    "Fitit tells it to log house measures with measure and never to ask the user to weigh "
+    "or take photos"
+)
+def then_measure_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "measure_grams" in instructions
+    assert "never ask the user to weigh" in instructions.lower()
+    assert "photo" in instructions.lower()
+
+
+def _measure_item(name, count, measure, each=None):
+    item = {"name": name, "measure": measure, "count": count}
+    if each is not None:
+        item["measure_grams"] = each
+    return item
+
+
+@when(P('the chat logs {count:g} "{measure:Q}" of "{name:Q}"'))
+def when_log_measure(chat, count, measure, name):
+    chat.log([_measure_item(name, count, measure)])
+
+
+@given(P('the chat logged {count:g} "{measure:Q}" of "{name:Q}", estimating {each:g} g each'))
+@when(P('the chat logs {count:g} "{measure:Q}" of "{name:Q}", estimating {each:g} g each'))
+def when_log_measure_estimating(chat, count, measure, name, each):
+    chat.log([_measure_item(name, count, measure, each)])
+    chat.content()
+
+
+@when(P('the chat previews {count:g} "{measure:Q}" of "{name:Q}", estimating {each:g} g each'))
+def when_preview_measure(chat, count, measure, name, each):
+    chat.call("preview_food", items=[_measure_item(name, count, measure, each)])
+
+
+def _last_entry(chat):
+    return max(chat.entries(), key=lambda e: e.id)
+
+
+@then(P('the last entry is {grams:g} g of "{name:Q}", not estimated'))
+def then_last_not_estimated(chat, grams, name):
+    entry = _last_entry(chat)
+    assert (entry.food_name_snapshot, entry.grams) == (name, grams)
+    assert entry.entry_source != "estimated"
+
+
+@then(P('the last entry is {grams:g} g of "{name:Q}", estimated'))
+def then_last_estimated(chat, grams, name):
+    entry = _last_entry(chat)
+    assert (entry.food_name_snapshot, entry.grams, entry.entry_source) == (
+        name,
+        grams,
+        "estimated",
+    )
+
+
+@then(P('the chat is told "{measure:Q}" of "{name:Q}" was kept as {grams:g} g'))
+def then_measure_kept(chat, measure, name, grams):
+    (logged,) = chat.content()["logged"]
+    assert logged["food"] == name
+    assert logged["kept_measure"] == {"label": measure, "grams": grams}
+
+
+def _my_portions(chat, name):
+    resp = chat.web.get(f"/api/foods/{chat.foods[name]['id']}")
+    assert resp.status_code == 200, resp.text
+    return {p["label"]: p["grams"] for p in resp.json()["portions"]}
+
+
+@then(P('in the app "{name:Q}" has my portion "{label:Q}" of {grams:g} g'))
+def then_app_portion(chat, name, label, grams):
+    assert _my_portions(chat, name).get(label) == grams
+
+
+@then(P('in the app "{name:Q}" has no portion "{label:Q}"'))
+def then_app_no_portion(chat, name, label):
+    assert label not in _my_portions(chat, name)
+
+
+@given(P('I set my portion "{label:Q}" of "{name:Q}" to {grams:g} g in the app'))
+def given_app_portion(chat, label, name, grams):
+    resp = chat.web.post(
+        f"/api/foods/{chat.foods[name]['id']}/portions", json={"label": label, "grams": grams}
+    )
+    assert resp.status_code == 201, resp.text
+
+
+@then(P('the chat is told to estimate one "{measure:Q}" of "{name:Q}"'))
+def then_estimate_measure(chat, measure, name):
+    (unresolved,) = chat.content()["unresolved"]
+    assert (unresolved["text"], unresolved["status"]) == (name, "needs_amount")
+    assert f'one "{measure}"' in unresolved["hint"] and "measure_grams" in unresolved["hint"]
+
+
+@then(P('the preview has an estimated {grams:g} g of "{name:Q}" that would keep "{measure:Q}"'))
+def then_preview_keeps(chat, grams, name, measure):
+    (line,) = chat.content()["lines"]
+    assert (line["food"], line["grams"], line["estimated"]) == (name, grams, True)
+    assert line["kept_measure"] == {"label": measure, "grams": grams}
+
+
+# --- The same as yesterday ----------------------------------------------------------
+
+
+@then("Fitit tells it to repeat a meal by reading that day and logging the same food ids")
+def then_repeat_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "same as yesterday" in instructions.lower()
+    assert "food_id" in instructions
+
+
+@given(P('I logged {grams:g} g of "{name:Q}" for breakfast {days:d} day ago in the app'))
+def given_logged_breakfast_ago(chat, grams, name, days):
+    moment = datetime.now(DIARY_TIMEZONE).replace(hour=9) - timedelta(days=days)
+    chat.log_in_app(name, grams, slot="desayuno", logged_at=moment.isoformat())
+
+
+@when("the chat reads yesterday and logs its breakfast again today")
+def when_repeat_breakfast(chat):
+    chat.call("get_day", day=(today() - timedelta(days=1)).isoformat())
+    breakfast = [e for e in chat.content()["entries"] if e["meal"] == "desayuno"]
+    chat.log(
+        [{"food_id": e["food_id"], "grams": e["grams"]} for e in breakfast],
+        meal_slot="desayuno",
+    )
+
+
+def _breakfast_on(chat, day):
+    return [e for e in chat.entries() if e.log_date == day and e.meal_slot == "desayuno"]
+
+
+@then(P('today\'s breakfast has {grams:g} g of "{name:Q}" at {kcal:g} kcal, logged from the chat'))
+def then_today_breakfast(chat, grams, name, kcal):
+    (entry,) = _breakfast_on(chat, today())
+    assert (entry.food_name_snapshot, entry.grams, entry.entry_source) == (name, grams, "mcp")
+    assert entry.kcal == pytest.approx(kcal)
+
+
+@then(P('yesterday\'s breakfast still has {grams:g} g of "{name:Q}"'))
+def then_yesterday_breakfast(chat, grams, name):
+    (entry,) = _breakfast_on(chat, today() - timedelta(days=1))
+    assert (entry.food_name_snapshot, entry.grams) == (name, grams)
+
+
+# --- My weight ----------------------------------------------------------------------
+
+
+@then("Fitit tells it to log the user's weight with log_weight and answer with the trend")
+def then_weight_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "log_weight" in instructions and "trend" in instructions
+
+
+def _civil_today():
+    return datetime.now(DIARY_TIMEZONE).date()
+
+
+@given(P("I weighed {kg:g} kg {days:d} days ago in the app"))
+def given_weighed(chat, kg, days):
+    day = _civil_today() - timedelta(days=days)
+    resp = chat.web.post("/api/body-weight", json={"measured_on": day.isoformat(), "kg": kg})
+    assert resp.status_code == 201, resp.text
+
+
+@given(P("the chat logged my weight as {kg:g} kg"))
+@when(P("the chat logs my weight as {kg:g} kg"))
+def when_log_weight(chat, kg):
+    chat.call("log_weight", request_id=uuid.uuid4().hex, kg=kg)
+
+
+@when(P("the chat logs my weight as {kg:g} kg {days:d} days ago"))
+def when_log_weight_ago(chat, kg, days):
+    day = _civil_today() - timedelta(days=days)
+    chat.call("log_weight", request_id=uuid.uuid4().hex, kg=kg, day=day.isoformat())
+
+
+def _weigh_ins(chat):
+    resp = chat.web.get("/api/body-weight")
+    assert resp.status_code == 200, resp.text
+    return {w["measured_on"]: w["kg"] for w in resp.json()}
+
+
+@then(P("the app has a weigh-in of {kg:g} kg today"))
+def then_weigh_in_today(chat, kg):
+    assert _weigh_ins(chat)[_civil_today().isoformat()] == kg
+
+
+@then(P("the app has a weigh-in of {kg:g} kg today and no other"))
+def then_weigh_in_only(chat, kg):
+    assert _weigh_ins(chat) == {_civil_today().isoformat(): kg}
+
+
+@then(P("the app has a weigh-in of {kg:g} kg {days:d} days ago"))
+def then_weigh_in_ago(chat, kg, days):
+    day = _civil_today() - timedelta(days=days)
+    assert _weigh_ins(chat) == {day.isoformat(): kg}
+
+
+@then("the app has no weigh-ins")
+def then_no_weigh_ins(chat):
+    assert _weigh_ins(chat) == {}
+
+
+@then(P("the chat is told the trend is {kg:g} kg over {n:d} weigh-ins"))
+def then_weight_trend(chat, kg, n):
+    out = chat.content()
+    assert out["trend_kg"] == pytest.approx(kg)
+    assert out["weigh_ins"] == n
+
+
+@then("the chat is told the weight is not believable")
+def then_weight_unbelievable(chat):
+    assert "body weight" in chat.error()
