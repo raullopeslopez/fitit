@@ -25,10 +25,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from .dish_draft import candidate_foods
-from .models import Food, LogEntry, McpFeedback, McpOperation, User, visible_foods
+from .models import (
+    Food,
+    LogEntry,
+    McpFeedback,
+    McpOperation,
+    Portion as PortionRow,
+    User,
+    visible_foods,
+    visible_portions,
+)
 from .naming import fold_exercise_name
 from .food_day import read_food_day
-from .nutrition import food_log_date, kcal_disagreement, restante
+from .nutrition import food_log_date, gramos_de_medida, kcal_disagreement, restante
 from .routers.food_log import (
     add_entries,
     correct,
@@ -80,6 +89,14 @@ class McpRefused(ValueError):
 # --- Lo que se devuelve ----------------------------------------------------------
 
 
+class KeptMeasure(BaseModel):
+    """Una medida de casa que el chat estimó por primera vez para este alimento y
+    que queda como tuya: la próxima «plato» de él pesa lo mismo."""
+
+    label: str
+    grams: float
+
+
 class EntryOut(BaseModel):
     id: int
     food: str
@@ -91,6 +108,7 @@ class EntryOut(BaseModel):
     carbs: float | None
     from_chat: bool
     estimated: bool
+    kept_measure: KeptMeasure | None = None
 
 
 class DayOut(BaseModel):
@@ -146,6 +164,7 @@ class Unresolved(BaseModel):
     text: str
     status: Literal["ambiguous", "missing", "needs_amount"]
     candidates: list[Candidate] = []
+    hint: str | None = None
 
 
 class DaySoFar(BaseModel):
@@ -167,7 +186,8 @@ class LogResult(BaseModel):
 
 class PreviewLine(BaseModel):
     """Lo que se apuntaría, con las cifras de Fitit. Para apuntarlo tal cual,
-    `log_food` con este `food_id` y estos `grams`."""
+    `log_food` con este `food_id` en vez del nombre y el resto igual.
+    `kept_measure`: la medida que al apuntarlo quedaría como tuya."""
 
     food_id: int
     food: str
@@ -179,6 +199,7 @@ class PreviewLine(BaseModel):
     fat: float | None
     carbs: float | None
     estimated: bool
+    kept_measure: KeptMeasure | None = None
 
 
 class Preview(BaseModel):
@@ -228,9 +249,9 @@ class FeedbackOut(BaseModel):
 
 
 class ItemIn(BaseModel):
-    """Una cosa comida: por nombre (`name`) o por id (`food_id`), con `grams` o
-    `pieces` (unidades: «2 huevos»). Sin cantidad, Fitit usa la tuya de siempre
-    si la hay."""
+    """Una cosa comida: por nombre (`name`) o por id (`food_id`), con `grams`,
+    `pieces` (unidades: «2 huevos») o una medida de casa (`measure` y `count`:
+    «medio plato»). Sin cantidad, Fitit usa la tuya de siempre si la hay."""
 
     name: str | None = Field(default=None, min_length=1, max_length=80)
     food_id: int | None = None
@@ -243,6 +264,25 @@ class ItemIn(BaseModel):
     )
     grams: float | None = Field(default=None, gt=0, le=5000)
     pieces: float | None = Field(default=None, gt=0, le=50)
+    measure: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=40,
+        description='A house measure as the user said it, in Spanish: "cucharada", '
+        '"cucharadita", "vaso", "taza" (standard sizes) or "plato", "cuenco", "cucharón", '
+        '"ración"... With `count`, instead of grams or pieces.',
+    )
+    count: float | None = Field(
+        default=None, gt=0, le=50, description="How many of `measure` (0.5 for half). Default 1."
+    )
+    measure_grams: float | None = Field(
+        default=None,
+        gt=0,
+        le=2000,
+        description="Your estimate of the grams of ONE `measure` of this food. Fitit uses it "
+        "only the first time, keeps it as the user's measure for this food and marks the "
+        "entry as an estimate; once kept, the kept weight wins.",
+    )
     estimated: bool = Field(
         default=False,
         description="True when you estimated the grams or pieces because the user did not "
@@ -255,7 +295,16 @@ class ItemIn(BaseModel):
             raise ValueError("give either name or food_id")
         if self.grams is not None and self.pieces is not None:
             raise ValueError("give grams or pieces, not both")
-        if self.estimated and self.grams is None and self.pieces is None:
+        if self.measure is not None and (self.grams is not None or self.pieces is not None):
+            raise ValueError("with a measure, give count (and measure_grams), not grams or pieces")
+        if self.measure is None and (self.count is not None or self.measure_grams is not None):
+            raise ValueError("count and measure_grams go with a measure")
+        if (
+            self.estimated
+            and self.grams is None
+            and self.pieces is None
+            and self.measure is None
+        ):
             raise ValueError("estimated needs grams or pieces: the amount you estimated")
         return self
 
@@ -380,7 +429,7 @@ async def preview_items(
     # Leer no escribe: las señales de lo que no se resolvió las deja `log_food`.
     resolved, unresolved, _ = await _resolve(session, user_id, items)
     lines = []
-    for food, grams, measure, count, estimated in resolved:
+    for food, grams, measure, count, estimated, kept in resolved:
         entry = new_entry(
             food,
             grams,
@@ -403,6 +452,7 @@ async def preview_items(
                 fat=entry.fat,
                 carbs=entry.carbs,
                 estimated=estimated,
+                kept_measure=kept,
             )
         )
     day = await day_so_far(session, user_id, food_log_date(moment), lines)
@@ -503,10 +553,13 @@ async def log_items(
                 measure=measure,
                 measure_count=count,
             )
-            for food, grams, measure, count, estimated in resolved
+            for food, grams, measure, count, estimated, _kept in resolved
         ]
         for entry in entries:
             entry.mcp_operation_id = operation.id
+        for food, *_rest, kept in resolved:
+            if kept is not None:
+                _keep_measure(session, food, user_id, kept)
         await add_entries(session, user_id, entries)
         # Sólo el nombre: ni la cantidad ni el resto de la comida. En orden de
         # huella y sin repetir, para que dos llamadas que tocan los mismos
@@ -527,8 +580,13 @@ async def log_items(
                 intent="log a food by name",
                 detail=detail,
             )
+        logged = []
+        for entry, (*_rest, kept) in zip(entries, resolved, strict=True):
+            out = _entry_from_row(entry)
+            out.kept_measure = kept
+            logged.append(out)
         return LogResult(
-            logged=[_entry_from_row(e) for e in entries],
+            logged=logged,
             unresolved=unresolved,
             day=await day_so_far(session, user_id, food_log_date(moment)),
         )
@@ -575,7 +633,7 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
             # Por id, el chat lo reconoce por su nombre, no por el número.
             text = food.name
             heard = Heard(text=text, name=food.name, quantity=heard.quantity, unit=heard.unit)
-            amount = line_amount(heard, food, user_id, habits.get(food.id))
+            amount = _amount(item, heard, food, user_id, habits)
         else:
             status, food, candidates = _pick(item, by_name, user_id, habits)
             if food is None:
@@ -589,9 +647,9 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
                     )
                 )
                 continue
-            amount = line_amount(heard, food, user_id, habits.get(food.id))
+            amount = _amount(item, heard, food, user_id, habits)
         if amount.get("grams") is None:
-            unresolved.append(Unresolved(text=text, status="needs_amount"))
+            unresolved.append(Unresolved(text=text, status="needs_amount", hint=amount.get("hint")))
             if item.pieces is not None:
                 no_portion.add(food.name)
             continue
@@ -601,10 +659,80 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
                 amount["grams"],
                 amount.get("measure"),
                 amount.get("measure_count"),
-                item.estimated,
+                item.estimated or bool(amount.get("estimated")),
+                amount.get("kept"),
             )
         )
     return resolved, unresolved, no_portion
+
+
+# Las medidas de cocina tienen tamaño estándar (`MEDIDAS`); el resto («plato»,
+# «cuenco», «cucharón») es tuyo y de cada alimento.
+STANDARD_MEASURES = {
+    "cucharada": "cda",
+    "cucharadas": "cda",
+    "cda": "cda",
+    "cucharadita": "cdta",
+    "cucharaditas": "cdta",
+    "cdta": "cdta",
+    "taza": "taza",
+    "tazas": "taza",
+    "vaso": "vaso",
+    "vasos": "vaso",
+}
+
+
+def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dict:
+    """Los gramos de una línea. Sin medida, como la voz (`line_amount`). Con una
+    de cocina, su tamaño estándar. Con una de casa, la tuya para este alimento;
+    si aún no la hay, la que estima el chat (`measure_grams`), que queda como
+    tuya y marca la entrada como estimada. Sin ninguna, no se adivina."""
+    if item.measure is None:
+        return line_amount(heard, food, user_id, habits.get(food.id))
+    count = item.count or 1
+    label = " ".join(item.measure.lower().split())
+    standard = STANDARD_MEASURES.get(label)
+    if standard is not None:
+        return {
+            "grams": gramos_de_medida(standard, count),
+            "measure": standard,
+            "measure_count": count,
+        }
+    portion = _portion_named(food, user_id, label)
+    if portion is not None:
+        return {"grams": round(portion.grams * count, 2)}
+    if item.measure_grams is not None:
+        return {
+            "grams": round(item.measure_grams * count, 2),
+            "estimated": True,
+            "kept": KeptMeasure(label=label, grams=item.measure_grams),
+        }
+    return {
+        "hint": f'no weight for one "{label}" of {food.name}: estimate the grams of one '
+        "and pass them as measure_grams"
+    }
+
+
+def _portion_named(food: Food, user_id: int, label: str):
+    """La ración de ese nombre que vale para ti: la tuya antes que la del alimento."""
+    folded = fold_exercise_name(label)
+    named = [p for p in visible_portions(food, user_id) if fold_exercise_name(p.label) == folded]
+    named.sort(key=lambda p: p.user_id is None)
+    return named[0] if named else None
+
+
+def _keep_measure(session: AsyncSession, food: Food, user_id: int, kept: KeptMeasure) -> None:
+    """Guarda la medida estimada como ración tuya del alimento, como hace la app en
+    `POST /foods/{id}/portions`: tu dato sobre él, también si es del catálogo.
+    Si ya la tenías (dos líneas de la misma llamada), no se duplica."""
+    folded = fold_exercise_name(kept.label)
+    if any(
+        p.user_id == user_id and fold_exercise_name(p.label) == folded for p in food.portions
+    ):
+        return
+    row = PortionRow(food_id=food.id, label=kept.label, grams=kept.grams, user_id=user_id)
+    session.add(row)
+    food.portions.append(row)
 
 
 def _brand_terms(brand: str) -> tuple[str, ...]:

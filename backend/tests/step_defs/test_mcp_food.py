@@ -1538,3 +1538,107 @@ def then_chat_reviewed(chat, name):
     chat.call("search_foods", text=name)
     first = chat.content()["foods"][0]
     assert (first["name"], first["provisional"]) == (name, False)
+
+
+# --- House measures -----------------------------------------------------------------
+
+
+@then(
+    "Fitit tells it to log house measures with measure and never to ask the user to weigh "
+    "or take photos"
+)
+def then_measure_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "measure_grams" in instructions
+    assert "never ask the user to weigh" in instructions.lower()
+    assert "photo" in instructions.lower()
+
+
+def _measure_item(name, count, measure, each=None):
+    item = {"name": name, "measure": measure, "count": count}
+    if each is not None:
+        item["measure_grams"] = each
+    return item
+
+
+@when(P('the chat logs {count:g} "{measure:Q}" of "{name:Q}"'))
+def when_log_measure(chat, count, measure, name):
+    chat.log([_measure_item(name, count, measure)])
+
+
+@given(P('the chat logged {count:g} "{measure:Q}" of "{name:Q}", estimating {each:g} g each'))
+@when(P('the chat logs {count:g} "{measure:Q}" of "{name:Q}", estimating {each:g} g each'))
+def when_log_measure_estimating(chat, count, measure, name, each):
+    chat.log([_measure_item(name, count, measure, each)])
+    chat.content()
+
+
+@when(P('the chat previews {count:g} "{measure:Q}" of "{name:Q}", estimating {each:g} g each'))
+def when_preview_measure(chat, count, measure, name, each):
+    chat.call("preview_food", items=[_measure_item(name, count, measure, each)])
+
+
+def _last_entry(chat):
+    return max(chat.entries(), key=lambda e: e.id)
+
+
+@then(P('the last entry is {grams:g} g of "{name:Q}", not estimated'))
+def then_last_not_estimated(chat, grams, name):
+    entry = _last_entry(chat)
+    assert (entry.food_name_snapshot, entry.grams) == (name, grams)
+    assert entry.entry_source != "estimated"
+
+
+@then(P('the last entry is {grams:g} g of "{name:Q}", estimated'))
+def then_last_estimated(chat, grams, name):
+    entry = _last_entry(chat)
+    assert (entry.food_name_snapshot, entry.grams, entry.entry_source) == (
+        name,
+        grams,
+        "estimated",
+    )
+
+
+@then(P('the chat is told "{measure:Q}" of "{name:Q}" was kept as {grams:g} g'))
+def then_measure_kept(chat, measure, name, grams):
+    (logged,) = chat.content()["logged"]
+    assert logged["food"] == name
+    assert logged["kept_measure"] == {"label": measure, "grams": grams}
+
+
+def _my_portions(chat, name):
+    resp = chat.web.get(f"/api/foods/{chat.foods[name]['id']}")
+    assert resp.status_code == 200, resp.text
+    return {p["label"]: p["grams"] for p in resp.json()["portions"]}
+
+
+@then(P('in the app "{name:Q}" has my portion "{label:Q}" of {grams:g} g'))
+def then_app_portion(chat, name, label, grams):
+    assert _my_portions(chat, name).get(label) == grams
+
+
+@then(P('in the app "{name:Q}" has no portion "{label:Q}"'))
+def then_app_no_portion(chat, name, label):
+    assert label not in _my_portions(chat, name)
+
+
+@given(P('I set my portion "{label:Q}" of "{name:Q}" to {grams:g} g in the app'))
+def given_app_portion(chat, label, name, grams):
+    resp = chat.web.post(
+        f"/api/foods/{chat.foods[name]['id']}/portions", json={"label": label, "grams": grams}
+    )
+    assert resp.status_code == 201, resp.text
+
+
+@then(P('the chat is told to estimate one "{measure:Q}" of "{name:Q}"'))
+def then_estimate_measure(chat, measure, name):
+    (unresolved,) = chat.content()["unresolved"]
+    assert (unresolved["text"], unresolved["status"]) == (name, "needs_amount")
+    assert f'one "{measure}"' in unresolved["hint"] and "measure_grams" in unresolved["hint"]
+
+
+@then(P('the preview has an estimated {grams:g} g of "{name:Q}" that would keep "{measure:Q}"'))
+def then_preview_keeps(chat, grams, name, measure):
+    (line,) = chat.content()["lines"]
+    assert (line["food"], line["grams"], line["estimated"]) == (name, grams, True)
+    assert line["kept_measure"] == {"label": measure, "grams": grams}

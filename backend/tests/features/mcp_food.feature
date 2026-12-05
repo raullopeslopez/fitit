@@ -467,6 +467,66 @@ Feature: Food from any AI chat (MCP)
     Then the chat is told writing is not granted to client "claude"
     And the diary still has 200 g of "Leche"
 
+  # --- House measures: nobody weighs ---------------------------------------------
+  # Decidido el 2026-12-05. Por voz se dicen cosas que se cuentan: «dos
+  # cucharadas», «un plato», «medio plato». Las de cocina tienen su tamaño
+  # estándar. Una que Fitit no conoce la estima el chat la primera vez y queda
+  # como medida tuya de ese alimento: la segunda vale lo mismo, porque lo que
+  # hace fiable el registro es que no cambie, no que sea exacto.
+
+  Scenario: On connecting, the chat learns to speak in house measures, not to weigh
+    When the chat connects
+    Then Fitit tells it to log house measures with measure and never to ask the user to weigh or take photos
+
+  Scenario: A kitchen measure is weighed by its standard size
+    Given writing is granted to client "claude"
+    And a food "Aceite de oliva" with 900 kcal per 100 g
+    When the chat logs 2 "cucharada" of "Aceite de oliva"
+    Then the last entry is 30 g of "Aceite de oliva", not estimated
+
+  Scenario: The first plate is estimated and kept as my measure
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs 1 "plato" of "Lentejas", estimating 300 g each
+    Then the last entry is 300 g of "Lentejas", estimated
+    And the chat is told "plato" of "Lentejas" was kept as 300 g
+    And in the app "Lentejas" has my portion "plato" of 300 g
+
+  Scenario: The next plate weighs the same, and is no longer an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    When the chat logs 1 "plato" of "Lentejas", estimating 350 g each
+    Then the last entry is 300 g of "Lentejas", not estimated
+
+  Scenario: Half a plate is half my measure
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    When the chat logs 0.5 "plato" of "Lentejas"
+    Then the last entry is 150 g of "Lentejas", not estimated
+
+  Scenario: Weighing my plate once in the app fixes the measure for good
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    And I set my portion "plato" of "Lentejas" to 260 g in the app
+    When the chat logs 1 "plato" of "Lentejas"
+    Then the last entry is 260 g of "Lentejas", not estimated
+
+  Scenario: A measure Fitit does not know is not guessed
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat logs 1 "plato" of "Lentejas"
+    Then nothing is logged
+    And the chat is told to estimate one "plato" of "Lentejas"
+
+  Scenario: A preview with a new measure says it would keep it, and keeps nothing
+    Given a food "Lentejas" with 116 kcal per 100 g
+    When the chat previews 1 "plato" of "Lentejas", estimating 300 g each
+    Then the preview has an estimated 300 g of "Lentejas" that would keep "plato"
+    And in the app "Lentejas" has no portion "plato"
+
   # --- New foods from the chat -----------------------------------------------------
   # docs/mcp-diseno.md §8. A food Fitit does not have is looked up by the chat
   # (the label, the brand's or the supermarket's website) and created with the

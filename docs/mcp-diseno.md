@@ -265,6 +265,15 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   cifras no fueron ciertas ninguno; revisado, vuelve a congelar (`CLAUDE.md`,
   «`log_entries` congela»).
 
+- **Nadie pesa: medidas de casa.** Decidido el 2026-12-05. Por voz se dicen cosas que
+  se cuentan, y el chat no pide pesar ni hacer fotos. `log_food` acepta `measure` y
+  `count` («dos cucharadas», «medio plato»). Las de cocina (cucharada, cucharadita, vaso,
+  taza) tienen su tamaño estándar. Una de casa («plato», «cuenco», «cucharón») la estima
+  el chat la primera vez (`measure_grams`), entra como estimada y queda como ración tuya
+  de ese alimento; las siguientes pesan lo mismo y ya no son estimación. Lo que hace
+  fiable el registro es que la medida no cambie, no que sea exacta: la tendencia del peso
+  corrige el resto. Pesar el plato una vez en la app (tu ración) la fija para siempre.
+  Comiendo fuera, el chat estima la ración de restaurante, aceite incluido, sin preguntar.
 - **Quitar la franja.** `edit_entry` con `clear_meal_slot` deja una entrada sin comida
   asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
   en la primera nota de producción.
