@@ -1049,52 +1049,15 @@ async def create(
     en el chat entra revisado; si no, provisional. Fitit no se inventa cifras,
     sólo comprueba que las kcal cuadran con los macros y que no lo tienes ya."""
     code = _barcode(new.barcode) if new.barcode is not None else None
-    if new.own_figures():
-        if new.kcal_100g is None or new.source is None:
-            raise McpRefused(_needs_figures(code))
-        mismatch = kcal_disagreement(
-            new.kcal_100g, new.protein_100g, new.fat_100g, new.carbs_100g, new.fiber_100g
-        )
-        if mismatch is not None:
-            declared, computed = mismatch
-            raise McpRefused(
-                f"{declared:g} kcal do not match the macros ({computed:g} kcal from protein, "
-                "fat and carbs): check the source per 100 g"
-            )
-    elif code is None:
-        raise McpRefused(_needs_figures(None))
+    _check_figures(new, code)
 
     async def work(operation: McpOperation) -> CreatedFood:
         figures = {k: getattr(new, k) for k in FIGURES}
         brand, source, reviewed = new.brand, new.source, new.user_confirmed
         if code is not None:
-            known = await known_barcode(session, user_id, code)
-            if known is not None:
-                raise McpRefused(
-                    f'barcode {code} is already "{known.name}", food_id {known.id}: '
-                    "log it with that id"
-                )
-            read = await _ask_off(code)
-            if isinstance(read, BarcodeFound):
-                if not new.own_figures():
-                    why = f" ({read.reason})" if read.reason else ""
-                    raise McpRefused(
-                        f"Open Food Facts has no usable figures for barcode {code}"
-                        f"{why}: read the label — ask the user for a photo of it — and "
-                        "create the food with its figures, source \"product label\" and "
-                        "this barcode"
-                    )
-            elif new.own_figures():
-                raise McpRefused(
-                    f"the figures for barcode {code} come from Open Food Facts, not from "
-                    "the chat: create it again without kcal_100g or the other figures"
-                )
-            else:
-                n = read.nutrients
-                figures = {f"{k}_100g": n[k] for k in ("kcal", "protein", "fat", "carbs", "fiber")}
-                brand = brand or read.brand
-                source = f"Open Food Facts, EAN {code}"
-                reviewed = True
+            off = await _from_barcode(session, user_id, code, new)
+            if off is not None:
+                figures, brand, source, reviewed = off
 
         same = await session.scalar(
             select(Food)
@@ -1149,6 +1112,54 @@ async def create(
     except McpRefused:
         await session.rollback()
         raise
+
+
+def _check_figures(new: NewFood, code: str | None) -> None:
+    """Lo que se puede decidir sin base ni red: cifras con su fuente y kcal que
+    cuadran con los macros. Sin código ni cifras no hay de dónde sacarlas."""
+    if not new.own_figures():
+        if code is None:
+            raise McpRefused(_needs_figures(None))
+        return
+    if new.kcal_100g is None or new.source is None:
+        raise McpRefused(_needs_figures(code))
+    mismatch = kcal_disagreement(
+        new.kcal_100g, new.protein_100g, new.fat_100g, new.carbs_100g, new.fiber_100g
+    )
+    if mismatch is not None:
+        declared, computed = mismatch
+        raise McpRefused(
+            f"{declared:g} kcal do not match the macros ({computed:g} kcal from protein, "
+            "fat and carbs): check the source per 100 g"
+        )
+
+
+async def _from_barcode(session: AsyncSession, user_id: int, code: str, new: NewFood):
+    """Las cifras de OFF para ese código, como (cifras, marca, fuente, revisado),
+    o `None` si OFF no las da y valen las de la etiqueta que trajo el chat."""
+    known = await known_barcode(session, user_id, code)
+    if known is not None:
+        raise McpRefused(
+            f'barcode {code} is already "{known.name}", food_id {known.id}: log it with that id'
+        )
+    read = await _ask_off(code)
+    if isinstance(read, BarcodeFound):
+        if new.own_figures():
+            return None
+        why = f" ({read.reason})" if read.reason else ""
+        raise McpRefused(
+            f"Open Food Facts has no usable figures for barcode {code}{why}: read the label "
+            "— ask the user for a photo of it — and create the food with its figures, "
+            'source "product label" and this barcode'
+        )
+    if new.own_figures():
+        raise McpRefused(
+            f"the figures for barcode {code} come from Open Food Facts, not from the chat: "
+            "create it again without kcal_100g or the other figures"
+        )
+    n = read.nutrients
+    figures = {f"{k}_100g": n[k] for k in ("kcal", "protein", "fat", "carbs", "fiber")}
+    return figures, new.brand or read.brand, f"Open Food Facts, EAN {code}", True
 
 
 def _needs_figures(code: str | None) -> str:
