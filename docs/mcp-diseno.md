@@ -394,13 +394,39 @@ hablando de pauta, porque eso es lo que trae el PDF.
 - **El día que se pasa lo dice la vista previa** (`off_target_kcal`): cuánto se aleja
   del objetivo cuando es más de un 2 %, en positivo si se pasa. Un 2 % es menos de lo
   que mueven el redondeo de los gramos y una ración a ojo.
-- **`plan_dish`, de momento, pone la receta**: una ración, como «Otros platos», con la
-  misma función (`poner_plato`), y la comida queda por confirmar. Que el resto del día
-  se reajuste al poner un plato llega con los huecos de cocina, que es donde la spec lo
-  pide («A dish fills a cooking slot and the day still adds up»).
+- **`plan_dish` pone la receta** en una comida normal: una ración, como «Cambiar» en
+  Semana, con la misma función (`poner_plato`), y la comida queda por confirmar. En un
+  hueco de cocina, no: ver abajo.
 - **Un plato nuevo se da de alta como los del PDF** (`_plato_de`), con las comidas en
   que el plan lo pone como sus `slots`. Un nombre que ya tienes es ese plato, con su
   receta; un sitio donde comes fuera no entra en un plan.
+
+**Decidido al implementar los huecos de cocina (2026-12-06, fase 3b):**
+
+- **Un hueco de cocina es una comida sin plato**: `dish_id` NULL en la pauta y en el
+  plan (migración `e8b3f1a6d274`). En el plan congela su parte del día en
+  `reserved_json`, como un plato congela sus gramos: el día suma con ella, la compra no
+  la cuenta y el generador la trata como una comida reservada. La pauta del PDF sigue
+  sin escribir casillas vacías: lo que calla lo elige el generador.
+- **Rellenarlo** es lo mismo desde la app («Cambiar la comida» en Semana) que desde el
+  chat (`plan_dish`): `poner_plato` → `_llenar_hueco`. Un plato que escala se ajusta a
+  la parte del hueco, con la holgura de un plato de pauta (×0,5–×2, también lo que no
+  tiene banda), y el resto del día no se mueve. Uno intocable entra con su receta y las
+  demás comidas sin decir de ese día le hacen sitio, con el mismo reajuste que una
+  comida fuera (`_reservar_fuera`). Si el que había era intocable, cambiarlo reajusta
+  también, para que las demás vuelvan a lo suyo. Los otros días no se mueven nunca.
+  La parte guardada se queda en la fila aunque ya tenga plato: el hueco lo sigue siendo
+  si se cambia de plato.
+- **`plan_dish` acepta un plato nuevo** (`dish`), casado por nombre como en
+  `preview_plan`. Con un ingrediente sin casar no se planifica ni se da de alta nada, y
+  el rechazo dice los candidatos con su `food_id`.
+- **Un hueco sin plato no se confirma** (422, «un hueco de cocina se confirma con su
+  plato»): no hay nada que apuntar. La app lo llama «Hueco de cocina», con sus kcal, y
+  no enseña «Lo comí» ni «Comido»; sí «Lo cambié», «Fuera», «Me lo salté», «No sé» y,
+  en Hoy, «Otra cosa». `get_profile` enseña los huecos del plan vigente (`cooking`).
+- **Queda como está:** rellenar con un intocable reajusta las demás comidas desde la
+  receta, así que un día al que el entreno ya le movió el hidrato lo pierde, igual que
+  al reservar una comida fuera.
 
 **Toques.** Hoy, tener un plan es montar platos (o importar un PDF), generar la semana y
 confirmar cada comida en la app. Con la consulta, 0 toques: una conversación de unos
