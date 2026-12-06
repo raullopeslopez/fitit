@@ -196,6 +196,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
 
     caller = Caller(issuer)
     _register_tools(server, sessionmaker, caller)
+    _register_barcode_tools(server, sessionmaker, caller)
     _register_plan_tools(server, sessionmaker, caller)
     return server
 
@@ -279,30 +280,6 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
             return await mcp_food.find_foods(session, user_id, text)
-
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
-    async def find_barcode(
-        barcode: Annotated[
-            str,
-            Field(
-                min_length=1,
-                max_length=20,
-                description="The digits under the bars (EAN-13, EAN-8 or UPC).",
-            ),
-        ],
-    ) -> BarcodeFound:
-        """Find a product by its barcode: the first source for any packaged food.
-
-        If the user or the shared catalogue has it, `food` comes with its id: log
-        it with that. If not, Fitit asks Open Food Facts and returns the
-        product's figures per 100 g (per 100 ml when `per` says so) without
-        writing anything; create it with create_food and this barcode, and Fitit
-        takes the figures from there. `refusal` means Open Food Facts cannot
-        give them: then read the label.
-        """
-        async with sessionmaker() as session:
-            user_id, _ = await caller.reader(session)
-            return await mcp_food.find_barcode(session, user_id, barcode)
 
     Items = Annotated[list[ItemIn], Field(min_length=1, max_length=mcp_food.MAX_ITEMS)]
 
@@ -580,6 +557,36 @@ def route_mcp(site, mcp_app):
             await site(scope, receive, send)
 
     return app
+
+
+def _register_barcode_tools(
+    server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller
+) -> None:
+    """El código de barras: las cifras del producto, no las del chat (2026-12-06)."""
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
+    async def find_barcode(
+        barcode: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=20,
+                description="The digits under the bars (EAN-13, EAN-8 or UPC).",
+            ),
+        ],
+    ) -> BarcodeFound:
+        """Find a product by its barcode: the first source for any packaged food.
+
+        If the user or the shared catalogue has it, `food` comes with its id: log
+        it with that. If not, Fitit asks Open Food Facts and returns the
+        product's figures per 100 g (per 100 ml when `per` says so) without
+        writing anything; create it with create_food and this barcode, and Fitit
+        takes the figures from there. `refusal` means Open Food Facts cannot
+        give them: then read the label.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_food.find_barcode(session, user_id, barcode)
 
 
 def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
