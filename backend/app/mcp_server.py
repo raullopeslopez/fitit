@@ -37,7 +37,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from . import mcp_food, mcp_plan
+from . import mcp_food, mcp_plan, openfoodfacts
 from .mcp_food import (
     BarcodeFound,
     CreatedFood,
@@ -417,6 +417,17 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             float | None,
             Field(gt=0, le=5000, description="Weight of one unit, if it is eaten by units."),
         ] = None,
+        package_grams: Annotated[
+            float | None,
+            Field(
+                gt=0,
+                le=openfoodfacts.PACKAGE_MAX_GRAMS,
+                description="Grams in one package as it is sold (\"una lata\" of 80 g, "
+                "\"el paquete de 500 g\", a pack of 4 x 125 g is 500), for the shopping "
+                "list. Net weight from the label, not drained. With a barcode Open Food "
+                "Facts knows in grams, Fitit takes its package size instead.",
+            ),
+        ] = None,
         user_confirmed: Annotated[
             bool,
             Field(
@@ -430,7 +441,10 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         Only for a food that search_foods, find_barcode and log_food did not find.
         With a barcode Open Food Facts knows, Fitit takes the product's figures
         from there and the food is reviewed at once: send only the name (and
-        piece_grams). Otherwise take the figures from the product label (keep
+        piece_grams, and package_grams if the user said the package). Give
+        package_grams whenever you know how much one package holds in grams
+        ("una lata", "el paquete de 500 g"): the shopping list counts in
+        packages. Otherwise take the figures from the product label (keep
         the barcode if there is one) or the brand's or supermarket's website,
         never from memory or a calorie-counting site; leave out a nutrient the
         source does not give (it stays unknown, not zero). Fitit refuses kcal that do not match
@@ -450,6 +464,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             carbs_100g=carbs_100g,
             fiber_100g=fiber_100g,
             piece_grams=piece_grams,
+            package_grams=package_grams,
             source=source,
             source_kind=source_kind,
             user_confirmed=user_confirmed,

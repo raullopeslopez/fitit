@@ -52,6 +52,17 @@ EAN = re.compile(r"^\d{8}$|^\d{12,14}$")
 # no es el que dice ser y no guardar nada, no guardar nada.
 LIQUID_UNITS = ("ml", "cl", "l", "litre", "litro")
 
+# El envase, de `quantity`: «500 g», «1 kg», «4 x 125 g». Un pack cuenta entero
+# —«4 x 125 g» son 500—, que es lo que se coge del lineal. Si trae varias
+# cifras manda la primera: en una lata, el neto va antes que el escurrido.
+_CANTIDAD = re.compile(
+    r"(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|g(?:rs?|ramos)?|l|ml|cl)\b", re.IGNORECASE
+)
+_VOLUMEN = {"l": 1000, "ml": 1, "cl": 10}
+# Más que eso no es un envase que se lleve a casa: es una ficha mal rellenada.
+# El mismo tope que acepta `FoodIn.package_grams`.
+PACKAGE_MAX_GRAMS = 25_000
+
 
 class NotFound(Exception):
     """OFF no conoce ese código. No es un error: es un alimento que das de alta."""
@@ -87,6 +98,8 @@ class Scanned:
     # media nevera, y en un líquido acuoso la diferencia es del 3%.
     per: str
     nutrients: dict[str, float | None]
+    # Los gramos del envase, de `quantity`. `None`: no lo dice en gramos.
+    package_grams: float | None = None
 
 
 async def fetch(ean: str, *, timeout: float = 10.0) -> dict:
@@ -139,11 +152,44 @@ def read_product(ean: str, payload: dict) -> Scanned:
         name=_text(product.get("product_name")),
         brand=_text((product.get("brands") or "").split(",")[0]),
         nutrients=nutrients,
+        package_grams=package_grams(product.get("quantity")),
     )
 
 
 def looks_like_a_barcode(value: str) -> bool:
     return bool(EAN.match(value.strip()))
+
+
+def package_grams(quantity, *, volume_as_grams: bool = False) -> float | None:
+    """Cuántos gramos trae el envase según `quantity`, o `None` si no lo dice.
+
+    Sólo si son gramos sin duda. «1 L» o «330 ml» no se pasan a gramos: haría
+    falta una densidad que la ficha no trae, y un número que no es el que dice
+    ser es peor que ninguno — la lista de la compra compra entonces al peso.
+    Con gramos y mililitros a la vez («250 ml (255 g)») tampoco: no se sabe
+    cuál manda. Lo que no se entiende («6 huevos», «FALTA INFORMACIÓN») se
+    queda en nada.
+
+    `volume_as_grams` es la otra política, la del import del catálogo
+    (`scripts/off_catalogue.py`): allí un mililitro cuenta como un gramo,
+    porque para contar envases de lo que se bebe sobra. Una regla, dos usos,
+    y el que la pide lo dice.
+    """
+    medidas = _CANTIDAD.findall(str(quantity or ""))
+    if not medidas:
+        return None
+    if not volume_as_grams and any(u.lower() in _VOLUMEN for *_, u in medidas):
+        return None
+    unidades, cantidad, unidad = medidas[0]
+    total = (int(unidades) if unidades else 1) * float(cantidad.replace(",", "."))
+    total *= _factor(unidad.lower())
+    return round(total, 1) if 0 < total <= PACKAGE_MAX_GRAMS else None
+
+
+def _factor(unidad: str) -> int:
+    if unidad == "kg":
+        return 1000
+    return _VOLUMEN.get(unidad, 1)  # g, gr, grs, gramos
 
 
 def _is_liquid(product: dict) -> bool:

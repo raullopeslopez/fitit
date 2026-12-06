@@ -847,3 +847,55 @@ Feature: Food from any AI chat (MCP)
   Scenario: A food I create in the app says nothing about its kind of source
     Given a food "Leche" with 49 kcal per 100 g
     Then in the app "Leche" came from no kind of source
+
+  # --- The package: how much one comes in, for the shopping list --------------
+  # Decidido el 2026-12-06: la lista de la compra cuenta en envases y necesita
+  # saber cuántos gramos trae uno (`package_grams`). Con código de barras lo dice
+  # Open Food Facts en `quantity` («500 g», «1 kg», «4 x 125 g»), y se toma sólo
+  # si son gramos sin duda: «1 L» o «330 ml» no se convierten (haría falta una
+  # densidad) y lo que no se entiende se queda en nada. Sin código, o si OFF no
+  # lo dice en gramos, vale el que trae el chat («una lata», «el paquete de
+  # 500 g»). Si los dos lo dicen gana OFF, por lo mismo que sus cifras: es dato
+  # identificado, y el chat lo ve en la respuesta.
+
+  Scenario Outline: A barcode Open Food Facts knows keeps its package, when it is in grams
+    Given writing is granted to client "claude"
+    And Open Food Facts knows "8480000123456" as "Yogur natural" by "Hacendado" with 61 kcal per 100 g
+    And Open Food Facts says "8480000123456" comes in "<quantity>"
+    When the chat creates "Yogur natural" with barcode "8480000123456"
+    Then the chat is told the package is <package>
+    And in the app "Yogur natural" is sold in packages of <package>
+
+    Examples:
+      | quantity          | package |
+      | 500 g             | 500 g   |
+      | 4 x 125 g         | 500 g   |
+      | 1 kg              | 1000 g  |
+      | 1 L               | unknown |
+      | FALTA INFORMACIÓN | unknown |
+
+  Scenario: The chat gives the package of a food it creates from the label
+    Given writing is granted to client "claude"
+    When the chat creates "Atún en aceite" with 190 kcal per 100 g from "product label", in packages of 80 g
+    Then the chat is told the package is 80 g
+    And in the app "Atún en aceite" is sold in packages of 80 g
+
+  Scenario: Open Food Facts' package wins over the chat's
+    Given writing is granted to client "claude"
+    And Open Food Facts knows "8480000123456" as "Yogur natural" by "Hacendado" with 61 kcal per 100 g
+    And Open Food Facts says "8480000123456" comes in "500 g"
+    When the chat creates "Yogur natural" with barcode "8480000123456", in packages of 125 g
+    Then the chat is told the package is 500 g
+    And in the app "Yogur natural" is sold in packages of 500 g
+
+  Scenario: When Open Food Facts does not say the package in grams, the chat's counts
+    Given writing is granted to client "claude"
+    And Open Food Facts knows "8480000123456" as "Leche entera" by "Hacendado" with 65 kcal per 100 g
+    And Open Food Facts says "8480000123456" comes in "1 L"
+    When the chat creates "Leche entera" with barcode "8480000123456", in packages of 1030 g
+    Then in the app "Leche entera" is sold in packages of 1030 g
+
+  Scenario: A package of nothing is refused
+    Given writing is granted to client "claude"
+    When the chat creates "Atún en aceite" with 190 kcal per 100 g from "product label", in packages of 0 g
+    Then no food has been created

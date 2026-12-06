@@ -416,6 +416,10 @@ class FoodIn(BaseModel):
     # A qué se refieren las kcal de la etiqueta. `null` es que nadie lo ha
     # dicho, y registrarlo con hueso esperará a que alguien lo diga.
     kcal_basis: KcalBasis | None = None
+    # Cuántos gramos trae el envase con el que se vende, para que la lista de
+    # la compra hable en envases. `null` es «no se sabe»: se compra al peso.
+    # El tope es el de `openfoodfacts.PACKAGE_MAX_GRAMS`.
+    package_grams: float | None = Field(default=None, gt=0, le=25_000)
 
     @field_validator("brand")
     @classmethod

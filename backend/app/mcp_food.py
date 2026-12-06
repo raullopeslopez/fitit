@@ -247,6 +247,9 @@ class CreatedFood(BaseModel):
     fiber_100g: float | None
     portions: list[Portion]
     source: str
+    # El envase que se guardó: el de Open Food Facts si lo daba en gramos, si
+    # no el que mandó el chat. Así el chat ve cuál quedó.
+    package_grams: float | None = None
 
 
 class BarcodeFound(BaseModel):
@@ -1034,6 +1037,11 @@ class NewFood(BaseModel):
     carbs_100g: float | None = Field(default=None, ge=0, le=100)
     fiber_100g: float | None = Field(default=None, ge=0, le=100)
     piece_grams: float | None = Field(default=None, gt=0, le=5000)
+    # Los gramos de un envase tal como se vende, para la lista de la compra.
+    # Con código y OFF que lo dice en gramos, manda el de OFF (`_from_barcode`).
+    package_grams: float | None = Field(
+        default=None, gt=0, le=openfoodfacts.PACKAGE_MAX_GRAMS
+    )
     source: str | None = Field(default=None, min_length=1, max_length=300)
     # Qué clase de fuente es: la etiqueta, la web de la marca o la del súper.
     # Con código y ficha de OFF lo pone Fitit ('off').
@@ -1078,11 +1086,11 @@ async def create(
     async def work(operation: McpOperation) -> CreatedFood:
         figures = {k: getattr(new, k) for k in FIGURES}
         brand, source, reviewed = new.brand, new.source, new.user_confirmed
-        kind = new.source_kind
+        kind, package = new.source_kind, new.package_grams
         if code is not None:
             off = await _from_barcode(session, user_id, code, new)
             if off is not None:
-                figures, brand, source, reviewed = off
+                figures, brand, source, reviewed, package = off
                 kind = "off"
 
         same = await session.scalar(
@@ -1101,7 +1109,14 @@ async def create(
                 f'"{same.name}" already exists as food_id {same.id}: log it with that id'
             )
         portions = [PortionIn(label=UNIDAD, grams=new.piece_grams)] if new.piece_grams else []
-        payload = FoodIn(name=new.name, brand=brand, barcode=code, portions=portions, **figures)
+        payload = FoodIn(
+            name=new.name,
+            brand=brand,
+            barcode=code,
+            portions=portions,
+            package_grams=package,
+            **figures,
+        )
         food = await add_food(
             session,
             user_id,
@@ -1123,6 +1138,7 @@ async def create(
             fiber_100g=food.fiber_100g,
             portions=[Portion(label=p.label, grams=p.grams) for p in portions],
             source=source,
+            package_grams=food.package_grams,
         )
 
     try:
@@ -1173,8 +1189,9 @@ def _check_figures(new: NewFood, code: str | None) -> None:
 
 
 async def _from_barcode(session: AsyncSession, user_id: int, code: str, new: NewFood):
-    """Las cifras de OFF para ese código, como (cifras, marca, fuente, revisado),
-    o `None` si OFF no las da y valen las de la etiqueta que trajo el chat."""
+    """Las cifras de OFF para ese código, como (cifras, marca, fuente, revisado,
+    envase), o `None` si OFF no las da y valen las de la etiqueta que trajo el
+    chat (con su envase)."""
     known = await known_barcode(session, user_id, code)
     if known is not None:
         raise McpRefused(
@@ -1197,7 +1214,12 @@ async def _from_barcode(session: AsyncSession, user_id: int, code: str, new: New
         )
     n = read.nutrients
     figures = {f"{k}_100g": n[k] for k in ("kcal", "protein", "fat", "carbs", "fiber")}
-    return figures, new.brand or read.brand, f"Open Food Facts, EAN {code}", True
+    # El envase de OFF gana al del chat, por lo mismo que sus cifras: es dato
+    # identificado. Pero no se rechaza el del chat como se rechazan sus cifras
+    # —no hay nada que corregir, sólo un dato de sobra—, y cuando OFF no lo da
+    # en gramos («1 L», nada) vale el que el chat dijo («una lata de 80 g»).
+    package = read.package_grams or new.package_grams
+    return figures, new.brand or read.brand, f"Open Food Facts, EAN {code}", True, package
 
 
 def _needs_figures(code: str | None) -> str:
