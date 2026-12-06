@@ -251,23 +251,68 @@ def _sin_repetidos(rows: list[Food]) -> list[Food]:
     Con el catálogo del súper importado, el queso batido que diste de alta
     escaneando y el del catálogo son el mismo producto: enseñar los dos es
     preguntarte cuál es cuál. Lo tuyo manda porque es lo que corregiste.
+
+    Y el mismo producto del catálogo en dos envases —brik y pack— son dos
+    códigos que tienen que poder escanearse, pero una sola fila al buscar. De
+    cada grupo sale el más completo, en el sitio del primero que apareció.
     """
     tuyos = {f.barcode for f in rows if f.barcode and f.user_id is not None}
-    # Y el mismo producto del catálogo en dos envases —brik y pack— son dos
-    # códigos que tienen que poder escanearse, pero una sola fila al buscar.
-    # Mismo nombre, marca y cifras: no hay nada que elegir entre ellos.
-    vistos: set[tuple] = set()
-    fuera = []
-    for f in rows:
-        if f.user_id is None and f.barcode in tuyos:
-            continue
-        if f.user_id is None and f.barcode:
-            clave = (f.name_folded, f.brand_folded, f.kcal_100g, f.protein_100g)
-            if clave in vistos:
-                continue
-            vistos.add(clave)
-        fuera.append(f)
+    filas = [f for f in rows if not (f.user_id is None and f.barcode in tuyos)]
+    grupo = _grupos_del_catalogo(filas)
+    fuera, sacados = [], set()
+    for f in filas:
+        g = grupo.get(f.id)
+        if g is None:
+            fuera.append(f)
+        elif id(g) not in sacados:
+            sacados.add(id(g))
+            fuera.append(max(g, key=_completitud))
     return fuera
+
+
+# Cuánto pueden separarse dos fichas del catálogo y seguir siendo el mismo
+# producto (2026-12-06). El import de OFF trae el mismo pollo como 133 kcal de la
+# etiqueta y como 132,69 recalculadas de una ración: es redondeo, no otra receta.
+# Dos recetas con el mismo nombre (179 contra 134 kcal) quedan muy lejos.
+MISMO_PRODUCTO_KCAL = 5
+MISMO_PRODUCTO_PROTEINA = 1
+
+
+def _grupos_del_catalogo(filas: list[Food]) -> dict[int, list[Food]]:
+    """Cada fila del catálogo con código, al grupo de las que son el mismo producto:
+    mismo nombre y marca, y cifras iguales o a un redondeo de distancia."""
+    por_nombre: dict[tuple, list[list[Food]]] = {}
+    grupo: dict[int, list[Food]] = {}
+    for f in filas:
+        if f.user_id is not None or not f.barcode:
+            continue
+        grupos = por_nombre.setdefault((f.name_folded, f.brand_folded), [])
+        g = next((g for g in grupos if any(_mismo_producto(f, o) for o in g)), None)
+        if g is None:
+            g = []
+            grupos.append(g)
+        g.append(f)
+        grupo[f.id] = g
+    return grupo
+
+
+def _mismo_producto(a: Food, b: Food) -> bool:
+    if (a.kcal_100g, a.protein_100g) == (b.kcal_100g, b.protein_100g):
+        return True
+    # Una cifra desconocida no se da por cercana: `NULL` no es `0`, ni tampoco
+    # «parecido a lo que diga el otro».
+    if None in (a.kcal_100g, b.kcal_100g, a.protein_100g, b.protein_100g):
+        return False
+    return (
+        abs(a.kcal_100g - b.kcal_100g) <= MISMO_PRODUCTO_KCAL
+        and abs(a.protein_100g - b.protein_100g) <= MISMO_PRODUCTO_PROTEINA
+    )
+
+
+def _completitud(f: Food) -> int:
+    """Cuánto sabe la ficha: cifras medidas y el envase, que necesita la compra."""
+    cifras = (f.kcal_100g, f.protein_100g, f.fat_100g, f.carbs_100g, f.fiber_100g)
+    return sum(v is not None for v in cifras) + (f.package_grams is not None)
 
 
 @router.post(

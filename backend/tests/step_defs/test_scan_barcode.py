@@ -246,3 +246,54 @@ def then_that_result(results, name):
 @then(parsers.parse('"{name}" appears once'))
 def then_appears_once(results, name):
     assert [r["name"] for r in results].count(name) == 1, results
+
+
+def _sembrar_catalogo(asked, name, ean, kcal, protein, carbs=None, package=None):
+    from app.models import Food
+    from app.naming import fold_exercise_name as fold
+
+    _install(asked, FICHA)
+
+    async def sembrar(session):
+        session.add(
+            Food(
+                user_id=None, name=name, name_folded=fold(name), brand="Hacendado",
+                brand_folded="hacendado", barcode=ean, source="off", source_ref=ean,
+                kcal_100g=kcal, protein_100g=protein, fat_100g=1.5, carbs_100g=carbs,
+                package_grams=package,
+            )
+        )
+        await session.commit()
+
+    _en_la_base(sembrar)
+
+
+@given(
+    parsers.parse(
+        'the catalogue has "{name}" with the barcode "{ean}", {kcal:g} kcal, '
+        "{protein:g} g of protein and unknown carbs"
+    )
+)
+def given_catalogue_unknown_carbs(client, asked, name, ean, kcal, protein):
+    _sembrar_catalogo(asked, name, ean, kcal, protein)
+
+
+@given(
+    parsers.parse(
+        'the catalogue has "{name}" with the barcode "{ean}", {kcal:g} kcal, '
+        "{protein:g} g of protein, {carbs:g} g of carbs and a package of {package:g} g"
+    )
+)
+def given_catalogue_full(client, asked, name, ean, kcal, protein, carbs, package):
+    _sembrar_catalogo(asked, name, ean, kcal, protein, carbs, package)
+
+
+@then(parsers.parse('"{name}" appears twice'))
+def then_appears_twice(results, name):
+    assert [r["name"] for r in results].count(name) == 2, results
+
+
+@then(parsers.parse('the "{name}" shown carries the barcode "{ean}"'))
+def then_shown_barcode(results, name, ean):
+    (shown,) = [r for r in results if r["name"] == name]
+    assert shown["barcode"] == ean, shown
