@@ -81,7 +81,10 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   las pone Open Food Facts, no el chat, y entra revisado sin pedir el «vale»: es la misma
   excepción del dato identificado que el escáner. Si OFF no lo tiene, la etiqueta (el chat
   puede pedir su foto) y el código se guarda igual; después, la web de la marca o del
-  súper. Nunca agregadores de calorías.
+  súper. Nunca agregadores de calorías: `create_food` los rechaza por su dominio. Cada
+  alimento guarda además **qué clase** de fuente fue (`foods.source_kind`: `off`, `label`,
+  `brand`, `supermarket`; nulo si nadie lo dijo), para que la app pueda distinguir lo que
+  viene del producto.
 - **Los alimentos van en la misma BD que los entrenos.** No propongas separarlos; poder
   cruzarlos es el motivo del proyecto.
 - **Un alimento no se borra: se corrige.** No hay `DELETE /foods/{id}` ni control que lo

@@ -770,11 +770,12 @@ Feature: Food from any AI chat (MCP)
     Then the chat gets the new food's id, not provisional
     And in the app "Yogur natural" has 61 kcal, brand "Hacendado" and barcode "8480000123456"
     And in the app "Yogur natural" says it came from "Open Food Facts, EAN 8480000123456"
+    And in the app "Yogur natural" came from a source of kind "off"
 
   Scenario: With a barcode Open Food Facts knows, the chat's own figures are refused
     Given writing is granted to client "claude"
     And Open Food Facts knows "8480000123456" as "Yogur natural" by "Hacendado" with 61 kcal per 100 g
-    When the chat creates "Yogur natural" with barcode "8480000123456" and 80 kcal per 100 g from "https://www.fatsecret.es"
+    When the chat creates "Yogur natural" with barcode "8480000123456" and 80 kcal per 100 g from "https://tienda.mercadona.es/product/yogur"
     Then the chat is told the figures come from Open Food Facts
     And no food has been created
 
@@ -804,3 +805,45 @@ Feature: Food from any AI chat (MCP)
     When the chat creates "Pan de pueblo" with no figures
     Then the chat is told to give the kcal and their source, or the barcode
     And no food has been created
+
+  # --- What kind of source: the product, or something about it --------------
+  # Decidido el 2026-12-06 (paso 3): además de la URL se guarda qué clase de
+  # fuente es —Open Food Facts por el código, la etiqueta, la web de la marca o
+  # la del súper— para que la app pueda distinguir lo que viene del producto. Un
+  # agregador de calorías no es ninguna de ellas, y se rechaza.
+
+  Scenario: On connecting, the chat learns to say what kind of source it read
+    When the chat connects
+    Then Fitit tells it to give the kind of source with create_food
+
+  Scenario Outline: A food from the label or a website keeps what kind of source it was
+    Given writing is granted to client "claude"
+    When the chat creates "Pan de pueblo" with 250 kcal per 100 g from "<source>" of kind "<kind>"
+    Then in the app "Pan de pueblo" came from a source of kind "<kind>"
+
+    Examples:
+      | source                                         | kind        |
+      | product label                                  | label       |
+      | https://www.hacendado.es/pan-de-pueblo         | brand       |
+      | https://tienda.mercadona.es/product/pan-pueblo | supermarket |
+
+  Scenario: Figures without the kind of source are refused
+    Given writing is granted to client "claude"
+    When the chat creates "Pan de pueblo" with 250 kcal per 100 g from "product label" without its kind
+    Then the chat is told to say what kind of source it is
+    And no food has been created
+
+  Scenario Outline: A calorie-counting site is not a source
+    Given writing is granted to client "claude"
+    When the chat creates "Pan de pueblo" with 250 kcal per 100 g from "<source>" of kind "brand"
+    Then the chat is told calorie-counting sites are not a source
+    And no food has been created
+
+    Examples:
+      | source                                                  |
+      | https://www.fatsecret.es/calorías-nutrición/genérico/pan |
+      | https://www.myfitnesspal.com/food/calories/pan-12345     |
+
+  Scenario: A food I create in the app says nothing about its kind of source
+    Given a food "Leche" with 49 kcal per 100 g
+    Then in the app "Leche" came from no kind of source

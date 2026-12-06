@@ -519,6 +519,8 @@ class FoodOut(BaseModel):
     # todavía. `source_note` dice de dónde salen.
     needs_review: bool = False
     source_note: str | None = None
+    # 'off' | 'label' | 'brand' | 'supermarket', o nulo si nadie lo dijo.
+    source_kind: str | None = None
     # Sólo en la respuesta de `PATCH /foods/{id}` de un provisional: cuántas
     # entradas se rehicieron con las cifras corregidas. `None` es que no se
     # tocó el diario (lo normal: corregir no reescribe lo registrado).

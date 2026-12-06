@@ -1248,6 +1248,9 @@ def _create(chat, name, kcal, source, *, brand=None, protein=None, fat=None, car
         "name": name,
         "kcal_100g": kcal,
         "source": source,
+        # Los escenarios de antes del paso 3 no hablan de la clase de fuente:
+        # una URL es la web del súper y lo demás, la etiqueta.
+        "source_kind": "supermarket" if source.startswith("http") else "label",
     }
     if confirmed:
         args["user_confirmed"] = True
@@ -1855,6 +1858,7 @@ def _create_by_barcode(chat, name, ean, kcal=None, source=None, confirmed=False)
         args["kcal_100g"] = kcal
     if source is not None:
         args["source"] = source
+        args["source_kind"] = "label"
     if confirmed:
         args["user_confirmed"] = True
     chat.call("create_food", **args)
@@ -1937,3 +1941,56 @@ def then_photo_allowed(chat):
 @then("Fitit tells it never to take figures from calorie-counting sites")
 def then_no_aggregators(chat):
     assert "calorie-counting" in chat.result["instructions"]
+
+
+# --- Kind of source -------------------------------------------------------------
+
+
+@then("Fitit tells it to give the kind of source with create_food")
+def then_kind_instructions(chat):
+    assert "source_kind" in chat.result["instructions"]
+
+
+@when(
+    P(
+        'the chat creates "{name:Q}" with {kcal:g} kcal per 100 g from "{source:Q}" '
+        'of kind "{kind:Q}"'
+    )
+)
+def when_create_kind(chat, name, kcal, source, kind):
+    chat.call(
+        "create_food",
+        request_id=uuid.uuid4().hex,
+        name=name,
+        kcal_100g=kcal,
+        source=source,
+        source_kind=kind,
+        user_confirmed=True,
+    )
+
+
+@when(
+    P('the chat creates "{name:Q}" with {kcal:g} kcal per 100 g from "{source:Q}" without its kind')
+)
+def when_create_no_kind(chat, name, kcal, source):
+    chat.call("create_food", request_id=uuid.uuid4().hex, name=name, kcal_100g=kcal, source=source)
+
+
+@then(P('in the app "{name:Q}" came from a source of kind "{kind:Q}"'))
+def then_app_kind(chat, name, kind):
+    assert _app_food(chat, name)["source_kind"] == kind
+
+
+@then(P('in the app "{name:Q}" came from no kind of source'))
+def then_app_no_kind(chat, name):
+    assert _app_food(chat, name)["source_kind"] is None
+
+
+@then("the chat is told to say what kind of source it is")
+def then_need_kind(chat):
+    assert "source_kind" in chat.error()
+
+
+@then("the chat is told calorie-counting sites are not a source")
+def then_no_aggregator(chat):
+    assert "calorie-counting" in chat.error()

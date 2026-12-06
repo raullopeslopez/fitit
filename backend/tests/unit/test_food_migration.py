@@ -67,6 +67,8 @@ COLUMN_MIGRATIONS = (
     # Añade `foods.needs_review`, `source_note` y `mcp_operation_id`: los
     # alimentos que da de alta un chat, provisionales y con su fuente.
     "c5e1a9d7f342_foods_from_a_chat.py",
+    # Añade `foods.source_kind`: qué clase de fuente dio las cifras.
+    "b9d2e6f1a487_food_source_kind.py",
 )
 
 FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries")

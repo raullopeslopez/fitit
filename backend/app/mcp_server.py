@@ -93,7 +93,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same. Say it with "≈" ("un plato de lentejas ≈300 g").
 5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking. The diary keeps it marked as an estimate.
 6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
-7. When a food is missing from Fitit, take its figures from the product itself, in this order. First the barcode: if the user gives it or you can find it, call find_barcode; with Open Food Facts' figures, create it with create_food and that barcode only, without asking (the barcode identifies it, and Fitit takes the figures). If the barcode does not resolve or there is none, the label: you may ask for a photo of the label and read it. Last, the brand's or the supermarket's own website. Never take figures from calorie-counting sites (FatSecret, MyFitnessPal and the like) or from memory: without one of these sources, ask the user for the label. Before creating it from the label or a website, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source, the barcode if it has one and `user_confirmed: true`, and log it with its food_id.
+7. When a food is missing from Fitit, take its figures from the product itself, in this order. First the barcode: if the user gives it or you can find it, call find_barcode; with Open Food Facts' figures, create it with create_food and that barcode only, without asking (the barcode identifies it, and Fitit takes the figures). If the barcode does not resolve or there is none, the label: you may ask for a photo of the label and read it. Last, the brand's or the supermarket's own website. Never take figures from calorie-counting sites (FatSecret, MyFitnessPal and the like) or from memory: without one of these sources, ask the user for the label. Before creating it from the label or a website, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source, its kind in `source_kind` (label, brand or supermarket), the barcode if it has one and `user_confirmed: true`, and log it with its food_id.
 8. "The same as yesterday", "the usual breakfast": read that day with get_day (for the usual one, the latest day that had that meal) and log its entries again by food_id and grams, in one call. Announce it like any other log.
 9. When the user says their weight ("hoy 98,6"), log it with log_weight, in the same turn as any food. Answer with the trend it returns, not the single reading.
 10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
@@ -399,6 +399,15 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 "the brand's or the supermarket's page you read them on.",
             ),
         ] = None,
+        source_kind: Annotated[
+            Literal["label", "brand", "supermarket"] | None,
+            Field(
+                description='What kind of source `source` is: "label" (the product label), '
+                '"brand" (the brand\'s website) or "supermarket" (the supermarket\'s '
+                "website). Required with figures; with a barcode Open Food Facts knows, "
+                "leave it out."
+            ),
+        ] = None,
         brand: Annotated[str | None, Field(min_length=1, max_length=120)] = None,
         protein_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
         fat_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
@@ -442,6 +451,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             fiber_100g=fiber_100g,
             piece_grams=piece_grams,
             source=source,
+            source_kind=source_kind,
             user_confirmed=user_confirmed,
         )
         async with sessionmaker() as session:

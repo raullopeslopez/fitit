@@ -311,6 +311,7 @@ async def add_food(
     payload: FoodIn,
     *,
     source_note: str | None = None,
+    source_kind: str | None = None,
     mcp_operation_id: int | None = None,
     reviewed: bool = False,
 ) -> Food:
@@ -344,6 +345,7 @@ async def add_food(
         kcal_basis=payload.kcal_basis,
         needs_review=from_chat and not reviewed,
         source_note=source_note,
+        source_kind=source_kind,
         mcp_operation_id=mcp_operation_id,
         **dict(zip(("group_code", "subgroup_code"), _codigos_de_familia(payload.familia), strict=True)),
     )

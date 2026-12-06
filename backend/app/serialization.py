@@ -36,6 +36,7 @@ def to_food_out(food: Food, user_id: int) -> FoodOut:
         kcal_basis=hueso.basis if hueso else None,
         needs_review=food.needs_review,
         source_note=food.source_note,
+        source_kind=food.source_kind,
     )
 
 
