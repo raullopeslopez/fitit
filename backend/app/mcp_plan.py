@@ -1,9 +1,13 @@
-"""El chat como nutricionista: la primera consulta y la pauta (docs/mcp-diseno.md §9).
+"""El chat como nutricionista: la primera consulta y el plan (docs/mcp-diseno.md §9).
+
+Para el chat, el plan es lo que en la base es una `Pauta`: qué plato va en cada
+comida de cada día, igual todas las semanas hasta que haya otro. Lo que la app
+llama plan —la semana con sus gramos— es lo que sale de él.
 
 Lo mismo que `mcp_food.py` para la comida: cada herramienta llama a lo que ya
 hace la app y no tiene lógica propia. Aquí se lee el perfil —objetivos, días de
 entreno, lo que sueles comer, tus platos, la pauta y la ficha—, se guarda la
-ficha y se propone y guarda la pauta. El modelo pregunta y propone qué comer;
+ficha y se propone y guarda el plan. El modelo pregunta y propone qué comer;
 Fitit dice cuánto (el generador del plan, `routers/plans.py`) y lo guarda.
 """
 
@@ -73,16 +77,16 @@ class DishBrief(BaseModel):
     slots: list[str]
 
 
-class PautaMeal(BaseModel):
+class PlanMeal(BaseModel):
     weekday: str
     slot: str
     dish_id: int
     dish: str
 
 
-class PautaOut(BaseModel):
+class PlanOut(BaseModel):
     active_from: date
-    meals: list[PautaMeal]
+    meals: list[PlanMeal]
 
 
 class Profile(BaseModel):
@@ -91,7 +95,7 @@ class Profile(BaseModel):
     training_days: list[str]
     habits: Habits
     dishes: list[DishBrief]
-    pauta: PautaOut | None
+    plan: PlanOut | None
 
 
 class NotesOut(BaseModel):
@@ -117,7 +121,7 @@ async def read_profile(session: AsyncSession, user_id: int, today: date) -> Prof
         training_days=await _training_days(session, user_id, today),
         habits=await _habits(session, user_id, today),
         dishes=await _dishes(session, user_id),
-        pauta=await _latest_pauta(session, user_id),
+        plan=await _latest_plan(session, user_id),
     )
 
 
@@ -188,8 +192,8 @@ async def _dishes(session: AsyncSession, user_id: int) -> list[DishBrief]:
     ]
 
 
-async def _latest_pauta(session: AsyncSession, user_id: int) -> PautaOut | None:
-    """La pauta más reciente, que es la que manda desde su lunes."""
+async def _latest_plan(session: AsyncSession, user_id: int) -> PlanOut | None:
+    """La pauta más reciente, que es el plan que manda desde su lunes."""
     pauta = await session.scalar(
         select(Pauta).where(Pauta.user_id == user_id).order_by(Pauta.id.desc()).limit(1)
     )
@@ -202,10 +206,10 @@ async def _latest_pauta(session: AsyncSession, user_id: int) -> PautaOut | None:
             select(Dish).where(Dish.id.in_({e.dish_id for e in pauta.entries}))
         )
     }
-    return PautaOut(
+    return PlanOut(
         active_from=pauta.active_from,
         meals=[
-            PautaMeal(
+            PlanMeal(
                 weekday=WEEKDAYS[e.weekday], slot=e.slot, dish_id=e.dish_id, dish=dish_names[e.dish_id]
             )
             for e in sorted(pauta.entries, key=lambda e: (e.weekday, SLOTS.index(e.slot)))
@@ -298,7 +302,7 @@ class MealOut(BaseModel):
     slot: str
     dish: str
     dish_id: int | None
-    new: bool = Field(description="A dish from `dishes`, created when the pauta is saved.")
+    new: bool = Field(description="A dish from `dishes`, created when the plan is saved.")
     counted: bool = Field(
         description="False while the dish has ingredients Fitit could not pin down: it keeps "
         "its part of the day and adds nothing until they are resolved."
@@ -311,7 +315,7 @@ class MealOut(BaseModel):
 class DayOut(BaseModel):
     date: date
     weekday: str
-    planned: bool = Field(description="Saving the pauta plans this day.")
+    planned: bool = Field(description="Saving the plan schedules this day.")
     meals: list[MealOut]
     kcal: float | None = Field(description="The counted meals. Null if one of them is unknown.")
     protein: float | None
@@ -325,21 +329,21 @@ class NewDishOut(BaseModel):
         "own recipe, and these ingredients are ignored."
     )
     ingredients: list[IngredientOut] = Field(
-        description="Matched, with their food ids: send them like this to save_pauta."
+        description="Matched, with their food ids: send them like this to save_plan."
     )
     unresolved: list[Unresolved]
 
 
-class PautaPreview(BaseModel):
-    starts_on: date = Field(description="Tomorrow: the first day the pauta would plan.")
+class PlanPreview(BaseModel):
+    starts_on: date = Field(description="Tomorrow: the first day the plan would schedule.")
     active_from: date
     complete: bool = Field(description="False while a new dish has unresolved ingredients.")
     days: list[DayOut] = Field(description="The whole week of `starts_on`, Monday to Sunday.")
     new_dishes: list[NewDishOut]
 
 
-class PautaSaved(BaseModel):
-    pauta_id: int
+class PlanSaved(BaseModel):
+    plan_id: int
     active_from: date
     starts_on: date
     dishes: list[DishBrief] = Field(description="The dishes of `dishes`, with their ids.")
@@ -391,7 +395,7 @@ def _week(meals: list[MealIn], dishes: list[NewDishIn]) -> dict[tuple[int, str],
         missing = [w for w in range(7) if (w, slot) not in week]
         if missing:
             raise McpRefused(
-                f"the {slot} of {_days_text(missing)} has no dish and no cooking slot; a pauta "
+                f"the {slot} of {_days_text(missing)} has no dish and no cooking slot; a plan "
                 "says every meal of every day"
             )
     return week
@@ -549,7 +553,7 @@ class _Pauta:
         )
 
     def _new_ids(self) -> set[int]:
-        """Los platos dados de alta por esta pauta (no los tuyos que ya existían)."""
+        """Los platos dados de alta por este plan (no los tuyos que ya existían)."""
         return {self.created[f].id for f, d in self.new.items() if f in self.created and not d.existing}
 
     async def days(
@@ -633,14 +637,14 @@ def _cannot_plan(refusal: PlanImposible) -> McpRefused:
 # --- La pauta: la vista previa y el guardado ---------------------------------------
 
 
-async def preview_pauta(
+async def preview_plan(
     session: AsyncSession,
     user_id: int,
     today: date,
     meals: list[MealIn],
     dishes: list[NewDishIn],
-) -> PautaPreview:
-    """La semana que saldría con esta pauta, con las cantidades de Fitit. No
+) -> PlanPreview:
+    """La semana que saldría con este plan, con las cantidades de Fitit. No
     guarda nada: hace lo mismo que guardarla, dentro de una transacción que se
     deshace al acabar, para que lo que se enseña sea lo que se guardaría."""
     pauta = _Pauta(session, user_id, today + timedelta(days=1))
@@ -653,7 +657,7 @@ async def preview_pauta(
         )
     except PlanImposible as refusal:
         raise _cannot_plan(refusal) from refusal
-    preview = PautaPreview(
+    preview = PlanPreview(
         starts_on=pauta.starts_on,
         active_from=pauta.monday,
         complete=not pauta.pending_meals,
@@ -664,7 +668,7 @@ async def preview_pauta(
     return preview
 
 
-async def save_pauta(
+async def save_plan(
     session: AsyncSession,
     user_id: int,
     client_id: str,
@@ -673,17 +677,17 @@ async def save_pauta(
     meals: list[MealIn],
     dishes: list[NewDishIn],
     user_confirmed: bool,
-) -> PautaSaved:
-    """Guarda la pauta y planifica con ella desde mañana. Todo o nada: con un
-    ingrediente sin casar no se guarda ni el plato ni la pauta."""
+) -> PlanSaved:
+    """Guarda el plan y planifica con él desde mañana. Todo o nada: con un
+    ingrediente sin casar no se guarda ni el plato ni el plan."""
     if not user_confirmed:
         raise McpRefused(
-            "the pauta needs the user's yes: show them the preview with Fitit's amounts, wait "
+            "the plan needs the user's yes: show them the preview with Fitit's amounts, wait "
             "for their OK and save it with user_confirmed"
         )
     if any(i.food_id is None for d in dishes for i in d.ingredients):
         raise McpRefused(
-            "every ingredient needs its food id from the preview: preview the pauta and send "
+            "every ingredient needs its food id from the preview: preview the plan and send "
             "the ingredients it returns"
         )
     payload = {
@@ -691,12 +695,12 @@ async def save_pauta(
         "dishes": [d.model_dump(mode="json") for d in dishes],
     }
 
-    async def work(_operation: McpOperation) -> PautaSaved:
+    async def work(_operation: McpOperation) -> PlanSaved:
         pauta = _Pauta(session, user_id, today + timedelta(days=1))
         await pauta.build(meals, dishes)
         if pending := [u.text for d in pauta.new.values() for u in d.unresolved]:
             raise McpRefused(
-                f"these ingredients are not pinned down: {pending}; preview the pauta again"
+                f"these ingredients are not pinned down: {pending}; preview the plan again"
             )
         try:
             plan, semana = await planificar_desde(session, user_id, pauta.starts_on)
@@ -706,8 +710,8 @@ async def save_pauta(
             (f for f in plan.entries if f.log_date >= pauta.starts_on),
             key=lambda f: (f.log_date, SLOTS.index(f.slot)),
         )
-        return PautaSaved(
-            pauta_id=pauta.pauta.id,
+        return PlanSaved(
+            plan_id=pauta.pauta.id,
             active_from=pauta.monday,
             starts_on=pauta.starts_on,
             dishes=[
@@ -717,4 +721,4 @@ async def save_pauta(
             days=await pauta.days(semana, ahead, saved=True, desde=pauta.starts_on),
         )
 
-    return await _once(session, user_id, client_id, "save_pauta", request_id, payload, work, PautaSaved)
+    return await _once(session, user_id, client_id, "save_plan", request_id, payload, work, PlanSaved)

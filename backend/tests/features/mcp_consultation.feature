@@ -1,11 +1,11 @@
-Feature: The first consultation and the pauta, from the chat (MCP)
+Feature: The first consultation and the plan, from the chat (MCP)
   A nutritionist starts by asking, writes down what they learn about you and
-  gives you a pauta: which dish goes in each meal of each day, the same every
+  gives you a plan: which dish goes in each meal of each day, the same every
   week until there is a new one. The chat does the same through Fitit
   (docs/mcp-diseno.md §9). It reads my profile —targets, training days, what I
   usually eat and my dishes—, keeps its notes about me in Fitit so any chat
-  knows me, previews a pauta with Fitit's amounts and saves it once I say yes.
-  The routine is the skeleton and cooking has its own slots: a meal of the pauta
+  knows me, previews a plan with Fitit's amounts and saves it once I say yes.
+  The routine is the skeleton and cooking has its own slots: a meal of the plan
   can be left for me to cook, with its part of the day kept, and a dish I cook
   for pleasure can be fixed so the rest of the day makes room for it.
   The model asks and proposes what to eat; Fitit says how much, adds it up and
@@ -18,8 +18,8 @@ Feature: The first consultation and the pauta, from the chat (MCP)
 
   Scenario: Every new tool says whether it reads or writes
     When the chat lists the tools
-    Then get_profile and preview_pauta are marked read-only
-    And save_notes, save_pauta and plan_dish are marked as writing, not destructive
+    Then get_profile and preview_plan are marked read-only
+    And save_notes, save_plan and plan_dish are marked as writing, not destructive
 
   # --- The profile -------------------------------------------------------------
 
@@ -38,7 +38,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     When the chat reads my profile
     Then it gets that I train on Monday
 
-  # Lo que comes de verdad es la materia prima de la pauta. Los 17 platos que
+  # Lo que comes de verdad es la materia prima del plan. Los 17 platos que
   # generó Groq no se usaron ni una vez: no eran tu comida.
   Scenario: The profile says what I usually eat at each meal
     Given a food "Leche sin lactosa" with 47 kcal per 100 g
@@ -55,12 +55,12 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     Then its usual meals are empty
     And it says the habits come from 0 logged days of the last 8 weeks
 
-  Scenario: The profile lists my dishes and the pauta in force
+  Scenario: The profile lists my dishes and the plan in force
     Given I have the dish "Tortilla de patatas"
-    And a pauta in force with "Tortilla de patatas" for the cena of every day
+    And a plan in force with "Tortilla de patatas" for the cena of every day
     When the chat reads my profile
     Then it lists the dish "Tortilla de patatas" with its id
-    And its pauta has "Tortilla de patatas" for the cena of every day
+    And its plan has "Tortilla de patatas" for the cena of every day
 
   Scenario: Reading the profile freezes nothing
     Given my kcal target is 2000 and today's target has not been frozen yet
@@ -99,25 +99,25 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     Then the chat is told writing is not granted to client "claude"
     And I have no notes
 
-  # --- Previewing a pauta ----------------------------------------------------------
+  # --- Previewing a plan -----------------------------------------------------------
 
   # El modelo dice qué; Fitit dice cuánto. Las cantidades son del ajustador, como
   # en la pauta de un PDF (pauta.feature): la receta da las proporciones y cada
   # comida cae en su parte del día. Más hidrato el día de pierna no se escribe en
-  # la pauta: el plan ya lo mueve a la comida de después del primer set
+  # el plan: la semana ya lo mueve a la comida de después del primer set
   # (plan_week.feature).
   Scenario: The preview gives every meal its grams and every day its total
     Given my targets add up to 2000 kcal a day
     And I have a dish for every meal I can scale
-    When the chat previews a pauta with one of my dishes for every meal of every day
+    When the chat previews a plan with one of my dishes for every meal of every day
     Then every meal of the preview says its dish, the grams of each ingredient, its kcal and its protein
     And every day of the preview adds up to 2000 kcal, give or take 2%
     And nothing has been saved
 
-  Scenario: The preview says when the pauta would start
+  Scenario: The preview says when the plan would start
     Given today is Wednesday 2026-12-09
     And I have a dish for every meal I can scale
-    When the chat previews a pauta with one of my dishes for every meal of every day
+    When the chat previews a plan with one of my dishes for every meal of every day
     Then the preview starts on Thursday 2026-12-10
 
   # Un plato nuevo trae sus ingredientes con su nombre, como se dicen en la
@@ -128,24 +128,24 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     And I have a dish for every meal I can scale
     And a food of mine "Lentejas" with 116 kcal per 100 g
     And a food of mine "Zanahoria" with 41 kcal per 100 g
-    When the chat previews a pauta with a new dish "Lentejas con verduras" of 80 g of "lentejas" and 50 g of "zanahoria" for the comida of every day, and one of my dishes for every other meal
+    When the chat previews a plan with a new dish "Lentejas con verduras" of 80 g of "lentejas" and 50 g of "zanahoria" for the comida of every day, and one of my dishes for every other meal
     Then every comida of the preview is "Lentejas con verduras", with "Lentejas" and "Zanahoria" by their food ids
 
   Scenario: An ingredient Fitit cannot pin down comes back with its candidates
     Given I have a dish for every meal I can scale
     And a food of mine "Nata para cocinar" with 195 kcal per 100 g
     And a food of mine "Nata montada" with 340 kcal per 100 g
-    When the chat previews a pauta with a new dish "Pasta con nata" of 80 g of "pasta" and 40 g of "nata" for the cena of every day, and one of my dishes for every other meal
+    When the chat previews a plan with a new dish "Pasta con nata" of 80 g of "pasta" and 40 g of "nata" for the cena of every day, and one of my dishes for every other meal
     Then the preview says "nata" is ambiguous, with "Nata para cocinar" and "Nata montada" as candidates
     And the preview says "pasta" is missing
     And no cena of the preview is counted
 
-  # Una pauta del chat dice las cuatro comidas de cada día: un plato o un hueco
+  # Un plan del chat dice las cuatro comidas de cada día: un plato o un hueco
   # de cocina. Con el PDF, lo que la pauta calla lo elige el generador; aquí eso
   # traería platos que nadie habló —los de Groq, justo lo que no se usó.
-  Scenario: A pauta has to say every meal of every day
+  Scenario: A plan has to say every meal of every day
     Given I have a dish for every meal I can scale
-    When the chat previews a pauta with one of my dishes for the desayuno, comida and cena of every day
+    When the chat previews a plan with one of my dishes for the desayuno, comida and cena of every day
     Then the chat is told the snack of every day has no dish and no cooking slot
     And nothing has been saved
 
@@ -154,37 +154,37 @@ Feature: The first consultation and the pauta, from the chat (MCP)
   Scenario: Two dishes for the same meal of the same day are refused
     Given I have a dish for every meal I can scale
     And I have the dishes "Lentejas con verduras" and "Pollo con arroz"
-    When the chat previews a pauta with both for the comida of Monday, and one of my dishes for every other meal
+    When the chat previews a plan with both for the comida of Monday, and one of my dishes for every other meal
     Then the chat is told the comida of Monday has two dishes
     And nothing has been saved
 
-  Scenario: A dish that is not mine cannot go in the pauta
-    When the chat previews a pauta with a dish that is not mine
+  Scenario: A dish that is not mine cannot go in the plan
+    When the chat previews a plan with a dish that is not mine
     Then the chat is told there is no such dish
 
   Scenario: A new dish without ingredients is refused
-    When the chat previews a pauta with a new dish "Merluza al horno" and no ingredients
+    When the chat previews a plan with a new dish "Merluza al horno" and no ingredients
     Then the chat is told "Merluza al horno" has no ingredients
 
-  # --- Saving the pauta -------------------------------------------------------------
+  # --- Saving the plan --------------------------------------------------------------
 
-  # Al revés que un alimento, no hay pauta provisional: una pauta que nadie ha
-  # aceptado no es un plan. El «vale» se da en el chat, después de ver la vista
+  # Al revés que un alimento, no hay plan provisional: un plan que nadie ha
+  # aceptado no se sigue. El «vale» se da en el chat, después de ver la vista
   # previa con las cifras de Fitit (§9: la app no se abre).
-  Scenario: The pauta is not saved without my yes
+  Scenario: The plan is not saved without my yes
     Given writing is granted to client "claude"
     And I have a dish for every meal I can scale
-    When the chat saves a pauta with one of my dishes for every meal of every day, without my confirmation
-    Then the chat is told the pauta needs the user's yes
-    And there is no pauta in force
+    When the chat saves a plan with one of my dishes for every meal of every day, without my confirmation
+    Then the chat is told the plan needs the user's yes
+    And there is no plan in force
 
-  Scenario: With my yes the pauta is saved and tomorrow follows it
+  Scenario: With my yes the plan is saved and tomorrow follows it
     Given writing is granted to client "claude"
     And today is Wednesday 2026-12-09
     And a food of mine "Lentejas" with 116 kcal per 100 g
     And I have a dish for every meal I can scale
     And I have the dish "Tortilla de patatas"
-    When the chat saves, with my confirmation, a pauta with a new dish "Lentejas con verduras" of 80 g of "Lentejas" by its id for the comida of every day, "Tortilla de patatas" for the cena of every day, and one of my dishes for every other meal
+    When the chat saves, with my confirmation, a plan with a new dish "Lentejas con verduras" of 80 g of "Lentejas" by its id for the comida of every day, "Tortilla de patatas" for the cena of every day, and one of my dishes for every other meal
     Then I have the dishes "Lentejas con verduras" and "Tortilla de patatas"
     And the comida of 2026-12-10 is planned as "Lentejas con verduras"
     And the cena of 2026-12-10 is planned as "Tortilla de patatas"
@@ -194,20 +194,20 @@ Feature: The first consultation and the pauta, from the chat (MCP)
   Scenario: Today and the days before keep what they had
     Given writing is granted to client "claude"
     And today is Wednesday 2026-12-09
-    And this week's plan has "Pollo con arroz" for the comida of every day
+    And this week has "Pollo con arroz" planned for the comida of every day
     And I confirmed the comida of 2026-12-08
     And I have a dish for every meal I can scale
     And I have the dish "Lentejas con verduras"
-    When the chat saves, with my confirmation, a pauta with "Lentejas con verduras" for the comida of every day, and one of my dishes for every other meal
+    When the chat saves, with my confirmation, a plan with "Lentejas con verduras" for the comida of every day, and one of my dishes for every other meal
     Then the comida of 2026-12-08 is still "Pollo con arroz", confirmed
     And the comida of 2026-12-09 is still "Pollo con arroz"
     And the comida of 2026-12-10 is planned as "Lentejas con verduras"
 
-  Scenario: Without a plan this week, the days before tomorrow stay unplanned
+  Scenario: With nothing planned this week, the days before tomorrow stay unplanned
     Given writing is granted to client "claude"
     And today is Wednesday 2026-12-09
     And I have a dish for every meal I can scale
-    When the chat saves, with my confirmation, a pauta with one of my dishes for every meal of every day
+    When the chat saves, with my confirmation, a plan with one of my dishes for every meal of every day
     Then no meal of 2026-12-07, 2026-12-08 or 2026-12-09 is planned
     And every meal from 2026-12-10 to 2026-12-13 is planned
 
@@ -216,27 +216,27 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     Given writing is granted to client "claude"
     And today is Sunday 2026-12-06
     And I have a dish for every meal I can scale
-    When the chat saves, with my confirmation, a pauta with one of my dishes for every meal of every day
-    Then the pauta is in force from Monday 2026-12-07
+    When the chat saves, with my confirmation, a plan with one of my dishes for every meal of every day
+    Then the plan is in force from Monday 2026-12-07
     And every meal from 2026-12-07 to 2026-12-13 is planned
 
-  Scenario: The newest pauta is the one in force
+  Scenario: The newest plan is the one in force
     Given writing is granted to client "claude"
     And I have a dish for every meal I can scale
     And I have the dishes "Lentejas con verduras" and "Pollo con arroz"
-    And a pauta in force with "Pollo con arroz" for the comida of every day
-    When the chat saves, with my confirmation, a pauta with "Lentejas con verduras" for the comida of every day, and one of my dishes for every other meal
-    Then the profile's pauta has "Lentejas con verduras" for the comida of every day
+    And a plan in force with "Pollo con arroz" for the comida of every day
+    When the chat saves, with my confirmation, a plan with "Lentejas con verduras" for the comida of every day, and one of my dishes for every other meal
+    Then the profile's plan has "Lentejas con verduras" for the comida of every day
 
-  # Guardar es todo o nada, como el PDF: una pauta a medias pondría en la semana
+  # Guardar es todo o nada, como el PDF: un plan a medias pondría en la semana
   # platos que no dijiste.
-  Scenario: An ingredient given only by name is not saved, and neither is the pauta
+  Scenario: An ingredient given only by name is not saved, and neither is the plan
     Given writing is granted to client "claude"
     And I have a dish for every meal I can scale
     And a food of mine "Lentejas" with 116 kcal per 100 g
-    When the chat saves, with my confirmation, a pauta with a new dish "Lentejas con verduras" of 80 g of "lentejas" by name for the comida of every day, and one of my dishes for every other meal
+    When the chat saves, with my confirmation, a plan with a new dish "Lentejas con verduras" of 80 g of "lentejas" by name for the comida of every day, and one of my dishes for every other meal
     Then the chat is told every ingredient needs its food id from the preview
-    And there is no pauta in force
+    And there is no plan in force
     And I have no dish "Lentejas con verduras"
 
   Scenario: A dish named like one of mine is mine, not a second one
@@ -244,32 +244,32 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     And a food of mine "Lentejas" with 116 kcal per 100 g
     And I have a dish for every meal I can scale
     And I have the dish "Lentejas con verduras"
-    When the chat saves, with my confirmation, a pauta with a new dish "lentejas con verduras" of 80 g of "Lentejas" by its id for the comida of every day, and one of my dishes for every other meal
+    When the chat saves, with my confirmation, a plan with a new dish "lentejas con verduras" of 80 g of "Lentejas" by its id for the comida of every day, and one of my dishes for every other meal
     Then I have 1 dish named "Lentejas con verduras"
 
-  Scenario: Repeating the same request does not save a second pauta
+  Scenario: Repeating the same request does not save a second plan
     Given writing is granted to client "claude"
     And I have a dish for every meal I can scale
-    When the chat saves, with my confirmation, a pauta with one of my dishes for every meal of every day, with request id "consulta-1"
+    When the chat saves, with my confirmation, a plan with one of my dishes for every meal of every day, with request id "consulta-1"
     And the chat repeats that save with request id "consulta-1"
-    Then I have 1 pauta
+    Then I have 1 plan
     And both answers are the same
 
-  Scenario: Reading does not let the chat save a pauta
+  Scenario: Reading does not let the chat save a plan
     Given I have a dish for every meal I can scale
-    When the chat saves, with my confirmation, a pauta with one of my dishes for every meal of every day
+    When the chat saves, with my confirmation, a plan with one of my dishes for every meal of every day
     Then the chat is told writing is not granted to client "claude"
-    And there is no pauta in force
+    And there is no plan in force
 
   # --- Cooking slots and fixed dishes ------------------------------------------------
 
   # La rutina es el esqueleto y la cocina tiene sus huecos (§9). Un hueco de
-  # cocina es una comida de la pauta sin plato: guarda su parte del día y se
+  # cocina es una comida del plan sin plato: guarda su parte del día y se
   # rellena más tarde, hablando. Cocinar así está planificado, no es improvisar.
-  Scenario: A cooking slot is a meal of the pauta and keeps its part of the day
+  Scenario: A cooking slot is a meal of the plan and keeps its part of the day
     Given my targets add up to 2000 kcal a day
     And I have a dish for every meal I can scale
-    When the chat previews a pauta with one of my dishes for every meal of every day but a cooking slot for the cena of Saturday
+    When the chat previews a plan with one of my dishes for every meal of every day but a cooking slot for the cena of Saturday
     Then the cena of Saturday in the preview is a cooking slot of 580 kcal, give or take 2%, with its protein
     And Saturday in the preview adds up to 2000 kcal, give or take 2%
 
@@ -278,7 +278,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     And today is Sunday 2026-12-06
     And my targets add up to 2000 kcal a day
     And I have a dish for every meal I can scale
-    When the chat saves, with my confirmation, a pauta with one of my dishes for every meal of every day but a cooking slot for the cena of Saturday
+    When the chat saves, with my confirmation, a plan with one of my dishes for every meal of every day but a cooking slot for the cena of Saturday
     Then the cena of 2026-12-12 is planned as a cooking slot of 580 kcal, give or take 2%
     And the cena of 2026-12-12 has no dish
 
@@ -289,14 +289,14 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     Given my targets add up to 2000 kcal a day
     And I have a dish for every meal I can scale
     And a fixed dish "Lentejas de mamá" of 900 kcal
-    When the chat previews a pauta with "Lentejas de mamá" for the comida of every day, and one of my dishes for every other meal
+    When the chat previews a plan with "Lentejas de mamá" for the comida of every day, and one of my dishes for every other meal
     Then every comida of the preview is "Lentejas de mamá" with the grams of its recipe
     And every day of the preview adds up to 2000 kcal, give or take 2%
 
   Scenario: A new dish can be declared fixed
     Given I have a dish for every meal I can scale
     And a food of mine "Fideos de trigo" with 360 kcal per 100 g
-    When the chat previews a pauta with a new fixed dish "Ramen" of 150 g of "fideos" for the comida of every day, and one of my dishes for every other meal
+    When the chat previews a plan with a new fixed dish "Ramen" of 150 g of "fideos" for the comida of every day, and one of my dishes for every other meal
     Then every comida of the preview is "Ramen" with 150 g of "Fideos de trigo"
 
   # Las otras comidas ceden hasta la mitad de lo suyo, como en cualquier ajuste.
@@ -306,7 +306,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     Given my targets add up to 2000 kcal a day
     And I have a dish for every meal I can scale
     And a fixed dish "Cocido completo" of 1800 kcal
-    When the chat previews a pauta with "Cocido completo" for the comida of Sunday, and one of my dishes for every other meal
+    When the chat previews a plan with "Cocido completo" for the comida of Sunday, and one of my dishes for every other meal
     Then Sunday in the preview adds up to 2490 kcal, give or take 2%
     And Sunday in the preview says it goes 490 kcal over its target, give or take 2%
 
@@ -320,7 +320,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     Given writing is granted to client "claude"
     And today is Wednesday 2026-12-09
     And my targets add up to 2000 kcal a day
-    And this week's plan follows a pauta with a cooking slot for the cena of Saturday
+    And this week follows a plan with a cooking slot for the cena of Saturday
     And I have the dish "Ramen" I can scale
     When the chat plans "Ramen" for the cena of 2026-12-12
     Then the cena of 2026-12-12 is planned as "Ramen", still to be confirmed
@@ -332,7 +332,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
     Given writing is granted to client "claude"
     And today is Wednesday 2026-12-09
     And my targets add up to 2000 kcal a day
-    And this week's plan follows a pauta with a cooking slot for the cena of Saturday
+    And this week follows a plan with a cooking slot for the cena of Saturday
     And a fixed dish "Ramen" of 900 kcal
     When the chat plans "Ramen" for the cena of 2026-12-12
     Then the cena of 2026-12-12 is "Ramen" with the grams of its recipe
@@ -342,7 +342,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
   Scenario: A new dish is planned straight away, its ingredients matched by name
     Given writing is granted to client "claude"
     And today is Wednesday 2026-12-09
-    And this week's plan follows a pauta with a cooking slot for the cena of Saturday
+    And this week follows a plan with a cooking slot for the cena of Saturday
     And a food of mine "Fideos de trigo" with 360 kcal per 100 g
     And a food of mine "Huevo" with 141 kcal per 100 g
     When the chat plans a new fixed dish "Ramen" of 120 g of "fideos" and 110 g of "huevo" for the cena of 2026-12-12
@@ -352,7 +352,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
   Scenario: An ingredient Fitit cannot pin down plans nothing
     Given writing is granted to client "claude"
     And today is Wednesday 2026-12-09
-    And this week's plan follows a pauta with a cooking slot for the cena of Saturday
+    And this week follows a plan with a cooking slot for the cena of Saturday
     And a food of mine "Nata para cocinar" with 195 kcal per 100 g
     And a food of mine "Nata montada" with 340 kcal per 100 g
     When the chat plans a new dish "Carbonara" of 40 g of "nata" for the cena of 2026-12-12
@@ -363,7 +363,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
   Scenario: Any meal that has not happened can take another dish
     Given writing is granted to client "claude"
     And today is Wednesday 2026-12-09
-    And this week's plan has "Pollo con arroz" for the comida of every day
+    And this week has "Pollo con arroz" planned for the comida of every day
     And I have the dish "Lentejas con verduras" I can scale
     When the chat plans "Lentejas con verduras" for the comida of 2026-12-10
     Then the comida of 2026-12-10 is planned as "Lentejas con verduras", still to be confirmed
@@ -373,7 +373,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
   Scenario Outline: A meal that has passed or was already said keeps its dish
     Given writing is granted to client "claude"
     And today is Wednesday 2026-12-09
-    And this week's plan has "Pollo con arroz" for the comida of every day
+    And this week has "Pollo con arroz" planned for the comida of every day
     And I confirmed the comida of 2026-12-09
     And I have the dish "Lentejas con verduras" I can scale
     When the chat plans "Lentejas con verduras" for the comida of <day>
@@ -387,7 +387,7 @@ Feature: The first consultation and the pauta, from the chat (MCP)
 
   Scenario: Reading does not let the chat plan a dish
     Given today is Wednesday 2026-12-09
-    And this week's plan has "Pollo con arroz" for the comida of every day
+    And this week has "Pollo con arroz" planned for the comida of every day
     And I have the dish "Lentejas con verduras" I can scale
     When the chat plans "Lentejas con verduras" for the comida of 2026-12-10
     Then the chat is told writing is not granted to client "claude"

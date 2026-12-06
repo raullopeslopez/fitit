@@ -45,7 +45,7 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 | Comida | `get_day(fecha)`, `search_foods(texto)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food` (§8) |
 | Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
 | Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
-| Planificar | `get_profile()`, `preview_pauta(...)` (§9) | `save_notes(...)`, `save_pauta(...)`: se acepta en el chat, no en la app (§9) |
+| Planificar | `get_profile()`, `preview_plan(...)` (§9) | `save_notes(...)`, `save_plan(...)`: se acepta en el chat, no en la app (§9) |
 | Contexto | `get_profile()`: objetivos y reglas | — |
 | Mejora | — | `report_feedback(...)`, ver §5 |
 
@@ -286,7 +286,7 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
   en la primera nota de producción.
 
-## 9. La primera consulta y la pauta
+## 9. La primera consulta y el plan
 
 Decidido el 2026-12-06. Spec: `backend/tests/features/mcp_consultation.feature`.
 
@@ -299,28 +299,34 @@ abrir la app para confirmar cada comida. Lo que sí revivió el registro fue hab
 días apuntados en noviembre, y vuelta en cuanto existió el chat.
 
 El modelo es un nutricionista: una primera consulta en la que pregunta, una ficha con
-lo que aprende, una pauta, una charla corta cada día y una revisión cada semana. Esta
-sección es la consulta y la pauta; la charla diaria y la revisión del domingo van en
+lo que aprende, un plan, una charla corta cada día y una revisión cada semana. Esta
+sección es la consulta y el plan; la charla diaria y la revisión del domingo van en
 sus propios specs. El chat que piensa lo paga el usuario en su suscripción: Fitit no
 llama a ningún modelo para esto.
+
+**Nombre.** En el chat esto se llama **plan** (decidido el 2026-12-06; se escribió como
+«pauta»): qué plato va en cada comida de cada día, igual todas las semanas hasta que
+haya otro. En la base sigue siendo `Pauta`, y lo que la app llama plan —la semana con
+sus gramos, `plans`— sale de él. La importación del PDF del nutricionista sigue
+hablando de pauta, porque eso es lo que trae el PDF.
 
 **Herramientas nuevas** (14 en total):
 
 | Herramienta | Qué hace |
 |---|---|
-| `get_profile` (lee) | Objetivos, días en que entrenas, lo que sueles comer en cada comida, tus platos, la pauta vigente y la ficha |
+| `get_profile` (lee) | Objetivos, días en que entrenas, lo que sueles comer en cada comida, tus platos, el plan vigente y la ficha |
 | `save_notes` (escribe) | Guarda la ficha entera, sustituyendo la anterior |
-| `preview_pauta` (lee) | La pauta propuesta con las cantidades de Fitit, día a día, sin guardar nada |
-| `save_pauta` (escribe) | Guarda los platos nuevos y la pauta, con el «vale» del usuario |
+| `preview_plan` (lee) | El plan propuesto con las cantidades de Fitit, día a día, sin guardar nada |
+| `save_plan` (escribe) | Guarda los platos nuevos y el plan, con el «vale» del usuario |
 | `plan_dish` (escribe) | Pone un plato en una comida que aún no ha pasado: rellena un hueco de cocina o cambia el plato de mañana |
 
 **Decisiones:**
 
-- **La pauta es un menú fijo por día y comida, no una lista de opciones.** Es el
+- **El plan es un menú fijo por día y comida, no una lista de opciones.** Es el
   modelo que ya existe (`Pauta`, el del PDF), y es lo que pide la rutina: no hay que
-  decidir nada en cada comida. Además, «hoy todo según la pauta» tiene que tener un
+  decidir nada en cada comida. Además, «hoy todo según el plan» tiene que tener un
   solo significado para la charla de la noche. Cambiar un plato un día concreto es de
-  esa charla, no de la pauta.
+  esa charla, no del plan.
 - **Lo que comes de verdad es la materia prima.** `get_profile` da, por comida, lo que
   más se repite en tu diario de las últimas 8 semanas, con su cantidad habitual y en
   cuántos días se basa. Sin diario lo dice, no lo adivina. Una costumbre de
@@ -330,22 +336,22 @@ llama a ningún modelo para esto.
   ingredientes de un plato nuevo se dicen por su nombre y Fitit los casa como en
   `log_food`; lo que no casa vuelve como `ambiguous` o `missing` y ese plato no suma.
   Más hidrato el día de entreno no se escribe: el plan ya lo mueve tras el primer set.
-- **El «vale» se da en el chat, y sin él no hay pauta.** Es el mismo motivo que movió
+- **El «vale» se da en el chat, y sin él no hay plan.** Es el mismo motivo que movió
   la revisión de los alimentos al chat (§8): la app no se abre. A diferencia de un
-  alimento no hay pauta provisional, porque una pauta que nadie aceptó no es un plan.
+  alimento no hay plan provisional, porque un plan que nadie aceptó no se sigue.
   Guardar exige `user_confirmed` y cada ingrediente por el `food_id` que dio la vista
   previa, así lo anunciado y lo guardado no pueden diferir. Es todo o nada.
 - **Empieza mañana.** Lo pasado no se replanifica y hoy ya ha empezado. Guardada en
   domingo, es la semana siguiente entera. Si esta semana no tenía plan, los días hasta
   hoy se quedan sin él, en vez de ganar un plan que no existía cuando se vivieron.
-- **La pauta dice las cuatro comidas de cada día**: un plato o un hueco de cocina.
-  Con el PDF, lo que la pauta calla lo elige el generador; desde el chat eso traería
+- **El plan dice las cuatro comidas de cada día**: un plato o un hueco de cocina.
+  Con el PDF, lo que la pauta del PDF calla lo elige el generador; desde el chat eso traería
   platos de los que nadie habló, que es justo lo que no se usó. Un hueco lleva un
   plato: dos en el mismo se rechazan diciendo cuál, en vez de quedarse con el primero
   en silencio como hace el PDF.
 - **La rutina es el esqueleto y la cocina tiene sus huecos.** Para quien cocina por
   gusto, la variedad no se improvisa: se reserva. Un **hueco de cocina** es una comida
-  de la pauta sin plato que guarda su parte del día. Se rellena después, hablando
+  del plan sin plato que guarda su parte del día. Se rellena después, hablando
   («el sábado quiero hacer ramen»), con `plan_dish`. Por defecto el chat propone dos:
   la cena del sábado y la comida del domingo. La idea la pone el usuario: el modelo
   propone platos correctos pero sorprende poco (dieta-planificada.md §39).
@@ -368,13 +374,13 @@ llama a ningún modelo para esto.
 
 **Decidido al implementar la vista previa y el guardado (2026-12-06):**
 
-- **La vista previa es el guardado deshecho.** `preview_pauta` da de alta los platos y
-  la pauta, propone la semana con el mismo generador que `POST /plans`
+- **La vista previa es el guardado deshecho.** `preview_plan` da de alta los platos y
+  el plan, propone la semana con el mismo generador que `POST /plans`
   (`proponer_semana`, `routers/plans.py`) y deshace la transacción al acabar. Así lo
   que se enseña es lo que se guardaría, sin una segunda cuenta que se pueda separar.
 - **Enseña la semana entera del día en que empieza**, de lunes a domingo, y marca
   `planned` en los días que guardar planifica. Una consulta del sábado vería si no un
-  solo día, y la pauta es de siete.
+  solo día, y el plan es de siete.
 - **Un plato a medio casar guarda su parte del día.** Mientras un ingrediente no casa,
   esa comida no suma (`counted: false`) y el resto del día se ajusta como si su parte ya
   estuviera comida: una comida reservada, que es la misma pieza que usará el hueco de
@@ -384,8 +390,8 @@ llama a ningún modelo para esto.
   plan esa semana, se crea sólo con los días desde mañana. Un plan ya generado de una
   semana posterior no se toca: se rehace al abrirlo o en la revisión del domingo.
 - **Un plato nuevo se da de alta como los del PDF** (`_plato_de`), con las comidas en
-  que la pauta lo pone como sus `slots`. Un nombre que ya tienes es ese plato, con su
-  receta; un sitio donde comes fuera no entra en una pauta.
+  que el plan lo pone como sus `slots`. Un nombre que ya tienes es ese plato, con su
+  receta; un sitio donde comes fuera no entra en un plan.
 
 **Toques.** Hoy, tener un plan es montar platos (o importar un PDF), generar la semana y
 confirmar cada comida en la app. Con la consulta, 0 toques: una conversación de unos
@@ -393,10 +399,10 @@ confirmar cada comida en la app. Con la consulta, 0 toques: una conversación de
 
 **Queda fuera, para los specs siguientes:**
 
-- **La charla de la noche:** `get_day` con lo planificado del día, y apuntar «según la
-  pauta» con los gramos que el plan congeló.
-- **La revisión del domingo:** balance de la semana, ajustar la pauta y planificar la
-  semana siguiente. Hasta que exista, sólo la primera semana de una pauta queda
+- **La charla de la noche:** `get_day` con lo planificado del día, y apuntar «según el
+  plan» con los gramos que el plan congeló.
+- **La revisión del domingo:** balance de la semana, ajustar el plan y planificar la
+  semana siguiente. Hasta que exista, sólo la primera semana de un plan queda
   planificada por el chat.
 - **Comprobar que la tarea programada del chat** puede usar el conector sola. De eso
   depende que la charla y la revisión las empiece el chat.

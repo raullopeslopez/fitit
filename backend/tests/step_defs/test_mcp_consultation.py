@@ -1,4 +1,4 @@
-"""Pasos de `mcp_consultation.feature`: la primera consulta y la pauta, desde el chat.
+"""Pasos de `mcp_consultation.feature`: la primera consulta y el plan, desde el chat.
 
 El arnés es el de `test_mcp_food.py` —el chat habla con `/mcp` por la app de
 verdad, y lo que "hago en la app" va por la API REST contra la misma base—, y
@@ -64,7 +64,7 @@ def test_profile_no_habits():
     pass
 
 
-@scenario(FEATURE, "The profile lists my dishes and the pauta in force")
+@scenario(FEATURE, "The profile lists my dishes and the plan in force")
 def test_profile_dishes_and_pauta():
     pass
 
@@ -99,7 +99,7 @@ def test_preview_grams_and_totals():
     pass
 
 
-@scenario(FEATURE, "The preview says when the pauta would start")
+@scenario(FEATURE, "The preview says when the plan would start")
 def test_preview_starts_on():
     pass
 
@@ -114,7 +114,7 @@ def test_preview_unresolved_ingredient():
     pass
 
 
-@scenario(FEATURE, "A pauta has to say every meal of every day")
+@scenario(FEATURE, "A plan has to say every meal of every day")
 def test_preview_every_meal():
     pass
 
@@ -124,7 +124,7 @@ def test_preview_two_dishes():
     pass
 
 
-@scenario(FEATURE, "A dish that is not mine cannot go in the pauta")
+@scenario(FEATURE, "A dish that is not mine cannot go in the plan")
 def test_preview_not_my_dish():
     pass
 
@@ -134,12 +134,12 @@ def test_preview_dish_without_ingredients():
     pass
 
 
-@scenario(FEATURE, "The pauta is not saved without my yes")
+@scenario(FEATURE, "The plan is not saved without my yes")
 def test_save_needs_yes():
     pass
 
 
-@scenario(FEATURE, "With my yes the pauta is saved and tomorrow follows it")
+@scenario(FEATURE, "With my yes the plan is saved and tomorrow follows it")
 def test_save_plans_tomorrow():
     pass
 
@@ -149,7 +149,7 @@ def test_save_keeps_the_past():
     pass
 
 
-@scenario(FEATURE, "Without a plan this week, the days before tomorrow stay unplanned")
+@scenario(FEATURE, "With nothing planned this week, the days before tomorrow stay unplanned")
 def test_save_without_plan():
     pass
 
@@ -159,12 +159,12 @@ def test_save_on_sunday():
     pass
 
 
-@scenario(FEATURE, "The newest pauta is the one in force")
+@scenario(FEATURE, "The newest plan is the one in force")
 def test_save_newest_in_force():
     pass
 
 
-@scenario(FEATURE, "An ingredient given only by name is not saved, and neither is the pauta")
+@scenario(FEATURE, "An ingredient given only by name is not saved, and neither is the plan")
 def test_save_needs_food_ids():
     pass
 
@@ -174,12 +174,12 @@ def test_save_reuses_dish():
     pass
 
 
-@scenario(FEATURE, "Repeating the same request does not save a second pauta")
+@scenario(FEATURE, "Repeating the same request does not save a second plan")
 def test_save_idempotent():
     pass
 
 
-@scenario(FEATURE, "Reading does not let the chat save a pauta")
+@scenario(FEATURE, "Reading does not let the chat save a plan")
 def test_save_needs_writing():
     pass
 
@@ -365,7 +365,7 @@ def given_dish(chat, name):
     chat.dishes[name] = make_dish(chat, name)
 
 
-@given(P('a pauta in force with "{name:Q}" for the {slot} of every day'))
+@given(P('a plan in force with "{name:Q}" for the {slot} of every day'))
 def given_pauta(chat, name, slot):
     dish_id = chat.dishes[name]["id"]
 
@@ -382,15 +382,15 @@ def then_lists_dish(chat, name):
     assert dishes[name]["id"] == chat.dishes[name]["id"]
 
 
-@then(P('the profile\'s pauta has "{name:Q}" for the {slot} of every day'))
+@then(P('the profile\'s plan has "{name:Q}" for the {slot} of every day'))
 def then_profile_pauta_has(chat, name, slot):
     chat.call("get_profile")
     then_pauta_has(chat, name, slot)
 
 
-@then(P('its pauta has "{name:Q}" for the {slot} of every day'))
+@then(P('its plan has "{name:Q}" for the {slot} of every day'))
 def then_pauta_has(chat, name, slot):
-    meals = profile(chat)["pauta"]["meals"]
+    meals = profile(chat)["plan"]["meals"]
     of_slot = [m for m in meals if m["slot"] == SLOTS[slot]]
     assert [m["weekday"] for m in of_slot] == WEEKDAYS
     assert all(m["dish"] == name for m in of_slot)
@@ -466,7 +466,7 @@ def then_no_notes(chat):
 
 
 
-# --- The pauta ------------------------------------------------------------------
+# --- The plan -------------------------------------------------------------------
 
 # Los gramos de cada plato de «uno para cada comida», con un solo alimento: así
 # cada comida escala sin más a su parte de un día de 2.000 kcal (24/31/16/29 %),
@@ -544,7 +544,7 @@ def _foreign_dish(chat):
 
 
 class _PautaSpec:
-    """La pauta de la frase del escenario, en los argumentos de la herramienta.
+    """El plan de la frase del escenario, en los argumentos de la herramienta.
 
     La frase se lee cláusula a cláusula: «uno de mis platos para …», «un plato
     nuevo "X" de 80 g de "Y" para la comida de cada día», «"X" para la cena de
@@ -645,32 +645,32 @@ def _before_call(chat):
     chat.dishes_before = _count(chat, Dish, Dish.user_id == chat.user_id)
 
 
-@when(P("the chat previews a pauta with {spec}"))
+@when(P("the chat previews a plan with {spec}"))
 def when_preview(chat, spec):
     args, _ = pauta_args(chat, spec)
     _before_call(chat)
-    chat.call("preview_pauta", **args)
+    chat.call("preview_plan", **args)
 
 
-@when(P("the chat saves, with my confirmation, a pauta with {spec}"))
+@when(P("the chat saves, with my confirmation, a plan with {spec}"))
 def when_save_confirmed(chat, spec):
     args, request_id = pauta_args(chat, spec)
     chat.save_args = {**args, "request_id": request_id, "user_confirmed": True}
     _before_call(chat)
-    chat.first = chat.call("save_pauta", **chat.save_args)
+    chat.first = chat.call("save_plan", **chat.save_args)
 
 
-@when(P("the chat saves a pauta with {spec}, without my confirmation"))
+@when(P("the chat saves a plan with {spec}, without my confirmation"))
 def when_save_unconfirmed(chat, spec):
     args, request_id = pauta_args(chat, spec)
     _before_call(chat)
-    chat.call("save_pauta", request_id=request_id, **args)
+    chat.call("save_plan", request_id=request_id, **args)
 
 
 @when(P('the chat repeats that save with request id "{request_id:Q}"'))
 def when_repeat_save(chat, request_id):
     assert chat.save_args["request_id"] == request_id
-    chat.call("save_pauta", **chat.save_args)
+    chat.call("save_plan", **chat.save_args)
 
 
 def preview_days(chat):
@@ -783,9 +783,9 @@ def then_told_no_ingredients(chat, name):
     assert f'"{name}" has no ingredients' in chat.error()
 
 
-@then("the chat is told the pauta needs the user's yes")
+@then("the chat is told the plan needs the user's yes")
 def then_told_needs_yes(chat):
-    assert "the pauta needs the user's yes" in chat.error()
+    assert "the plan needs the user's yes" in chat.error()
 
 
 @then("the chat is told every ingredient needs its food id from the preview")
@@ -793,7 +793,7 @@ def then_told_needs_food_ids(chat):
     assert "every ingredient needs its food id from the preview" in chat.error()
 
 
-@then("there is no pauta in force")
+@then("there is no plan in force")
 def then_no_pauta(chat):
     assert _count(chat, Pauta) == 0
 
@@ -855,7 +855,7 @@ def then_answer_day(chat, day):
         assert meal["ingredients"] and all(i["grams"] > 0 for i in meal["ingredients"])
 
 
-@given(P('this week\'s plan has "{dish:Q}" for the {slot:w} of every day'))
+@given(P('this week has "{dish:Q}" planned for the {slot:w} of every day'))
 def given_week_plan(chat, dish, slot):
     if dish not in getattr(chat, "dishes", {}):
         given_dish(chat, dish)
@@ -923,14 +923,14 @@ def then_planned_range(chat, first, last):
         day += timedelta(days=1)
 
 
-@then(P("the pauta is in force from {weekday} {day}"))
+@then(P("the plan is in force from {weekday} {day}"))
 def then_pauta_from(chat, weekday, day):
     assert chat.content()["active_from"] == day
     chat.call("get_profile")
-    assert profile(chat)["pauta"]["active_from"] == day
+    assert profile(chat)["plan"]["active_from"] == day
 
 
-@then(P("I have {count:d} pauta"))
+@then(P("I have {count:d} plan"))
 def then_pauta_count(chat, count):
     assert _count(chat, Pauta) == count
 

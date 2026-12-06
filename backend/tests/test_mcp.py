@@ -146,10 +146,10 @@ def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
         "log_food",
         "log_weight",
         "preview_food",
-        "preview_pauta",
+        "preview_plan",
         "report_feedback",
         "save_notes",
-        "save_pauta",
+        "save_plan",
         "search_foods",
         "undo_entries",
     ]
