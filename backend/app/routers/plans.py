@@ -785,6 +785,18 @@ async def read_plan(
 
 async def _lista_de(session: AsyncSession, user_id: int, week_start: date):
     """La lista de una semana planificada, por pasillo. 404 si no se planificó."""
+    por_pasillo = await lista_de_la_semana(session, user_id, week_start)
+    if por_pasillo is None:
+        raise HTTPException(status_code=404, detail="plan not found")
+    return por_pasillo
+
+
+async def lista_de_la_semana(session: AsyncSession, user_id: int, week_start: date):
+    """La lista de una semana planificada, por pasillo; `None` si no se planificó.
+
+    La única: la app (`GET /plans/{semana}/shopping`, el envío a Taski) y el chat
+    (`get_shopping_list`) la leen de aquí, para que nunca digan cosas distintas.
+    """
     plan = (
         await session.execute(
             select(Plan)
@@ -793,7 +805,7 @@ async def _lista_de(session: AsyncSession, user_id: int, week_start: date):
         )
     ).scalar_one_or_none()
     if plan is None:
-        raise HTTPException(status_code=404, detail="plan not found")
+        return None
 
     ids = {fila.dish_id for fila in plan.entries}
     platos = {

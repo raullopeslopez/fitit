@@ -18,7 +18,7 @@ Feature: The first consultation and the plan, from the chat (MCP)
 
   Scenario: Every new tool says whether it reads or writes
     When the chat lists the tools
-    Then get_profile and preview_plan are marked read-only
+    Then get_profile, preview_plan and get_shopping_list are marked read-only
     And save_notes, save_plan and plan_dish are marked as writing, not destructive
 
   # --- The profile -------------------------------------------------------------
@@ -402,3 +402,40 @@ Feature: The first consultation and the plan, from the chat (MCP)
     When the chat plans "Lentejas con verduras" for the comida of 2026-12-10
     Then the chat is told writing is not granted to client "claude"
     And the comida of 2026-12-10 is still "Pollo con arroz"
+
+  # --- The shopping list ------------------------------------------------------------
+
+  # «¿Qué tengo que comprar?» se contesta con la lista de la app, no con una que
+  # el chat sume por su cuenta: la misma función que `GET /plans/{semana}/shopping`,
+  # para que chat y app no digan nunca cosas distintas. Sólo se lee: mandarla a
+  # Taski sigue siendo de la app (2026-12-06).
+  Scenario: The chat reads the app's shopping list, item by item
+    Given today is Sunday 2026-12-06
+    And a food of mine "Pechuga de pollo" from "Mercadona", sold in packs of 500 g
+    And the week of 2026-12-07 has 120 g of "Pechuga de pollo" planned for the comida of every day
+    When the chat reads the shopping list for the week of 2026-12-07
+    Then the chat's list is the app's list for the week of 2026-12-07
+    And the list has "Pechuga de pollo" from "Mercadona": 840 g in 2 packs, in the aisle "Carne"
+    And nothing was sent to Taski
+
+  # Sin semana, la que se va a comprar: la que viene si ya está planificada
+  # —el domingo se compra para el lunes—, y si no, la que está en curso.
+  Scenario Outline: Without a week, the chat reads the coming week if it is planned, else this one
+    Given today is <today>
+    And a food of mine "Pechuga de pollo" from "Mercadona", sold in packs of 500 g
+    And the week of <planned> has 120 g of "Pechuga de pollo" planned for the comida of every day
+    When the chat reads the shopping list without saying the week
+    Then the list is for the week of <planned>
+
+    Examples:
+      | today                | planned    |
+      | Sunday 2026-12-06    | 2026-12-07 |
+      | Wednesday 2026-12-09 | 2026-12-07 |
+      | Wednesday 2026-12-09 | 2026-12-14 |
+
+  # Una semana sin plan no es una lista vacía: no hay nada de dónde sacarla, y
+  # el chat lo tiene que decir en vez de contestar «no hace falta nada».
+  Scenario: A week with no plan says so instead of an empty list
+    Given today is Sunday 2026-12-06
+    When the chat reads the shopping list for the week of 2026-12-14
+    Then the chat is told there is no plan for the week of 2026-12-14
