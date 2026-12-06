@@ -409,26 +409,19 @@ def then_read_only(chat):
 
 
 @then(
-    "log_food, edit_entry, create_food, log_weight and report_feedback are marked as writing, "
-    "undo_entries as destructive"
+    "log_food, edit_entry, create_food, correct_food, log_weight and report_feedback are marked "
+    "as writing, undo_entries as destructive"
 )
 def then_writing(chat):
     tools = {t["name"]: t["annotations"] for t in chat.result["tools"]}
+    writing = ("log_food", "edit_entry", "create_food", "correct_food", "log_weight", "report_feedback")
     # Las de la consulta y la pauta las comprueba mcp_consultation.feature.
-    assert set(tools) >= {
-        "get_day",
-        "search_foods",
-        "preview_food",
-        "log_food",
-        "edit_entry",
-        "undo_entries",
-        "create_food",
-        "log_weight",
-        "report_feedback",
-    }
-    for name in ("log_food", "edit_entry", "create_food", "log_weight", "report_feedback"):
+    assert set(tools) >= {"get_day", "search_foods", "preview_food", "undo_entries", *writing}
+    for name in writing:
         assert tools[name]["readOnlyHint"] is False
         assert tools[name]["destructiveHint"] is False
+    # Corregir dos veces lo mismo deja lo mismo: se puede reintentar.
+    assert tools["correct_food"]["idempotentHint"] is True
     assert tools["undo_entries"]["destructiveHint"] is True
 
 
@@ -1994,3 +1987,165 @@ def then_need_kind(chat):
 @then("the chat is told calorie-counting sites are not a source")
 def then_no_aggregator(chat):
     assert "calorie-counting" in chat.error()
+
+
+# --- Corregir un alimento desde el chat -------------------------------------------
+
+
+@then(
+    "Fitit tells it to show the old and new figures and their source and wait for the "
+    "user's OK before correct_food"
+)
+def then_correct_instructions(chat):
+    instructions = chat.result["instructions"]
+    rule = next(line for line in instructions.splitlines() if "correct_food" in line)
+    assert "wait for" in rule.lower() and "source" in rule
+    # Corregir, no dar de alta otro igual.
+    assert "never create" in rule.lower()
+
+
+def _food_id(chat, name):
+    """El alimento por su nombre, mío o del catálogo."""
+
+    async def read(session):
+        return await session.scalar(
+            select(Food.id).where(
+                (Food.user_id == chat.user_id) | Food.user_id.is_(None),
+                Food.name_folded == fold_exercise_name(name),
+            )
+        )
+
+    food_id = chat.db(read)
+    assert food_id is not None, name
+    return food_id
+
+
+def _correct(chat, food_id, *, request_id=None, **fields):
+    chat.call(
+        "correct_food", request_id=request_id or uuid.uuid4().hex, food_id=food_id, **fields
+    )
+
+
+def _with_source(source):
+    # Como en `_create`: una URL es una web (aquí, la de la marca); lo demás, la etiqueta.
+    return {"source": source, "source_kind": "brand" if source.startswith("http") else "label"}
+
+
+@when(P('the chat corrects the new food to {kcal:g} kcal per 100 g from "{source:Q}"'))
+def when_correct_new(chat, kcal, source):
+    _correct(chat, chat.new_food_id, kcal_100g=kcal, **_with_source(source))
+
+
+@when(P('the chat corrects "{name:Q}" to {kcal:g} kcal per 100 g from "{source:Q}"'))
+def when_correct_named(chat, name, kcal, source):
+    _correct(chat, _food_id(chat, name), kcal_100g=kcal, **_with_source(source))
+
+
+@when(
+    P(
+        'the chat corrects "{name:Q}" to {kcal:g} kcal, {protein:g} g protein, {fat:g} g fat '
+        'and {carbs:g} g carbs per 100 g from "{source:Q}"'
+    )
+)
+def when_correct_full(chat, name, kcal, protein, fat, carbs, source):
+    _correct(
+        chat,
+        _food_id(chat, name),
+        kcal_100g=kcal,
+        protein_100g=protein,
+        fat_100g=fat,
+        carbs_100g=carbs,
+        **_with_source(source),
+    )
+
+
+@when(P('the chat corrects "{name:Q}" to {kcal:g} kcal per 100 g without a source'))
+def when_correct_no_source(chat, name, kcal):
+    _correct(chat, _food_id(chat, name), kcal_100g=kcal)
+
+
+@given(
+    P(
+        'the chat corrected "{name:Q}" to {kcal:g} kcal per 100 g from "{source:Q}" '
+        'with request id "{rid:Q}"'
+    )
+)
+def given_corrected_with_id(chat, name, kcal, source, rid):
+    _correct(chat, _food_id(chat, name), request_id=rid, kcal_100g=kcal, **_with_source(source))
+    chat.first = chat.content()
+
+
+@when(
+    P(
+        'the chat corrects "{name:Q}" to {kcal:g} kcal per 100 g from "{source:Q}" '
+        'with request id "{rid:Q}" again'
+    )
+)
+def when_correct_again(chat, name, kcal, source, rid):
+    _correct(chat, _food_id(chat, name), request_id=rid, kcal_100g=kcal, **_with_source(source))
+
+
+@when(P('the chat renames "{old:Q}" to "{new:Q}"'))
+def when_rename(chat, old, new):
+    _correct(chat, _food_id(chat, old), name=new)
+    chat.content()
+
+
+@when(P('the chat gives "{name:Q}" the barcode "{ean:Q}"'))
+def when_give_barcode(chat, name, ean):
+    _correct(chat, _food_id(chat, name), barcode=ean)
+
+
+@then(P("the chat is told the kcal went from {old:g} to {new:g} and {count:d} entries were redone"))
+def then_corrected_redone(chat, old, new, count):
+    result = chat.content()
+    assert (result["before"]["kcal_100g"], result["food"]["kcal_100g"]) == (old, new)
+    assert result["food"]["provisional"] is False
+    assert result["redone_entries"] == count
+
+
+@then(P("the chat is told the kcal went from {old:g} to {new:g} and no entries were redone"))
+def then_corrected_frozen(chat, old, new):
+    result = chat.content()
+    assert (result["before"]["kcal_100g"], result["food"]["kcal_100g"]) == (old, new)
+    assert result["redone_entries"] is None
+
+
+@then(P('in the app "{name:Q}" has {kcal:g} kcal'))
+def then_app_kcal(chat, name, kcal):
+    assert _app_food(chat, name)["kcal_100g"] == kcal
+
+
+@then("the chat is told only the user's own foods can be corrected")
+def then_catalogue_refused(chat):
+    error = chat.error()
+    assert "shared catalogue" in error and "only the user's own foods" in error
+
+
+@then(P('the catalogue food "{name:Q}" still has {kcal:g} kcal'))
+def then_catalogue_kcal(chat, name, kcal):
+    async def read(session):
+        return await session.scalar(
+            select(Food.kcal_100g).where(
+                Food.user_id.is_(None), Food.name_folded == fold_exercise_name(name)
+            )
+        )
+
+    assert chat.db(read) == kcal
+
+
+@then("the chat is told to give the source of the new figures")
+def then_needs_source(chat):
+    error = chat.error()
+    assert "source" in error and "source_kind" in error
+
+
+@then(P('the chat is told the barcode is already "{name:Q}", with its food id'))
+def then_barcode_clash(chat, name):
+    error = chat.error()
+    assert f'"{name}"' in error and str(chat.foods[name]["id"]) in error
+
+
+@then(P('in the app "{name:Q}" has no barcode'))
+def then_app_no_barcode(chat, name):
+    assert _app_food(chat, name)["barcode"] is None

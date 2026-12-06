@@ -40,10 +40,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from . import mcp_food, mcp_plan
 from .mcp_food import (
     BarcodeFound,
+    CorrectedFood,
     CreatedFood,
     DayOut,
     EditResult,
     FeedbackOut,
+    FoodFix,
     FoodsFound,
     ItemIn,
     LogResult,
@@ -99,6 +101,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
 11. When Fitit cannot do what the user wanted, leave a note with report_feedback.
 12. When the user wants a plan or a routine, act as their nutritionist. Read get_profile first, ask only what it does not tell you (schedule, what they do not eat, where they slip, what they like to cook) and keep what you learn with save_notes. Propose a plan built from what they already eat: one dish for every meal of every day, the same every week, with cooking slots for what they like to cook (two by default: Saturday's cena and Sunday's comida), filled later with plan_dish when they say what they will make. Preview it with preview_plan, show it meal by meal with Fitit's grams and the day's total against the target, and save it with save_plan only after their yes. Call it their plan.
+13. When the user says a food's figures are wrong, show them the old → new figures per 100 g and the source of the new ones (the barcode, the label or the brand's or supermarket's website, as in rule 7), wait for their OK, then fix it with correct_food. Never create another food instead of correcting it.
 """
 
 Day = Annotated[
@@ -197,6 +200,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
     caller = Caller(issuer)
     _register_tools(server, sessionmaker, caller)
     _register_barcode_tools(server, sessionmaker, caller)
+    _register_correction_tools(server, sessionmaker, caller)
     _register_plan_tools(server, sessionmaker, caller)
     return server
 
@@ -597,6 +601,74 @@ def _register_barcode_tools(
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
             return await mcp_food.find_barcode(session, user_id, barcode)
+
+
+def _register_correction_tools(
+    server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller
+) -> None:
+    """Corregir un alimento tuyo, por la puerta de «Corregir» en la app (2026-12-06)."""
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def correct_food(
+        request_id: RequestId,
+        food_id: Annotated[
+            int, Field(description="The food's id, from search_foods, get_day or create_food.")
+        ],
+        name: Annotated[
+            str | None, Field(min_length=1, max_length=160, description="Without the brand.")
+        ] = None,
+        brand: Annotated[str | None, Field(min_length=1, max_length=120)] = None,
+        barcode: Annotated[str | None, Field(min_length=1, max_length=20)] = None,
+        kcal_100g: Annotated[float | None, Field(ge=0, le=1000)] = None,
+        protein_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        fat_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        carbs_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        fiber_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
+        source: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                max_length=300,
+                description="Where the new figures come from, as in create_food. "
+                "Required with any figure.",
+            ),
+        ] = None,
+        source_kind: Annotated[
+            Literal["label", "brand", "supermarket"] | None,
+            Field(description="What kind of source `source` is, as in create_food."),
+        ] = None,
+    ) -> CorrectedFood:
+        """Correct one of the user's own foods: its name, brand, barcode or figures per 100 g.
+
+        Only what you pass changes. Not for the shared catalogue, and never
+        create another food instead of correcting this one. New figures need
+        their source, like create_food, and Fitit refuses kcal that do not
+        match the macros. Show the user the old → new figures and the source
+        and wait for their OK first. Returns the food before and after: if it
+        was provisional, every entry logged with it is redone
+        (`redone_entries`); otherwise the diary keeps the figures it had.
+        """
+        fix = FoodFix(
+            name=name,
+            brand=brand,
+            barcode=barcode,
+            kcal_100g=kcal_100g,
+            protein_100g=protein_100g,
+            fat_100g=fat_100g,
+            carbs_100g=carbs_100g,
+            fiber_100g=fiber_100g,
+            source=source,
+            source_kind=source_kind,
+        )
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_food.correct_food(
+                session, user_id, client_id, request_id, food_id, fix
+            )
 
 
 def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
