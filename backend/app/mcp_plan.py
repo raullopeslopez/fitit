@@ -91,8 +91,9 @@ class DishBrief(BaseModel):
 class PlanMeal(BaseModel):
     weekday: str
     slot: str
-    dish_id: int
-    dish: str
+    dish_id: int | None
+    dish: str | None
+    cooking: bool = Field(default=False, description="A cooking slot: a meal with no dish yet.")
 
 
 class PlanOut(BaseModel):
@@ -214,14 +215,18 @@ async def _latest_plan(session: AsyncSession, user_id: int) -> PlanOut | None:
     dish_names = {
         d.id: d.name
         for d in await session.scalars(
-            select(Dish).where(Dish.id.in_({e.dish_id for e in pauta.entries}))
+            select(Dish).where(Dish.id.in_({e.dish_id for e in pauta.entries} - {None}))
         )
     }
     return PlanOut(
         active_from=pauta.active_from,
         meals=[
             PlanMeal(
-                weekday=WEEKDAYS[e.weekday], slot=e.slot, dish_id=e.dish_id, dish=dish_names[e.dish_id]
+                weekday=WEEKDAYS[e.weekday],
+                slot=e.slot,
+                dish_id=e.dish_id,
+                dish=dish_names.get(e.dish_id),
+                cooking=e.dish_id is None,
             )
             for e in sorted(pauta.entries, key=lambda e: (e.weekday, SLOTS.index(e.slot)))
         ],
@@ -303,6 +308,11 @@ class MealIn(BaseModel):
     dish: str | None = Field(
         default=None, max_length=160, description="The name of a new dish given in `dishes`."
     )
+    cooking: bool = Field(
+        default=False,
+        description="A cooking slot instead of a dish: the meal keeps its part of the day and "
+        "is filled later, talking, with plan_dish.",
+    )
 
 
 # --- La pauta: lo que Fitit devuelve -----------------------------------------------
@@ -316,8 +326,13 @@ class IngredientOut(BaseModel):
 
 class MealOut(BaseModel):
     slot: str
-    dish: str
+    dish: str | None = Field(description="Null in a cooking slot.")
     dish_id: int | None
+    cooking: bool = Field(
+        default=False,
+        description="A cooking slot: no dish yet, and its kcal and protein are the part of the "
+        "day it keeps. Fill it with plan_dish.",
+    )
     new: bool = Field(description="A dish from `dishes`, created when the plan is saved.")
     counted: bool = Field(
         description="False while the dish has ingredients Fitit could not pin down: it keeps "
@@ -385,9 +400,13 @@ def _days_text(weekdays: list[int]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def _week(meals: list[MealIn], dishes: list[NewDishIn]) -> dict[tuple[int, str], int | str]:
-    """Cada comida de la semana con su plato: un id tuyo o el nombre (plegado) de
-    un plato nuevo. Las cuatro comidas de los siete días, una vez cada una.
+Week = dict[tuple[int, str], int | str | None]
+
+
+def _week(meals: list[MealIn], dishes: list[NewDishIn]) -> Week:
+    """Cada comida de la semana con su plato: un id tuyo, el nombre (plegado) de
+    un plato nuevo o `None`, un hueco de cocina. Las cuatro comidas de los siete
+    días, una vez cada una.
 
     Lo que la pauta calla no lo rellena nadie: el generador elegiría platos de
     los que no se habló. Y dos platos para la misma comida no se resuelven
@@ -396,16 +415,17 @@ def _week(meals: list[MealIn], dishes: list[NewDishIn]) -> dict[tuple[int, str],
     new = {fold_exercise_name(d.name) for d in dishes}
     if len(new) < len(dishes):
         raise McpRefused("two new dishes have the same name; give each dish once")
-    week: dict[tuple[int, str], int | str] = {}
+    week: Week = {}
     twice: dict[str, list[int]] = defaultdict(list)
     for meal in meals:
-        if (meal.dish_id is None) == (meal.dish is None):
+        given = (meal.dish_id is not None) + (meal.dish is not None) + meal.cooking
+        if given != 1:
             raise McpRefused(
-                f"each meal needs dish_id (one of the user's dishes) or dish (the name of a "
-                f"new dish in dishes), not both; the {meal.slot} has "
-                + ("both" if meal.dish_id is not None else "neither")
+                "each meal needs one of dish_id (one of the user's dishes), dish (the name of a "
+                f"new dish in dishes) or cooking (a cooking slot); the {meal.slot} has "
+                + ("more than one" if given else "none")
             )
-        dish: int | str = meal.dish_id if meal.dish is None else fold_exercise_name(meal.dish)
+        dish = _meal_dish(meal)
         if isinstance(dish, str) and dish not in new:
             raise McpRefused(f'"{meal.dish}" is not one of the new dishes; add it to dishes')
         for weekday in {WEEKDAYS.index(w) for w in meal.weekdays or WEEKDAYS}:
@@ -423,6 +443,12 @@ def _week(meals: list[MealIn], dishes: list[NewDishIn]) -> dict[tuple[int, str],
                 "says every meal of every day"
             )
     return week
+
+
+def _meal_dish(meal: MealIn) -> int | str | None:
+    if meal.cooking:
+        return None
+    return meal.dish_id if meal.dish is None else fold_exercise_name(meal.dish)
 
 
 async def _my_dishes(session: AsyncSession, user_id: int, ids: set[int]) -> dict[int, Dish]:
@@ -543,7 +569,7 @@ class _Pauta:
         self.new: dict[str, _NewDish] = {}
         self.dishes: dict[int, Dish] = {}
         self.created: dict[str, Dish] = {}
-        self.week: dict[tuple[int, str], int | str] = {}
+        self.week: Week = {}
         self.pauta: Pauta | None = None
 
     async def build(self, meals: list[MealIn], dishes: list[NewDishIn]) -> None:
@@ -559,17 +585,19 @@ class _Pauta:
         self.pauta = Pauta(
             user_id=self.user_id,
             active_from=self.monday,
+            # Un plato nuevo a medio casar no entra: la vista previa reserva su
+            # comida aparte (`pending_meals`) y el guardado no llega hasta aquí.
             entries=[
                 PautaEntry(weekday=weekday, slot=slot, dish_id=self._dish_id(dish))
                 for (weekday, slot), dish in sorted(self.week.items())
-                if self._dish_id(dish) is not None
+                if dish is None or self._dish_id(dish) is not None
             ],
         )
         self.session.add(self.pauta)
         await self.session.flush()
 
-    def _dish_id(self, dish: int | str) -> int | None:
-        if isinstance(dish, int):
+    def _dish_id(self, dish: int | str | None) -> int | None:
+        if dish is None or isinstance(dish, int):
             return dish
         created = self.created.get(dish)
         return created.id if created else None
@@ -590,10 +618,15 @@ class _Pauta:
     ) -> list[DayOut]:
         """Cada día de la semana con sus comidas, sus gramos y lo que suman. Sin
         guardar (`saved`), un plato nuevo aún no tiene id."""
+        pending = self.pending_meals
         meals = await _meals_out(
-            self.session, self.user_id, filas, new_ids=self._new_ids(), saved=saved
+            self.session,
+            self.user_id,
+            [f for f in filas if (f.log_date.weekday(), f.slot) not in pending],
+            new_ids=self._new_ids(),
+            saved=saved,
         )
-        for weekday, slot in self.pending_meals:
+        for weekday, slot in pending:
             meals[self.monday + timedelta(days=weekday)][slot] = MealOut(
                 slot=slot,
                 dish=self.new[self.week[(weekday, slot)]].spec.name,
@@ -622,20 +655,21 @@ async def _meals_out(
     """Las comidas de esas filas del plan, por día y hueco, con sus gramos y lo
     que suman. Sin guardar (`saved`), un plato nuevo (`new_ids`) aún no tiene id."""
     por_fila = await nutrientes_de_filas(session, filas, user_id)
-    dishes = {
-        d.id: d
-        for d in await session.scalars(select(Dish).where(Dish.id.in_({f.dish_id for f in filas})))
-    }
+    ids = {f.dish_id for f in filas if f.dish_id is not None}
+    dishes = {d.id: d for d in await session.scalars(select(Dish).where(Dish.id.in_(ids)))}
     meals: dict[date, dict[str, MealOut]] = defaultdict(dict)
     for fila, (kcal, items, macros) in zip(filas, por_fila):
+        # Un hueco de cocina no tiene plato y cuenta con la parte que guarda.
+        dish = dishes.get(fila.dish_id)
         new = fila.dish_id in new_ids
         meals[fila.log_date][fila.slot] = MealOut(
             slot=fila.slot,
-            dish=dishes[fila.dish_id].name,
+            dish=dish.name if dish else None,
             dish_id=fila.dish_id if saved or not new else None,
+            cooking=dish is None,
             new=new,
             counted=True,
-            fixed=dishes[fila.dish_id].is_block,
+            fixed=bool(dish and dish.is_block),
             ingredients=[
                 IngredientOut(food_id=i.food_id, name=i.food_name, grams=round(i.grams, 1))
                 for i in items
@@ -792,6 +826,72 @@ async def _plan_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
     return _day(day, [meals[s] for s in SLOTS if s in meals], planned=True, target=target)
 
 
+# Lo que le falta a un ingrediente sin casar, dicho para que el chat lo arregle.
+_UNRESOLVED = {
+    "ambiguous": "is ambiguous",
+    "missing": "is not in Fitit (look it up and create it with create_food)",
+    "needs_amount": "needs its grams or pieces",
+}
+
+
+def _not_pinned_down(dish: NewDishIn, unresolved: list[Unresolved]) -> McpRefused:
+    lines = []
+    for u in unresolved:
+        line = f'"{u.text}" {_UNRESOLVED[u.status]}'
+        if u.candidates:
+            line += ": " + ", ".join(f"{c.name} (food_id {c.id})" for c in u.candidates)
+        lines.append(line)
+    return McpRefused(
+        f'nothing was planned and "{dish.name}" was not created; ' + "; ".join(lines)
+        + ". Ask the user, then plan it again with each ingredient's food_id"
+    )
+
+
+async def _meal_to_plan(
+    session: AsyncSession, user_id: int, today: date, day: date, slot: str
+) -> PlanEntry:
+    """La comida del plan que se va a cambiar. Lo pasado y lo ya contestado no
+    se replanifica: lo comido se corrige en el diario."""
+    meal = f"the {slot} of {day.isoformat()}"
+    if day < today:
+        raise McpRefused(
+            f"{meal} has already passed: what was eaten is corrected in the diary "
+            "(edit_entry), not in the plan"
+        )
+    fila = await session.scalar(
+        select(PlanEntry)
+        .join(Plan, Plan.id == PlanEntry.plan_id)
+        .where(Plan.user_id == user_id, PlanEntry.log_date == day, PlanEntry.slot == slot)
+    )
+    if fila is None:
+        raise McpRefused(f"nothing is planned for {meal}: save a plan first (save_plan)")
+    if fila.status is not None:
+        raise McpRefused(
+            f"{meal} has already been said ({fila.status}): what was eaten is corrected in "
+            "the diary (edit_entry), not in the plan"
+        )
+    return fila
+
+
+async def _dish_to_plan(
+    session: AsyncSession, user_id: int, slot: str, dish_id: int | None, new: NewDishIn | None
+) -> Dish:
+    """Uno de tus platos, o uno nuevo dado de alta aquí mismo como los de un plan
+    (`_create`). Con un ingrediente sin casar no se da de alta nada."""
+    if new is not None:
+        dish = (await _new_dishes(session, user_id, [new]))[fold_exercise_name(new.name)]
+        if dish.pending:
+            raise _not_pinned_down(new, dish.unresolved)
+        dish_id = (await _create(session, user_id, dish, {slot})).id
+    await _my_dishes(session, user_id, {dish_id})
+    return await session.scalar(
+        select(Dish)
+        .options(selectinload(Dish.ingredients))
+        .where(Dish.id == dish_id)
+        .execution_options(populate_existing=True)
+    )
+
+
 async def plan_dish(
     session: AsyncSession,
     user_id: int,
@@ -800,49 +900,41 @@ async def plan_dish(
     today: date,
     day: date,
     slot: str,
-    dish_id: int,
+    dish_id: int | None,
+    dish: NewDishIn | None = None,
 ) -> PlanDishOut:
-    """Pone uno de tus platos en una comida del plan que no ha pasado: lo mismo
-    que «Otros platos» (`poner_plato`). Cambia lo que el plan dice, no el
-    diario, y la comida sigue por confirmar. Lo pasado y lo ya contestado no se
-    replanifica: lo comido se corrige en el diario."""
+    """Pone un plato en una comida del plan que no ha pasado: lo mismo que
+    «Otros platos» (`poner_plato`), que en un hueco de cocina lo ajusta a la
+    parte que guarda. Cambia lo que el plan dice, no el diario, y la comida
+    sigue por confirmar. El plato es uno tuyo (`dish_id`) o uno nuevo (`dish`),
+    con sus ingredientes casados como en `preview_plan`."""
+    if (dish_id is None) == (dish is None):
+        raise McpRefused(
+            "give dish_id (one of the user's dishes) or dish (a new one with its "
+            "ingredients), just one"
+        )
 
     async def work(_operation: McpOperation) -> PlanDishOut:
-        meal = f"the {slot} of {day.isoformat()}"
-        if day < today:
-            raise McpRefused(
-                f"{meal} has already passed: what was eaten is corrected in the diary "
-                "(edit_entry), not in the plan"
-            )
-        fila = await session.scalar(
-            select(PlanEntry)
-            .join(Plan, Plan.id == PlanEntry.plan_id)
-            .where(Plan.user_id == user_id, PlanEntry.log_date == day, PlanEntry.slot == slot)
-        )
-        if fila is None:
-            raise McpRefused(f"nothing is planned for {meal}: save a plan first (save_plan)")
-        if fila.status is not None:
-            raise McpRefused(
-                f"{meal} has already been said ({fila.status}): what was eaten is corrected in "
-                "the diary (edit_entry), not in the plan"
-            )
-        await _my_dishes(session, user_id, {dish_id})
-        dish = await session.scalar(
-            select(Dish).options(selectinload(Dish.ingredients)).where(Dish.id == dish_id)
-        )
+        fila = await _meal_to_plan(session, user_id, today, day, slot)
+        chosen = await _dish_to_plan(session, user_id, slot, dish_id, dish)
         before = await _plan_day(session, user_id, day)
-        await poner_plato(session, user_id, fila, dish)
+        await poner_plato(session, user_id, fila, chosen)
         await session.flush()
         return PlanDishOut(
             date=day,
             slot=slot,
-            dish_id=dish.id,
-            dish=dish.name,
+            dish_id=chosen.id,
+            dish=chosen.name,
             before=before,
             after=await _plan_day(session, user_id, day),
         )
 
-    payload = {"day": day.isoformat(), "slot": slot, "dish_id": dish_id}
+    payload = {
+        "day": day.isoformat(),
+        "slot": slot,
+        "dish_id": dish_id,
+        "dish": dish.model_dump(mode="json") if dish else None,
+    }
     return await _once(
         session, user_id, client_id, "plan_dish", request_id, payload, work, PlanDishOut
     )

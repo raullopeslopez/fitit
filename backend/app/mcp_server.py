@@ -97,7 +97,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 9. When the user says their weight ("hoy 98,6"), log it with log_weight, in the same turn as any food. Answer with the trend it returns, not the single reading.
 10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
 11. When Fitit cannot do what the user wanted, leave a note with report_feedback.
-12. When the user wants a plan or a routine, act as their nutritionist. Read get_profile first, ask only what it does not tell you (schedule, what they do not eat, where they slip, what they like to cook) and keep what you learn with save_notes. Propose a plan built from what they already eat: one dish for every meal of every day, the same every week. Preview it with preview_plan, show it meal by meal with Fitit's grams and the day's total against the target, and save it with save_plan only after their yes. Call it their plan.
+12. When the user wants a plan or a routine, act as their nutritionist. Read get_profile first, ask only what it does not tell you (schedule, what they do not eat, where they slip, what they like to cook) and keep what you learn with save_notes. Propose a plan built from what they already eat: one dish for every meal of every day, the same every week, with cooking slots for what they like to cook (two by default: Saturday's cena and Sunday's comida), filled later with plan_dish when they say what they will make. Preview it with preview_plan, show it meal by meal with Fitit's grams and the day's total against the target, and save it with save_plan only after their yes. Call it their plan.
 """
 
 Day = Annotated[
@@ -612,7 +612,10 @@ def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
         and every day is added up. Build it from what the user already eats
         (get_profile). New dishes bring their ingredients by name, matched like
         log_food; an ambiguous or missing one comes back in `unresolved` and that
-        meal is not counted until you resolve it. Show the user the week, meal by
+        meal is not counted until you resolve it. A meal can be a cooking slot
+        (`cooking`) instead of a dish: it keeps its part of the day for what the
+        user likes to cook, and plan_dish fills it later. Propose two by default,
+        Saturday's cena and Sunday's comida. Show the user the week, meal by
         meal with its grams, and the day's total against the target, then wait
         for their OK before save_plan. Saves nothing.
         """
@@ -669,16 +672,29 @@ def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
         request_id: RequestId,
         day: Annotated[date, Field(description="The food day (YYYY-MM-DD): today or later.")],
         slot: MealSlot,
-        dish_id: Annotated[int, Field(description="One of the user's dishes (get_profile).")],
+        dish_id: Annotated[
+            int | None, Field(description="One of the user's dishes (get_profile).")
+        ] = None,
+        dish: Annotated[
+            mcp_plan.NewDishIn | None,
+            Field(
+                description="Instead of dish_id, a new dish: its name and its ingredients by "
+                "name, matched like log_food. It is created and planned at once; with an "
+                "ingredient Fitit cannot pin down, nothing is done and you are told its "
+                "candidates. `fixed` for a dish cooked for pleasure that keeps its grams."
+            ),
+        ] = None,
     ) -> mcp_plan.PlanDishOut:
-        """Put one of the user's dishes in a planned meal that has not happened yet.
+        """Put a dish in a planned meal that has not happened yet.
 
-        To change tomorrow's dish, or any meal of the plan from today on. It
-        changes what the plan says, not the diary: the meal stays to be
-        confirmed. A meal that has passed or was already answered keeps its
-        dish: what was eaten is corrected with edit_entry. Announce it and do
-        it, like edit_entry: the answer has the day before and after. To undo,
-        plan the previous dish again.
+        To fill a cooking slot, change tomorrow's dish, or any meal of the plan
+        from today on. In a cooking slot a dish is scaled to the part of the day
+        the slot keeps; a fixed one keeps its grams and the rest of that day's
+        unanswered meals make room. It changes what the plan says, not the
+        diary: the meal stays to be confirmed. A meal that has passed or was
+        already answered keeps its dish: what was eaten is corrected with
+        edit_entry. Announce it and do it, like edit_entry: the answer has the
+        day before and after. To undo, plan the previous dish again.
         """
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
@@ -691,4 +707,5 @@ def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
                 day,
                 slot,
                 dish_id,
+                dish,
             )

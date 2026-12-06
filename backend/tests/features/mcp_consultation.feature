@@ -281,6 +281,16 @@ Feature: The first consultation and the plan, from the chat (MCP)
     When the chat saves, with my confirmation, a plan with one of my dishes for every meal of every day but a cooking slot for the cena of Saturday
     Then the cena of 2026-12-12 is planned as a cooking slot of 580 kcal, give or take 2%
     And the cena of 2026-12-12 has no dish
+    And the plan in my profile has a cooking slot for the cena of Saturday
+
+  # Un hueco sin plato no tiene nada que apuntar en el diario: la app no enseña
+  # «Hecho» hasta que lleva uno, y si se lo piden igual lo rechaza.
+  Scenario: A cooking slot without a dish cannot be confirmed
+    Given today is Saturday 2026-12-12
+    And this week follows a plan with a cooking slot for the cena of Saturday
+    When I confirm the cena of 2026-12-12 in the app
+    Then the app answers that the cooking slot needs a dish first
+    And nothing was written in the food diary
 
   # Lo que cocinas por gusto es lo que es: el ajustador no le baja los fideos al
   # ramen. Cuadran el día las otras comidas, que sí escalan (dieta-planificada.md
