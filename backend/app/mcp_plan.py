@@ -30,6 +30,7 @@ from .routers.plan_import import _plato_de
 from .routers.plans import (
     Semana,
     _objetivos,
+    lista_de_la_semana,
     nutrientes_de_filas,
     planificar_desde,
     poner_plato,
@@ -937,4 +938,83 @@ async def plan_dish(
     }
     return await _once(
         session, user_id, client_id, "plan_dish", request_id, payload, work, PlanDishOut
+    )
+
+
+# --- La lista de la compra --------------------------------------------------------
+
+
+class ShoppingItem(BaseModel):
+    food_id: int
+    name: str
+    brand: str | None
+    grams: float = Field(description="Grams to buy for the week, bone or peel included.")
+    packages: int | None = Field(
+        description="Whole packages to buy, when Fitit knows the pack size; null: sold by weight."
+    )
+    package_grams: float | None
+    aisle: str
+
+
+class ShoppingList(BaseModel):
+    week_start: date
+    planned: bool
+    note: str | None = None
+    items: list[ShoppingItem]
+
+
+async def _week_to_buy(session: AsyncSession, user_id: int, today: date) -> date:
+    """La semana que se va a comprar: la que viene si ya tiene plan —el domingo se
+    compra para el lunes—; si no, la que está en curso si lo tiene; y si ninguna,
+    la que viene, que es la que habría que planificar."""
+    this_monday = today - timedelta(days=today.weekday())
+    coming = this_monday + timedelta(days=7)
+    planned = set(
+        await session.scalars(
+            select(Plan.week_start).where(
+                Plan.user_id == user_id, Plan.week_start.in_((this_monday, coming))
+            )
+        )
+    )
+    if coming not in planned and this_monday in planned:
+        return this_monday
+    return coming
+
+
+async def shopping_list(
+    session: AsyncSession, user_id: int, today: date, week: date | None
+) -> ShoppingList:
+    """La lista de la app, tal cual: la misma función que `GET /plans/{semana}/shopping`.
+    Sólo lee; mandarla a Taski es de la app."""
+    week_start = (
+        week - timedelta(days=week.weekday())
+        if week is not None
+        else await _week_to_buy(session, user_id, today)
+    )
+    por_pasillo = await lista_de_la_semana(session, user_id, week_start)
+    if por_pasillo is None:
+        # Sin plan no hay lista: no es «no hace falta nada», y el chat lo dice.
+        return ShoppingList(
+            week_start=week_start,
+            planned=False,
+            note=f"There is no plan for the week of {week_start.isoformat()}: "
+            "no shopping list can come from it.",
+            items=[],
+        )
+    return ShoppingList(
+        week_start=week_start,
+        planned=True,
+        items=[
+            ShoppingItem(
+                food_id=a.food_id,
+                name=a.name,
+                brand=a.brand,
+                grams=a.grams,
+                packages=a.packs,
+                package_grams=a.package_grams,
+                aisle=aisle,
+            )
+            for aisle, articulos in por_pasillo.items()
+            for a in articulos
+        ],
     )

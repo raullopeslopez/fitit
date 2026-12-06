@@ -21,11 +21,13 @@ from app.models import (
     Day,
     Dish,
     ExternalIdentity,
+    Food,
     LogEntry,
     Pauta,
     PautaEntry,
     Plan,
     PlanEntry,
+    ShoppingRun,
     User,
 )
 from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixtures
@@ -1134,3 +1136,101 @@ def then_profile_cooking(chat, slot, weekday):
     meal = next(m for m in meals if m["weekday"] == weekday.lower() and m["slot"] == slot)
     assert meal["cooking"] is True and meal["dish"] is None and meal["dish_id"] is None, meal
     assert not any(m["cooking"] for m in meals if m is not meal)
+
+
+# --- The shopping list ----------------------------------------------------------
+
+
+@given(P('a food of mine "{name:Q}" from "{brand:Q}", sold in packs of {grams:d} g'))
+def given_packed_food(chat, name, brand, grams):
+    resp = chat.web.post("/api/foods", json={"name": name, "brand": brand, "kcal_100g": 110})
+    assert resp.status_code == 201, resp.text
+    chat.foods[name] = resp.json()
+
+    # El envase no se teclea en la app: lo trae Open Food Facts con el código.
+    async def put(session):
+        (await session.get(Food, chat.foods[name]["id"])).package_grams = grams
+
+    chat.db(put)
+
+
+@given(P('the week of {monday} has {grams:d} g of "{food:Q}" planned for the {slot:w} of every day'))
+def given_week_of(chat, monday, grams, food, slot):
+    dish = make_dish(chat, f"Plato de {food}", food=chat.foods[food], grams=grams)
+    start = date.fromisoformat(monday)
+
+    async def add(session):
+        session.add(
+            Plan(
+                user_id=chat.user_id,
+                week_start=start,
+                seed=0,
+                entries=[
+                    PlanEntry(
+                        log_date=start + timedelta(days=d),
+                        slot=slot,
+                        dish_id=dish["id"],
+                        grams_json=f"[{grams}]",
+                    )
+                    for d in range(7)
+                ],
+            )
+        )
+
+    chat.db(add)
+
+
+@when(P("the chat reads the shopping list for the week of {monday}"))
+def when_shopping_list(chat, monday):
+    chat.call("get_shopping_list", week=monday)
+
+
+@when("the chat reads the shopping list without saying the week")
+def when_shopping_list_default(chat):
+    chat.call("get_shopping_list")
+
+
+@then(P("the chat's list is the app's list for the week of {monday}"))
+def then_same_as_app(chat, monday):
+    resp = chat.web.get(f"/api/plans/{monday}/shopping")
+    assert resp.status_code == 200, resp.text
+    app = [
+        (aisle["name"], i["food_id"], i["name"], i["brand"], i["grams"], i["packs"])
+        for aisle in resp.json()["aisles"]
+        for i in aisle["items"]
+    ]
+    answer = chat.content()
+    assert answer["planned"] is True
+    assert [
+        (i["aisle"], i["food_id"], i["name"], i["brand"], i["grams"], i["packages"])
+        for i in answer["items"]
+    ] == app
+
+
+@then(P('the list has "{name:Q}" from "{brand:Q}": {grams:d} g in {packs:d} packs, in the aisle "{aisle:Q}"'))
+def then_list_item(chat, name, brand, grams, packs, aisle):
+    items = {i["name"]: i for i in chat.content()["items"]}
+    item = items[name]
+    assert (item["brand"], item["grams"], item["packages"], item["aisle"]) == (brand, grams, packs, aisle)
+
+
+@then("nothing was sent to Taski")
+def then_nothing_sent(chat):
+    assert _count(chat, ShoppingRun) == 0
+
+
+@then(P("the list is for the week of {monday}"))
+def then_list_week(chat, monday):
+    answer = chat.content()
+    assert answer["week_start"] == monday
+    assert answer["planned"] is True
+    assert answer["items"]
+
+
+@then(P("the chat is told there is no plan for the week of {monday}"))
+def then_no_plan(chat, monday):
+    answer = chat.content()
+    assert answer["week_start"] == monday
+    assert answer["planned"] is False
+    assert answer["items"] == []
+    assert "no plan" in answer["note"] and monday in answer["note"]
