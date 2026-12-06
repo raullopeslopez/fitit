@@ -343,6 +343,7 @@ async def add_food(
         fiber_100g=payload.fiber_100g,
         refuse_pct=payload.refuse_pct,
         kcal_basis=payload.kcal_basis,
+        package_grams=payload.package_grams,
         needs_review=from_chat and not reviewed,
         source_note=source_note,
         source_kind=source_kind,

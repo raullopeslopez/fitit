@@ -1242,7 +1242,7 @@ def then_create_instructions(chat):
 
 
 def _create(chat, name, kcal, source, *, brand=None, protein=None, fat=None, carbs=None,
-            piece=None, request_id=None, confirmed=False):
+            piece=None, request_id=None, confirmed=False, package=None):
     args = {
         "request_id": request_id or uuid.uuid4().hex,
         "name": name,
@@ -1260,6 +1260,7 @@ def _create(chat, name, kcal, source, *, brand=None, protein=None, fat=None, car
         ("fat_100g", fat),
         ("carbs_100g", carbs),
         ("piece_grams", piece),
+        ("package_grams", package),
     ):
         if value is not None:
             args[key] = value
@@ -1852,8 +1853,10 @@ def then_not_a_barcode(chat):
     assert "barcode" in chat.error()
 
 
-def _create_by_barcode(chat, name, ean, kcal=None, source=None, confirmed=False):
+def _create_by_barcode(chat, name, ean, kcal=None, source=None, confirmed=False, package=None):
     args = {"request_id": uuid.uuid4().hex, "name": name, "barcode": ean}
+    if package is not None:
+        args["package_grams"] = package
     if kcal is not None:
         args["kcal_100g"] = kcal
     if source is not None:
@@ -2109,3 +2112,47 @@ def then_day_ago_unknown(chat, days, status):
 @then(P('the chat is told "{why:Q}"'))
 def then_told(chat, why):
     assert why in chat.error()
+
+# --- El envase ------------------------------------------------------------------
+
+
+def _package(text):
+    """«500 g» → 500.0; «unknown» → None."""
+    return None if text == "unknown" else float(text.removesuffix(" g"))
+
+
+@given(P('Open Food Facts says "{ean:Q}" comes in "{quantity:Q}"'))
+def given_off_quantity(off, ean, quantity):
+    off["known"][ean]["product"]["quantity"] = quantity
+
+
+@when(
+    P(
+        'the chat creates "{name:Q}" with {kcal:g} kcal per 100 g from "{source:Q}", '
+        "in packages of {grams:g} g"
+    )
+)
+def when_create_with_package(chat, name, kcal, source, grams):
+    _create(chat, name, kcal, source, confirmed=True, package=grams)
+
+
+@when(P('the chat creates "{name:Q}" with barcode "{ean:Q}", in packages of {grams:g} g'))
+def when_create_by_barcode_with_package(chat, off, name, ean, grams):
+    _create_by_barcode(chat, name, ean, package=grams)
+
+
+@then(P("the chat is told the package is {package}"))
+def then_chat_package(chat, package):
+    assert chat.content()["package_grams"] == _package(package)
+
+
+@then(P('in the app "{name:Q}" is sold in packages of {package}'))
+def then_app_package(chat, name, package):
+    # La app aún no enseña el envase de un alimento; lo lee la lista de la
+    # compra, así que se mira en la base.
+    food_id = _app_food(chat, name)["id"]
+
+    async def read(session):
+        return await session.scalar(select(Food.package_grams).where(Food.id == food_id))
+
+    assert chat.db(read) == _package(package)
