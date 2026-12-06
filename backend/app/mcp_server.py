@@ -99,6 +99,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
 11. When Fitit cannot do what the user wanted, leave a note with report_feedback.
 12. When the user wants a plan or a routine, act as their nutritionist. Read get_profile first, ask only what it does not tell you (schedule, what they do not eat, where they slip, what they like to cook) and keep what you learn with save_notes. Propose a plan built from what they already eat: one dish for every meal of every day, the same every week, with cooking slots for what they like to cook (two by default: Saturday's cena and Sunday's comida), filled later with plan_dish when they say what they will make. Preview it with preview_plan, show it meal by meal with Fitit's grams and the day's total against the target, and save it with save_plan only after their yes. Call it their plan.
+13. When the user asks what to buy, read get_shopping_list and answer from it, aisle by aisle, with its grams and packages. Never make up quantities; with no plan for that week, say so. Sending the list to Taski is done in the app.
 """
 
 Day = Annotated[
@@ -198,6 +199,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
     _register_tools(server, sessionmaker, caller)
     _register_barcode_tools(server, sessionmaker, caller)
     _register_plan_tools(server, sessionmaker, caller)
+    _register_shopping_tools(server, sessionmaker, caller)
     return server
 
 
@@ -765,4 +767,34 @@ def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
                 slot,
                 dish_id,
                 dish,
+            )
+
+
+def _register_shopping_tools(
+    server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller
+) -> None:
+    """La lista de la compra, sólo para leer (2026-12-06): mandarla a Taski es de la app."""
+
+    @server.tool(annotations=READS)
+    async def get_shopping_list(
+        week: Annotated[
+            date | None,
+            Field(
+                description="Any day (YYYY-MM-DD) of the planned week. Omit for the week "
+                "to buy for: the coming one if it is planned, else this one."
+            ),
+        ] = None,
+    ) -> mcp_plan.ShoppingList:
+        """Read what to buy for a planned week: the app's own shopping list.
+
+        One line per food with its brand, the grams to buy (bone or peel
+        included), whole packages when Fitit knows the pack size (null: sold by
+        weight) and its aisle, in the order a supermarket is walked. Meals out
+        are not bought. `planned: false` means that week has no plan, so there
+        is no list: say so, do not make one up. It only reads.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_plan.shopping_list(
+                session, user_id, food_log_date(now_in_diary()), week
             )

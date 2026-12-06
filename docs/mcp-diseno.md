@@ -45,7 +45,7 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 | Comida | `get_day(fecha)`, `search_foods(texto)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food` (§8) |
 | Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
 | Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
-| Planificar | `get_profile()`, `preview_plan(...)` (§9) | `save_notes(...)`, `save_plan(...)`: se acepta en el chat, no en la app (§9) |
+| Planificar | `get_profile()`, `preview_plan(...)`, `get_shopping_list(semana)` (§9) | `save_notes(...)`, `save_plan(...)`: se acepta en el chat, no en la app (§9) |
 | Contexto | `get_profile()`: objetivos y reglas | — |
 | Mejora | — | `report_feedback(...)`, ver §5 |
 
@@ -319,6 +319,7 @@ hablando de pauta, porque eso es lo que trae el PDF.
 | `preview_plan` (lee) | El plan propuesto con las cantidades de Fitit, día a día, sin guardar nada |
 | `save_plan` (escribe) | Guarda los platos nuevos y el plan, con el «vale» del usuario |
 | `plan_dish` (escribe) | Pone un plato en una comida que aún no ha pasado: rellena un hueco de cocina o cambia el plato de mañana |
+| `get_shopping_list` (lee) | La lista de la compra de la app para una semana planificada (sin semana: la que viene si tiene plan, si no la actual), con marca, gramos, envases y pasillo. Sin plan lo dice. Mandarla a Taski sigue siendo de la app (2026-12-06) |
 
 **Decisiones:**
 
