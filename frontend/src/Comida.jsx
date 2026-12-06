@@ -26,7 +26,7 @@ import {
   weighLeftoverBone,
 } from './api.js'
 import ObjetivoLinea from './ObjetivoLinea.jsx'
-import { PlanEnComida, lunesDe, planDelDia } from './Plan.jsx'
+import { PlanEnComida, lunesDe, nombrePlato, planDelDia } from './Plan.jsx'
 import SinDecir, { notaSinDecir } from './SinDecir.jsx'
 import { fueraDelPlan } from './Plan.jsx'
 import { Ahora, DiaCerrado, HUECOS_HOY, PuntosCuidados, SinPlan, dicha } from './HoyComida.jsx'
@@ -316,7 +316,9 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
   const hechas = conPlan.filter((slot) => dicha(planHoy[slot], railDe(slot)))
   const siguiente = isToday && day ? (conPlan.find((slot) => !hechas.includes(slot)) ?? null) : null
   const cerrado = isToday && day && hayPlan && hechas.length === conPlan.length
-  const manana = planDelDia(plan, shiftDay(dayIso, 1))[HUECOS_HOY[0]]?.dish_name ?? null
+  // Un hueco de cocina no es con qué se empieza: sin plato, la frase se calla.
+  const primera = planDelDia(plan, shiftDay(dayIso, 1))[HUECOS_HOY[0]]
+  const manana = primera && !primera.cooking ? primera.dish_name : null
 
   return (
     <div className="comida">
@@ -435,7 +437,7 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
                     />
                   ) : null
                 }
-                previsto={rail.key && planHoy[rail.key] ? planHoy[rail.key].dish_name : null}
+                previsto={rail.key && planHoy[rail.key] ? nombrePlato(planHoy[rail.key]) : null}
                 hecha={Boolean(rail.key && ['done', 'out'].includes(planHoy[rail.key]?.status))}
                 planComido={
                   rail.key && planHoy[rail.key] ? (
@@ -518,7 +520,7 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
           }
           block={labelBlock}
           onBlocked={setLabelBlock}
-          previsto={isToday && adding.slot ? (planHoy[adding.slot]?.dish_name ?? null) : null}
+          previsto={isToday && adding.slot && planHoy[adding.slot] ? nombrePlato(planHoy[adding.slot]) : null}
           queryInicial={adding.q ?? ''}
           onFrase={
             voiceOn
