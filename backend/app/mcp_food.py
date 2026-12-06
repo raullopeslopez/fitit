@@ -19,16 +19,17 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import defer, selectinload
 
 from . import openfoodfacts
 from .dish_draft import candidate_foods
 from .models import (
     BodyWeight,
     Food,
+    FoodAlias,
     LogEntry,
     McpFeedback,
     McpOperation,
@@ -49,7 +50,14 @@ from .routers.food_log import (
     remove_entry,
 )
 from .routers.targets import read_target
-from .routers.foods import add_food, known_barcode, search_foods
+from .routers.foods import (
+    CANDIDATE_LIMIT,
+    _rank,
+    _sin_repetidos,
+    add_food,
+    known_barcode,
+    search_foods,
+)
 from .serialization import to_food_out
 from .schemas import MAX_KG, MIN_KG, FoodIn, MealSlot, PortionIn
 from .weight import tendencia
@@ -58,6 +66,7 @@ from .voice import SUPERMERCADO, UNIDAD, Heard, choose_food, line_amount
 
 ToolName = Literal[
     "get_day",
+    "get_days",
     "search_foods",
     "find_barcode",
     "preview_food",
@@ -85,6 +94,9 @@ MAX_ITEMS = 20
 # Contar el día a toro pasado es lo normal; una semana atrás basta, y un día
 # que no ha llegado no se apunta.
 MAX_DAYS_BACK = 7
+# Leer varios días de una vez: un mes cabe, y es lo más que se mira de golpe
+# («¿cómo voy este mes?»). Más que eso se rechaza entero, no se recorta.
+MAX_RANGE_DAYS = 31
 # La cadena dicha, por su marca blanca: «de Mercadona» es Hacendado. Una marca
 # que no está aquí se busca tal cual.
 CHAIN_BRANDS = {
@@ -136,6 +148,12 @@ class DayOut(BaseModel):
     unknown: dict[str, int]
     target_kcal: float | None
     remaining_kcal: float | None
+
+
+class DaysOut(BaseModel):
+    """Varios días alimentarios seguidos, el más antiguo primero, cada uno como get_day."""
+
+    days: list[DayOut]
 
 
 class Portion(BaseModel):
@@ -388,9 +406,69 @@ async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
     )
 
 
-async def find_foods(session: AsyncSession, user_id: int, text: str) -> FoodsFound:
-    found = await search_foods(q=text, user_id=user_id, session=session)
+async def read_days(
+    session: AsyncSession, user_id: int, first: date, last: date, today: date
+) -> DaysOut:
+    """Cada día como `read_day`, uno a uno: un total desconocido sigue siendo
+    `null`, nunca cero, y no se suma nada entre días. Un rango que no se puede
+    leer entero se rechaza: recortarlo daría por leído lo que no se leyó."""
+    if last > today:
+        raise McpRefused(
+            f"{last.isoformat()} has not come yet: to_day goes up to today ({today.isoformat()})."
+        )
+    if first > last:
+        raise McpRefused("from_day must not be after to_day.")
+    span = (last - first).days + 1
+    if span > MAX_RANGE_DAYS:
+        raise McpRefused(
+            f"get_days reads at most {MAX_RANGE_DAYS} days at once ({span} asked). "
+            "Ask for a shorter range, or several."
+        )
+    days = [await read_day(session, user_id, first + timedelta(days=i)) for i in range(span)]
+    return DaysOut(days=days)
+
+
+async def find_foods(
+    session: AsyncSession, user_id: int, text: str | None, brand: str | None = None
+) -> FoodsFound:
+    """La búsqueda de la app; con marca, sólo esa marca (decidido el 2026-12-06).
+
+    La marca se entiende como al apuntar (`_brand_terms`: «Mercadona» es
+    Hacendado) y filtra: si no hay nada de esa marca no sale otra. Con sólo la
+    marca lista lo de esa marca, lo tuyo primero. Sin texto ni marca no hay nada
+    que buscar: la caja vacía de la app enseña tu estantería, pero al chat eso
+    no le contesta ninguna pregunta.
+    """
+    text = (text or "").strip()
+    if brand and brand.strip():
+        found = await _search_brand(session, user_id, text, _brand_terms(brand))
+    elif text:
+        found = await search_foods(q=text, user_id=user_id, session=session)
+    else:
+        raise McpRefused("Give a text to search for, a brand, or both.")
     return FoodsFound(foods=[_found(f) for f in found[:SEARCH_RESULTS]])
+
+
+async def _search_brand(session: AsyncSession, user_id: int, text: str, terms: tuple[str, ...]):
+    """`search_foods` acotada a una marca. Misma consulta (sin micronutrientes,
+    con su tope de candidatos), mismo orden (`_rank`) y mismo quitar repetidos;
+    lo único nuevo es el filtro de marca, que también abre el catálogo cuando
+    no hay texto."""
+    needle = fold_exercise_name(text)
+    stmt = (
+        select(Food)
+        .options(selectinload(Food.portions), defer(Food.nutrients_json))
+        .where(visible_foods(user_id), or_(*(Food.brand_folded.contains(t) for t in terms)))
+    )
+    if needle:
+        aliases = select(FoodAlias.food_id).where(FoodAlias.alias_folded.contains(needle))
+        stmt = stmt.where(or_(Food.name_folded.contains(needle), Food.id.in_(aliases)))
+    stmt = stmt.order_by(Food.user_id.is_(None), func.length(Food.name_folded))
+    rows = list((await session.scalars(stmt.limit(CANDIDATE_LIMIT))).unique())
+    if needle:
+        # Sin los aciertos por alias: quedan detrás de los de nombre igualmente.
+        rows.sort(key=lambda f: _rank(f, needle, set()))
+    return [to_food_out(f, user_id) for f in _sin_repetidos(rows)]
 
 
 def _found(f) -> FoundFood:

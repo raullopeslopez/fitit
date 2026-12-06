@@ -401,10 +401,10 @@ def when_list_tools(chat):
     chat.result = chat.rpc("tools/list", {})
 
 
-@then("get_day, search_foods and preview_food are marked read-only")
+@then("get_day, get_days, search_foods and preview_food are marked read-only")
 def then_read_only(chat):
     tools = {t["name"]: t for t in chat.result["tools"]}
-    for name in ("get_day", "search_foods", "preview_food"):
+    for name in ("get_day", "get_days", "search_foods", "preview_food"):
         assert tools[name]["annotations"]["readOnlyHint"] is True
 
 
@@ -1994,3 +1994,118 @@ def then_need_kind(chat):
 @then("the chat is told calorie-counting sites are not a source")
 def then_no_aggregator(chat):
     assert "calorie-counting" in chat.error()
+
+
+# --- Buscar por marca, y una semana de una vez ----------------------------------------
+
+
+@then("Fitit tells it to filter search_foods by brand and to read a week with get_days")
+def then_brand_days_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "get_days" in instructions
+    assert "search_foods" in instructions and "brand" in instructions
+
+
+@given(P('a catalogue food "{name:Q}" from "{brand:Q}"'))
+def given_catalogue_branded(chat, name, brand):
+    async def add(session):
+        session.add(
+            Food(
+                user_id=None,
+                name=name,
+                name_folded=fold_exercise_name(name),
+                brand=brand,
+                brand_folded=fold_exercise_name(brand),
+                source="off",
+                source_ref=f"ean-{name}",
+                kcal_100g=46,
+            )
+        )
+
+    chat.db(add)
+
+
+@when(P('the chat searches foods for "{text:Q}" of the brand "{brand:Q}"'))
+def when_search_brand(chat, text, brand):
+    chat.call("search_foods", text=text, brand=brand)
+
+
+@when(P('the chat searches foods of the brand "{brand:Q}"'))
+def when_search_brand_only(chat, brand):
+    chat.call("search_foods", brand=brand)
+
+
+@when("the chat searches foods with neither text nor brand")
+def when_search_nothing(chat):
+    chat.call("search_foods")
+
+
+@then(P('it finds {count:d} food, from "{brand:Q}"'))
+@then(P('it finds {count:d} foods, from "{brand:Q}"'))
+def then_finds_brand(chat, count, brand):
+    foods = chat.content()["foods"]
+    assert len(foods) == count
+    assert {f["brand"] for f in foods} == {brand}
+
+
+@then(P("it finds {count:d} foods"))
+def then_finds(chat, count):
+    assert len(chat.content()["foods"]) == count
+
+
+@then("the chat is told to give a text or a brand")
+def then_text_or_brand(chat):
+    error = chat.error()
+    assert "text" in error and "brand" in error
+
+
+def _days_ago(days: int) -> str:
+    return (today() - timedelta(days=days)).isoformat()
+
+
+@when(P("the chat reads from {first:d} days ago to today"))
+def when_read_range_today(chat, first):
+    chat.call("get_days", from_day=_days_ago(first), to_day=_days_ago(0))
+
+
+@when(P("the chat reads from {first:d} days ago to {last:d} days ago"))
+def when_read_range(chat, first, last):
+    chat.call("get_days", from_day=_days_ago(first), to_day=_days_ago(last))
+
+
+@when(P("the chat reads from {first:d} days ago"))
+def when_read_from(chat, first):
+    chat.call("get_days", from_day=_days_ago(first))
+
+
+@then(P("it gets {count:d} days, oldest first"))
+def then_days(chat, count):
+    days = [d["date"] for d in chat.content()["days"]]
+    assert len(days) == count
+    assert days == sorted(days)
+    assert days[-1] == today().isoformat()
+
+
+def _day_ago(chat, days: int) -> dict:
+    (day,) = [d for d in chat.content()["days"] if d["date"] == _days_ago(days)]
+    return day
+
+
+@then(P('the day {days:d} days ago totals {kcal:g} kcal, status "{status:Q}"'))
+def then_day_ago_totals(chat, days, kcal, status):
+    day = _day_ago(chat, days)
+    assert day["totals"]["kcal"] == pytest.approx(kcal)
+    assert day["status"] == status
+
+
+@then(P('the day {days:d} days ago has unknown kcal, not zero, status "{status:Q}"'))
+def then_day_ago_unknown(chat, days, status):
+    day = _day_ago(chat, days)
+    assert day["totals"]["kcal"] is None
+    assert day["unknown"]["kcal"] == 1
+    assert day["status"] == status
+
+
+@then(P('the chat is told "{why:Q}"'))
+def then_told(chat, why):
+    assert why in chat.error()

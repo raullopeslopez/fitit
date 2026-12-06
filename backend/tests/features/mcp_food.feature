@@ -64,7 +64,7 @@ Feature: Food from any AI chat (MCP)
 
   Scenario: Every tool says whether it reads or writes
     When the chat lists the tools
-    Then get_day, search_foods and preview_food are marked read-only
+    Then get_day, get_days, search_foods and preview_food are marked read-only
     And log_food, edit_entry, create_food, log_weight and report_feedback are marked as writing, undo_entries as destructive
 
   # --- Writing is granted per client -----------------------------------------
@@ -847,3 +847,72 @@ Feature: Food from any AI chat (MCP)
   Scenario: A food I create in the app says nothing about its kind of source
     Given a food "Leche" with 49 kcal per 100 g
     Then in the app "Leche" came from no kind of source
+
+  # --- Searching by brand, and a week in one call --------------------------------
+  # Decidido el 2026-12-06. «¿Qué tengo de Hacendado?», «¿cómo voy esta semana?»:
+  # dos lecturas que antes costaban una búsqueda a ciegas o siete get_day. La marca
+  # se entiende como al apuntar («de Mercadona» es Hacendado) y filtra, no ordena:
+  # una marca que no está no se cambia por otra. Con sólo la marca se puede buscar
+  # (lista lo de esa marca, lo tuyo primero); sin texto ni marca no hay búsqueda.
+  # get_days lee como get_day, día a día —un total desconocido sigue sin ser cero—,
+  # hasta 31 días por llamada y nunca un día que no ha llegado. Fuera de eso se
+  # rechaza entero en vez de recortarlo: un mes a medias pasaría por el mes.
+
+  Scenario: On connecting, the chat learns to filter by brand and to read several days at once
+    When the chat connects
+    Then Fitit tells it to filter search_foods by brand and to read a week with get_days
+
+  Scenario: A search with a brand keeps only that brand, and says it
+    Given catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat searches foods for "queso fresco" of the brand "Pastoret"
+    Then it finds 1 food, from "Pastoret"
+
+  Scenario: A supermarket stands for its own brand when searching too
+    Given catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat searches foods for "queso fresco" of the brand "Mercadona"
+    Then it finds 1 food, from "Hacendado"
+
+  Scenario: A brand alone lists that brand's foods
+    Given catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    And a catalogue food "Leche semidesnatada" from "Hacendado"
+    When the chat searches foods of the brand "Mercadona"
+    Then it finds 2 foods, from "Hacendado"
+
+  Scenario: A brand not on record finds nothing, not another brand
+    Given catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat searches foods for "queso fresco" of the brand "Danone"
+    Then it finds 0 foods
+
+  Scenario: A search needs a text or a brand
+    When the chat searches foods with neither text nor brand
+    Then the chat is told to give a text or a brand
+
+  Scenario: Several days come in one call, each with its entries and totals
+    Given a food "Leche" with 49 kcal per 100 g
+    And a food "Piquillos de mi madre" with no kcal on record
+    And I logged 100 g of "Leche" 2 days ago in the app
+    And I logged 150 g of "Piquillos de mi madre" 1 days ago in the app
+    And I logged 200 g of "Leche" today in the app
+    When the chat reads from 2 days ago to today
+    Then it gets 3 days, oldest first
+    And the day 2 days ago totals 49 kcal, status "complete"
+    And the day 1 days ago has unknown kcal, not zero, status "incomplete"
+    And the day 0 days ago totals 98 kcal, status "complete"
+
+  Scenario: Without an end, the range runs to today
+    When the chat reads from 6 days ago
+    Then it gets 7 days, oldest first
+
+  Scenario: A month fits in one call
+    When the chat reads from 30 days ago to today
+    Then it gets 31 days, oldest first
+
+  Scenario Outline: A range Fitit cannot read is refused, not cut
+    When the chat reads from <from> days ago to <to> days ago
+    Then the chat is told "<why>"
+
+    Examples:
+      | from | to | why                       |
+      | 31   | 0  | at most 31 days           |
+      | 1    | -1 | has not come yet          |
+      | 1    | 2  | must not be after to_day  |
