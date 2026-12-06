@@ -45,7 +45,7 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 | Comida | `get_day(fecha)`, `search_foods(texto)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food` (§8) |
 | Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
 | Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
-| Planificar | `get_plan(semana)`, `get_pantry()` | `draft_plan(...)`: queda en borrador y se confirma en la app |
+| Planificar | `get_profile()`, `preview_pauta(...)` (§9) | `save_notes(...)`, `save_pauta(...)`: se acepta en el chat, no en la app (§9) |
 | Contexto | `get_profile()`: objetivos y reglas | — |
 | Mejora | — | `report_feedback(...)`, ver §5 |
 
@@ -285,3 +285,79 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
 - **Quitar la franja.** `edit_entry` con `clear_meal_slot` deja una entrada sin comida
   asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
   en la primera nota de producción.
+
+## 9. La primera consulta y la pauta
+
+Decidido el 2026-12-06. Spec: `backend/tests/features/mcp_consultation.feature`.
+
+**Por qué.** El plan de la app está construido entero y no se usó: de 140 comidas
+planificadas en cinco semanas se contestaron 2, y no hay plan desde octubre. Los 17
+platos que generó Groq no se han apuntado ni una vez. No falló la idea de un plan —la
+rutina es lo que sostiene la adherencia y lo que evita los deslices de improvisar—,
+falló que el plan dejaba todo el trabajo al usuario: montar platos, generar la semana,
+abrir la app para confirmar cada comida. Lo que sí revivió el registro fue hablar: cero
+días apuntados en noviembre, y vuelta en cuanto existió el chat.
+
+El modelo es un nutricionista: una primera consulta en la que pregunta, una ficha con
+lo que aprende, una pauta, una charla corta cada día y una revisión cada semana. Esta
+sección es la consulta y la pauta; la charla diaria y la revisión del domingo van en
+sus propios specs. El chat que piensa lo paga el usuario en su suscripción: Fitit no
+llama a ningún modelo para esto.
+
+**Herramientas nuevas** (13 en total):
+
+| Herramienta | Qué hace |
+|---|---|
+| `get_profile` (lee) | Objetivos, días en que entrenas, lo que sueles comer en cada comida, tus platos, la pauta vigente y la ficha |
+| `save_notes` (escribe) | Guarda la ficha entera, sustituyendo la anterior |
+| `preview_pauta` (lee) | La pauta propuesta con las cantidades de Fitit, día a día, sin guardar nada |
+| `save_pauta` (escribe) | Guarda los platos nuevos y la pauta, con el «vale» del usuario |
+
+**Decisiones:**
+
+- **La pauta es un menú fijo por día y comida, no una lista de opciones.** Es el
+  modelo que ya existe (`Pauta`, el del PDF), y es lo que pide la rutina: no hay que
+  decidir nada en cada comida. Además, «hoy todo según la pauta» tiene que tener un
+  solo significado para la charla de la noche. Cambiar un plato un día concreto es de
+  esa charla, no de la pauta.
+- **Lo que comes de verdad es la materia prima.** `get_profile` da, por comida, lo que
+  más se repite en tu diario de las últimas 8 semanas, con su cantidad habitual y en
+  cuántos días se basa. Sin diario lo dice, no lo adivina. Una costumbre de
+  entrenamiento es un día de la semana entrenado al menos dos de las últimas cuatro.
+- **El modelo dice qué; Fitit dice cuánto.** Los platos llevan proporciones y el
+  ajustador pone los gramos contra tu objetivo, como en una pauta del PDF. Los
+  ingredientes de un plato nuevo se dicen por su nombre y Fitit los casa como en
+  `log_food`; lo que no casa vuelve como `ambiguous` o `missing` y ese plato no suma.
+  Más hidrato el día de entreno no se escribe: el plan ya lo mueve tras el primer set.
+- **El «vale» se da en el chat, y sin él no hay pauta.** Es el mismo motivo que movió
+  la revisión de los alimentos al chat (§8): la app no se abre. A diferencia de un
+  alimento no hay pauta provisional, porque una pauta que nadie aceptó no es un plan.
+  Guardar exige `user_confirmed` y cada ingrediente por el `food_id` que dio la vista
+  previa, así lo anunciado y lo guardado no pueden diferir. Es todo o nada.
+- **Empieza mañana.** Lo pasado no se replanifica y hoy ya ha empezado. Guardada en
+  domingo, es la semana siguiente entera. Si esta semana no tenía plan, los días hasta
+  hoy se quedan sin él, en vez de ganar un plan que no existía cuando se vivieron.
+- **Una comida que la pauta no dice la elige el generador**, como con el PDF, y la
+  vista previa lo avisa. Un hueco lleva un plato: dos en el mismo hueco se rechazan
+  diciendo cuál, en vez de quedarse con el primero en silencio como hace el PDF.
+- **La ficha** es texto libre de hasta 2000 caracteres: horarios, lo que no comes,
+  dónde fallas. Vive en Fitit para que cualquier chat, o una tarea programada, te
+  conozca sin volver a preguntar. Se manda entera cada vez (no crece sin fin), lo que
+  sobra se rechaza y no se recorta, y Fitit no calcula con ella.
+- **Sigue en la app** (§4 no cambia): los objetivos y las reglas. La consulta los lee.
+  Quitar una comida del día («no meriendo») tampoco entra: el plan reparte el día en
+  cuatro y cambiar eso es otra decisión.
+
+**Toques.** Hoy, tener un plan es montar platos (o importar un PDF), generar la semana y
+confirmar cada comida en la app. Con la consulta, 0 toques: una conversación de unos
+15 minutos una vez y un «vale».
+
+**Queda fuera, para los specs siguientes:**
+
+- **La charla de la noche:** `get_day` con lo planificado del día, y apuntar «según la
+  pauta» con los gramos que el plan congeló.
+- **La revisión del domingo:** balance de la semana, ajustar la pauta y planificar la
+  semana siguiente. Hasta que exista, sólo la primera semana de una pauta queda
+  planificada por el chat.
+- **Comprobar que la tarea programada del chat** puede usar el conector sola. De eso
+  depende que la charla y la revisión las empiece el chat.
