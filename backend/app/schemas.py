@@ -420,6 +420,11 @@ class FoodIn(BaseModel):
     # la compra hable en envases. `null` es «no se sabe»: se compra al peso.
     # El tope es el de `openfoodfacts.PACKAGE_MAX_GRAMS`.
     package_grams: float | None = Field(default=None, gt=0, le=25_000)
+    # De dónde salen las cifras (2026-12-06). Desde la app sólo caben dos:
+    # `off`, la ficha de Open Food Facts que trajo el escáner, y `label`, lo que
+    # se revisó en «Revisa la lectura». `brand` y `supermarket` las trae un chat
+    # y no un formulario, así que aquí son un 422. Tecleado a mano: `null`.
+    source_kind: Literal["off", "label"] | None = None
 
     @field_validator("brand")
     @classmethod

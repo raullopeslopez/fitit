@@ -57,3 +57,9 @@ Feature: Read a packaged product's label off a photo
     When I photograph a label
     Then the form still comes back filled in
     And it warns that 61 declared kcal do not match the 83 the macros make
+
+  # 2026-12-06: lo que se guarda desde «Revisa la lectura» dice que sus cifras
+  # salen de la etiqueta (`source_kind = 'label'`).
+  Scenario: A food saved from the label says its figures are the label's
+    When I save "Yogur natural" with figures that came from "label"
+    Then "Yogur natural" says its figures came from "label"
