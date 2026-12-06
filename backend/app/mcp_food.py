@@ -1001,6 +1001,26 @@ async def _weigh_pieces(session, user_id: int, entry: LogEntry, pieces: float) -
 # --- Dar de alta ----------------------------------------------------------------
 
 
+SourceKind = Literal["label", "brand", "supermarket"]
+
+# Los agregadores de calorías: cifras que alguien copió de algún sitio, sin decir
+# de cuál, y que el chat encuentra antes que la web de la marca. Valen más las del
+# producto (2026-12-06). No es una lista completa: es la que aparece.
+AGGREGATORS = (
+    "fatsecret.",
+    "myfitnesspal.",
+    "nutritionix.",
+    "cronometer.",
+    "yazio.",
+    "lose it",
+    "loseit.",
+    "fddb.",
+    "calorieking.",
+    "nutritionvalue.",
+    "carbmanager.",
+)
+
+
 class NewFood(BaseModel):
     """Un alimento que Fitit no tiene: por su código de barras, o con las cifras
     por 100 g y de dónde salen."""
@@ -1015,6 +1035,9 @@ class NewFood(BaseModel):
     fiber_100g: float | None = Field(default=None, ge=0, le=100)
     piece_grams: float | None = Field(default=None, gt=0, le=5000)
     source: str | None = Field(default=None, min_length=1, max_length=300)
+    # Qué clase de fuente es: la etiqueta, la web de la marca o la del súper.
+    # Con código y ficha de OFF lo pone Fitit ('off').
+    source_kind: SourceKind | None = None
     # El chat enseñó las cifras y su fuente y el usuario dijo que sí: ya está
     # revisado y entra como cualquier alimento tuyo (docs/mcp-diseno.md §8).
     user_confirmed: bool = False
@@ -1055,10 +1078,12 @@ async def create(
     async def work(operation: McpOperation) -> CreatedFood:
         figures = {k: getattr(new, k) for k in FIGURES}
         brand, source, reviewed = new.brand, new.source, new.user_confirmed
+        kind = new.source_kind
         if code is not None:
             off = await _from_barcode(session, user_id, code, new)
             if off is not None:
                 figures, brand, source, reviewed = off
+                kind = "off"
 
         same = await session.scalar(
             select(Food)
@@ -1082,6 +1107,7 @@ async def create(
             user_id,
             payload,
             source_note=source,
+            source_kind=kind,
             mcp_operation_id=operation.id,
             reviewed=reviewed,
         )
@@ -1124,6 +1150,17 @@ def _check_figures(new: NewFood, code: str | None) -> None:
         return
     if new.kcal_100g is None or new.source is None:
         raise McpRefused(_needs_figures(code))
+    if new.source_kind is None:
+        raise McpRefused(
+            'say what kind of source the figures come from in source_kind: "label" (the '
+            'product label), "brand" (the brand\'s website) or "supermarket" (the '
+            "supermarket's website)"
+        )
+    if any(site in new.source.lower() for site in AGGREGATORS):
+        raise McpRefused(
+            "calorie-counting sites are not a source: take the figures from the barcode "
+            "(find_barcode), the product label or the brand's or supermarket's website"
+        )
     mismatch = kcal_disagreement(
         new.kcal_100g, new.protein_100g, new.fat_100g, new.carbs_100g, new.fiber_100g
     )

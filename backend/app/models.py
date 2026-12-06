@@ -304,6 +304,12 @@ class Food(Base):
     # De dónde salen las cifras de un alimento que trajo un chat: la URL o
     # «etiqueta del envase». Sin ella no se da de alta (docs/mcp-diseno.md §8).
     source_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Qué clase de fuente es `source_note`: 'off' (Open Food Facts por el
+    # código), 'label' (la etiqueta del envase), 'brand' (la web de la marca) o
+    # 'supermarket' (la del súper). Valen más las cifras del producto que las que
+    # se encuentran sobre él (2026-12-06). Nulo: nadie lo dijo — lo tecleado en la
+    # app y el catálogo, que ya lleva su origen en `source`.
+    source_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # La llamada MCP que lo dio de alta: qué chat fue.
     mcp_operation_id: Mapped[int | None] = mapped_column(
         ForeignKey("mcp_operations.id", ondelete="SET NULL"), nullable=True
