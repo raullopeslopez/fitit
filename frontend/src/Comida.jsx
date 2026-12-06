@@ -1,4 +1,4 @@
-import { cloneElement, useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { cloneElement, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { BandaEntreno, useEntrenoDeHoy } from './HoyEntreno.jsx'
 import Rueda from './Rueda.jsx'
@@ -1492,6 +1492,7 @@ function AddFood({
   }, [slot, isToday])
   const [query, setQuery] = useState(queryInicial)
   const [results, setResults] = useState([])
+  const gemelos = useMemo(() => gemelosDe(results), [results])
   // Si la búsqueda que corresponde a lo que hay escrito ya ha contestado. Sin
   // esto, los ~180 ms de rebote más lo que tarde la red se pintan iguales que
   // «no hay nada»: lista vacía y una oferta de crear el alimento debajo, que
@@ -1965,6 +1966,14 @@ function AddFood({
                       <span className="food-result-meta">
                         {food.brand ? `${food.brand} · ` : ''}
                         {origen(food)}
+                        {gemelos.has(food.id) && (
+                          <>
+                            {' · '}
+                            <span className="food-result-kcal">
+                              {formatMacro(food.kcal_100g)} kcal
+                            </span>
+                          </>
+                        )}
                       </span>
                     </span>
                     <span className="food-result-protein">
@@ -2342,6 +2351,17 @@ function Escalada({ reason, slot, busy, onShoot, onType, onCancel }) {
 // «tu comida» —una receta guardada— todavía no existe: no hay tabla ni endpoint
 // que la sostenga, así que no se nombra. Inventar la etiqueta antes que el dato
 // sería prometer en pantalla algo que no se puede cumplir.
+// Los resultados que comparten nombre y marca con otro de la lista. Son
+// productos distintos —el catálogo trae recetas diferentes con el mismo nombre,
+// 179 contra 134 kcal— y en la fila eran idénticos: sus kcal por 100 g los
+// separan siempre. Sólo se dicen cuando hacen falta (2026-12-06).
+export function gemelosDe(foods) {
+  const clave = (f) => `${f.name.trim().toLowerCase()}\u0000${(f.brand ?? '').trim().toLowerCase()}`
+  const cuantos = new Map()
+  for (const f of foods) cuantos.set(clave(f), (cuantos.get(clave(f)) ?? 0) + 1)
+  return new Set(foods.filter((f) => cuantos.get(clave(f)) > 1).map((f) => f.id))
+}
+
 function origen(food) {
   return food.is_mine ? 'tuyo' : 'base pública'
 }
