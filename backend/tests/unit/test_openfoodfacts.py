@@ -133,3 +133,46 @@ def test_a_real_barcode_is_recognised(code):
 @pytest.mark.parametrize("code", ["", "841012", "pollo", "8410-12875", "841012875012123"])
 def test_something_that_is_not_a_barcode_is_not(code):
     assert not looks_like_a_barcode(code)
+
+
+def _serve(status_code, body):
+    """`fetch` contra un OFF de mentira: la misma llamada, sin red."""
+    import httpx
+
+    real = httpx.AsyncClient
+
+    def client(**kwargs):
+        transport = httpx.MockTransport(lambda request: httpx.Response(status_code, json=body))
+        return real(transport=transport, **kwargs)
+
+    return client
+
+
+def test_a_code_off_does_not_know_answers_404_and_is_unknown_not_offline(monkeypatch):
+    # OFF contesta a un código que no tiene con un 404 *y* su cuerpo de siempre
+    # (status 0). Tratarlo como un fallo de red decía «sin conexión» de un
+    # producto que simplemente no existe — visto el 2026-12-06 contra OFF real.
+    import asyncio
+
+    import httpx
+
+    from app.openfoodfacts import fetch
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", _serve(404, {"status": 0, "status_verbose": "product not found"})
+    )
+    payload = asyncio.run(fetch("8480000999999"))
+    with pytest.raises(NotFound):
+        read_product("8480000999999", payload)
+
+
+def test_a_server_error_is_still_unreachable(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    from app.openfoodfacts import Unreachable, fetch
+
+    monkeypatch.setattr(httpx, "AsyncClient", _serve(503, {}))
+    with pytest.raises(Unreachable):
+        asyncio.run(fetch("8480000999999"))
