@@ -5103,6 +5103,12 @@ button.set-chip:active:not(:disabled) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Las kcal que separan dos productos con el mismo nombre y marca. En tinta y
+   no en --muted: son la cifra por la que se elige, y una desconocida se escribe
+   «—» con la tinta de una cifra (CLAUDE.md, «NULL no es 0»). */
+.food-result-kcal {
+  color: var(--text);
+}
 .food-result-protein {
   font-family: var(--font-mono);
   font-size: 0.85rem;

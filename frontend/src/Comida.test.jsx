@@ -1565,6 +1565,51 @@ describe('Comida', () => {
       expect(metas[1]).toBe('base pública')
     })
 
+    describe('dos productos con el mismo nombre y marca', () => {
+      // 2026-12-06: el catálogo trae recetas distintas con el mismo nombre
+      // (179 contra 134 kcal). Idénticas en la fila, no había forma de elegir;
+      // las kcal por 100 g las separan siempre, y sólo se dicen cuando hacen falta.
+      const A = { ...CIQUAL, id: 910, name: 'Pollo con almendras', brand: 'Hacendado', kcal_100g: 179 }
+      const B = { ...CIQUAL, id: 911, name: 'Pollo con almendras', brand: 'Hacendado', kcal_100g: 134 }
+
+      async function buscarPollo() {
+        render(<Comida abiertas />)
+        await userEvent.click(await screen.findByRole('button', { name: 'Añadir a desayuno' }))
+        await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pollo')
+        await screen.findAllByText('Pollo con almendras')
+      }
+
+      it('llevan sus kcal en la línea de procedencia', async () => {
+        api.searchFoods.mockResolvedValue([A, B])
+        await buscarPollo()
+        const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
+        expect(metas.slice(0, 2)).toEqual([
+          'Hacendado · base pública · 179 kcal',
+          'Hacendado · base pública · 134 kcal',
+        ])
+      })
+
+      it('unas kcal desconocidas se dicen con raya, no con cero', async () => {
+        api.searchFoods.mockResolvedValue([A, { ...B, kcal_100g: null }])
+        await buscarPollo()
+        const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
+        expect(metas[1]).toBe('Hacendado · base pública · — kcal')
+      })
+
+      it('el mismo nombre de otra marca no es un gemelo', async () => {
+        api.searchFoods.mockResolvedValue([A, { ...B, brand: 'Eroski' }])
+        await buscarPollo()
+        const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
+        expect(metas.slice(0, 2)).toEqual(['Hacendado · base pública', 'Eroski · base pública'])
+      })
+    })
+
+    it('un nombre que no se repite no lleva kcal', async () => {
+      api.searchFoods.mockResolvedValue([MIO, CIQUAL])
+      await buscar()
+      expect(document.querySelector('.food-result-kcal')).toBeNull()
+    })
+
     it('cada resultado lleva su proteína, que es lo que la pantalla persigue', async () => {
       api.searchFoods.mockResolvedValue([MIO, CIQUAL])
       await buscar()
