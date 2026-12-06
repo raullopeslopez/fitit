@@ -128,6 +128,29 @@ describe('lo planificado, dentro de su comida', () => {
     })
   })
 
+  // Un hueco de cocina (fase 3b de la consulta): una comida sin plato que
+  // guarda su parte del día. No hay plato que dar por comido.
+  describe('un hueco de cocina', () => {
+    const HUECO = entrada({ id: 2, slot: 'cena', dish_id: null, dish_name: '', grams: [], kcal: 580, cooking: true })
+
+    it('se nombra así, con la parte del día que guarda, y no ofrece «Lo comí»', () => {
+      pintar({ entrada: HUECO })
+      expect(screen.getByText('Hueco de cocina')).toBeInTheDocument()
+      expect(screen.getByText('580 kcal')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Lo comí' })).not.toBeInTheDocument()
+      for (const name of ['Lo cambié', 'Fuera', 'Me lo salté', 'No sé']) {
+        expect(screen.getByRole('button', { name })).toBeInTheDocument()
+      }
+    })
+
+    it('en la fila de la comida no pinta el botón de comido', () => {
+      const { container } = render(
+        <PlanEnComida entrada={HUECO} hoy={LUNES} compacto circulo onChanged={vi.fn()} platos={[]} />,
+      )
+      expect(container).toBeEmptyDOMElement()
+    })
+  })
+
   it('dice qué toca y lo que suma', () => {
     pintar()
     expect(screen.getByText('Planificado')).toBeInTheDocument()

@@ -414,7 +414,8 @@ def then_read_only(chat):
 )
 def then_writing(chat):
     tools = {t["name"]: t["annotations"] for t in chat.result["tools"]}
-    assert set(tools) == {
+    # Las de la consulta y la pauta las comprueba mcp_consultation.feature.
+    assert set(tools) >= {
         "get_day",
         "search_foods",
         "preview_food",

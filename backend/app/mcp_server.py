@@ -37,7 +37,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from . import mcp_food
+from . import mcp_food, mcp_plan
 from .mcp_food import (
     CreatedFood,
     DayOut,
@@ -97,6 +97,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 9. When the user says their weight ("hoy 98,6"), log it with log_weight, in the same turn as any food. Answer with the trend it returns, not the single reading.
 10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
 11. When Fitit cannot do what the user wanted, leave a note with report_feedback.
+12. When the user wants a plan or a routine, act as their nutritionist. Read get_profile first, ask only what it does not tell you (schedule, what they do not eat, where they slip, what they like to cook) and keep what you learn with save_notes. Propose a plan built from what they already eat: one dish for every meal of every day, the same every week, with cooking slots for what they like to cook (two by default: Saturday's cena and Sunday's comida), filled later with plan_dish when they say what they will make. Preview it with preview_plan, show it meal by meal with Fitit's grams and the day's total against the target, and save it with save_plan only after their yes. Call it their plan.
 """
 
 Day = Annotated[
@@ -192,7 +193,9 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
         ),
     )
 
-    _register_tools(server, sessionmaker, Caller(issuer))
+    caller = Caller(issuer)
+    _register_tools(server, sessionmaker, caller)
+    _register_plan_tools(server, sessionmaker, caller)
     return server
 
 
@@ -537,3 +540,172 @@ def route_mcp(site, mcp_app):
             await site(scope, receive, send)
 
     return app
+
+
+def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
+    """La primera consulta y el plan: el chat como nutricionista (docs/mcp-diseno.md §9)."""
+
+    @server.tool(annotations=READS)
+    async def get_profile() -> mcp_plan.Profile:
+        """Read what a nutritionist would want in front of them before a consultation.
+
+        The user's targets (null when not set, never zero), the weekdays they
+        usually train, what they usually eat at each meal over the last 8 weeks
+        (with the usual grams and on how many days; empty without a diary: do not
+        guess habits), their dishes, the plan in force and your notes about them.
+        Read it before proposing a plan: build it from what they already eat.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_plan.read_profile(session, user_id, food_log_date(now_in_diary()))
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def save_notes(
+        request_id: RequestId,
+        notes: Annotated[
+            str,
+            Field(
+                description=f"All your notes about the user, at most {mcp_plan.MAX_NOTES} "
+                "characters: schedule, what they do not eat, where they slip, what they like "
+                "to cook. They replace the previous notes, so send them whole."
+            ),
+        ],
+    ) -> mcp_plan.NotesOut:
+        """Keep your notes about the user in Fitit, so any chat knows them without asking again.
+
+        Like a nutritionist's file: what you learn in the consultation. Send the
+        whole text each time; it replaces the notes. Tell the user what you noted.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_plan.save_notes(session, user_id, client_id, request_id, notes)
+
+    Meals = Annotated[
+        list[mcp_plan.MealIn],
+        Field(
+            max_length=60,
+            description="Which dish goes in each meal: every meal (desayuno, comida, snack, "
+            "cena) of every day, once. A meal without weekdays is every day.",
+        ),
+    ]
+    NewDishes = Annotated[
+        list[mcp_plan.NewDishIn],
+        Field(
+            default_factory=list,
+            max_length=20,
+            description="Dishes the user does not have yet, with their ingredients for one "
+            "serving. A name the user already has is that dish.",
+        ),
+    ]
+
+    @server.tool(annotations=READS)
+    async def preview_plan(meals: Meals, dishes: NewDishes) -> mcp_plan.PlanPreview:
+        """Show the week a plan would give, with Fitit's amounts, before saving it.
+
+        A plan is the user's fixed menu: one dish for each meal of each weekday,
+        the same every week until there is a new one. You say what to eat; Fitit
+        says how much: each dish is scaled to its meal's part of the day's target,
+        and every day is added up. Build it from what the user already eats
+        (get_profile). New dishes bring their ingredients by name, matched like
+        log_food; an ambiguous or missing one comes back in `unresolved` and that
+        meal is not counted until you resolve it. A meal can be a cooking slot
+        (`cooking`) instead of a dish: it keeps its part of the day for what the
+        user likes to cook, and plan_dish fills it later. Propose two by default,
+        Saturday's cena and Sunday's comida. Show the user the week, meal by
+        meal with its grams, and the day's total against the target, then wait
+        for their OK before save_plan. Saves nothing.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_plan.preview_plan(
+                session, user_id, food_log_date(now_in_diary()), meals, dishes
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def save_plan(
+        request_id: RequestId,
+        meals: Meals,
+        dishes: NewDishes,
+        user_confirmed: Annotated[
+            bool,
+            Field(
+                description="True only when the user saw the preview with Fitit's amounts and "
+                "said yes. Without it nothing is saved."
+            ),
+        ] = False,
+    ) -> mcp_plan.PlanSaved:
+        """Save the plan the user accepted, and schedule the days ahead with it.
+
+        Send the same meals as the preview, with every ingredient of a new dish
+        by the food_id the preview returned. It starts tomorrow: today and the
+        days before keep what they had, and a plan saved on Sunday schedules the
+        whole next week. It is the plan in force from then on, and the new
+        dishes become the user's. Tell the user what is planned for tomorrow.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_plan.save_plan(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                food_log_date(now_in_diary()),
+                meals,
+                dishes,
+                user_confirmed,
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def plan_dish(
+        request_id: RequestId,
+        day: Annotated[date, Field(description="The food day (YYYY-MM-DD): today or later.")],
+        slot: MealSlot,
+        dish_id: Annotated[
+            int | None, Field(description="One of the user's dishes (get_profile).")
+        ] = None,
+        dish: Annotated[
+            mcp_plan.NewDishIn | None,
+            Field(
+                description="Instead of dish_id, a new dish: its name and its ingredients by "
+                "name, matched like log_food. It is created and planned at once; with an "
+                "ingredient Fitit cannot pin down, nothing is done and you are told its "
+                "candidates. `fixed` for a dish cooked for pleasure that keeps its grams."
+            ),
+        ] = None,
+    ) -> mcp_plan.PlanDishOut:
+        """Put a dish in a planned meal that has not happened yet.
+
+        To fill a cooking slot, change tomorrow's dish, or any meal of the plan
+        from today on. In a cooking slot a dish is scaled to the part of the day
+        the slot keeps; a fixed one keeps its grams and the rest of that day's
+        unanswered meals make room. It changes what the plan says, not the
+        diary: the meal stays to be confirmed. A meal that has passed or was
+        already answered keeps its dish: what was eaten is corrected with
+        edit_entry. Announce it and do it, like edit_entry: the answer has the
+        day before and after. To undo, plan the previous dish again.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_plan.plan_dish(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                food_log_date(now_in_diary()),
+                day,
+                slot,
+                dish_id,
+                dish,
+            )

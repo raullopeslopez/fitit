@@ -258,7 +258,7 @@ describe('la pantalla Plan', () => {
       await waitFor(() => expect(generatePlan).toHaveBeenCalledWith(VIENE, null))
       expect(generatePlan).toHaveBeenCalledWith(ESTA, null)
       expect(
-        await screen.findByText('Pauta guardada. Esta semana y la que viene ya siguen el plan.'),
+        await screen.findByText('Plan guardado. Esta semana y la que viene ya lo siguen.'),
       ).toBeInTheDocument()
     })
 
@@ -300,7 +300,7 @@ describe('la pantalla Plan', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Guardar' }))
       expect(
         await screen.findByText(
-          'Pauta guardada. Esta semana ya tiene comidas confirmadas: el plan se aplica desde la que viene.',
+          'Plan guardado. Esta semana ya tiene comidas confirmadas: se aplica desde la que viene.',
         ),
       ).toBeInTheDocument()
       expect(generatePlan).not.toHaveBeenCalledWith(ESTA, null)

@@ -78,6 +78,12 @@ class User(Base):
     goal_weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     plan_started_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     plan_start_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # La ficha: lo que un chat apunta de ti en la primera consulta —horarios, lo
+    # que no comes, dónde fallas—. Vive aquí y no en la memoria de un chat para
+    # que cualquiera te conozca sin volver a preguntar (docs/mcp-diseno.md §9).
+    # Texto libre: Fitit la guarda y la devuelve, no calcula con ella. `NULL` es
+    # que no hay ficha.
+    profile_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     # El día de la semana en que la app pregunta «¿apuntaste todo?» (`weekday()`
     # de Python: lunes 0 … domingo 6). NOT NULL a propósito: no es un dato del
     # cuerpo que pueda faltar, es una preferencia con valor por defecto.
@@ -771,9 +777,14 @@ class PlanEntry(Base):
     plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), index=True)
     log_date: Mapped[date] = mapped_column(Date)
     slot: Mapped[str] = mapped_column(String(16))
-    # Sin `ondelete`: un plato no se borra en esta app, se corrige.
-    dish_id: Mapped[int] = mapped_column(ForeignKey("dishes.id"))
+    # Sin `ondelete`: un plato no se borra en esta app, se corrige. NULL es un
+    # hueco de cocina sin rellenar.
+    dish_id: Mapped[int | None] = mapped_column(ForeignKey("dishes.id"), nullable=True)
     grams_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # La parte del día que guarda un hueco de cocina (`{"kcal": …, "protein": …}`),
+    # congelada como los gramos: es lo que cuenta mientras no tiene plato y a lo
+    # que se ajusta el plato que lo rellena. NULL en una comida que nació con plato.
+    reserved_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 'done' | 'swapped' | 'skipped' | NULL.
     status: Mapped[str | None] = mapped_column(String(12), nullable=True)
     log_entry_id: Mapped[int | None] = mapped_column(
@@ -827,7 +838,9 @@ class PautaEntry(Base):
     weekday: Mapped[int] = mapped_column(Integer)
     slot: Mapped[str] = mapped_column(String(16))
     # Sin `ondelete`: un plato no se borra en esta app, se corrige.
-    dish_id: Mapped[int] = mapped_column(ForeignKey("dishes.id"))
+    # NULL es un hueco de cocina: la comida guarda su parte del día y el plato
+    # se decide más tarde, hablando (docs/mcp-diseno.md §9).
+    dish_id: Mapped[int | None] = mapped_column(ForeignKey("dishes.id"), nullable=True)
 
     pauta: Mapped["Pauta"] = relationship(back_populates="entries")
 

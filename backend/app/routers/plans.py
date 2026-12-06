@@ -44,6 +44,8 @@ from ..models import (
 )
 from ..nutrition import NUTRIENTS, Ajustable, calcular_nutrientes, dump_nutrients, food_log_date, macros_de_plato
 from ..nutrition import gramos_de_fraccion, hidrato_del_entreno, medida_de_pieza
+from ..nutrition import repartir_por_hueco
+from ..planner import Plan as PlanPropuesto
 from ..planner import (
     HUECOS,
     PlanImposible,
@@ -338,6 +340,8 @@ async def _historial(session: AsyncSession, user_id: int, inicio: date) -> dict[
     ).all()
     ultimo: dict[int, date] = {}
     for dish_id, fecha in filas:
+        if dish_id is None:  # un hueco de cocina sin rellenar
+            continue
         if dish_id not in ultimo or fecha > ultimo[dish_id]:
             ultimo[dish_id] = fecha
     return ultimo
@@ -365,9 +369,20 @@ async def _congelado(
     distinción que en el diario — lo que el plan dijo no se vuelve a derivar de
     un plato que puede haber cambiado desde entonces.
     """
-    ids = {fila.dish_id for fila in plan.entries}
-    if not ids:
-        return {}, {}, {}
+    por_fila = await nutrientes_de_filas(session, plan.entries, plan.user_id)
+    kcal = {fila.id: fila_kcal for fila, (fila_kcal, _, _) in zip(plan.entries, por_fila)}
+    items = {fila.id: fila_items for fila, (_, fila_items, _) in zip(plan.entries, por_fila)}
+    macros = {fila.id: fila_macros for fila, (_, _, fila_macros) in zip(plan.entries, por_fila)}
+    return kcal, items, macros
+
+
+async def nutrientes_de_filas(
+    session: AsyncSession, filas, user_id: int
+) -> list[tuple[float | None, list[PlanItemOut], dict | None]]:
+    """`_congelado` fila a fila, en el orden de `filas`: sus kcal, qué lleva y sus
+    macros. Las filas no necesitan estar guardadas —la vista previa de una
+    pauta (`mcp_plan`) cuenta así las que no va a guardar—."""
+    ids = {fila.dish_id for fila in filas if fila.dish_id is not None}
     dishes = {
         dish.id: dish
         for dish in (
@@ -385,29 +400,41 @@ async def _congelado(
             )
         ).scalars().all()
     }
-    kcal: dict[int, float | None] = {}
-    items: dict[int, list[PlanItemOut]] = {}
-    macros: dict[int, dict | None] = {}
-    for fila in plan.entries:
+    out: list[tuple[float | None, list[PlanItemOut], dict | None]] = []
+    for fila in filas:
+        if fila.dish_id is None:
+            # Un hueco de cocina cuenta la parte del día que guarda: es lo que
+            # el plan espera que comas ahí. Lo que esa parte no dice, no se sabe.
+            parte = json.loads(fila.reserved_json) if fila.reserved_json else {}
+            out.append((parte.get("kcal"), [], parte or None))
+            continue
         dish = dishes.get(fila.dish_id)
         gramos = json.loads(fila.grams_json) if fila.grams_json else []
         if dish is None or not gramos:
-            kcal[fila.id] = None
-            items[fila.id] = []
-            macros[fila.id] = None
+            out.append((None, [], None))
             continue
         pares = [
             (foods[i.food_id], g)
             for i, g in zip(dish.ingredients, gramos)
             if i.food_id in foods and g > 0
         ]
-        macros[fila.id] = macros_de_plato(pares)[0] if pares else None
-        kcal[fila.id] = macros[fila.id].get("kcal") if macros[fila.id] else None
-        items[fila.id] = [
-            PlanItemOut(food_name=food.name, grams=g, measure=_en_piezas(food, g, plan.user_id))
-            for food, g in pares
-        ]
-    return kcal, items, macros
+        macros = macros_de_plato(pares)[0] if pares else None
+        out.append(
+            (
+                macros.get("kcal") if macros else None,
+                [
+                    PlanItemOut(
+                        food_id=food.id,
+                        food_name=food.name,
+                        grams=g,
+                        measure=_en_piezas(food, g, user_id),
+                    )
+                    for food, g in pares
+                ],
+                macros,
+            )
+        )
+    return out
 
 
 def _en_piezas(food: Food, gramos: float, user_id: int) -> str | None:
@@ -461,6 +488,151 @@ async def _pauta_vigente(session: AsyncSession, user_id: int, week_start: date) 
     ).scalar_one_or_none()
 
 
+@dataclass(frozen=True)
+class Semana:
+    """Lo que el generador propone para una semana, con lo que hace falta para
+    guardarlo: la pauta que mandó, el repertorio con el que volver a la receta
+    y los objetivos de cada día."""
+
+    dias: list[date]
+    pauta: Pauta | None
+    repertorio: Repertorio
+    seed: int
+    propuesta: PlanPropuesto
+    objetivos: dict[date, dict]
+    # La parte del día de cada comida reservada, por el id (negativo) con el
+    # que la ve el generador.
+    reservas: dict[int, dict]
+
+    def filas(self, desde: date | None = None) -> list[PlanEntry]:
+        """Las filas del plan, desde `desde` si se da. Una comida reservada es
+        un hueco de cocina: sin plato, con la parte del día que guarda."""
+        return [
+            self._fila(entrada)
+            for entrada in self.propuesta.entradas
+            if desde is None or entrada.fecha >= desde
+        ]
+
+    def _fila(self, entrada) -> PlanEntry:
+        if entrada.dish_id < 0:
+            parte = {k: round(v, 1) for k, v in self.reservas[entrada.dish_id].items()}
+            return PlanEntry(
+                log_date=entrada.fecha,
+                slot=entrada.slot,
+                dish_id=None,
+                reserved_json=json.dumps(parte),
+            )
+        return PlanEntry(
+            log_date=entrada.fecha,
+            slot=entrada.slot,
+            dish_id=entrada.dish_id,
+            # Los gramos de **todos** los ingredientes, no sólo de los que se
+            # movieron: el plan congela lo que dijo, y reconstruirlo mañana
+            # desde la receta daría otra cifra porque el objetivo se mueve con
+            # el peso.
+            grams_json=json.dumps(self.repertorio.completos(entrada.dish_id, entrada.gramos)),
+        )
+
+
+async def proponer_semana(
+    session: AsyncSession,
+    user_id: int,
+    week_start: date,
+    seed: int | None = None,
+    reservados: frozenset[tuple[int, str]] = frozenset(),
+) -> Semana:
+    """La semana que saldría hoy con la pauta vigente. No escribe nada.
+
+    Una comida de la pauta sin plato es un hueco de cocina: guarda su parte
+    del día y el resto del día se ajusta como si esa parte ya estuviera comida.
+    `reservados` añade otras comidas (`(día de la semana, hueco)`) que se
+    tratan igual: lo que el chat aún no ha podido casar. Las reservadas vuelven
+    con `dish_id` negativo. Levanta `PlanImposible`.
+    """
+    dias = _semana(week_start)
+    pauta = await _pauta_vigente(session, user_id, week_start)
+    entradas = pauta.entries if pauta else []
+    fijados = {(e.weekday, e.slot): e.dish_id for e in entradas if e.dish_id is not None}
+    reservados = reservados | {(e.weekday, e.slot) for e in entradas if e.dish_id is None}
+    repertorio = await _candidatos(
+        session,
+        user_id,
+        frozenset(fijados.values()),
+        frozenset(await alimentos_en_casa(session, user_id)),
+    )
+    if not repertorio.candidatos and not reservados:
+        raise PlanImposible(None, "no hay platos en el repertorio")
+    objetivos = await _objetivos(session, user_id, dias)
+    huecos_reservados = _reservas(dias, objetivos, reservados)
+    fijados |= {clave: plato.id for clave, plato in huecos_reservados.items()}
+    seed = seed if seed is not None else week_start.toordinal()
+    propuesta = generar(
+        dias=dias,
+        candidatos=[*repertorio.candidatos, *huecos_reservados.values()],
+        objetivos=objetivos,
+        reglas=await _reglas(session, user_id, dias),
+        entrenos=await _entrenos(session, user_id, dias),
+        historial=await _historial(session, user_id, week_start),
+        kg=await _peso(session, user_id),
+        seed=seed,
+        fijados=fijados,
+    )
+    reservas = {plato.id: plato.fijo for plato in huecos_reservados.values()}
+    return Semana(dias, pauta, repertorio, seed, propuesta, objetivos, reservas)
+
+
+# Un hueco reservado no casa con ninguna comida por sí solo: sólo entra donde
+# lo fija la pauta, y el generador no lo elige para otro hueco.
+_SOLO_DONDE_SE_FIJA = ("reservado",)
+
+
+def _reservas(dias, objetivos, reservados) -> dict[tuple[int, str], PlatoCandidato]:
+    """Un plato inmóvil por comida reservada, que vale lo que a esa comida le toca
+    del día (`repartir_por_hueco`). Ids negativos: no son platos de nadie."""
+    por_dia = {dia.weekday(): dia for dia in dias}
+    reservas = {}
+    for n, (weekday, slot) in enumerate(sorted(reservados), start=1):
+        parte = repartir_por_hueco(objetivos.get(por_dia[weekday], {}), HUECOS).get(slot, {})
+        reservas[(weekday, slot)] = PlatoCandidato(
+            id=-n, nombre="", slots=_SOLO_DONDE_SE_FIJA, fijo=parte
+        )
+    return reservas
+
+
+async def planificar_desde(
+    session: AsyncSession, user_id: int, desde: date
+) -> tuple[Plan, Semana]:
+    """Planifica la semana de `desde` con la pauta vigente, de `desde` en adelante.
+
+    Lo anterior a `desde` se queda como estaba, y también lo que ya contestaste
+    (hecho, cambiado, saltado): el plan no reescribe lo que ya ha pasado. Lo
+    demás se sustituye. Sin plan esa semana, se crea sólo con los días desde
+    `desde`: los de antes no se inventan a toro pasado. No confirma la sesión.
+    Devuelve el plan y la semana propuesta de la que salió.
+    """
+    week_start = desde - timedelta(days=desde.weekday())
+    plan = (
+        await session.execute(
+            select(Plan)
+            .options(selectinload(Plan.entries))
+            .where(Plan.user_id == user_id, Plan.week_start == week_start)
+        )
+    ).scalar_one_or_none()
+    semana = await proponer_semana(
+        session, user_id, week_start, seed=plan.seed if plan is not None else None
+    )
+    if plan is None:
+        plan = Plan(user_id=user_id, week_start=week_start, seed=semana.seed, entries=[])
+        session.add(plan)
+    quedan = [f for f in plan.entries if f.log_date < desde or f.status is not None]
+    ocupados = {(f.log_date, f.slot) for f in quedan}
+    plan.entries = quedan + [
+        f for f in semana.filas(desde) if (f.log_date, f.slot) not in ocupados
+    ]
+    await session.flush()
+    return plan, semana
+
+
 def _to_out(
     plan: Plan,
     nombres: dict[int, str],
@@ -495,6 +667,7 @@ def _to_out(
                 status=fila.status,
                 log_entry_id=fila.log_entry_id,
                 place=fila.dish_id in sitios,
+                cooking=fila.dish_id is None,
                 carbs_shift=fila.carbs_shift,
                 protein=((macros or {}).get(fila.id) or {}).get("protein"),
                 carbs=((macros or {}).get(fila.id) or {}).get("carbs"),
@@ -520,34 +693,8 @@ async def generate_plan(
     dos verdades sobre el mismo día, y la pantalla tendría que elegir una sin
     criterio. Lo que sí se conserva es la semilla, que es lo que permite volver.
     """
-    dias = _semana(payload.week_start)
-    pauta = await _pauta_vigente(session, user_id, payload.week_start)
-    fijados = {(e.weekday, e.slot): e.dish_id for e in pauta.entries} if pauta else {}
-    repertorio = await _candidatos(
-        session,
-        user_id,
-        frozenset(fijados.values()),
-        frozenset(await alimentos_en_casa(session, user_id)),
-    )
-    if not repertorio.candidatos:
-        raise HTTPException(
-            status_code=422,
-            detail={"slot": None, "motivo": "no hay platos en el repertorio"},
-        )
-
-    seed = payload.seed if payload.seed is not None else payload.week_start.toordinal()
     try:
-        propuesta = generar(
-            dias=dias,
-            candidatos=repertorio.candidatos,
-            objetivos=await _objetivos(session, user_id, dias),
-            reglas=await _reglas(session, user_id, dias),
-            entrenos=await _entrenos(session, user_id, dias),
-            historial=await _historial(session, user_id, payload.week_start),
-            kg=await _peso(session, user_id),
-            seed=seed,
-            fijados=fijados,
-        )
+        semana = await proponer_semana(session, user_id, payload.week_start, payload.seed)
     except PlanImposible as refusal:
         # 422 y no 500: no poder llenar un hueco es una respuesta, y lleva
         # dentro lo único que se puede hacer al respecto — qué hueco es.
@@ -565,39 +712,24 @@ async def generate_plan(
         await session.flush()
 
     plan = Plan(
-        user_id=user_id,
-        week_start=payload.week_start,
-        seed=seed,
-        entries=[
-            PlanEntry(
-                log_date=entrada.fecha,
-                slot=entrada.slot,
-                dish_id=entrada.dish_id,
-                # Los gramos de **todos** los ingredientes, no sólo de los que
-                # se movieron: el plan congela lo que dijo, y reconstruirlo
-                # mañana desde la receta daría otra cifra porque el objetivo
-                # se mueve con el peso.
-                grams_json=json.dumps(repertorio.completos(entrada.dish_id, entrada.gramos)),
-            )
-            for entrada in propuesta.entradas
-        ],
+        user_id=user_id, week_start=payload.week_start, seed=semana.seed, entries=semana.filas()
     )
     session.add(plan)
     await session.commit()
     await session.refresh(plan, ["entries"])
 
-    nombres = {plato.id: plato.nombre for plato in repertorio.candidatos}
+    nombres = {plato.id: plato.nombre for plato in semana.repertorio.candidatos}
     kcal, items, macros = await _congelado(session, plan)
     return _to_out(
         plan,
         nombres,
-        propuesta.veredictos,
-        propuesta.puntuacion,
+        semana.propuesta.veredictos,
+        semana.propuesta.puntuacion,
         kcal,
         items,
-        has_pauta=pauta is not None,
+        has_pauta=semana.pauta is not None,
         macros=macros,
-        desvios=_desvios(plan, macros, await _objetivos(session, user_id, dias)),
+        desvios=_desvios(plan, macros, semana.objetivos),
         shopping=await compra.de_la_semana(session, user_id, payload.week_start),
     )
 
@@ -952,6 +1084,12 @@ async def correct_entry(
     ).scalar_one_or_none()
     if fila is None:
         raise HTTPException(status_code=404, detail="plan entry not found")
+    # Un hueco de cocina sin plato no tiene nada que apuntar: se rellena antes
+    # («Otros platos») o se dice qué se comió en su lugar.
+    if payload.status == "done" and fila.dish_id is None:
+        raise HTTPException(
+            status_code=422, detail={"motivo": "un hueco de cocina se confirma con su plato"}
+        )
 
     # Confirmar y cambiar escriben las dos en el diario; lo que cambia es **qué**
     # plato y con qué gramos. Saltárselo no escribe nada.
@@ -1254,11 +1392,7 @@ async def replan_entry(
     if dish is None:
         raise HTTPException(status_code=404, detail="dish not found")
 
-    raciones = dish.servings or 1
-    fila.dish_id = dish.id
-    fila.grams_json = json.dumps([round(i.grams / raciones, 2) for i in dish.ingredients])
-    if dish.kind == "fuera":
-        await _reservar_fuera(session, user_id, fila)
+    await poner_plato(session, user_id, fila, dish)
     await session.commit()
     await session.refresh(fila)
 
@@ -1272,6 +1406,59 @@ async def replan_entry(
         status=fila.status,
         log_entry_id=fila.log_entry_id,
     )
+
+
+async def poner_plato(session: AsyncSession, user_id: int, fila: PlanEntry, dish: Dish) -> None:
+    """Pone `dish` en la fila con los gramos de su receta, una ración, y la deja
+    por confirmar. Quien llama ya ha comprobado que la comida no ha pasado ni
+    tiene respuesta, y que el plato es tuyo (con sus ingredientes cargados).
+    Lo comparten «Otros platos» y `plan_dish` del chat. No confirma la sesión.
+
+    En un hueco de cocina (`reserved_json`) el plato llena la parte del día que
+    el hueco guardaba (`_llenar_hueco`); en cualquier otra comida va tal cual."""
+    raciones = dish.servings or 1
+    antes = fila.dish_id
+    fila.dish_id = dish.id
+    fila.grams_json = json.dumps([round(i.grams / raciones, 2) for i in dish.ingredients])
+    if dish.kind == "fuera":
+        await _reservar_fuera(session, user_id, fila)
+    elif fila.reserved_json is not None:
+        await _llenar_hueco(session, user_id, fila, dish, antes)
+
+
+async def _llenar_hueco(
+    session: AsyncSession, user_id: int, fila: PlanEntry, dish: Dish, antes: int | None
+) -> None:
+    """Un plato en un hueco de cocina, que guarda su parte del día.
+
+    Uno que escala se ajusta a esa parte, como uno de la pauta (`HOLGURA_PAUTA`
+    también para lo que no tiene banda), y el día cuadra sin tocar nada más.
+    Uno intocable (`is_block`) entra con su receta, y lo que queda del día sin
+    decir le hace sitio (`_reservar_fuera`). Si el que había antes era
+    intocable, las demás comidas ya habían cedido: se reajustan también, para
+    que vuelvan a lo suyo. Los otros días no se mueven nunca.
+    """
+    escalado = not dish.is_block and await _a_su_parte(session, user_id, fila, dish)
+    cedieron = antes is not None and await session.scalar(
+        select(Dish.is_block).where(Dish.id == antes)
+    )
+    if not escalado or cedieron:
+        await _reservar_fuera(session, user_id, fila)
+
+
+async def _a_su_parte(session: AsyncSession, user_id: int, fila: PlanEntry, dish: Dish) -> bool:
+    """Escala el plato del hueco a la parte del día que el hueco guarda. Falso
+    si no se puede: un plato sin nada que mover, o una parte sin kcal (sin
+    objetivo no hay parte que llenar)."""
+    parte = json.loads(fila.reserved_json)
+    repertorio = await _candidatos(session, user_id, frozenset({dish.id}))
+    plato = next((p for p in repertorio.candidatos if p.id == dish.id), None)
+    if plato is None or not plato.ajustables or parte.get("kcal") is None:
+        return False
+    objetivo = (await _objetivos(session, user_id, (fila.log_date,))).get(fila.log_date, {})
+    gramos, _ = ajustar_comida(plato, parte, objetivo or parte)
+    fila.grams_json = json.dumps(repertorio.completos(dish.id, gramos))
+    return True
 
 
 # La banda dentro de la que comer no es fallar. Sin ella, 150 g planificados y

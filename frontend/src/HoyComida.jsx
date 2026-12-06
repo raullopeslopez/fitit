@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { PlanEnComida } from './Plan.jsx'
+import { PlanEnComida, nombrePlato } from './Plan.jsx'
 import { foodDayIso, formatAmount, planEntryAmountGrams, shiftDay, slotLabel } from './food.js'
 
 // Comida simple, fase 1 (lienzo «Comida simple», fila Premium). Hoy tiene un
@@ -84,7 +84,7 @@ export function Ahora({ entrada, hechas, platos, onChanged, onComido, onOtraCosa
           ))}
         </span>
       </div>
-      <h2 className="hoy-ahora-plato">{entrada.dish_name}</h2>
+      <h2 className="hoy-ahora-plato">{nombrePlato(entrada)}</h2>
       <div className="hoy-ahora-meta">
         {gramos != null && <span className="hoy-ahora-gramos">{formatAmount(gramos)}</span>}
         {entrada.carbs_shift > 0 && <span className="hoy-ahora-hidrato">+ hidrato · has entrenado</span>}

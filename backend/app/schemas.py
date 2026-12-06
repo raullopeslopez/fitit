@@ -1299,6 +1299,9 @@ class PlanIn(BaseModel):
 
 
 class PlanItemOut(BaseModel):
+    # El alimento, para quien lo tenga que volver a nombrar (la vista previa de
+    # la pauta del chat devuelve cada ingrediente con su id).
+    food_id: int | None = None
     food_name: str
     grams: float
     # Lo mismo en piezas, si el alimento tiene una ración: «2½ rebanadas».
@@ -1310,7 +1313,8 @@ class PlanEntryOut(BaseModel):
     id: int
     log_date: Date
     slot: MealSlot
-    dish_id: int
+    # `None` es un hueco de cocina sin rellenar (`cooking`).
+    dish_id: int | None
     dish_name: str
     # Los gramos resueltos de lo ajustable, en el orden de los ingredientes del
     # plato. Vacío si el plato no tenía nada que mover.
@@ -1326,6 +1330,10 @@ class PlanEntryOut(BaseModel):
     # Es uno de tus sitios, reservado en el plan (registro sin huecos, fase 4):
     # sus kcal están apartadas, y se confirma como comida fuera.
     place: bool = False
+    # Un hueco de cocina: guarda su parte del día (`kcal` y los macros son esa
+    # parte) y aún no tiene plato. Se rellena con «Otros platos»; hasta entonces
+    # no hay nada que confirmar.
+    cooking: bool = False
     # Gramos de hidrato ganados (+) o cedidos (−) por el entreno de ese día.
     # `None` es que no se movió: no hay nada que enseñar.
     carbs_shift: float | None = None
@@ -1543,7 +1551,7 @@ class PlanSlotAheadOut(BaseModel):
     id: int
     log_date: Date
     slot: MealSlot
-    dish_id: int
+    dish_id: int | None
     dish_name: str
 
 
