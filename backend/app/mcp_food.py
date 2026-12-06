@@ -66,6 +66,8 @@ ToolName = Literal[
     "report_feedback",
     "get_profile",
     "save_notes",
+    "preview_pauta",
+    "save_pauta",
 ]
 SEARCH_RESULTS = 10
 # Lo evaluado (rechazado, duplicado, hecho) se borra a los 90 días de cerrarse.

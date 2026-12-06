@@ -1299,6 +1299,9 @@ class PlanIn(BaseModel):
 
 
 class PlanItemOut(BaseModel):
+    # El alimento, para quien lo tenga que volver a nombrar (la vista previa de
+    # la pauta del chat devuelve cada ingrediente con su id).
+    food_id: int | None = None
     food_name: str
     grams: float
     # Lo mismo en piezas, si el alimento tiene una ración: «2½ rebanadas».

@@ -366,6 +366,27 @@ llama a ningún modelo para esto.
   Quitar una comida del día («no meriendo») tampoco entra: el plan reparte el día en
   cuatro y cambiar eso es otra decisión.
 
+**Decidido al implementar la vista previa y el guardado (2026-12-06):**
+
+- **La vista previa es el guardado deshecho.** `preview_pauta` da de alta los platos y
+  la pauta, propone la semana con el mismo generador que `POST /plans`
+  (`proponer_semana`, `routers/plans.py`) y deshace la transacción al acabar. Así lo
+  que se enseña es lo que se guardaría, sin una segunda cuenta que se pueda separar.
+- **Enseña la semana entera del día en que empieza**, de lunes a domingo, y marca
+  `planned` en los días que guardar planifica. Una consulta del sábado vería si no un
+  solo día, y la pauta es de siete.
+- **Un plato a medio casar guarda su parte del día.** Mientras un ingrediente no casa,
+  esa comida no suma (`counted: false`) y el resto del día se ajusta como si su parte ya
+  estuviera comida: una comida reservada, que es la misma pieza que usará el hueco de
+  cocina. El total del día deja fuera lo que no cuenta, a propósito.
+- **Guardar planifica de mañana al domingo** (`planificar_desde`): lo anterior a mañana
+  y lo ya contestado (hecho, cambiado, saltado) se quedan; lo demás se sustituye. Sin
+  plan esa semana, se crea sólo con los días desde mañana. Un plan ya generado de una
+  semana posterior no se toca: se rehace al abrirlo o en la revisión del domingo.
+- **Un plato nuevo se da de alta como los del PDF** (`_plato_de`), con las comidas en
+  que la pauta lo pone como sus `slots`. Un nombre que ya tienes es ese plato, con su
+  receta; un sitio donde comes fuera no entra en una pauta.
+
 **Toques.** Hoy, tener un plan es montar platos (o importar un PDF), generar la semana y
 confirmar cada comida en la app. Con la consulta, 0 toques: una conversación de unos
 15 minutos una vez y un «vale». Rellenar un hueco de cocina es una frase.

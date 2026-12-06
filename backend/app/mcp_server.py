@@ -97,6 +97,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 9. When the user says their weight ("hoy 98,6"), log it with log_weight, in the same turn as any food. Answer with the trend it returns, not the single reading.
 10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
 11. When Fitit cannot do what the user wanted, leave a note with report_feedback.
+12. When the user wants a plan or a routine, act as their nutritionist. Read get_profile first, ask only what it does not tell you (schedule, what they do not eat, where they slip, what they like to cook) and keep what you learn with save_notes. Propose a pauta built from what they already eat: one dish for every meal of every day. Preview it with preview_pauta, show it meal by meal with Fitit's grams and the day's total against the target, and save it with save_pauta only after their yes.
 """
 
 Day = Annotated[
@@ -582,3 +583,79 @@ def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
             return await mcp_plan.save_notes(session, user_id, client_id, request_id, notes)
+
+    Meals = Annotated[
+        list[mcp_plan.MealIn],
+        Field(
+            max_length=60,
+            description="Which dish goes in each meal: every meal (desayuno, comida, snack, "
+            "cena) of every day, once. A meal without weekdays is every day.",
+        ),
+    ]
+    NewDishes = Annotated[
+        list[mcp_plan.NewDishIn],
+        Field(
+            default_factory=list,
+            max_length=20,
+            description="Dishes the user does not have yet, with their ingredients for one "
+            "serving. A name the user already has is that dish.",
+        ),
+    ]
+
+    @server.tool(annotations=READS)
+    async def preview_pauta(meals: Meals, dishes: NewDishes) -> mcp_plan.PautaPreview:
+        """Show what a pauta would plan, with Fitit's amounts, before saving it.
+
+        A pauta is the user's fixed menu: one dish for each meal of each weekday,
+        the same every week until there is a new one. You say what to eat; Fitit
+        says how much: each dish is scaled to its meal's part of the day's target,
+        and every day is added up. Build it from what the user already eats
+        (get_profile). New dishes bring their ingredients by name, matched like
+        log_food; an ambiguous or missing one comes back in `unresolved` and that
+        meal is not counted until you resolve it. Show the user the week, meal by
+        meal with its grams, and the day's total against the target, then wait
+        for their OK before save_pauta. Saves nothing.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_plan.preview_pauta(
+                session, user_id, food_log_date(now_in_diary()), meals, dishes
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def save_pauta(
+        request_id: RequestId,
+        meals: Meals,
+        dishes: NewDishes,
+        user_confirmed: Annotated[
+            bool,
+            Field(
+                description="True only when the user saw the preview with Fitit's amounts and "
+                "said yes. Without it nothing is saved."
+            ),
+        ] = False,
+    ) -> mcp_plan.PautaSaved:
+        """Save the pauta the user accepted, and plan the days ahead with it.
+
+        Send the same meals as the preview, with every ingredient of a new dish
+        by the food_id the preview returned. It starts tomorrow: today and the
+        days before keep what they had, and a pauta saved on Sunday plans the
+        whole next week. It is the pauta in force from then on, and the new
+        dishes become the user's. Tell the user what is planned for tomorrow.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_plan.save_pauta(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                food_log_date(now_in_diary()),
+                meals,
+                dishes,
+                user_confirmed,
+            )

@@ -2,21 +2,29 @@
 
 Lo mismo que `mcp_food.py` para la comida: cada herramienta llama a lo que ya
 hace la app y no tiene lógica propia. Aquí se lee el perfil —objetivos, días de
-entreno, lo que sueles comer, tus platos, la pauta y la ficha— y se guarda la
-ficha. El modelo pregunta y propone; Fitit dice cuánto y lo guarda.
+entreno, lo que sueles comer, tus platos, la pauta y la ficha—, se guarda la
+ficha y se propone y guarda la pauta. El modelo pregunta y propone qué comer;
+Fitit dice cuánto (el generador del plan, `routers/plans.py`) y lo guarda.
 """
 
 from collections import defaultdict
 from datetime import date, timedelta
 from statistics import median
+from typing import Literal
 
-from pydantic import BaseModel
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .mcp_food import McpRefused, _once
-from .models import Day, Dish, Food, LogEntry, McpOperation, Pauta, User
+from .mcp_food import ItemIn, McpRefused, Unresolved, _once, _resolve
+from .models import Day, Dish, Food, LogEntry, McpOperation, Pauta, PautaEntry, User
+from .naming import fold_exercise_name
+from .planner import PlanImposible
+from .routers.plan_import import _plato_de
+from .routers.plans import Semana, nutrientes_de_filas, planificar_desde, proponer_semana
 from .routers.targets import read_target
+from .schemas import DishIngredientIn, MealSlot, PautaDishIn
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 SLOTS = ("desayuno", "comida", "snack", "cena")
@@ -29,6 +37,7 @@ TRAINING_WEEKS = 4
 TRAINING_MIN_TIMES = 2
 MAX_NOTES = 2000
 MAX_DISHES = 200
+Weekday = Literal["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
 # --- Lo que devuelve --------------------------------------------------------------
@@ -229,3 +238,483 @@ async def save_notes(
     return await _once(
         session, user_id, client_id, "save_notes", request_id, {"notes": notes}, work, NotesOut
     )
+
+
+# --- La pauta: lo que el chat manda ------------------------------------------------
+
+
+class IngredientIn(BaseModel):
+    """Un ingrediente de un plato nuevo: por nombre al proponerlo, por `food_id`
+    al guardarlo, con sus gramos o sus piezas."""
+
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        description="The food as said in the conversation, for the preview. Fitit matches it "
+        "like log_food and returns its food_id.",
+    )
+    food_id: int | None = Field(
+        default=None, description="The food id the preview returned. Required to save."
+    )
+    grams: float | None = Field(default=None, gt=0, le=5000)
+    pieces: float | None = Field(
+        default=None, gt=0, le=50, description="Units instead of grams («2 huevos»)."
+    )
+
+
+class NewDishIn(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    ingredients: list[IngredientIn] = Field(
+        default_factory=list,
+        max_length=30,
+        description="The recipe for one serving. Fitit scales it to each meal's part of the day.",
+    )
+
+
+class MealIn(BaseModel):
+    """Qué plato va en una comida, todos los días o los que se digan."""
+
+    slot: MealSlot
+    weekdays: list[Weekday] | None = Field(
+        default=None, min_length=1, description="The days this applies to. Omit for every day."
+    )
+    dish_id: int | None = Field(default=None, description="One of the user's dishes.")
+    dish: str | None = Field(
+        default=None, max_length=160, description="The name of a new dish given in `dishes`."
+    )
+
+
+# --- La pauta: lo que Fitit devuelve -----------------------------------------------
+
+
+class IngredientOut(BaseModel):
+    food_id: int
+    name: str
+    grams: float
+
+
+class MealOut(BaseModel):
+    slot: str
+    dish: str
+    dish_id: int | None
+    new: bool = Field(description="A dish from `dishes`, created when the pauta is saved.")
+    counted: bool = Field(
+        description="False while the dish has ingredients Fitit could not pin down: it keeps "
+        "its part of the day and adds nothing until they are resolved."
+    )
+    ingredients: list[IngredientOut]
+    kcal: float | None
+    protein: float | None
+
+
+class DayOut(BaseModel):
+    date: date
+    weekday: str
+    planned: bool = Field(description="Saving the pauta plans this day.")
+    meals: list[MealOut]
+    kcal: float | None = Field(description="The counted meals. Null if one of them is unknown.")
+    protein: float | None
+    target_kcal: float | None
+
+
+class NewDishOut(BaseModel):
+    name: str
+    existing_id: int | None = Field(
+        description="One of the user's dishes already has this name: it is that dish, with its "
+        "own recipe, and these ingredients are ignored."
+    )
+    ingredients: list[IngredientOut] = Field(
+        description="Matched, with their food ids: send them like this to save_pauta."
+    )
+    unresolved: list[Unresolved]
+
+
+class PautaPreview(BaseModel):
+    starts_on: date = Field(description="Tomorrow: the first day the pauta would plan.")
+    active_from: date
+    complete: bool = Field(description="False while a new dish has unresolved ingredients.")
+    days: list[DayOut] = Field(description="The whole week of `starts_on`, Monday to Sunday.")
+    new_dishes: list[NewDishOut]
+
+
+class PautaSaved(BaseModel):
+    pauta_id: int
+    active_from: date
+    starts_on: date
+    dishes: list[DishBrief] = Field(description="The dishes of `dishes`, with their ids.")
+    days: list[DayOut] = Field(description="What is planned now, from `starts_on` to Sunday.")
+
+
+# --- La pauta: comprobarla ---------------------------------------------------------
+
+
+def _days_text(weekdays: list[int]) -> str:
+    """«every day», «Monday», «Monday and Friday», «Monday, Tuesday and Friday»."""
+    if len(weekdays) == 7:
+        return "every day"
+    names = [WEEKDAYS[w].capitalize() for w in sorted(weekdays)]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _week(meals: list[MealIn], dishes: list[NewDishIn]) -> dict[tuple[int, str], int | str]:
+    """Cada comida de la semana con su plato: un id tuyo o el nombre (plegado) de
+    un plato nuevo. Las cuatro comidas de los siete días, una vez cada una.
+
+    Lo que la pauta calla no lo rellena nadie: el generador elegiría platos de
+    los que no se habló. Y dos platos para la misma comida no se resuelven
+    quedándose con uno: el chat anunciaría uno y se apuntaría otro.
+    """
+    new = {fold_exercise_name(d.name) for d in dishes}
+    if len(new) < len(dishes):
+        raise McpRefused("two new dishes have the same name; give each dish once")
+    week: dict[tuple[int, str], int | str] = {}
+    twice: dict[str, list[int]] = defaultdict(list)
+    for meal in meals:
+        if (meal.dish_id is None) == (meal.dish is None):
+            raise McpRefused(
+                f"each meal needs dish_id (one of the user's dishes) or dish (the name of a "
+                f"new dish in dishes), not both; the {meal.slot} has "
+                + ("both" if meal.dish_id is not None else "neither")
+            )
+        dish: int | str = meal.dish_id if meal.dish is None else fold_exercise_name(meal.dish)
+        if isinstance(dish, str) and dish not in new:
+            raise McpRefused(f'"{meal.dish}" is not one of the new dishes; add it to dishes')
+        for weekday in {WEEKDAYS.index(w) for w in meal.weekdays or WEEKDAYS}:
+            if (weekday, meal.slot) in week:
+                twice[meal.slot].append(weekday)
+            week[(weekday, meal.slot)] = dish
+    if twice:
+        slot, weekdays = next(iter(twice.items()))
+        raise McpRefused(f"the {slot} of {_days_text(weekdays)} has two dishes; give one")
+    for slot in SLOTS:
+        missing = [w for w in range(7) if (w, slot) not in week]
+        if missing:
+            raise McpRefused(
+                f"the {slot} of {_days_text(missing)} has no dish and no cooking slot; a pauta "
+                "says every meal of every day"
+            )
+    return week
+
+
+async def _my_dishes(session: AsyncSession, user_id: int, ids: set[int]) -> dict[int, Dish]:
+    """Tus platos de casa con esos ids. Uno ajeno, o un sitio donde comes fuera,
+    no es un plato que se pueda planificar."""
+    mine = {
+        d.id: d
+        for d in await session.scalars(
+            select(Dish).where(Dish.id.in_(ids), Dish.user_id == user_id, Dish.kind == "casa")
+        )
+    }
+    if missing := sorted(ids - set(mine)):
+        raise McpRefused(
+            f"there is no such dish among the user's dishes: {missing}; read get_profile for "
+            "their ids"
+        )
+    return mine
+
+
+class _NewDish:
+    """Un plato de `dishes` tal y como queda tras casarlo: el tuyo del mismo
+    nombre, o sus ingredientes casados y lo que no se pudo casar."""
+
+    def __init__(self, spec: NewDishIn, existing: Dish | None):
+        self.spec = spec
+        self.existing = existing
+        self.ingredients: list[tuple[Food, float]] = []
+        self.unresolved: list[Unresolved] = []
+
+    @property
+    def pending(self) -> bool:
+        return bool(self.unresolved)
+
+    def out(self) -> NewDishOut:
+        return NewDishOut(
+            name=self.spec.name,
+            existing_id=self.existing.id if self.existing else None,
+            ingredients=[
+                IngredientOut(food_id=food.id, name=food.name, grams=round(grams, 1))
+                for food, grams in self.ingredients
+            ],
+            unresolved=self.unresolved,
+        )
+
+
+async def _new_dishes(
+    session: AsyncSession, user_id: int, dishes: list[NewDishIn]
+) -> dict[str, _NewDish]:
+    """Los platos nuevos, por su nombre plegado. Un nombre que ya tienes es ese
+    plato (`_plato_de`); los demás casan sus ingredientes como `log_food`."""
+    out = {}
+    for spec in dishes:
+        folded = fold_exercise_name(spec.name)
+        existing = await session.scalar(
+            select(Dish).where(Dish.user_id == user_id, Dish.name_folded == folded).limit(1)
+        )
+        dish = out[folded] = _NewDish(spec, existing)
+        if existing is not None and existing.kind != "casa":
+            # Un sitio donde comes fuera no lo cocina nadie: el generador no lo
+            # baraja y pondría otro plato en su lugar sin decirlo.
+            raise McpRefused(f'"{existing.name}" is a place where the user eats out, not a dish')
+        if existing is not None:
+            continue
+        if not spec.ingredients:
+            raise McpRefused(
+                f'"{spec.name}" has no ingredients: give each one with its grams or pieces'
+            )
+        for ingredient in spec.ingredients:
+            if ingredient.name is None and ingredient.food_id is None:
+                raise McpRefused(f'every ingredient of "{spec.name}" needs a name or a food_id')
+            if ingredient.grams is None and ingredient.pieces is None:
+                raise McpRefused(f'every ingredient of "{spec.name}" needs its grams or pieces')
+        resolved, dish.unresolved, _ = await _resolve(
+            session,
+            user_id,
+            [ItemIn(**ingredient.model_dump()) for ingredient in spec.ingredients],
+        )
+        dish.ingredients = [(food, grams) for food, grams, *_ in resolved]
+    return out
+
+
+async def _create(session: AsyncSession, user_id: int, dish: _NewDish, slots: set[str]) -> Dish:
+    """El plato, dado de alta como los de una pauta en PDF (`_plato_de`)."""
+    if dish.existing is not None:
+        return dish.existing
+    try:
+        return await _plato_de(
+            session,
+            user_id,
+            PautaDishIn(
+                name=dish.spec.name,
+                slots=[s for s in SLOTS if s in slots],
+                ingredients=[
+                    DishIngredientIn(food_id=food.id, grams=grams)
+                    for food, grams in dish.ingredients
+                ],
+            ),
+        )
+    except HTTPException as refusal:
+        raise McpRefused(str(refusal.detail)) from refusal
+
+
+class _Pauta:
+    """Una pauta del chat camino de la base: comprobada, con sus platos nuevos
+    casados, dada de alta y con la semana propuesta. Lo comparten la vista
+    previa —que lo deshace todo al acabar— y el guardado."""
+
+    def __init__(self, session: AsyncSession, user_id: int, starts_on: date):
+        self.session = session
+        self.user_id = user_id
+        self.starts_on = starts_on
+        self.monday = starts_on - timedelta(days=starts_on.weekday())
+        self.new: dict[str, _NewDish] = {}
+        self.dishes: dict[int, Dish] = {}
+        self.created: dict[str, Dish] = {}
+        self.week: dict[tuple[int, str], int | str] = {}
+        self.pauta: Pauta | None = None
+
+    async def build(self, meals: list[MealIn], dishes: list[NewDishIn]) -> None:
+        self.week = _week(meals, dishes)
+        ids = {d for d in self.week.values() if isinstance(d, int)}
+        self.dishes = await _my_dishes(self.session, self.user_id, ids)
+        self.new = await _new_dishes(self.session, self.user_id, dishes)
+        for folded, dish in self.new.items():
+            if dish.pending:
+                continue
+            slots = {slot for (_, slot), d in self.week.items() if d == folded}
+            self.created[folded] = await _create(self.session, self.user_id, dish, slots)
+        self.pauta = Pauta(
+            user_id=self.user_id,
+            active_from=self.monday,
+            entries=[
+                PautaEntry(weekday=weekday, slot=slot, dish_id=self._dish_id(dish))
+                for (weekday, slot), dish in sorted(self.week.items())
+                if self._dish_id(dish) is not None
+            ],
+        )
+        self.session.add(self.pauta)
+        await self.session.flush()
+
+    def _dish_id(self, dish: int | str) -> int | None:
+        if isinstance(dish, int):
+            return dish
+        created = self.created.get(dish)
+        return created.id if created else None
+
+    @property
+    def pending_meals(self) -> frozenset[tuple[int, str]]:
+        """Las comidas cuyo plato nuevo aún tiene ingredientes sin casar."""
+        return frozenset(
+            key for key, dish in self.week.items() if isinstance(dish, str) and self.new[dish].pending
+        )
+
+    def _new_ids(self) -> set[int]:
+        """Los platos dados de alta por esta pauta (no los tuyos que ya existían)."""
+        return {self.created[f].id for f, d in self.new.items() if f in self.created and not d.existing}
+
+    async def days(
+        self, semana: Semana, filas, *, saved: bool, desde: date | None = None
+    ) -> list[DayOut]:
+        """Cada día de la semana con sus comidas, sus gramos y lo que suman. Sin
+        guardar (`saved`), un plato nuevo aún no tiene id."""
+        por_fila = await nutrientes_de_filas(self.session, filas, self.user_id)
+        names = dict(
+            (await self.session.execute(
+                select(Dish.id, Dish.name).where(Dish.id.in_({f.dish_id for f in filas}))
+            )).all()
+        )
+        new_ids = self._new_ids()
+        meals: dict[date, dict[str, MealOut]] = defaultdict(dict)
+        for fila, (kcal, items, macros) in zip(filas, por_fila):
+            new = fila.dish_id in new_ids
+            meals[fila.log_date][fila.slot] = MealOut(
+                slot=fila.slot,
+                dish=names[fila.dish_id],
+                dish_id=fila.dish_id if saved or not new else None,
+                new=new,
+                counted=True,
+                ingredients=[
+                    IngredientOut(food_id=i.food_id, name=i.food_name, grams=round(i.grams, 1))
+                    for i in items
+                ],
+                kcal=_rounded(kcal, 0),
+                protein=_rounded((macros or {}).get("protein"), 1),
+            )
+        for weekday, slot in self.pending_meals:
+            meals[self.monday + timedelta(days=weekday)][slot] = MealOut(
+                slot=slot,
+                dish=self.new[self.week[(weekday, slot)]].spec.name,
+                dish_id=None,
+                new=True,
+                counted=False,
+                ingredients=[],
+                kcal=None,
+                protein=None,
+            )
+        return [
+            _day(
+                dia,
+                [meals[dia][s] for s in SLOTS if s in meals[dia]],
+                planned=dia >= self.starts_on,
+                target=semana.objetivos.get(dia, {}).get("kcal"),
+            )
+            for dia in semana.dias
+            if desde is None or dia >= desde
+        ]
+
+
+def _rounded(value: float | None, digits: int) -> float | None:
+    return None if value is None else round(value, digits)
+
+
+def _day(dia: date, meals: list[MealOut], *, planned: bool, target: float | None) -> DayOut:
+    # Lo que no cuenta —un plato a medio casar— queda fuera de la suma a
+    # propósito: guarda su parte del día y no aporta nada hasta resolverse. Lo
+    # que sí cuenta y no se sabe (una comida sin kcal) deja el día sin total:
+    # sumarlo como cero daría un día más ligero de lo que es.
+    counted = [m for m in meals if m.counted]
+    kcal = [m.kcal for m in counted]
+    protein = [m.protein for m in counted]
+    return DayOut(
+        date=dia,
+        weekday=WEEKDAYS[dia.weekday()],
+        planned=planned,
+        meals=meals,
+        kcal=round(sum(kcal)) if None not in kcal else None,
+        protein=round(sum(protein), 1) if None not in protein else None,
+        target_kcal=target,
+    )
+
+
+def _cannot_plan(refusal: PlanImposible) -> McpRefused:
+    return McpRefused(f"Fitit cannot plan the {refusal.slot or 'week'}: {refusal.motivo}")
+
+
+# --- La pauta: la vista previa y el guardado ---------------------------------------
+
+
+async def preview_pauta(
+    session: AsyncSession,
+    user_id: int,
+    today: date,
+    meals: list[MealIn],
+    dishes: list[NewDishIn],
+) -> PautaPreview:
+    """La semana que saldría con esta pauta, con las cantidades de Fitit. No
+    guarda nada: hace lo mismo que guardarla, dentro de una transacción que se
+    deshace al acabar, para que lo que se enseña sea lo que se guardaría."""
+    pauta = _Pauta(session, user_id, today + timedelta(days=1))
+    await pauta.build(meals, dishes)
+    try:
+        # Una pauta del chat fija todas las comidas, así que la semilla no elige
+        # nada: la vista previa y el guardado dan los mismos gramos.
+        semana = await proponer_semana(
+            session, user_id, pauta.monday, reservados=pauta.pending_meals
+        )
+    except PlanImposible as refusal:
+        raise _cannot_plan(refusal) from refusal
+    preview = PautaPreview(
+        starts_on=pauta.starts_on,
+        active_from=pauta.monday,
+        complete=not pauta.pending_meals,
+        days=await pauta.days(semana, semana.filas(), saved=False),
+        new_dishes=[d.out() for d in pauta.new.values()],
+    )
+    await session.rollback()
+    return preview
+
+
+async def save_pauta(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    today: date,
+    meals: list[MealIn],
+    dishes: list[NewDishIn],
+    user_confirmed: bool,
+) -> PautaSaved:
+    """Guarda la pauta y planifica con ella desde mañana. Todo o nada: con un
+    ingrediente sin casar no se guarda ni el plato ni la pauta."""
+    if not user_confirmed:
+        raise McpRefused(
+            "the pauta needs the user's yes: show them the preview with Fitit's amounts, wait "
+            "for their OK and save it with user_confirmed"
+        )
+    if any(i.food_id is None for d in dishes for i in d.ingredients):
+        raise McpRefused(
+            "every ingredient needs its food id from the preview: preview the pauta and send "
+            "the ingredients it returns"
+        )
+    payload = {
+        "meals": [m.model_dump(mode="json") for m in meals],
+        "dishes": [d.model_dump(mode="json") for d in dishes],
+    }
+
+    async def work(_operation: McpOperation) -> PautaSaved:
+        pauta = _Pauta(session, user_id, today + timedelta(days=1))
+        await pauta.build(meals, dishes)
+        if pending := [u.text for d in pauta.new.values() for u in d.unresolved]:
+            raise McpRefused(
+                f"these ingredients are not pinned down: {pending}; preview the pauta again"
+            )
+        try:
+            plan, semana = await planificar_desde(session, user_id, pauta.starts_on)
+        except PlanImposible as refusal:
+            raise _cannot_plan(refusal) from refusal
+        ahead = sorted(
+            (f for f in plan.entries if f.log_date >= pauta.starts_on),
+            key=lambda f: (f.log_date, SLOTS.index(f.slot)),
+        )
+        return PautaSaved(
+            pauta_id=pauta.pauta.id,
+            active_from=pauta.monday,
+            starts_on=pauta.starts_on,
+            dishes=[
+                DishBrief(id=d.id, name=d.name, slots=d.slots.split(",") if d.slots else [])
+                for d in pauta.created.values()
+            ],
+            days=await pauta.days(semana, ahead, saved=True, desde=pauta.starts_on),
+        )
+
+    return await _once(session, user_id, client_id, "save_pauta", request_id, payload, work, PautaSaved)
