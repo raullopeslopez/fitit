@@ -83,6 +83,31 @@ Feature: Scan a barcode
     When I search for "leche entera"
     Then "Leche entera" appears once
 
+  # 2026-12-06: el import de Open Food Facts trae el mismo producto con cifras
+  # que sólo difieren en el redondeo (133 kcal de la etiqueta contra 132,69
+  # recalculadas de una ración). En producción eran 237 grupos. Al buscar son
+  # uno, y sale el más completo: menos cifras desconocidas y con su envase. Los
+  # dos códigos siguen escaneándose. Recetas distintas con el mismo nombre (179
+  # contra 134 kcal) no son el mismo producto y salen las dos.
+  Scenario: The same catalogue product with rounding differences shows once, the most complete
+    Given the catalogue has "Pollo al natural" with the barcode "0054005600260", 132.69 kcal, 30.77 g of protein and unknown carbs
+    And the catalogue has "Pollo al natural" with the barcode "8480000706355", 133 kcal, 30 g of protein, 0 g of carbs and a package of 240 g
+    When I search for "pollo al natural"
+    Then "Pollo al natural" appears once
+    And the "Pollo al natural" shown carries the barcode "8480000706355"
+
+  Scenario: Two recipes with the same name are not the same product
+    Given the catalogue has "Pollo con almendras" with the barcode "8480000045409", 179 kcal, 8.9 g of protein, 19 g of carbs and a package of 280 g
+    And the catalogue has "Pollo con almendras" with the barcode "8480000046437", 134 kcal, 7.9 g of protein, 14 g of carbs and a package of 280 g
+    When I search for "pollo con almendras"
+    Then "Pollo con almendras" appears twice
+
+  Scenario: The one hidden in search can still be scanned
+    Given the catalogue has "Pollo al natural" with the barcode "0054005600260", 132.69 kcal, 30.77 g of protein and unknown carbs
+    And the catalogue has "Pollo al natural" with the barcode "8480000706355", 133 kcal, 30 g of protein, 0 g of carbs and a package of 240 g
+    When I scan "0054005600260"
+    Then it hands me back "Pollo al natural" straight away
+
   # 2026-12-06: de dónde salen las cifras (`source_kind`). Desde la app sólo
   # caben dos respuestas: las puso Open Food Facts al escanear, o se leyeron de
   # la etiqueta. «La web de la marca» o «la del súper» las trae un chat, no un
