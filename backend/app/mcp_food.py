@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from . import openfoodfacts
 from .dish_draft import candidate_foods
 from .models import (
     BodyWeight,
@@ -48,7 +49,8 @@ from .routers.food_log import (
     remove_entry,
 )
 from .routers.targets import read_target
-from .routers.foods import add_food, search_foods
+from .routers.foods import add_food, known_barcode, search_foods
+from .serialization import to_food_out
 from .schemas import MAX_KG, MIN_KG, FoodIn, MealSlot, PortionIn
 from .weight import tendencia
 from .ingredient_match import match_ingredient
@@ -246,6 +248,28 @@ class CreatedFood(BaseModel):
     source: str
 
 
+class BarcodeFound(BaseModel):
+    """Lo que hay detrás de un código: un alimento que ya se puede apuntar
+    (`food`), las cifras de Open Food Facts para darlo de alta con
+    `create_food(barcode=...)`, o por qué no hay ninguna de las dos."""
+
+    barcode: str
+    food: FoundFood | None = None
+    name: str | None = None
+    brand: str | None = None
+    # '100g' o '100ml': en una bebida las cifras de OFF son por 100 ml.
+    per: str | None = None
+    kcal_100g: float | None = None
+    protein_100g: float | None = None
+    fat_100g: float | None = None
+    carbs_100g: float | None = None
+    fiber_100g: float | None = None
+    # 'unknown': OFF no lo tiene. 'unusable': lo tiene a medias (`reason`).
+    # 'offline': no se le pudo preguntar. En los tres, la etiqueta.
+    refusal: Literal["unknown", "unusable", "offline"] | None = None
+    reason: str | None = None
+
+
 class UndoResult(BaseModel):
     undone: list[int]
 
@@ -365,22 +389,70 @@ async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
 
 async def find_foods(session: AsyncSession, user_id: int, text: str) -> FoodsFound:
     found = await search_foods(q=text, user_id=user_id, session=session)
-    return FoodsFound(
-        foods=[
-            FoundFood(
-                id=f.id,
-                name=f.name,
-                brand=f.brand,
-                mine=f.is_mine,
-                provisional=f.needs_review,
-                kcal_100g=f.kcal_100g,
-                protein_100g=f.protein_100g,
-                fat_100g=f.fat_100g,
-                carbs_100g=f.carbs_100g,
-                portions=[Portion(label=p.label, grams=p.grams) for p in f.portions],
-            )
-            for f in found[:SEARCH_RESULTS]
-        ]
+    return FoodsFound(foods=[_found(f) for f in found[:SEARCH_RESULTS]])
+
+
+def _found(f) -> FoundFood:
+    """Un `FoodOut` de la app, como lo ve el chat."""
+    return FoundFood(
+        id=f.id,
+        name=f.name,
+        brand=f.brand,
+        mine=f.is_mine,
+        provisional=f.needs_review,
+        kcal_100g=f.kcal_100g,
+        protein_100g=f.protein_100g,
+        fat_100g=f.fat_100g,
+        carbs_100g=f.carbs_100g,
+        portions=[Portion(label=p.label, grams=p.grams) for p in f.portions],
+    )
+
+
+# --- El código de barras ----------------------------------------------------------
+# Las cifras del producto, no las que el chat encuentre por la web (decidido el
+# 2026-12-06). Mismo camino que el escáner de la app: lo tuyo, el catálogo y,
+# si no, Open Food Facts. Leer no escribe nada.
+
+
+def _barcode(value: str) -> str:
+    code = value.strip()
+    if not openfoodfacts.looks_like_a_barcode(code):
+        raise McpRefused(f'"{value}" is not a barcode: give the 8 or 13 digits under the bars')
+    return code
+
+
+async def _ask_off(code: str) -> openfoodfacts.Scanned | BarcodeFound:
+    """La ficha de OFF, o por qué no la hay. `openfoodfacts.fetch` se lee en cada
+    llamada, no al importar, para que la suite la sustituya sin red."""
+    try:
+        return openfoodfacts.read_product(code, await openfoodfacts.fetch(code))
+    except openfoodfacts.NotFound:
+        return BarcodeFound(barcode=code, refusal="unknown")
+    except openfoodfacts.Unusable as refused:
+        return BarcodeFound(barcode=code, refusal="unusable", reason=refused.reason)
+    except openfoodfacts.Unreachable:
+        return BarcodeFound(barcode=code, refusal="offline")
+
+
+async def find_barcode(session: AsyncSession, user_id: int, value: str) -> BarcodeFound:
+    code = _barcode(value)
+    known = await known_barcode(session, user_id, code)
+    if known is not None:
+        return BarcodeFound(barcode=code, food=_found(to_food_out(known, user_id)))
+    read = await _ask_off(code)
+    if isinstance(read, BarcodeFound):
+        return read
+    n = read.nutrients
+    return BarcodeFound(
+        barcode=code,
+        name=read.name,
+        brand=read.brand,
+        per=read.per,
+        kcal_100g=n["kcal"],
+        protein_100g=n["protein"],
+        fat_100g=n["fat"],
+        carbs_100g=n["carbs"],
+        fiber_100g=n["fiber"],
     )
 
 
@@ -929,48 +1001,109 @@ async def _weigh_pieces(session, user_id: int, entry: LogEntry, pieces: float) -
 
 
 class NewFood(BaseModel):
-    """Un alimento que Fitit no tiene, con las cifras por 100 g y de dónde salen."""
+    """Un alimento que Fitit no tiene: por su código de barras, o con las cifras
+    por 100 g y de dónde salen."""
 
     name: str = Field(min_length=1, max_length=160)
     brand: str | None = Field(default=None, min_length=1, max_length=120)
-    kcal_100g: float = Field(ge=0, le=1000)
+    barcode: str | None = Field(default=None, min_length=1, max_length=20)
+    kcal_100g: float | None = Field(default=None, ge=0, le=1000)
     protein_100g: float | None = Field(default=None, ge=0, le=100)
     fat_100g: float | None = Field(default=None, ge=0, le=100)
     carbs_100g: float | None = Field(default=None, ge=0, le=100)
     fiber_100g: float | None = Field(default=None, ge=0, le=100)
     piece_grams: float | None = Field(default=None, gt=0, le=5000)
-    source: str = Field(min_length=1, max_length=300)
+    source: str | None = Field(default=None, min_length=1, max_length=300)
     # El chat enseñó las cifras y su fuente y el usuario dijo que sí: ya está
     # revisado y entra como cualquier alimento tuyo (docs/mcp-diseno.md §8).
     user_confirmed: bool = False
+
+    def own_figures(self) -> bool:
+        return any(
+            v is not None
+            for v in (
+                self.kcal_100g,
+                self.protein_100g,
+                self.fat_100g,
+                self.carbs_100g,
+                self.fiber_100g,
+            )
+        )
+
+
+FIGURES = ("kcal_100g", "protein_100g", "fat_100g", "carbs_100g", "fiber_100g")
 
 
 async def create(
     session: AsyncSession, user_id: int, client_id: str, request_id: str, new: NewFood
 ) -> CreatedFood:
     """Da de alta, por la puerta de `POST /foods` (`add_food`), un alimento que
-    buscó el chat, con su fuente. Si lo confirmaste en el chat entra revisado;
-    si no, provisional. Fitit no se inventa cifras, sólo comprueba que las kcal
-    cuadran con los macros y que no lo tienes ya."""
-    mismatch = kcal_disagreement(
-        new.kcal_100g, new.protein_100g, new.fat_100g, new.carbs_100g, new.fiber_100g
-    )
-    if mismatch is not None:
-        declared, computed = mismatch
-        raise McpRefused(
-            f"{declared:g} kcal do not match the macros ({computed:g} kcal from protein, fat "
-            "and carbs): check the source per 100 g"
+    no tienes.
+
+    Con código de barras, las cifras las pone Open Food Facts y no el chat, como
+    al escanearlo en la app: es dato identificado y entra revisado sin pedir el
+    «vale» (CLAUDE.md). Si OFF no lo tiene, el chat trae las de la etiqueta y el
+    código se guarda igual, para que escanearlo luego encuentre este alimento.
+
+    Sin código, las cifras las buscó el chat, con su fuente: si lo confirmaste
+    en el chat entra revisado; si no, provisional. Fitit no se inventa cifras,
+    sólo comprueba que las kcal cuadran con los macros y que no lo tienes ya."""
+    code = _barcode(new.barcode) if new.barcode is not None else None
+    if new.own_figures():
+        if new.kcal_100g is None or new.source is None:
+            raise McpRefused(_needs_figures(code))
+        mismatch = kcal_disagreement(
+            new.kcal_100g, new.protein_100g, new.fat_100g, new.carbs_100g, new.fiber_100g
         )
+        if mismatch is not None:
+            declared, computed = mismatch
+            raise McpRefused(
+                f"{declared:g} kcal do not match the macros ({computed:g} kcal from protein, "
+                "fat and carbs): check the source per 100 g"
+            )
+    elif code is None:
+        raise McpRefused(_needs_figures(None))
 
     async def work(operation: McpOperation) -> CreatedFood:
+        figures = {k: getattr(new, k) for k in FIGURES}
+        brand, source, reviewed = new.brand, new.source, new.user_confirmed
+        if code is not None:
+            known = await known_barcode(session, user_id, code)
+            if known is not None:
+                raise McpRefused(
+                    f'barcode {code} is already "{known.name}", food_id {known.id}: '
+                    "log it with that id"
+                )
+            read = await _ask_off(code)
+            if isinstance(read, BarcodeFound):
+                if not new.own_figures():
+                    why = f" ({read.reason})" if read.reason else ""
+                    raise McpRefused(
+                        f"Open Food Facts has no usable figures for barcode {code}"
+                        f"{why}: read the label — ask the user for a photo of it — and "
+                        "create the food with its figures, source \"product label\" and "
+                        "this barcode"
+                    )
+            elif new.own_figures():
+                raise McpRefused(
+                    f"the figures for barcode {code} come from Open Food Facts, not from "
+                    "the chat: create it again without kcal_100g or the other figures"
+                )
+            else:
+                n = read.nutrients
+                figures = {f"{k}_100g": n[k] for k in ("kcal", "protein", "fat", "carbs", "fiber")}
+                brand = brand or read.brand
+                source = f"Open Food Facts, EAN {code}"
+                reviewed = True
+
         same = await session.scalar(
             select(Food)
             .where(
                 visible_foods(user_id),
                 Food.name_folded == fold_exercise_name(new.name),
                 Food.brand_folded.is_(None)
-                if new.brand is None
-                else Food.brand_folded == fold_exercise_name(new.brand),
+                if brand is None
+                else Food.brand_folded == fold_exercise_name(brand),
             )
             .limit(1)
         )
@@ -979,17 +1112,14 @@ async def create(
                 f'"{same.name}" already exists as food_id {same.id}: log it with that id'
             )
         portions = [PortionIn(label=UNIDAD, grams=new.piece_grams)] if new.piece_grams else []
-        payload = FoodIn(
-            **new.model_dump(exclude={"piece_grams", "source", "user_confirmed"}),
-            portions=portions,
-        )
+        payload = FoodIn(name=new.name, brand=brand, barcode=code, portions=portions, **figures)
         food = await add_food(
             session,
             user_id,
             payload,
-            source_note=new.source,
+            source_note=source,
             mcp_operation_id=operation.id,
-            reviewed=new.user_confirmed,
+            reviewed=reviewed,
         )
         return CreatedFood(
             id=food.id,
@@ -1002,7 +1132,7 @@ async def create(
             carbs_100g=food.carbs_100g,
             fiber_100g=food.fiber_100g,
             portions=[Portion(label=p.label, grams=p.grams) for p in portions],
-            source=new.source,
+            source=source,
         )
 
     try:
@@ -1019,6 +1149,15 @@ async def create(
     except McpRefused:
         await session.rollback()
         raise
+
+
+def _needs_figures(code: str | None) -> str:
+    if code is None:
+        return (
+            "give kcal_100g and their source, or the barcode: without a barcode Fitit "
+            "needs the figures from the label or the brand's website"
+        )
+    return "with figures, give kcal_100g and their source too"
 
 
 # --- El peso --------------------------------------------------------------------

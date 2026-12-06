@@ -727,3 +727,80 @@ Feature: Food from any AI chat (MCP)
     Given a food "Leche" with 49 kcal per 100 g
     When the chat searches foods for "leche"
     Then the first result is "Leche", marked as mine and not provisional
+
+  # --- Barcode: the product's own figures, not the chat's ---------------------
+  # Decidido el 2026-12-06: valen más las cifras del producto que las que el
+  # chat encuentra por la web. El código de barras identifica el producto; las
+  # cifras salen de Open Food Facts, como al escanearlo en la app, y el chat no
+  # elige ninguna. Es dato identificado: entra revisado sin pedir el «vale»
+  # (CLAUDE.md, la misma excepción que el escáner). Donde OFF no llega, la
+  # etiqueta del envase, y para leerla el chat sí puede pedir una foto.
+
+  Scenario: On connecting, the chat learns which sources come first
+    When the chat connects
+    Then Fitit tells it to try the barcode with find_barcode before any other source
+    And Fitit tells it it may ask for a photo of the label when the barcode does not resolve
+    And Fitit tells it never to take figures from calorie-counting sites
+
+  Scenario: A barcode I already have gives that food, without asking Open Food Facts
+    Given a food "Yogur natural" with 61 kcal per 100 g and barcode "8480000123456"
+    When the chat looks up barcode "8480000123456"
+    Then the chat gets "Yogur natural" with its food id
+    And Open Food Facts was not asked
+
+  Scenario: A barcode Fitit does not have comes from Open Food Facts, and writes nothing
+    Given Open Food Facts knows "8480000123456" as "Yogur natural" by "Hacendado" with 61 kcal per 100 g
+    When the chat looks up barcode "8480000123456"
+    Then the chat gets Open Food Facts' "Yogur natural" by "Hacendado" with 61 kcal per 100 g, without a food id
+    And no food has been created
+
+  Scenario: A barcode Open Food Facts does not know says so
+    Given Open Food Facts does not know "8480000999999"
+    When the chat looks up barcode "8480000999999"
+    Then the chat is told Open Food Facts does not have it
+
+  Scenario: What is not a barcode is refused
+    When the chat looks up barcode "yogur"
+    Then the chat is told that is not a barcode
+
+  Scenario: A food created by its barcode takes Open Food Facts' figures and is reviewed
+    Given writing is granted to client "claude"
+    And Open Food Facts knows "8480000123456" as "Yogur natural" by "Hacendado" with 61 kcal per 100 g
+    When the chat creates "Yogur natural" with barcode "8480000123456"
+    Then the chat gets the new food's id, not provisional
+    And in the app "Yogur natural" has 61 kcal, brand "Hacendado" and barcode "8480000123456"
+    And in the app "Yogur natural" says it came from "Open Food Facts, EAN 8480000123456"
+
+  Scenario: With a barcode Open Food Facts knows, the chat's own figures are refused
+    Given writing is granted to client "claude"
+    And Open Food Facts knows "8480000123456" as "Yogur natural" by "Hacendado" with 61 kcal per 100 g
+    When the chat creates "Yogur natural" with barcode "8480000123456" and 80 kcal per 100 g from "https://www.fatsecret.es"
+    Then the chat is told the figures come from Open Food Facts
+    And no food has been created
+
+  Scenario: A barcode Open Food Facts does not know is created from the label, and keeps its barcode
+    Given writing is granted to client "claude"
+    And Open Food Facts does not know "8480000999999"
+    When the chat creates "Pan de pueblo" with barcode "8480000999999" and 250 kcal per 100 g from "product label", confirmed by me
+    Then the chat gets the new food's id, not provisional
+    And in the app "Pan de pueblo" has 250 kcal and barcode "8480000999999"
+
+  Scenario: A barcode Open Food Facts does not know, without figures, is sent to the label
+    Given writing is granted to client "claude"
+    And Open Food Facts does not know "8480000999999"
+    When the chat creates "Pan de pueblo" with barcode "8480000999999"
+    Then the chat is told to read the label
+    And no food has been created
+
+  Scenario: A barcode I already have is not created again
+    Given writing is granted to client "claude"
+    And a food "Yogur natural" with 61 kcal per 100 g and barcode "8480000123456"
+    When the chat creates "Yogur" with barcode "8480000123456"
+    Then the chat is told it already exists, with its food id
+    And Open Food Facts was not asked
+
+  Scenario: Without a barcode, the chat still needs figures and their source
+    Given writing is granted to client "claude"
+    When the chat creates "Pan de pueblo" with no figures
+    Then the chat is told to give the kcal and their source, or the barcode
+    And no food has been created

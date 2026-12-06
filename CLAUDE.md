@@ -76,6 +76,12 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   **antes**, en el chat. Enseña las cifras y su fuente y espera tu «vale»; con él
   (`user_confirmed`) el alimento entra revisado y congela como cualquier otro. Sin él
   sigue entrando provisional.
+  Precisado el 2026-12-06: valen más las cifras del producto que las que el chat encuentra
+  por la web. Con código de barras (`find_barcode`, `create_food(barcode=…)`) las cifras
+  las pone Open Food Facts, no el chat, y entra revisado sin pedir el «vale»: es la misma
+  excepción del dato identificado que el escáner. Si OFF no lo tiene, la etiqueta (el chat
+  puede pedir su foto) y el código se guarda igual; después, la web de la marca o del
+  súper. Nunca agregadores de calorías.
 - **Los alimentos van en la misma BD que los entrenos.** No propongas separarlos; poder
   cruzarlos es el motivo del proyecto.
 - **Un alimento no se borra: se corrige.** No hay `DELETE /foods/{id}` ni control que lo
