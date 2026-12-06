@@ -404,6 +404,32 @@ def _portion_rows(portions, food_id: int) -> list[Portion]:
     ]
 
 
+async def known_barcode(session: AsyncSession, user_id: int, code: str) -> Food | None:
+    """El alimento que ya lleva ese código: el tuyo antes que el del catálogo.
+
+    Lo tuyo va antes porque es lo que corregiste. Después, el catálogo
+    compartido: los productos del súper que importa `scripts/import_off.py` ya
+    están en la base, y escanear uno es lo mismo que escanear uno tuyo. Lo
+    comparten el escáner de la app y el chat (`find_barcode`), para que un
+    mismo código no conteste distinto según por dónde entres.
+    """
+    for owner in (Food.user_id == user_id, Food.user_id.is_(None)):
+        found = (
+            (
+                await session.execute(
+                    select(Food)
+                    .options(selectinload(Food.portions))
+                    .where(Food.barcode == code, owner, Food.archived.is_(False))
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if found is not None:
+            return found
+    return None
+
+
 @router.get("/barcode/{ean}", response_model=BarcodeLookupOut)
 async def scan_barcode(
     ean: str,
@@ -443,41 +469,13 @@ async def scan_barcode(
             detail="eso no es un código de barras",
         )
 
-    mine = (
-        (
-            await session.execute(
-                select(Food)
-                .options(selectinload(Food.portions))
-                .where(Food.barcode == code, Food.user_id == user_id, Food.archived.is_(False))
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if mine is not None:
+    known = await known_barcode(session, user_id, code)
+    if known is not None:
         # `asked=no` es la línea que dice que la regla se está cumpliendo: un
         # producto conocido no sale a la red. Si esto empieza a salir `yes` para
         # cosas que ya tienes, el escáner ha dejado de ser la puerta barata.
-        note("mine", asked="no")
-        return BarcodeLookupOut(barcode=code, food=to_food_out(mine, user_id))
-
-    # Después de lo tuyo, el catálogo compartido: los productos del súper que
-    # importa `scripts/import_off.py` ya están en la base, y escanear uno es lo
-    # mismo que escanear uno tuyo. Lo tuyo va antes porque es lo que corregiste.
-    shared = (
-        (
-            await session.execute(
-                select(Food)
-                .options(selectinload(Food.portions))
-                .where(Food.barcode == code, Food.user_id.is_(None), Food.archived.is_(False))
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if shared is not None:
-        note("catalogue", asked="no")
-        return BarcodeLookupOut(barcode=code, food=to_food_out(shared, user_id))
+        note("mine" if known.user_id == user_id else "catalogue", asked="no")
+        return BarcodeLookupOut(barcode=code, food=to_food_out(known, user_id))
 
     try:
         payload = await lookup(code)

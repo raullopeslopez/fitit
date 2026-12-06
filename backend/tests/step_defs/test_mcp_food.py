@@ -1758,3 +1758,182 @@ def then_weight_trend(chat, kg, n):
 @then("the chat is told the weight is not believable")
 def then_weight_unbelievable(chat):
     assert "body weight" in chat.error()
+
+
+# --- Barcode --------------------------------------------------------------------
+# Ningún escenario sale a la red: `openfoodfacts.fetch` se sustituye por una
+# ficha a medida, igual que en `test_scan_barcode.py`.
+
+
+@pytest.fixture()
+def off(monkeypatch):
+    """Lo que Open Food Facts sabe en este escenario, y cuántas veces se le preguntó."""
+    state = {"known": {}, "asked": 0}
+
+    async def fetch(ean: str, **_) -> dict:
+        state["asked"] += 1
+        return state["known"].get(ean, {"status": 0})
+
+    monkeypatch.setattr("app.openfoodfacts.fetch", fetch)
+    return state
+
+
+@given(
+    P(
+        'Open Food Facts knows "{ean:Q}" as "{name:Q}" by "{brand:Q}" with {kcal:g} kcal per 100 g'
+    )
+)
+def given_off_knows(off, ean, name, brand, kcal):
+    off["known"][ean] = {
+        "status": 1,
+        "product": {
+            "product_name": name,
+            "brands": brand,
+            "nutrition_data_per": "100g",
+            "nutriments": {"energy-kcal_100g": kcal},
+        },
+    }
+
+
+@given(P('Open Food Facts does not know "{ean:Q}"'))
+def given_off_unknown(off, ean):
+    off["known"].pop(ean, None)
+
+
+@given(P('a food "{name:Q}" with {kcal:g} kcal per 100 g and barcode "{ean:Q}"'))
+def given_food_with_barcode(chat, off, name, kcal, ean):
+    resp = chat.web.post("/api/foods", json={"name": name, "kcal_100g": kcal, "barcode": ean})
+    assert resp.status_code == 201, resp.text
+    chat.foods[name] = resp.json()
+    chat.new_food_id = resp.json()["id"]
+
+
+@when(P('the chat looks up barcode "{ean:Q}"'))
+def when_lookup(chat, off, ean):
+    chat.call("find_barcode", barcode=ean)
+
+
+@then(P('the chat gets "{name:Q}" with its food id'))
+def then_lookup_mine(chat, name):
+    found = chat.content()
+    assert found["food"]["name"] == name
+    assert found["food"]["id"] == chat.foods[name]["id"]
+
+
+@then("Open Food Facts was not asked")
+def then_off_not_asked(off):
+    assert off["asked"] == 0
+
+
+@then(
+    P(
+        "the chat gets Open Food Facts' \"{name:Q}\" by \"{brand:Q}\" with {kcal:g} kcal "
+        "per 100 g, without a food id"
+    )
+)
+def then_lookup_off(chat, name, brand, kcal):
+    found = chat.content()
+    assert found["food"] is None
+    assert (found["name"], found["brand"], found["kcal_100g"]) == (name, brand, kcal)
+
+
+@then("the chat is told Open Food Facts does not have it")
+def then_lookup_unknown(chat):
+    found = chat.content()
+    assert found["food"] is None
+    assert found["refusal"] == "unknown"
+
+
+@then("the chat is told that is not a barcode")
+def then_not_a_barcode(chat):
+    assert "barcode" in chat.error()
+
+
+def _create_by_barcode(chat, name, ean, kcal=None, source=None, confirmed=False):
+    args = {"request_id": uuid.uuid4().hex, "name": name, "barcode": ean}
+    if kcal is not None:
+        args["kcal_100g"] = kcal
+    if source is not None:
+        args["source"] = source
+    if confirmed:
+        args["user_confirmed"] = True
+    chat.call("create_food", **args)
+    if not chat.result["isError"]:
+        chat.new_food_id = chat.content()["id"]
+
+
+@when(P('the chat creates "{name:Q}" with barcode "{ean:Q}"'))
+def when_create_by_barcode(chat, off, name, ean):
+    _create_by_barcode(chat, name, ean)
+
+
+@when(
+    P(
+        'the chat creates "{name:Q}" with barcode "{ean:Q}" and {kcal:g} kcal per 100 g '
+        'from "{source:Q}"'
+    )
+)
+def when_create_by_barcode_figures(chat, off, name, ean, kcal, source):
+    _create_by_barcode(chat, name, ean, kcal, source)
+
+
+@when(
+    P(
+        'the chat creates "{name:Q}" with barcode "{ean:Q}" and {kcal:g} kcal per 100 g '
+        'from "{source:Q}", confirmed by me'
+    )
+)
+def when_create_by_barcode_confirmed(chat, off, name, ean, kcal, source):
+    _create_by_barcode(chat, name, ean, kcal, source, confirmed=True)
+
+
+@when(P('the chat creates "{name:Q}" with no figures'))
+def when_create_bare(chat, name):
+    chat.call("create_food", request_id=uuid.uuid4().hex, name=name)
+
+
+@then(P('in the app "{name:Q}" has {kcal:g} kcal, brand "{brand:Q}" and barcode "{ean:Q}"'))
+def then_app_barcode(chat, name, kcal, brand, ean):
+    assert _app_food(chat, name)["brand"] == brand
+    then_app_barcode_only(chat, name, kcal, ean)
+
+
+@then(P('in the app "{name:Q}" has {kcal:g} kcal and barcode "{ean:Q}"'))
+def then_app_barcode_only(chat, name, kcal, ean):
+    food = _app_food(chat, name)
+    assert food["kcal_100g"] == kcal
+    assert food["barcode"] == ean
+    assert food["needs_review"] is False
+
+
+@then("the chat is told the figures come from Open Food Facts")
+def then_figures_from_off(chat):
+    assert "Open Food Facts" in chat.error()
+
+
+@then("the chat is told to read the label")
+def then_read_label(chat):
+    assert "label" in chat.error()
+
+
+@then("the chat is told to give the kcal and their source, or the barcode")
+def then_need_figures(chat):
+    error = chat.error()
+    assert "kcal_100g" in error and "source" in error and "barcode" in error
+
+
+@then("Fitit tells it to try the barcode with find_barcode before any other source")
+def then_barcode_first(chat):
+    instructions = chat.result["instructions"]
+    assert "find_barcode" in instructions
+    assert instructions.index("find_barcode") < instructions.index("brand's or the supermarket's")
+
+
+@then("Fitit tells it it may ask for a photo of the label when the barcode does not resolve")
+def then_photo_allowed(chat):
+    assert "photo of the label" in chat.result["instructions"]
+
+
+@then("Fitit tells it never to take figures from calorie-counting sites")
+def then_no_aggregators(chat):
+    assert "calorie-counting" in chat.result["instructions"]

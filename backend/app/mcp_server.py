@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import mcp_food, mcp_plan
 from .mcp_food import (
+    BarcodeFound,
     CreatedFood,
     DayOut,
     EditResult,
@@ -89,10 +90,10 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"). Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
 2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. Then log it with log_food, giving each line's food_id instead of the name and keeping the rest of the item as you previewed it.
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food, a food Fitit does not have yet (rule 7) or undoing entries. Then ask first.
-4. Never ask the user to weigh their food or to take a photo. They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same. Say it with "≈" ("un plato de lentejas ≈300 g").
+4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same. Say it with "≈" ("un plato de lentejas ≈300 g").
 5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking. The diary keeps it marked as an estimate.
 6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
-7. When a food is missing from Fitit, look up its nutrition facts per 100 g in a reliable source (the product label, the brand's or the supermarket's website). Before creating it, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source and `user_confirmed: true`, and log it with its food_id. Never create a food from memory or with figures you made up: without a source, ask the user for the label.
+7. When a food is missing from Fitit, take its figures from the product itself, in this order. First the barcode: if the user gives it or you can find it, call find_barcode; with Open Food Facts' figures, create it with create_food and that barcode only, without asking (the barcode identifies it, and Fitit takes the figures). If the barcode does not resolve or there is none, the label: you may ask for a photo of the label and read it. Last, the brand's or the supermarket's own website. Never take figures from calorie-counting sites (FatSecret, MyFitnessPal and the like) or from memory: without one of these sources, ask the user for the label. Before creating it from the label or a website, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source, the barcode if it has one and `user_confirmed: true`, and log it with its food_id.
 8. "The same as yesterday", "the usual breakfast": read that day with get_day (for the usual one, the latest day that had that meal) and log its entries again by food_id and grams, in one call. Announce it like any other log.
 9. When the user says their weight ("hoy 98,6"), log it with log_weight, in the same turn as any food. Answer with the trend it returns, not the single reading.
 10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
@@ -279,6 +280,30 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             user_id, _ = await caller.reader(session)
             return await mcp_food.find_foods(session, user_id, text)
 
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
+    async def find_barcode(
+        barcode: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=20,
+                description="The digits under the bars (EAN-13, EAN-8 or UPC).",
+            ),
+        ],
+    ) -> BarcodeFound:
+        """Find a product by its barcode: the first source for any packaged food.
+
+        If the user or the shared catalogue has it, `food` comes with its id: log
+        it with that. If not, Fitit asks Open Food Facts and returns the
+        product's figures per 100 g (per 100 ml when `per` says so) without
+        writing anything; create it with create_food and this barcode, and Fitit
+        takes the figures from there. `refusal` means Open Food Facts cannot
+        give them: then read the label.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_food.find_barcode(session, user_id, barcode)
+
     Items = Annotated[list[ItemIn], Field(min_length=1, max_length=mcp_food.MAX_ITEMS)]
 
     @server.tool(annotations=READS)
@@ -376,16 +401,27 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
     async def create_food(
         request_id: RequestId,
         name: Annotated[str, Field(min_length=1, max_length=160, description="Without the brand.")],
-        kcal_100g: Annotated[float, Field(ge=0, le=1000, description="kcal per 100 g.")],
+        barcode: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                max_length=20,
+                description="The product's barcode. When Open Food Facts has it, Fitit "
+                "takes the figures from there: leave kcal_100g and the others out.",
+            ),
+        ] = None,
+        kcal_100g: Annotated[
+            float | None, Field(ge=0, le=1000, description="kcal per 100 g.")
+        ] = None,
         source: Annotated[
-            str,
+            str | None,
             Field(
                 min_length=1,
                 max_length=300,
-                description="Where the figures come from: the URL you read them on, or "
-                '"product label".',
+                description="Where the figures come from: \"product label\", or the URL of "
+                "the brand's or the supermarket's page you read them on.",
             ),
-        ],
+        ] = None,
         brand: Annotated[str | None, Field(min_length=1, max_length=120)] = None,
         protein_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
         fat_100g: Annotated[float | None, Field(ge=0, le=100)] = None,
@@ -403,12 +439,15 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             ),
         ] = False,
     ) -> CreatedFood:
-        """Add a food Fitit does not have, with its nutrition facts per 100 g and their source.
+        """Add a food Fitit does not have: by its barcode, or with its figures per 100 g and their source.
 
-        Only for a food that search_foods and log_food did not find. Take the
-        figures from a reliable source (product label, brand or supermarket
-        website), never from memory; leave out a nutrient the source does not
-        give (it stays unknown, not zero). Fitit refuses kcal that do not match
+        Only for a food that search_foods, find_barcode and log_food did not find.
+        With a barcode Open Food Facts knows, Fitit takes the product's figures
+        from there and the food is reviewed at once: send only the name (and
+        piece_grams). Otherwise take the figures from the product label (keep
+        the barcode if there is one) or the brand's or supermarket's website,
+        never from memory or a calorie-counting site; leave out a nutrient the
+        source does not give (it stays unknown, not zero). Fitit refuses kcal that do not match
         the macros, and a food the user already has. Show the figures and the
         source to the user and wait for their OK first: with `user_confirmed`
         the food is reviewed; without it, it stays provisional until they
@@ -418,6 +457,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         new = NewFood(
             name=name,
             brand=brand,
+            barcode=barcode,
             kcal_100g=kcal_100g,
             protein_100g=protein_100g,
             fat_100g=fat_100g,
