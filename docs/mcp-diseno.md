@@ -304,7 +304,7 @@ sección es la consulta y la pauta; la charla diaria y la revisión del domingo 
 sus propios specs. El chat que piensa lo paga el usuario en su suscripción: Fitit no
 llama a ningún modelo para esto.
 
-**Herramientas nuevas** (13 en total):
+**Herramientas nuevas** (14 en total):
 
 | Herramienta | Qué hace |
 |---|---|
@@ -312,6 +312,7 @@ llama a ningún modelo para esto.
 | `save_notes` (escribe) | Guarda la ficha entera, sustituyendo la anterior |
 | `preview_pauta` (lee) | La pauta propuesta con las cantidades de Fitit, día a día, sin guardar nada |
 | `save_pauta` (escribe) | Guarda los platos nuevos y la pauta, con el «vale» del usuario |
+| `plan_dish` (escribe) | Pone un plato en una comida que aún no ha pasado: rellena un hueco de cocina o cambia el plato de mañana |
 
 **Decisiones:**
 
@@ -337,9 +338,26 @@ llama a ningún modelo para esto.
 - **Empieza mañana.** Lo pasado no se replanifica y hoy ya ha empezado. Guardada en
   domingo, es la semana siguiente entera. Si esta semana no tenía plan, los días hasta
   hoy se quedan sin él, en vez de ganar un plan que no existía cuando se vivieron.
-- **Una comida que la pauta no dice la elige el generador**, como con el PDF, y la
-  vista previa lo avisa. Un hueco lleva un plato: dos en el mismo hueco se rechazan
-  diciendo cuál, en vez de quedarse con el primero en silencio como hace el PDF.
+- **La pauta dice las cuatro comidas de cada día**: un plato o un hueco de cocina.
+  Con el PDF, lo que la pauta calla lo elige el generador; desde el chat eso traería
+  platos de los que nadie habló, que es justo lo que no se usó. Un hueco lleva un
+  plato: dos en el mismo se rechazan diciendo cuál, en vez de quedarse con el primero
+  en silencio como hace el PDF.
+- **La rutina es el esqueleto y la cocina tiene sus huecos.** Para quien cocina por
+  gusto, la variedad no se improvisa: se reserva. Un **hueco de cocina** es una comida
+  de la pauta sin plato que guarda su parte del día. Se rellena después, hablando
+  («el sábado quiero hacer ramen»), con `plan_dish`. Por defecto el chat propone dos:
+  la cena del sábado y la comida del domingo. La idea la pone el usuario: el modelo
+  propone platos correctos pero sorprende poco (dieta-planificada.md §39).
+- **Un plato puede ser intocable** (`fixed`). Lo que se cocina por gusto es lo que es:
+  el ajustador no le baja los fideos al ramen, y el día lo cuadran las otras comidas,
+  que sí escalan. Es la decisión 21 del §39, recomendada y nunca construida: hoy todo
+  plato escala entre la mitad y el doble. Si ni cediendo las otras comidas hasta la
+  mitad cabe, no se recorta a escondidas ni se prohíbe (un cocido de domingo es
+  legítimo): la vista previa dice cuánto se pasa ese día y el «vale» es del usuario.
+- **`plan_dish` cambia el plan, no el diario**, y sólo lo que no ha pasado ni se ha
+  dicho. Es «Otros platos» del plan (`PUT /plans/entries/{id}/dish`). Anuncia y hace,
+  como `edit_entry`: devuelve el día antes y después y se deshace poniendo otro plato.
 - **La ficha** es texto libre de hasta 2000 caracteres: horarios, lo que no comes,
   dónde fallas. Vive en Fitit para que cualquier chat, o una tarea programada, te
   conozca sin volver a preguntar. Se manda entera cada vez (no crece sin fin), lo que
@@ -350,7 +368,7 @@ llama a ningún modelo para esto.
 
 **Toques.** Hoy, tener un plan es montar platos (o importar un PDF), generar la semana y
 confirmar cada comida en la app. Con la consulta, 0 toques: una conversación de unos
-15 minutos una vez y un «vale».
+15 minutos una vez y un «vale». Rellenar un hueco de cocina es una frase.
 
 **Queda fuera, para los specs siguientes:**
 
@@ -361,3 +379,9 @@ confirmar cada comida en la app. Con la consulta, 0 toques: una conversación de
   planificada por el chat.
 - **Comprobar que la tarea programada del chat** puede usar el conector sola. De eso
   depende que la charla y la revisión las empiece el chat.
+- **Lo que rodea a la cocina:** que el viernes el chat pregunte «¿qué cocinas
+  mañana?»; guardar como plato lo que te salió bien («esto me ha salido buenísimo»);
+  una propuesta semanal marcada como «prueba algo distinto» en la revisión (decisión
+  22 del §39); leer la receta de un enlace sin que el modelo invente los ingredientes,
+  como ya hace `dish_from_idea`; y que la olla del domingo cubra comidas de la semana
+  (tandas).
