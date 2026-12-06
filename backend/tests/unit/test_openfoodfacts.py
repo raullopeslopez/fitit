@@ -176,3 +176,69 @@ def test_a_server_error_is_still_unreachable(monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", _serve(503, {}))
     with pytest.raises(Unreachable):
         asyncio.run(fetch("8480000999999"))
+
+
+# --- El envase: `quantity`, sólo si son gramos sin duda ------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "gramos"),
+    [
+        ("500 g", 500.0),
+        ("125g", 125.0),
+        ("500 gr", 500.0),
+        ("250 gramos", 250.0),
+        ("1 kg", 1000.0),
+        ("0,5 kg", 500.0),
+        ("1.5 kg", 1500.0),
+        ("4 x 125 g", 500.0),
+        ("4 × 125 g", 500.0),
+        ("4x125g", 500.0),
+        # El neto es lo que se compra; el escurrido viene detrás.
+        ("420 g (peso neto escurrido 250 g)", 420.0),
+        ("500 g ℮", 500.0),
+    ],
+)
+def test_el_envase_en_gramos_se_lee(texto, gramos):
+    from app.openfoodfacts import package_grams
+
+    assert package_grams(texto) == gramos
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        # Un volumen no se pasa a gramos: haría falta una densidad.
+        "1 L",
+        "330 ml",
+        "75 cl",
+        "6 x 1 L",
+        # Con gramos y mililitros a la vez no se sabe cuál manda.
+        "250 ml (255 g)",
+        # Lo que no es una masa, o no se entiende.
+        "500 mg",
+        "16 oz",
+        "6 huevos",
+        "1 unidad",
+        "FALTA INFORMACIÓN.",
+        "0 g",
+        # Más que cualquier envase que se lleve a casa: ficha mal rellenada.
+        "50000 kg",
+        "",
+        None,
+    ],
+)
+def test_lo_que_no_son_gramos_sin_duda_se_queda_en_nada(texto):
+    from app.openfoodfacts import package_grams
+
+    assert package_grams(texto) is None
+
+
+def test_la_ficha_trae_su_envase():
+    assert read_product(EAN, ficha()).package_grams == 500.0
+
+
+def test_una_ficha_sin_quantity_no_tiene_envase():
+    payload = ficha()
+    del payload["product"]["quantity"]
+    assert read_product(EAN, payload).package_grams is None
