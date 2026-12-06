@@ -416,6 +416,11 @@ class FoodIn(BaseModel):
     # A qué se refieren las kcal de la etiqueta. `null` es que nadie lo ha
     # dicho, y registrarlo con hueso esperará a que alguien lo diga.
     kcal_basis: KcalBasis | None = None
+    # De dónde salen las cifras (2026-12-06). Desde la app sólo caben dos:
+    # `off`, la ficha de Open Food Facts que trajo el escáner, y `label`, lo que
+    # se revisó en «Revisa la lectura». `brand` y `supermarket` las trae un chat
+    # y no un formulario, así que aquí son un 422. Tecleado a mano: `null`.
+    source_kind: Literal["off", "label"] | None = None
 
     @field_validator("brand")
     @classmethod
