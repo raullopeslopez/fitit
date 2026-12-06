@@ -896,6 +896,32 @@ async def correct_food(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="the shared catalogue is not editable",
         )
+    recomputed = await fix_food(session, user_id, food, payload)
+    await session.commit()
+    await session.refresh(food, ["portions"])
+    return to_food_out(food, user_id).model_copy(update={"recomputed": recomputed})
+
+
+async def fix_food(
+    session: AsyncSession,
+    user_id: int,
+    food: Food,
+    payload: FoodPatch,
+    *,
+    source_note: str | None = None,
+    source_kind: str | None = None,
+) -> int | None:
+    """La única forma de corregir un alimento tuyo: «Corregir» en la app y un chat.
+
+    Como `add_food` para dar de alta: `PATCH /foods/{id}` y la herramienta
+    `correct_food` del MCP pasan por aquí, así que las reglas son las mismas.
+    `food` ya es tuyo —el catálogo lo rechaza quien llama, cada uno con su
+    mensaje—. Un chat que trae cifras nuevas trae también su fuente
+    (`source_note`, `source_kind`), que sustituye a la anterior.
+
+    Devuelve cuántas entradas se rehicieron (sólo de un provisional) o `None`
+    si el diario se queda congelado. Sin commit: lo hace quien llama.
+    """
     fields = payload.model_dump(exclude_unset=True)
     if "name" in fields:
         if fields["name"] is None:
@@ -930,6 +956,8 @@ async def correct_food(
     _olvidar_la_fuente_si_cambian_las_cifras(food, fields)
     for field, value in fields.items():
         setattr(food, field, value)
+    if source_note is not None:
+        food.source_note, food.source_kind = source_note, source_kind
     # Un provisional nunca tuvo una cifra cierta: lo apuntado con él se rehace
     # entero, todos sus días (`app/recompute.py`). Revisado, vuelve a congelar.
     recomputed = None
@@ -941,12 +969,11 @@ async def correct_food(
             )
         )
         recomputed = rehacer_entradas(food, entries)
-    # Corregirlo en la app es revisarlo: lo que trajo un chat deja de estar
-    # marcado.
+    # Corregirlo es revisarlo: lo que trajo un chat deja de estar marcado. Desde
+    # un chat también, porque antes de corregir enseña lo viejo y lo nuevo y
+    # espera tu «vale» (instrucciones del MCP).
     food.needs_review = False
-    await session.commit()
-    await session.refresh(food, ["portions"])
-    return to_food_out(food, user_id).model_copy(update={"recomputed": recomputed})
+    return recomputed
 
 
 CIFRAS_DE_LA_FUENTE = ("kcal_100g", "protein_100g", "fat_100g", "carbs_100g", "fiber_100g")

@@ -4,7 +4,8 @@ Ninguna regla vive aquí. Leer un día es `get_food_day`, buscar es `search_food
 casar un nombre con tus alimentos y decidir cuánto es lo mismo que hace la voz
 (`voice.choose_food`, con la marca delante), apuntar es `new_entry` + `add_entries` del diario,
 corregir es `correct`, lo mismo que «Corregir» en la app, dar de alta un
-alimento es `add_food`, la puerta de `POST /foods`, y deshacer es
+alimento es `add_food`, la puerta de `POST /foods`, corregirlo es `fix_food`,
+la de `PATCH /foods/{id}`, y deshacer es
 `remove_entry`, que también devuelve el plan a como estaba. Lo único
 propio del MCP es quién puede escribir, que una llamada repetida no escriba dos
 veces y el registro de mejoras.
@@ -18,6 +19,7 @@ import re
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
+from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -55,11 +57,12 @@ from .routers.foods import (
     _rank,
     _sin_repetidos,
     add_food,
+    fix_food,
     known_barcode,
     search_foods,
 )
 from .serialization import to_food_out
-from .schemas import MAX_KG, MIN_KG, FoodIn, MealSlot, PortionIn
+from .schemas import MAX_KG, MIN_KG, FoodIn, FoodPatch, MealSlot, PortionIn
 from .weight import tendencia
 from .ingredient_match import match_ingredient
 from .voice import SUPERMERCADO, UNIDAD, Heard, choose_food, line_amount
@@ -74,6 +77,7 @@ ToolName = Literal[
     "edit_entry",
     "undo_entries",
     "create_food",
+    "correct_food",
     "log_weight",
     "report_feedback",
     "get_profile",
@@ -1251,14 +1255,18 @@ def _check_figures(new: NewFood, code: str | None) -> None:
             'product label), "brand" (the brand\'s website) or "supermarket" (the '
             "supermarket's website)"
         )
-    if any(site in new.source.lower() for site in AGGREGATORS):
+    _check_source_and_kcal(new.source, {k: getattr(new, k) for k in FIGURES})
+
+
+def _check_source_and_kcal(source: str, figures: dict) -> None:
+    """Lo común a dar de alta y corregir: ni un agregador de calorías como
+    fuente, ni kcal que no cuadran con los macros."""
+    if any(site in source.lower() for site in AGGREGATORS):
         raise McpRefused(
             "calorie-counting sites are not a source: take the figures from the barcode "
             "(find_barcode), the product label or the brand's or supermarket's website"
         )
-    mismatch = kcal_disagreement(
-        new.kcal_100g, new.protein_100g, new.fat_100g, new.carbs_100g, new.fiber_100g
-    )
+    mismatch = kcal_disagreement(*(figures[k] for k in FIGURES))
     if mismatch is not None:
         declared, computed = mismatch
         raise McpRefused(
@@ -1308,6 +1316,172 @@ def _needs_figures(code: str | None) -> str:
             "needs the figures from the label or the brand's website"
         )
     return "with figures, give kcal_100g and their source too"
+
+
+# --- Corregir -------------------------------------------------------------------
+# Decidido el 2026-12-06: cuando las cifras de un alimento tuyo están mal, el
+# chat lo corrige por la puerta de «Corregir» en la app (`fix_food`, la de
+# `PATCH /foods/{id}`), no da de alta otro igual. Mismas reglas que allí: sólo
+# lo tuyo; un provisional rehace todas sus entradas y uno revisado deja el
+# diario congelado (CLAUDE.md, «`log_entries` congela»).
+
+
+class FoodCard(BaseModel):
+    """Un alimento tuyo: sus cifras por 100 g y de dónde salen."""
+
+    id: int
+    name: str
+    brand: str | None
+    barcode: str | None
+    provisional: bool
+    kcal_100g: float | None
+    protein_100g: float | None
+    fat_100g: float | None
+    carbs_100g: float | None
+    fiber_100g: float | None
+    source: str | None
+    source_kind: str | None
+
+
+class CorrectedFood(BaseModel):
+    """El alimento como era (`before`) y como queda (`food`). `redone_entries`:
+    cuántas entradas del diario se rehicieron con las cifras nuevas, sólo de un
+    provisional, que nunca tuvo cifras ciertas; `null` es que lo ya apuntado
+    conserva las suyas."""
+
+    before: FoodCard
+    food: FoodCard
+    redone_entries: int | None
+
+
+class FoodFix(BaseModel):
+    """Lo que cambia de un alimento tuyo. Lo que no se dice se queda como está."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    brand: str | None = Field(default=None, min_length=1, max_length=120)
+    barcode: str | None = Field(default=None, min_length=1, max_length=20)
+    kcal_100g: float | None = Field(default=None, ge=0, le=1000)
+    protein_100g: float | None = Field(default=None, ge=0, le=100)
+    fat_100g: float | None = Field(default=None, ge=0, le=100)
+    carbs_100g: float | None = Field(default=None, ge=0, le=100)
+    fiber_100g: float | None = Field(default=None, ge=0, le=100)
+    source: str | None = Field(default=None, min_length=1, max_length=300)
+    source_kind: SourceKind | None = None
+
+    def figures(self) -> dict:
+        return {k: getattr(self, k) for k in FIGURES if getattr(self, k) is not None}
+
+
+def _card(food: Food) -> FoodCard:
+    return FoodCard(
+        id=food.id,
+        name=food.name,
+        brand=food.brand,
+        barcode=food.barcode,
+        provisional=food.needs_review,
+        **{k: getattr(food, k) for k in FIGURES},
+        source=food.source_note,
+        source_kind=food.source_kind,
+    )
+
+
+async def correct_food(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    food_id: int,
+    fix: FoodFix,
+) -> CorrectedFood:
+    """Corrige un alimento tuyo por la puerta de «Corregir» (`fix_food`).
+
+    Cifras nuevas, con su fuente y las mismas comprobaciones que al darlo de
+    alta: kcal que cuadran con los macros —los que cambian junto con los que
+    ya tenía— y nunca un agregador de calorías. El nombre, la marca o el
+    código solos no piden fuente: no son cifras."""
+    changes = {k: v for k, v in fix.model_dump(include={"name", "brand"}).items() if v}
+    if fix.barcode is not None:
+        changes["barcode"] = _barcode(fix.barcode)
+    changes |= fix.figures()
+    if not changes:
+        raise McpRefused(
+            "say what to correct: name, brand, barcode or the figures per 100 g"
+        )
+
+    async def work(operation: McpOperation) -> CorrectedFood:
+        food = await _own_food(session, user_id, food_id)
+        before = _card(food)
+        _check_fix(fix, food)
+        has_figures = bool(fix.figures())
+        try:
+            redone = await fix_food(
+                session,
+                user_id,
+                food,
+                FoodPatch(**changes),
+                source_note=fix.source if has_figures else None,
+                source_kind=fix.source_kind if has_figures else None,
+            )
+        except HTTPException as taken:
+            raise McpRefused(_barcode_taken(changes["barcode"], taken.detail)) from None
+        await session.flush()
+        return CorrectedFood(before=before, food=_card(food), redone_entries=redone)
+
+    try:
+        return await _once(
+            session,
+            user_id,
+            client_id,
+            "correct_food",
+            request_id,
+            {"food_id": food_id, **fix.model_dump()},
+            work,
+            CorrectedFood,
+        )
+    except McpRefused:
+        await session.rollback()
+        raise
+
+
+async def _own_food(session: AsyncSession, user_id: int, food_id: int) -> Food:
+    """El alimento, si es tuyo. El catálogo compartido se lee, no se corrige."""
+    food = await session.scalar(
+        select(Food)
+        .options(selectinload(Food.portions))
+        .where(Food.id == food_id, visible_foods(user_id))
+    )
+    if food is None:
+        raise McpRefused(f"food_id {food_id} is not one of the user's foods: find it with search_foods")
+    if food.user_id != user_id:
+        raise McpRefused(
+            f'"{food.name}" (food_id {food_id}) is in the shared catalogue, which cannot be '
+            "corrected: only the user's own foods can be corrected"
+        )
+    return food
+
+
+def _check_fix(fix: FoodFix, food: Food) -> None:
+    """Lo mismo que `_check_figures` al dar de alta, sobre cómo quedaría."""
+    if not fix.figures():
+        return
+    if fix.source is None or fix.source_kind is None:
+        raise McpRefused(
+            "with new figures, give their source and its kind in source_kind: "
+            '"label" (the product label), "brand" (the brand\'s website) or '
+            '"supermarket" (the supermarket\'s website)'
+        )
+    # Las kcal se comparan con los macros como quedarían: los que cambian y los
+    # que ya tenía.
+    _check_source_and_kcal(fix.source, {k: getattr(food, k) for k in FIGURES} | fix.figures())
+
+
+def _barcode_taken(code: str, detail) -> str:
+    """El 409 de `fix_food`, dicho al chat: qué alimento tuyo ya lleva ese código."""
+    clash = detail["food"]
+    return (
+        f'barcode {code} is already "{clash["name"]}", food_id {clash["id"]}: '
+        "that is the food to correct or log, not this one"
+    )
 
 
 # --- El peso --------------------------------------------------------------------

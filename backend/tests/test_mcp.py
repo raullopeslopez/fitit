@@ -139,6 +139,7 @@ def test_without_a_token_it_points_to_the_resource_metadata(client):
 def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
     tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
     assert sorted(t["name"] for t in tools) == [
+        "correct_food",
         "create_food",
         "edit_entry",
         "find_barcode",

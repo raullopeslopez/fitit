@@ -65,7 +65,7 @@ Feature: Food from any AI chat (MCP)
   Scenario: Every tool says whether it reads or writes
     When the chat lists the tools
     Then get_day, get_days, search_foods and preview_food are marked read-only
-    And log_food, edit_entry, create_food, log_weight and report_feedback are marked as writing, undo_entries as destructive
+    And log_food, edit_entry, create_food, correct_food, log_weight and report_feedback are marked as writing, undo_entries as destructive
 
   # --- Writing is granted per client -----------------------------------------
 
@@ -968,3 +968,92 @@ Feature: Food from any AI chat (MCP)
     Given writing is granted to client "claude"
     When the chat creates "Atún en aceite" with 190 kcal per 100 g from "product label", in packages of 0 g
     Then no food has been created
+
+  # --- Correcting one of my foods from the chat ----------------------------------
+  # Decidido el 2026-12-06: cuando digo que las cifras de un alimento están mal,
+  # el chat lo corrige por la misma puerta que «Corregir» en la app
+  # (`PATCH /foods/{id}`), en vez de dar de alta otro igual. Las reglas no
+  # cambian: sólo lo mío, nunca el catálogo; un provisional rehace todas sus
+  # entradas y uno revisado deja el diario congelado; cifras nuevas, con su
+  # fuente y la misma comprobación que al darlo de alta. Antes enseña lo viejo →
+  # lo nuevo con su fuente y espera mi «vale».
+
+  Scenario: On connecting, the chat learns to correct a food instead of creating another
+    When the chat connects
+    Then Fitit tells it to show the old and new figures and their source and wait for the user's OK before correct_food
+
+  Scenario: Correcting a provisional food from the chat redoes every entry logged with it
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label"
+    And the chat logged 200 g of the new food today
+    And the chat logged 100 g of the new food 3 days ago
+    When the chat corrects the new food to 60 kcal per 100 g from "product label"
+    Then the chat is told the kcal went from 46 to 60 and 2 entries were redone
+    And the diary has "Queso batido" at 120 kcal today and 60 kcal 3 days ago
+    And in the app "Queso batido" no longer needs review
+    And in the app "Queso batido" says it came from "product label"
+
+  Scenario: Correcting a reviewed food from the chat leaves the diary frozen
+    Given writing is granted to client "claude"
+    And the chat created "Queso batido" by "Hacendado" with 46 kcal per 100 g from "the label", confirmed by me
+    And the chat logged 200 g of the new food today
+    When the chat corrects the new food to 60 kcal per 100 g from "product label"
+    Then the chat is told the kcal went from 46 to 60 and no entries were redone
+    And the diary has "Queso batido" at 92 kcal today
+    And there is 1 food "Queso batido"
+
+  Scenario: Fixing only the name needs no source
+    Given writing is granted to client "claude"
+    And a food "Queso batdo" with 46 kcal per 100 g
+    When the chat renames "Queso batdo" to "Queso batido"
+    Then in the app "Queso batido" has 46 kcal
+    And there is 0 food "Queso batdo"
+
+  Scenario: The shared catalogue cannot be corrected from the chat
+    Given writing is granted to client "claude"
+    And a catalogue food "Lentejas cocidas" with 116 kcal per 100 g
+    When the chat corrects "Lentejas cocidas" to 120 kcal per 100 g from "product label"
+    Then the chat is told only the user's own foods can be corrected
+    And the catalogue food "Lentejas cocidas" still has 116 kcal
+
+  Scenario: Correcting figures that do not add up is refused
+    Given writing is granted to client "claude"
+    And a food "Queso batido" with 46 kcal per 100 g
+    When the chat corrects "Queso batido" to 460 kcal, 8 g protein, 0.2 g fat and 3.4 g carbs per 100 g from "product label"
+    Then the chat is told the kcal do not match the macros
+    And in the app "Queso batido" has 46 kcal
+
+  Scenario: New figures without their source are refused
+    Given writing is granted to client "claude"
+    And a food "Queso batido" with 46 kcal per 100 g
+    When the chat corrects "Queso batido" to 60 kcal per 100 g without a source
+    Then the chat is told to give the source of the new figures
+    And in the app "Queso batido" has 46 kcal
+
+  Scenario: A calorie-counting site is not a source for a correction either
+    Given writing is granted to client "claude"
+    And a food "Queso batido" with 46 kcal per 100 g
+    When the chat corrects "Queso batido" to 60 kcal per 100 g from "https://www.myfitnesspal.com/food/calories/queso-123"
+    Then the chat is told calorie-counting sites are not a source
+    And in the app "Queso batido" has 46 kcal
+
+  Scenario: A barcode another of my foods already has is refused
+    Given writing is granted to client "claude"
+    And a food "Yogur natural" with 61 kcal per 100 g and barcode "8480000123456"
+    And a food "Yogur griego" with 120 kcal per 100 g
+    When the chat gives "Yogur griego" the barcode "8480000123456"
+    Then the chat is told the barcode is already "Yogur natural", with its food id
+    And in the app "Yogur griego" has no barcode
+
+  Scenario: Correcting twice after a lost reply gives the same answer
+    Given writing is granted to client "claude"
+    And a food "Queso batido" with 46 kcal per 100 g
+    And the chat corrected "Queso batido" to 60 kcal per 100 g from "product label" with request id "c-1"
+    When the chat corrects "Queso batido" to 60 kcal per 100 g from "product label" with request id "c-1" again
+    Then the chat gets the same answer as the first time
+
+  Scenario: Reading does not let the chat correct foods
+    Given a food "Queso batido" with 46 kcal per 100 g
+    When the chat corrects "Queso batido" to 60 kcal per 100 g from "product label"
+    Then the chat is told writing is not granted to client "claude"
+    And in the app "Queso batido" has 46 kcal
