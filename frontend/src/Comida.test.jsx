@@ -654,6 +654,8 @@ describe('Comida', () => {
       // Un macro que no has escrito se manda como null, no como 0: nadie lo ha
       // medido, y un 0 diría que lo midió y no hay.
       expect(api.createFood.mock.calls[0][0].protein_100g).toBe(null)
+      // Tecleado a mano no dice de dónde salen las cifras (`source_kind`).
+      expect(api.createFood.mock.calls[0][0]).not.toHaveProperty('source_kind')
     })
 
     it('guarda la marca del alimento', async () => {
@@ -842,6 +844,8 @@ describe('Comida', () => {
               barcode: '8410128750121',
               kcal_100g: 61,
               fiber_100g: 0.3,
+              // 2026-12-06: y dice que las cifras las puso Open Food Facts.
+              source_kind: 'off',
             }),
           ),
         )
@@ -1006,6 +1010,38 @@ describe('Comida', () => {
       it('dice de qué columna salieron los números', async () => {
         await fotografiar(LEIDO)
         expect(await screen.findByText('Leído de «por 100 g»')).toBeInTheDocument()
+      })
+
+      // 2026-12-06: el alta desde «Revisa la lectura» dice que sus cifras salen
+      // de la etiqueta (`source_kind`). Sólo dato: en pantalla no cambia nada.
+      it('lo que se da de alta desde la lectura dice que sus cifras son de la etiqueta', async () => {
+        api.createFood.mockResolvedValue({ ...PAN, id: 61, name: 'Yogur natural' })
+        api.logFood.mockResolvedValue(entry())
+        await fotografiar(LEIDO)
+        await userEvent.click(await screen.findByRole('button', { name: 'Dar de alta y continuar' }))
+        await waitFor(() =>
+          expect(api.createFood).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'Yogur natural', source_kind: 'label' }),
+          ),
+        )
+      })
+
+      it('una lectura que no propuso nada no dice que las cifras sean de la etiqueta', async () => {
+        api.createFood.mockResolvedValue({ ...PAN, id: 62 })
+        await fotografiar({
+          ...LEIDO,
+          name: null,
+          brand: null,
+          column_header: null,
+          nutrients: { kcal: null, protein: null, fat: null, carbs: null, fiber: null },
+          refusal: 'column',
+          refused_column: 'por ración (125 g)',
+        })
+        await userEvent.type(await screen.findByLabelText('Nombre'), 'Yogur')
+        await userEvent.type(screen.getByLabelText('Kcal por 100 g'), '61')
+        await userEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }))
+        await waitFor(() => expect(api.createFood).toHaveBeenCalled())
+        expect(api.createFood.mock.calls[0][0]).not.toHaveProperty('source_kind')
       })
 
       it('deja en blanco lo que descartó, y dice cuál', async () => {

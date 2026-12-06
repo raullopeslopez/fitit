@@ -285,7 +285,7 @@ async def create_food(
 
     The app's side of the one door into your foods (`add_food`).
     """
-    food = await add_food(session, user_id, payload)
+    food = await add_food(session, user_id, payload, source_kind=payload.source_kind)
     try:
         await session.commit()
     except IntegrityError:
@@ -927,6 +927,7 @@ async def correct_food(
         # la ración: nada de lo registrado apunta a estas filas.
         food.portions.clear()
         food.portions.extend(_portion_rows(payload.portions or [], food.id))
+    _olvidar_la_fuente_si_cambian_las_cifras(food, fields)
     for field, value in fields.items():
         setattr(food, field, value)
     # Un provisional nunca tuvo una cifra cierta: lo apuntado con él se rehace
@@ -946,6 +947,25 @@ async def correct_food(
     await session.commit()
     await session.refresh(food, ["portions"])
     return to_food_out(food, user_id).model_copy(update={"recomputed": recomputed})
+
+
+CIFRAS_DE_LA_FUENTE = ("kcal_100g", "protein_100g", "fat_100g", "carbs_100g", "fiber_100g")
+
+
+def _olvidar_la_fuente_si_cambian_las_cifras(food: Food, fields: dict) -> None:
+    """Decidido el 2026-12-06: corregir a mano una cifra nutricional borra
+    `source_kind`.
+
+    `source_kind` dice de dónde salen **las cifras** (Open Food Facts, la
+    etiqueta, la web de la marca o del súper). Si las escribes tú encima, ya no
+    salen de ahí, y seguir diciéndolo sería atribuirle a OFF o a la etiqueta un
+    número que tecleaste: mejor `null` («nadie lo ha dicho») que una fuente
+    falsa. Sólo cuenta si una cifra **cambia** de verdad —el formulario manda
+    todas aunque toques una— y no cuentan el nombre, la marca, el código, las
+    raciones, el hueso ni la base de las kcal: ninguno es una cifra de la fuente.
+    """
+    if any(k in fields and fields[k] != getattr(food, k) for k in CIFRAS_DE_LA_FUENTE):
+        food.source_kind = None
 
 
 @router.post("/{food_id}/confirm", response_model=FoodOut)

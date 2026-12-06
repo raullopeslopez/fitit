@@ -2242,6 +2242,8 @@ function fromScan(found, code) {
     fat_100g: n.fat ?? null,
     carbs_100g: n.carbs ?? null,
     fiber_100g: n.fiber ?? null,
+    // De dónde salen las cifras: las puso Open Food Facts, no tú.
+    source_kind: 'off',
   }
 }
 
@@ -3614,6 +3616,10 @@ function NewFood({ name: initialName, label = null, scan = null, barcode = null,
       fat_100g: number(values.fat),
       carbs_100g: number(values.carbs),
       fiber_100g: number(values.fiber),
+      // Revisado en «Revisa la lectura»: las cifras salen de la etiqueta, aunque
+      // hayas corregido alguna (era el modelo leyendo mal, no otra fuente).
+      // Tecleado en blanco no dice nada: `null` es «nadie lo ha dicho».
+      ...(leido ? { source_kind: 'label' } : {}),
     })
     onCreated(food)
   }

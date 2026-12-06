@@ -92,3 +92,75 @@ def given_allowed_emails(monkeypatch, emails):
     from app.config import settings
 
     monkeypatch.setattr(settings, "allowed_emails", emails)
+
+
+# De dónde salen las cifras de un alimento (`source_kind`), dicho desde la app.
+# Lo comparten el escáner y la lectura de la etiqueta: son las dos únicas
+# respuestas que la app puede dar.
+
+
+def _guardar_con_fuente(client, name, source_kind):
+    body = {"name": name, "kcal_100g": 61, "protein_100g": 3.8}
+    if source_kind is not None:
+        body["source_kind"] = source_kind
+    return client.post("/foods", json=body)
+
+
+@given(
+    parsers.parse('I saved "{name}" with figures that came from "{source_kind}"'),
+    target_fixture="food",
+)
+def given_saved_with_source(client, name, source_kind):
+    resp = _guardar_con_fuente(client, name, source_kind)
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+@when(
+    parsers.parse('I save "{name}" with figures that came from "{source_kind}"'),
+    target_fixture="saved",
+)
+def when_save_with_source(client, name, source_kind):
+    return _guardar_con_fuente(client, name, source_kind)
+
+
+@when(
+    parsers.parse('I save "{name}" with figures that came from nowhere in particular'),
+    target_fixture="saved",
+)
+def when_save_typed(client, name):
+    return _guardar_con_fuente(client, name, None)
+
+
+@when(parsers.parse('I correct "{name}" to {kcal:g} kcal per 100 g'))
+def when_correct_kcal(client, food, name, kcal):
+    resp = client.patch(f"/foods/{food['id']}", json={"kcal_100g": kcal})
+    assert resp.status_code == 200, resp.text
+
+
+@when(parsers.parse('I rename "{name}" to "{new_name}"'))
+def when_rename(client, food, name, new_name):
+    resp = client.patch(f"/foods/{food['id']}", json={"name": new_name})
+    assert resp.status_code == 200, resp.text
+
+
+def _alimento_llamado(client, name):
+    found = [f for f in client.get("/foods", params={"q": name}).json() if f["name"] == name]
+    assert len(found) == 1, found
+    return found[0]
+
+
+@then(parsers.parse('"{name}" says its figures came from "{source_kind}"'))
+def then_source_kind(client, name, source_kind):
+    assert _alimento_llamado(client, name)["source_kind"] == source_kind
+
+
+@then(parsers.parse('"{name}" does not say where its figures came from'))
+def then_no_source_kind(client, name):
+    assert _alimento_llamado(client, name)["source_kind"] is None
+
+
+@then("the food is refused as invalid")
+def then_food_refused(client, saved):
+    assert saved.status_code == 422, saved.text
+    assert client.get("/foods", params={"q": "Yogur natural"}).json() == []
