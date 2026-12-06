@@ -68,6 +68,7 @@ ToolName = Literal[
     "save_notes",
     "preview_plan",
     "save_plan",
+    "plan_dish",
 ]
 SEARCH_RESULTS = 10
 # Lo evaluado (rechazado, duplicado, hecho) se borra a los 90 días de cerrarse.

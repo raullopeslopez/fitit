@@ -184,6 +184,41 @@ def test_save_needs_writing():
     pass
 
 
+@scenario(FEATURE, "Every new tool says whether it reads or writes")
+def test_tool_annotations():
+    pass
+
+
+@scenario(FEATURE, "A fixed dish keeps its grams and the rest of the day makes room")
+def test_fixed_dish_keeps_grams():
+    pass
+
+
+@scenario(FEATURE, "A new dish can be declared fixed")
+def test_new_fixed_dish():
+    pass
+
+
+@scenario(FEATURE, "A fixed dish too big for its day says by how much the day goes over")
+def test_fixed_dish_too_big():
+    pass
+
+
+@scenario(FEATURE, "Any meal that has not happened can take another dish")
+def test_plan_dish_any_future_meal():
+    pass
+
+
+@scenario(FEATURE, "A meal that has passed or was already said keeps its dish")
+def test_plan_dish_passed_or_said():
+    pass
+
+
+@scenario(FEATURE, "Reading does not let the chat plan a dish")
+def test_plan_dish_needs_writing():
+    pass
+
+
 # --- Background -----------------------------------------------------------------
 
 
@@ -233,12 +268,17 @@ def profile(chat):
     return chat.content()
 
 
-def make_dish(chat, name, food=None, grams=100):
+def make_dish(chat, name, food=None, grams=100, fixed=False, **band):
     if food is None:
         food = chat.foods.get("Huevo") or chat.create_food("Huevo", 143, 12.6)
     resp = chat.web.post(
         "/api/dishes",
-        json={"name": name, "servings": 1, "ingredients": [{"food_id": food["id"], "grams": grams}]},
+        json={
+            "name": name,
+            "servings": 1,
+            "is_block": fixed,
+            "ingredients": [{"food_id": food["id"], "grams": grams, **band}],
+        },
     )
     assert resp.status_code == 201, resp.text
     return resp.json()
@@ -472,10 +512,10 @@ def then_no_notes(chat):
 # cada comida escala sin más a su parte de un día de 2.000 kcal (24/31/16/29 %),
 # dentro de la holgura de la pauta, y el día cuadra al gramo.
 EVERY_MEAL = {
-    "desayuno": ("Huevos revueltos", 330),
-    "comida": ("Huevos rellenos", 430),
-    "snack": ("Huevo duro", 220),
-    "cena": ("Huevos al plato", 400),
+    "desayuno": ("Huevos revueltos", 336),
+    "comida": ("Huevos rellenos", 434),
+    "snack": ("Huevo duro", 224),
+    "cena": ("Huevos al plato", 406),
 }
 PAUTA_SLOTS = ["desayuno", "comida", "snack", "cena"]
 
@@ -561,9 +601,10 @@ class _PautaSpec:
             (r"one of my dishes for every other meal", self.rest_mine),
             (r"one of my dishes for the (?P<slots>[\w, ]+?) of every day", self.mine_for),
             (r'a new dish "(?P<name>[^"]+)" and no ingredients', self.empty_dish),
-            (r'a new dish "(?P<name>[^"]+)" of (?P<ings>.+?) for the (?P<slot>\w+) of every day',
-             self.new_dish),
+            (r'a new (?P<fixed>fixed )?dish "(?P<name>[^"]+)" of (?P<ings>.+?) for the '
+             r"(?P<slot>\w+) of every day", self.new_dish),
             (r'"(?P<name>[^"]+)" for the (?P<slot>\w+) of every day', self.named),
+            (r'"(?P<name>[^"]+)" for the (?P<slot>\w+) of (?P<weekday>[A-Z]\w+)', self.named_on),
             (r"both for the (?P<slot>\w+) of (?P<weekday>\w+)", self.both),
             (r"a dish that is not mine", self.foreign),
             (r'with request id "(?P<rid>[^"]+)"', self.with_request_id),
@@ -611,11 +652,17 @@ class _PautaSpec:
             self.put(slot, {"dish": m["name"]})
 
     def new_dish(self, m):
-        self.dishes.append({"name": m["name"], "ingredients": _ingredients(self.chat, m["ings"])})
+        dish = {"name": m["name"], "ingredients": _ingredients(self.chat, m["ings"])}
+        if m["fixed"]:
+            dish["fixed"] = True
+        self.dishes.append(dish)
         self.put(m["slot"], {"dish": m["name"]})
 
     def named(self, m):
         self.put(m["slot"], {"dish_id": self.chat.dishes[m["name"]]["id"]})
+
+    def named_on(self, m):
+        self.put(m["slot"], {"dish_id": self.chat.dishes[m["name"]]["id"]}, [m["weekday"].lower()])
 
     def both(self, m):
         for dish in list(self.chat.dishes.values())[-2:]:
@@ -904,7 +951,7 @@ def then_still_confirmed(chat, slot, day, dish):
 
 @then(P('the {slot:w} of {day} is still "{dish:Q}"'))
 def then_still(chat, slot, day, dish):
-    assert _planned(chat, day, slot) == [(slot, dish, None)]
+    assert [(s, d) for s, d, _ in _planned(chat, day, slot)] == [(slot, dish)]
 
 
 @then(P("no meal of {first}, {second} or {third} is planned"))
@@ -938,3 +985,107 @@ def then_pauta_count(chat, count):
 @then("both answers are the same")
 def then_same_answers(chat):
     assert chat.content() == chat.first["structuredContent"]
+
+
+# --- Tools, fixed dishes and plan_dish ------------------------------------------
+
+
+def _names(text):
+    return [n.strip() for n in text.replace(" and ", ", ").split(", ")]
+
+
+@when("the chat lists the tools")
+def when_list_tools(chat):
+    chat.tools = {t["name"]: t for t in chat.rpc("tools/list", {})["tools"]}
+
+
+@then(P("{names} are marked read-only"))
+def then_read_only(chat, names):
+    for name in _names(names):
+        assert chat.tools[name]["annotations"]["readOnlyHint"] is True, name
+
+
+@then(P("{names} are marked as writing, not destructive"))
+def then_writing(chat, names):
+    for name in _names(names):
+        annotations = chat.tools[name]["annotations"]
+        assert annotations["readOnlyHint"] is False, name
+        assert annotations["destructiveHint"] is False, name
+
+
+@given(P('a fixed dish "{name:Q}" of {kcal:d} kcal'))
+def given_fixed_dish(chat, name, kcal):
+    # Un guiso de 100 kcal por 100 g: los gramos de la receta son sus kcal.
+    stew = chat.foods.get("Guiso") or chat.create_food("Guiso", 100, 6)
+    chat.dishes = getattr(chat, "dishes", {})
+    chat.dishes[name] = make_dish(chat, name, food=stew, grams=kcal, fixed=True)
+
+
+@given(P('I have the dish "{name:Q}" I can scale'))
+def given_scalable_dish(chat, name):
+    chat.dishes = getattr(chat, "dishes", {})
+    chat.dishes[name] = make_dish(chat, name, grams=300, min_grams=150, max_grams=600)
+
+
+def _preview_meals(chat, slot):
+    return [next(m for m in day["meals"] if m["slot"] == slot) for day in preview_days(chat)]
+
+
+@then(P('every {slot:w} of the preview is "{dish:Q}" with the grams of its recipe'))
+def then_recipe_grams(chat, slot, dish):
+    recipe = [(i["food_id"], i["grams"]) for i in chat.dishes[dish]["ingredients"]]
+    for meal in _preview_meals(chat, slot):
+        assert meal["dish"] == dish
+        assert meal["fixed"] is True
+        assert [(i["food_id"], i["grams"]) for i in meal["ingredients"]] == recipe
+
+
+@then(P('every {slot:w} of the preview is "{dish:Q}" with {grams:g} g of "{food:Q}"'))
+def then_new_fixed_grams(chat, slot, dish, grams, food):
+    for meal in _preview_meals(chat, slot):
+        assert meal["dish"] == dish
+        assert meal["fixed"] is True
+        assert [(i["name"], i["grams"]) for i in meal["ingredients"]] == [(food, grams)]
+
+
+def _preview_day(chat, weekday):
+    return next(d for d in preview_days(chat) if d["weekday"] == weekday.lower())
+
+
+@then(P("{weekday:w} in the preview adds up to {kcal:d} kcal, give or take {pct:d}%"))
+def then_weekday_total(chat, weekday, kcal, pct):
+    day = _preview_day(chat, weekday)
+    assert abs(day["kcal"] - kcal) <= kcal * pct / 100, day
+
+
+@then(P("{weekday:w} in the preview says it goes {kcal:d} kcal over its target, give or take {pct:d}%"))
+def then_weekday_over(chat, weekday, kcal, pct):
+    day = _preview_day(chat, weekday)
+    assert abs(day["off_target_kcal"] - kcal) <= kcal * pct / 100, day
+
+
+@when(P('the chat plans "{dish:Q}" for the {slot:w} of {day}'))
+def when_plan_dish(chat, dish, slot, day):
+    chat.call(
+        "plan_dish",
+        request_id=uuid.uuid4().hex,
+        day=day,
+        slot=slot,
+        dish_id=chat.dishes[dish]["id"],
+    )
+
+
+@then(P('the {slot:w} of {day} is planned as "{dish:Q}", still to be confirmed'))
+def then_planned_unconfirmed(chat, slot, day, dish):
+    chat.content()
+    assert _planned(chat, day, slot) == [(slot, dish, None)]
+
+
+@then(P("the chat is told the {slot:w} of {day} has already passed"))
+def then_told_passed(chat, slot, day):
+    assert f"the {slot} of {day} has already passed" in chat.error()
+
+
+@then(P("the chat is told the {slot:w} of {day} has already been said"))
+def then_told_said(chat, slot, day):
+    assert f"the {slot} of {day} has already been said" in chat.error()

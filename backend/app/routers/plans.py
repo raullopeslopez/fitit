@@ -1361,11 +1361,7 @@ async def replan_entry(
     if dish is None:
         raise HTTPException(status_code=404, detail="dish not found")
 
-    raciones = dish.servings or 1
-    fila.dish_id = dish.id
-    fila.grams_json = json.dumps([round(i.grams / raciones, 2) for i in dish.ingredients])
-    if dish.kind == "fuera":
-        await _reservar_fuera(session, user_id, fila)
+    await poner_plato(session, user_id, fila, dish)
     await session.commit()
     await session.refresh(fila)
 
@@ -1379,6 +1375,18 @@ async def replan_entry(
         status=fila.status,
         log_entry_id=fila.log_entry_id,
     )
+
+
+async def poner_plato(session: AsyncSession, user_id: int, fila: PlanEntry, dish: Dish) -> None:
+    """Pone `dish` en la fila con los gramos de su receta, una ración, y la deja
+    por confirmar. Quien llama ya ha comprobado que la comida no ha pasado ni
+    tiene respuesta, y que el plato es tuyo (con sus ingredientes cargados).
+    Lo comparten «Otros platos» y `plan_dish` del chat. No confirma la sesión."""
+    raciones = dish.servings or 1
+    fila.dish_id = dish.id
+    fila.grams_json = json.dumps([round(i.grams / raciones, 2) for i in dish.ingredients])
+    if dish.kind == "fuera":
+        await _reservar_fuera(session, user_id, fila)
 
 
 # La banda dentro de la que comer no es fallar. Sin ella, 150 g planificados y

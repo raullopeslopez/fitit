@@ -357,8 +357,10 @@ hablando de pauta, porque eso es lo que trae el PDF.
   propone platos correctos pero sorprende poco (dieta-planificada.md §39).
 - **Un plato puede ser intocable** (`fixed`). Lo que se cocina por gusto es lo que es:
   el ajustador no le baja los fideos al ramen, y el día lo cuadran las otras comidas,
-  que sí escalan. Es la decisión 21 del §39, recomendada y nunca construida: hoy todo
-  plato escala entre la mitad y el doble. Si ni cediendo las otras comidas hasta la
+  que sí escalan. Es la decisión 21 del §39, que ya estaba construida: es `is_block`
+  de los platos, y el generador ya le dejaba los gramos y hacía que el resto del día
+  compensara. El chat sólo la usa (`fixed` en un plato nuevo, `fixed` en cada comida
+  de la respuesta). Si ni cediendo las otras comidas hasta la
   mitad cabe, no se recorta a escondidas ni se prohíbe (un cocido de domingo es
   legítimo): la vista previa dice cuánto se pasa ese día y el «vale» es del usuario.
 - **`plan_dish` cambia el plan, no el diario**, y sólo lo que no ha pasado ni se ha
@@ -389,6 +391,13 @@ hablando de pauta, porque eso es lo que trae el PDF.
   y lo ya contestado (hecho, cambiado, saltado) se quedan; lo demás se sustituye. Sin
   plan esa semana, se crea sólo con los días desde mañana. Un plan ya generado de una
   semana posterior no se toca: se rehace al abrirlo o en la revisión del domingo.
+- **El día que se pasa lo dice la vista previa** (`off_target_kcal`): cuánto se aleja
+  del objetivo cuando es más de un 2 %, en positivo si se pasa. Un 2 % es menos de lo
+  que mueven el redondeo de los gramos y una ración a ojo.
+- **`plan_dish`, de momento, pone la receta**: una ración, como «Otros platos», con la
+  misma función (`poner_plato`), y la comida queda por confirmar. Que el resto del día
+  se reajuste al poner un plato llega con los huecos de cocina, que es donde la spec lo
+  pide («A dish fills a cooking slot and the day still adds up»).
 - **Un plato nuevo se da de alta como los del PDF** (`_plato_de`), con las comidas en
   que el plan lo pone como sus `slots`. Un nombre que ya tienes es ese plato, con su
   receta; un sitio donde comes fuera no entra en un plan.

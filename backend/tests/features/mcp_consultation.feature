@@ -284,7 +284,7 @@ Feature: The first consultation and the plan, from the chat (MCP)
 
   # Lo que cocinas por gusto es lo que es: el ajustador no le baja los fideos al
   # ramen. Cuadran el día las otras comidas, que sí escalan (dieta-planificada.md
-  # §39, decisión 21). Hoy todo plato escala entre la mitad y el doble.
+  # §39, decisión 21): es `is_block` de los platos, que el generador ya respetaba.
   Scenario: A fixed dish keeps its grams and the rest of the day makes room
     Given my targets add up to 2000 kcal a day
     And I have a dish for every meal I can scale
@@ -296,7 +296,7 @@ Feature: The first consultation and the plan, from the chat (MCP)
   Scenario: A new dish can be declared fixed
     Given I have a dish for every meal I can scale
     And a food of mine "Fideos de trigo" with 360 kcal per 100 g
-    When the chat previews a plan with a new fixed dish "Ramen" of 150 g of "fideos" for the comida of every day, and one of my dishes for every other meal
+    When the chat previews a plan with a new fixed dish "Ramen" of 150 g of "fideos de trigo" for the comida of every day, and one of my dishes for every other meal
     Then every comida of the preview is "Ramen" with 150 g of "Fideos de trigo"
 
   # Las otras comidas ceden hasta la mitad de lo suyo, como en cualquier ajuste.
@@ -345,7 +345,7 @@ Feature: The first consultation and the plan, from the chat (MCP)
     And this week follows a plan with a cooking slot for the cena of Saturday
     And a food of mine "Fideos de trigo" with 360 kcal per 100 g
     And a food of mine "Huevo" with 141 kcal per 100 g
-    When the chat plans a new fixed dish "Ramen" of 120 g of "fideos" and 110 g of "huevo" for the cena of 2026-12-12
+    When the chat plans a new fixed dish "Ramen" of 120 g of "fideos de trigo" and 110 g of "huevo" for the cena of 2026-12-12
     Then I have the dish "Ramen", fixed
     And the cena of 2026-12-12 is planned as "Ramen"
 

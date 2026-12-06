@@ -20,13 +20,21 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from .mcp_food import ItemIn, McpRefused, Unresolved, _once, _resolve
-from .models import Day, Dish, Food, LogEntry, McpOperation, Pauta, PautaEntry, User
+from .models import Day, Dish, Food, LogEntry, McpOperation, Pauta, PautaEntry, Plan, PlanEntry, User
 from .naming import fold_exercise_name
 from .planner import PlanImposible
 from .routers.plan_import import _plato_de
-from .routers.plans import Semana, nutrientes_de_filas, planificar_desde, proponer_semana
+from .routers.plans import (
+    Semana,
+    _objetivos,
+    nutrientes_de_filas,
+    planificar_desde,
+    poner_plato,
+    proponer_semana,
+)
 from .routers.targets import read_target
 from .schemas import DishIngredientIn, MealSlot, PautaDishIn
 
@@ -41,6 +49,9 @@ TRAINING_WEEKS = 4
 TRAINING_MIN_TIMES = 2
 MAX_NOTES = 2000
 MAX_DISHES = 200
+# Un día dentro del 2 % de su objetivo está en su objetivo: es menos de lo que
+# mueven el redondeo de los gramos y una ración a ojo.
+ON_TARGET = 0.02
 Weekday = Literal["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
 
@@ -274,6 +285,11 @@ class NewDishIn(BaseModel):
         max_length=30,
         description="The recipe for one serving. Fitit scales it to each meal's part of the day.",
     )
+    fixed: bool = Field(
+        default=False,
+        description="A dish the user cooks for pleasure and eats as it is (a ramen, the family "
+        "stew): its grams are never scaled, and the other meals of the day make room for it.",
+    )
 
 
 class MealIn(BaseModel):
@@ -307,6 +323,9 @@ class MealOut(BaseModel):
         description="False while the dish has ingredients Fitit could not pin down: it keeps "
         "its part of the day and adds nothing until they are resolved."
     )
+    fixed: bool = Field(
+        default=False, description="A fixed dish: it keeps its recipe and the day makes room."
+    )
     ingredients: list[IngredientOut]
     kcal: float | None
     protein: float | None
@@ -320,6 +339,11 @@ class DayOut(BaseModel):
     kcal: float | None = Field(description="The counted meals. Null if one of them is unknown.")
     protein: float | None
     target_kcal: float | None
+    off_target_kcal: float | None = Field(
+        default=None,
+        description="How far the day lands from its target, when it is more than 2% off: "
+        "positive is over (a fixed dish too big for its day), negative is short. Tell the user.",
+    )
 
 
 class NewDishOut(BaseModel):
@@ -485,7 +509,7 @@ async def _create(session: AsyncSession, user_id: int, dish: _NewDish, slots: se
     if dish.existing is not None:
         return dish.existing
     try:
-        return await _plato_de(
+        created = await _plato_de(
             session,
             user_id,
             PautaDishIn(
@@ -499,6 +523,11 @@ async def _create(session: AsyncSession, user_id: int, dish: _NewDish, slots: se
         )
     except HTTPException as refusal:
         raise McpRefused(str(refusal.detail)) from refusal
+    # Intocable es `is_block`, la decisión 21 de dieta-planificada.md §39: el
+    # generador no le toca los gramos y el resto del día compensa.
+    created.is_block = dish.spec.fixed
+    await session.flush()
+    return created
 
 
 class _Pauta:
@@ -561,29 +590,9 @@ class _Pauta:
     ) -> list[DayOut]:
         """Cada día de la semana con sus comidas, sus gramos y lo que suman. Sin
         guardar (`saved`), un plato nuevo aún no tiene id."""
-        por_fila = await nutrientes_de_filas(self.session, filas, self.user_id)
-        names = dict(
-            (await self.session.execute(
-                select(Dish.id, Dish.name).where(Dish.id.in_({f.dish_id for f in filas}))
-            )).all()
+        meals = await _meals_out(
+            self.session, self.user_id, filas, new_ids=self._new_ids(), saved=saved
         )
-        new_ids = self._new_ids()
-        meals: dict[date, dict[str, MealOut]] = defaultdict(dict)
-        for fila, (kcal, items, macros) in zip(filas, por_fila):
-            new = fila.dish_id in new_ids
-            meals[fila.log_date][fila.slot] = MealOut(
-                slot=fila.slot,
-                dish=names[fila.dish_id],
-                dish_id=fila.dish_id if saved or not new else None,
-                new=new,
-                counted=True,
-                ingredients=[
-                    IngredientOut(food_id=i.food_id, name=i.food_name, grams=round(i.grams, 1))
-                    for i in items
-                ],
-                kcal=_rounded(kcal, 0),
-                protein=_rounded((macros or {}).get("protein"), 1),
-            )
         for weekday, slot in self.pending_meals:
             meals[self.monday + timedelta(days=weekday)][slot] = MealOut(
                 slot=slot,
@@ -607,6 +616,36 @@ class _Pauta:
         ]
 
 
+async def _meals_out(
+    session: AsyncSession, user_id: int, filas, *, new_ids: set[int] = frozenset(), saved=True
+) -> dict[date, dict[str, MealOut]]:
+    """Las comidas de esas filas del plan, por día y hueco, con sus gramos y lo
+    que suman. Sin guardar (`saved`), un plato nuevo (`new_ids`) aún no tiene id."""
+    por_fila = await nutrientes_de_filas(session, filas, user_id)
+    dishes = {
+        d.id: d
+        for d in await session.scalars(select(Dish).where(Dish.id.in_({f.dish_id for f in filas})))
+    }
+    meals: dict[date, dict[str, MealOut]] = defaultdict(dict)
+    for fila, (kcal, items, macros) in zip(filas, por_fila):
+        new = fila.dish_id in new_ids
+        meals[fila.log_date][fila.slot] = MealOut(
+            slot=fila.slot,
+            dish=dishes[fila.dish_id].name,
+            dish_id=fila.dish_id if saved or not new else None,
+            new=new,
+            counted=True,
+            fixed=dishes[fila.dish_id].is_block,
+            ingredients=[
+                IngredientOut(food_id=i.food_id, name=i.food_name, grams=round(i.grams, 1))
+                for i in items
+            ],
+            kcal=_rounded(kcal, 0),
+            protein=_rounded((macros or {}).get("protein"), 1),
+        )
+    return meals
+
+
 def _rounded(value: float | None, digits: int) -> float | None:
     return None if value is None else round(value, digits)
 
@@ -619,14 +658,17 @@ def _day(dia: date, meals: list[MealOut], *, planned: bool, target: float | None
     counted = [m for m in meals if m.counted]
     kcal = [m.kcal for m in counted]
     protein = [m.protein for m in counted]
+    total = round(sum(kcal)) if None not in kcal else None
+    off = total - target if total is not None and target else None
     return DayOut(
         date=dia,
         weekday=WEEKDAYS[dia.weekday()],
         planned=planned,
         meals=meals,
-        kcal=round(sum(kcal)) if None not in kcal else None,
+        kcal=total,
         protein=round(sum(protein), 1) if None not in protein else None,
         target_kcal=target,
+        off_target_kcal=round(off) if off is not None and abs(off) > target * ON_TARGET else None,
     )
 
 
@@ -722,3 +764,85 @@ async def save_plan(
         )
 
     return await _once(session, user_id, client_id, "save_plan", request_id, payload, work, PlanSaved)
+
+
+# --- Un plato en una comida que no ha pasado ----------------------------------------
+
+
+class PlanDishOut(BaseModel):
+    date: date
+    slot: str
+    dish_id: int
+    dish: str
+    before: DayOut = Field(description="The day as it was planned.")
+    after: DayOut = Field(description="The day as it is planned now.")
+
+
+async def _plan_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
+    """Lo que el plan dice de ese día, con lo que suma y su objetivo."""
+    filas = list(
+        await session.scalars(
+            select(PlanEntry)
+            .join(Plan, Plan.id == PlanEntry.plan_id)
+            .where(Plan.user_id == user_id, PlanEntry.log_date == day)
+        )
+    )
+    meals = (await _meals_out(session, user_id, filas)).get(day, {})
+    target = (await _objetivos(session, user_id, [day]))[day].get("kcal")
+    return _day(day, [meals[s] for s in SLOTS if s in meals], planned=True, target=target)
+
+
+async def plan_dish(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    today: date,
+    day: date,
+    slot: str,
+    dish_id: int,
+) -> PlanDishOut:
+    """Pone uno de tus platos en una comida del plan que no ha pasado: lo mismo
+    que «Otros platos» (`poner_plato`). Cambia lo que el plan dice, no el
+    diario, y la comida sigue por confirmar. Lo pasado y lo ya contestado no se
+    replanifica: lo comido se corrige en el diario."""
+
+    async def work(_operation: McpOperation) -> PlanDishOut:
+        meal = f"the {slot} of {day.isoformat()}"
+        if day < today:
+            raise McpRefused(
+                f"{meal} has already passed: what was eaten is corrected in the diary "
+                "(edit_entry), not in the plan"
+            )
+        fila = await session.scalar(
+            select(PlanEntry)
+            .join(Plan, Plan.id == PlanEntry.plan_id)
+            .where(Plan.user_id == user_id, PlanEntry.log_date == day, PlanEntry.slot == slot)
+        )
+        if fila is None:
+            raise McpRefused(f"nothing is planned for {meal}: save a plan first (save_plan)")
+        if fila.status is not None:
+            raise McpRefused(
+                f"{meal} has already been said ({fila.status}): what was eaten is corrected in "
+                "the diary (edit_entry), not in the plan"
+            )
+        await _my_dishes(session, user_id, {dish_id})
+        dish = await session.scalar(
+            select(Dish).options(selectinload(Dish.ingredients)).where(Dish.id == dish_id)
+        )
+        before = await _plan_day(session, user_id, day)
+        await poner_plato(session, user_id, fila, dish)
+        await session.flush()
+        return PlanDishOut(
+            date=day,
+            slot=slot,
+            dish_id=dish.id,
+            dish=dish.name,
+            before=before,
+            after=await _plan_day(session, user_id, day),
+        )
+
+    payload = {"day": day.isoformat(), "slot": slot, "dish_id": dish_id}
+    return await _once(
+        session, user_id, client_id, "plan_dish", request_id, payload, work, PlanDishOut
+    )

@@ -659,3 +659,36 @@ def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
                 dishes,
                 user_confirmed,
             )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def plan_dish(
+        request_id: RequestId,
+        day: Annotated[date, Field(description="The food day (YYYY-MM-DD): today or later.")],
+        slot: MealSlot,
+        dish_id: Annotated[int, Field(description="One of the user's dishes (get_profile).")],
+    ) -> mcp_plan.PlanDishOut:
+        """Put one of the user's dishes in a planned meal that has not happened yet.
+
+        To change tomorrow's dish, or any meal of the plan from today on. It
+        changes what the plan says, not the diary: the meal stays to be
+        confirmed. A meal that has passed or was already answered keeps its
+        dish: what was eaten is corrected with edit_entry. Announce it and do
+        it, like edit_entry: the answer has the day before and after. To undo,
+        plan the previous dish again.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_plan.plan_dish(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                food_log_date(now_in_diary()),
+                day,
+                slot,
+                dish_id,
+            )

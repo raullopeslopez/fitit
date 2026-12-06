@@ -145,6 +145,7 @@ def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
         "get_profile",
         "log_food",
         "log_weight",
+        "plan_dish",
         "preview_food",
         "preview_plan",
         "report_feedback",
