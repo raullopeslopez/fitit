@@ -142,10 +142,12 @@ def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
         "create_food",
         "edit_entry",
         "get_day",
+        "get_profile",
         "log_food",
         "log_weight",
         "preview_food",
         "report_feedback",
+        "save_notes",
         "search_foods",
         "undo_entries",
     ]

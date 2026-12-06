@@ -37,7 +37,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from . import mcp_food
+from . import mcp_food, mcp_plan
 from .mcp_food import (
     CreatedFood,
     DayOut,
@@ -192,7 +192,9 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
         ),
     )
 
-    _register_tools(server, sessionmaker, Caller(issuer))
+    caller = Caller(issuer)
+    _register_tools(server, sessionmaker, caller)
+    _register_plan_tools(server, sessionmaker, caller)
     return server
 
 
@@ -537,3 +539,46 @@ def route_mcp(site, mcp_app):
             await site(scope, receive, send)
 
     return app
+
+
+def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
+    """La primera consulta y la pauta: el chat como nutricionista (docs/mcp-diseno.md §9)."""
+
+    @server.tool(annotations=READS)
+    async def get_profile() -> mcp_plan.Profile:
+        """Read what a nutritionist would want in front of them before a consultation.
+
+        The user's targets (null when not set, never zero), the weekdays they
+        usually train, what they usually eat at each meal over the last 8 weeks
+        (with the usual grams and on how many days; empty without a diary: do not
+        guess habits), their dishes, the pauta in force and your notes about them.
+        Read it before proposing a pauta: build it from what they already eat.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_plan.read_profile(session, user_id, food_log_date(now_in_diary()))
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def save_notes(
+        request_id: RequestId,
+        notes: Annotated[
+            str,
+            Field(
+                description=f"All your notes about the user, at most {mcp_plan.MAX_NOTES} "
+                "characters: schedule, what they do not eat, where they slip, what they like "
+                "to cook. They replace the previous notes, so send them whole."
+            ),
+        ],
+    ) -> mcp_plan.NotesOut:
+        """Keep your notes about the user in Fitit, so any chat knows them without asking again.
+
+        Like a nutritionist's file: what you learn in the consultation. Send the
+        whole text each time; it replaces the notes. Tell the user what you noted.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_plan.save_notes(session, user_id, client_id, request_id, notes)

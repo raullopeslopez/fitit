@@ -78,6 +78,12 @@ class User(Base):
     goal_weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     plan_started_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     plan_start_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # La ficha: lo que un chat apunta de ti en la primera consulta —horarios, lo
+    # que no comes, dónde fallas—. Vive aquí y no en la memoria de un chat para
+    # que cualquiera te conozca sin volver a preguntar (docs/mcp-diseno.md §9).
+    # Texto libre: Fitit la guarda y la devuelve, no calcula con ella. `NULL` es
+    # que no hay ficha.
+    profile_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     # El día de la semana en que la app pregunta «¿apuntaste todo?» (`weekday()`
     # de Python: lunes 0 … domingo 6). NOT NULL a propósito: no es un dato del
     # cuerpo que pueda faltar, es una preferencia con valor por defecto.
