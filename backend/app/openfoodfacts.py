@@ -94,6 +94,12 @@ async def fetch(ean: str, *, timeout: float = 10.0) -> dict:
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
             response = await client.get(API.format(ean=ean), headers={"User-Agent": USER_AGENT})
+            # Un código que OFF no tiene llega como 404 con su cuerpo de siempre
+            # (`status: 0`): es una respuesta, no un fallo de red, y la decide
+            # `read_product` como `NotFound`. Tomarlo por error decía «sin
+            # conexión» de un producto que no existe (2026-12-06).
+            if response.status_code == 404:
+                return response.json()
             response.raise_for_status()
             return response.json()
     except (httpx.HTTPError, ValueError) as exc:

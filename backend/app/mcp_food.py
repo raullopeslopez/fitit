@@ -59,6 +59,7 @@ from .voice import SUPERMERCADO, UNIDAD, Heard, choose_food, line_amount
 ToolName = Literal[
     "get_day",
     "search_foods",
+    "find_barcode",
     "preview_food",
     "log_food",
     "edit_entry",
