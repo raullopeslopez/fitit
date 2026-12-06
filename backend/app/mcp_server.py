@@ -42,6 +42,7 @@ from .mcp_food import (
     BarcodeFound,
     CreatedFood,
     DayOut,
+    DaysOut,
     EditResult,
     FeedbackOut,
     FoodsFound,
@@ -87,14 +88,14 @@ RequestId = Annotated[
 # contesta en el idioma del usuario.
 INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you, in their own words, what they ate, often by voice, and you log it.
 
-1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"). Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
+1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"), also when you search with search_foods. Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
 2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. Then log it with log_food, giving each line's food_id instead of the name and keeping the rest of the item as you previewed it.
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food, a food Fitit does not have yet (rule 7) or undoing entries. Then ask first.
 4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same. Say it with "≈" ("un plato de lentejas ≈300 g").
 5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking. The diary keeps it marked as an estimate.
 6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
 7. When a food is missing from Fitit, take its figures from the product itself, in this order. First the barcode: if the user gives it or you can find it, call find_barcode; with Open Food Facts' figures, create it with create_food and that barcode only, without asking (the barcode identifies it, and Fitit takes the figures). If the barcode does not resolve or there is none, the label: you may ask for a photo of the label and read it. Last, the brand's or the supermarket's own website. Never take figures from calorie-counting sites (FatSecret, MyFitnessPal and the like) or from memory: without one of these sources, ask the user for the label. Before creating it from the label or a website, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source, its kind in `source_kind` (label, brand or supermarket), the barcode if it has one and `user_confirmed: true`, and log it with its food_id.
-8. "The same as yesterday", "the usual breakfast": read that day with get_day (for the usual one, the latest day that had that meal) and log its entries again by food_id and grams, in one call. Announce it like any other log.
+8. "The same as yesterday", "the usual breakfast": read that day with get_day (for the usual one, the latest day that had that meal) and log its entries again by food_id and grams, in one call. Announce it like any other log. To look at several days ("how did this week go", the usual breakfast), read them with one get_days call instead of one get_day per day.
 9. When the user says their weight ("hoy 98,6"), log it with log_weight, in the same turn as any food. Answer with the trend it returns, not the single reading.
 10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
 11. When Fitit cannot do what the user wanted, leave a note with report_feedback.
@@ -197,6 +198,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
     caller = Caller(issuer)
     _register_tools(server, sessionmaker, caller)
     _register_barcode_tools(server, sessionmaker, caller)
+    _register_days_tools(server, sessionmaker, caller)
     _register_plan_tools(server, sessionmaker, caller)
     return server
 
@@ -271,15 +273,28 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
 
     @server.tool(annotations=READS)
     async def search_foods(
-        text: Annotated[str, Field(min_length=1, max_length=80)],
+        text: Annotated[
+            str | None, Field(min_length=1, max_length=80, description="Part of the name.")
+        ] = None,
+        brand: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                max_length=80,
+                description="Only foods of this brand or supermarket, as the user says it "
+                '("Hacendado", "Mercadona": a supermarket stands for its own brand).',
+            ),
+        ] = None,
     ) -> FoodsFound:
-        """Find foods by name: the user's own first, then the shared catalogue.
+        """Find foods by name, by brand, or both: the user's own first, then the shared catalogue.
 
-        Each result has the id to log it with, nutrients per 100 g and its portions.
+        Each result has the id to log it with, its brand, nutrients per 100 g and
+        its portions. With a brand, only that brand comes back, never another.
+        Give a text, a brand or both.
         """
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
-            return await mcp_food.find_foods(session, user_id, text)
+            return await mcp_food.find_foods(session, user_id, text, brand)
 
     Items = Annotated[list[ItemIn], Field(min_length=1, max_length=mcp_food.MAX_ITEMS)]
 
@@ -597,6 +612,29 @@ def _register_barcode_tools(
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
             return await mcp_food.find_barcode(session, user_id, barcode)
+
+
+def _register_days_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
+    """Varios días de una vez: una semana es una llamada, no siete (2026-12-06)."""
+
+    @server.tool(annotations=READS)
+    async def get_days(
+        from_day: Annotated[date, Field(description="The first food day (YYYY-MM-DD).")],
+        to_day: Annotated[
+            date | None,
+            Field(description="The last food day (YYYY-MM-DD), today at most. Omit for today."),
+        ] = None,
+    ) -> DaysOut:
+        """Read several food days at once, oldest first, each as get_day reads it.
+
+        Up to 31 days per call, ending today at the latest. Each day has its
+        entries, its totals and its kcal target; a total that is null is unknown,
+        never zero. Use it for "this week" or "this month" instead of one get_day per day.
+        """
+        today = food_log_date(now_in_diary())
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_food.read_days(session, user_id, from_day, to_day or today, today)
 
 
 def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
