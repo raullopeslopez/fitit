@@ -92,6 +92,11 @@ sólo escribe hacia menos certeza:
 - #413 escribe `provenance = 'package'` en la ración y `quantity_source =
   'package'` en la entrada; `portion_estimated` ya lo trata como cierto.
 
+- #414 (docs/cocina.md) usa este vocabulario sin ampliarlo: unos ml con densidad
+  documentada son `declared`; la calibración del pulverizador es una ración tuya
+  («pulsación»); la grasa de la sartén (`fat_scope: cooking`) entra como
+  estimación. Lo suyo propio va en `log_entries.volume_ml` y `weight_basis`.
+
 ## Abierto
 
 - «Corregir» en la app (`PATCH /food-log/{id}`) sobre una entrada **estimada**

@@ -27,10 +27,13 @@ from ..nutrition import (
     escalar_nutrientes,
     food_log_date,
     gramos_de_medida,
+    gramos_de_volumen,
     gramos_comestibles,
+    gramos_repartidos,
     restante,
     sumar_nutrientes,
 )
+from ..cooking import basis_check, basis_hint, density_of
 from ..quantity import DECLARED, ESTIMATED, STANDARD, Quantity, from_portion, stamp
 from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado
@@ -81,7 +84,21 @@ async def log_food(
     if food is None:
         raise HTTPException(status_code=404, detail="food not found")
 
+    # Pesado crudo y las cifras son de cocinado, o al revés: no se convierte
+    # con un factor de cocción inventado (#414, `app/cooking.py`).
+    if basis_check(payload.weight_basis, food) == "mismatch":
+        raise HTTPException(status_code=422, detail=basis_hint(payload.weight_basis, food))
     grams = _resolve_grams(payload, food, user_id)
+    volume_ml = payload.ml
+    measure_count = payload.quantity if payload.measure else None
+    if payload.split_servings is not None:
+        # Tu parte de lo que era para varios: gramos, ml y cucharadas a la vez.
+        eaten = payload.eaten_servings or 1
+        grams = gramos_repartidos(grams, payload.split_servings, eaten)
+        if volume_ml is not None:
+            volume_ml = gramos_repartidos(volume_ml, payload.split_servings, eaten)
+        if measure_count is not None:
+            measure_count = gramos_repartidos(measure_count, payload.split_servings, eaten)
     quantity = _app_quantity(payload, food, user_id)
     # The moment carries the phone's offset, and the offset is what decides
     # which food day a supper lands on. Absent means now.
@@ -102,7 +119,9 @@ async def log_food(
         nutrients_json=dump_nutrients(computed.pop("nutrients")),
         entry_source=payload.entry_source,
         measure=payload.measure,
-        measure_count=payload.quantity if payload.measure else None,
+        measure_count=measure_count,
+        weight_basis=payload.weight_basis,
+        volume_ml=volume_ml,
         **computed,
     )
     stamp(entry, quantity)
@@ -506,8 +525,20 @@ def _resolve_grams(payload: LogEntryIn, food: Food, user_id: int) -> float:
     if payload.measure is not None:
         # «2 cdas»: lo que pesan según la tabla, igual para todo alimento.
         return gramos_de_medida(payload.measure, payload.quantity)
+    if payload.ml is not None:
+        # Sólo con una densidad documentada (#414): sin ella no es agua.
+        grams = gramos_de_volumen(payload.ml, density_of(food))
+        if grams is None:
+            raise HTTPException(
+                status_code=422,
+                detail=f'no documented density for "{food.name}": millilitres turn into grams '
+                "only for cooking oils; send grams",
+            )
+        return grams
     if payload.grams is None:
-        raise HTTPException(status_code=422, detail="grams, portion_id or measure is required")
+        raise HTTPException(
+            status_code=422, detail="grams, portion_id, measure or ml is required"
+        )
     return payload.grams
 
 
@@ -743,6 +774,8 @@ def correct(entry: LogEntry, fields: dict) -> None:
         # Repesada en gramos, ya no es «2 cdas»: lo que hiciste ahora es pesar.
         entry.measure = None
         entry.measure_count = None
+        # Ni «10 ml» (#414): tampoco es ya un volumen.
+        entry.volume_ml = None
         # Y la cantidad la dices tú (#411). Una estimada sigue marcada como la
         # marca la app hasta hoy; el MCP la desmarca él (`_mark_estimate`).
         if entry.entry_source != ESTIMATED:

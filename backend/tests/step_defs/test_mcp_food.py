@@ -27,6 +27,7 @@ from app.models import (
     Food,
     LogEntry,
     McpFeedback,
+    McpOperation,
     DailyTarget,
     McpGrant,
     Plan,
@@ -2631,3 +2632,173 @@ def then_entry_no_kcal(chat):
     assert entry.kcal is None
     (logged,) = chat.content()["logged"]
     assert logged["kcal"] is None
+
+
+# --- Cooking and added fat (#414) ---------------------------------------------------
+# El aceite sintético de #415 (`tests/sinteticos.py`, V27–V30): 0,91 g/ml.
+
+
+@given(P('my olive oil "{name:Q}"'))
+def given_olive_oil(chat, name):
+    resp = chat.web.post(
+        "/api/foods",
+        json={
+            "name": name,
+            "kcal_100g": 900,
+            "protein_100g": 0,
+            "fat_100g": 100,
+            "carbs_100g": 0,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    chat.foods[name] = resp.json()
+
+
+@given(P('the chat logged {count:g} "{measure:Q}" of "{name:Q}"'))
+def given_logged_measure(chat, count, measure, name):
+    chat.log([_measure_item(name, count, measure)])
+    assert chat.content()["logged"], chat.result
+
+
+@when(P('the chat logs {ml:g} ml of "{name:Q}"'))
+def when_log_ml(chat, ml, name):
+    chat.log([{"name": name, "ml": ml}])
+
+
+@when(P('the chat logs {ml:g} ml of "{name:Q}" split between {servings:g} servings'))
+def when_log_ml_split(chat, ml, name, servings):
+    chat.log([{"name": name, "ml": ml, "split_servings": servings}])
+
+
+def _cooked_in(grams, food, ml, oil, scope):
+    return [
+        {"name": food, "grams": grams},
+        {"name": oil, "ml": ml, "fat_for": [0], "fat_scope": scope},
+    ]
+
+
+@when(P('the chat logs {grams:g} g of "{food:Q}" cooked in {ml:g} ml of "{oil:Q}"'))
+def when_log_cooked_in(chat, grams, food, ml, oil):
+    chat.log(_cooked_in(grams, food, ml, oil, "cooking"))
+
+
+@when(P('the chat previews {grams:g} g of "{food:Q}" cooked in {ml:g} ml of "{oil:Q}"'))
+def when_preview_cooked_in(chat, grams, food, ml, oil):
+    chat.before = _counts(chat)
+    chat.call("preview_food", items=_cooked_in(grams, food, ml, oil, "cooking"))
+
+
+@when(P('the chat logs {grams:g} g of "{food:Q}" with {ml:g} ml of "{oil:Q}" as extra'))
+def when_log_extra(chat, grams, food, ml, oil):
+    chat.log(_cooked_in(grams, food, ml, oil, "extra"))
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}" weighed {basis}'))
+def when_log_weighed(chat, grams, name, basis):
+    chat.log([{"food_id": _food_id(chat, name), "grams": grams, "weighed": basis}])
+
+
+@when(P('the chat logs {grams:g} g of "{name:Q}" without saying how it was weighed'))
+def when_log_unweighed(chat, grams, name):
+    chat.log([{"food_id": _food_id(chat, name), "grams": grams}])
+
+
+def _counts(chat):
+    async def read(session):
+        return {
+            model.__name__: await session.scalar(select(func.count()).select_from(model))
+            for model in (Food, Portion, LogEntry, McpOperation)
+        }
+
+    return chat.db(read)
+
+
+@then("Fitit wrote nothing")
+def then_wrote_nothing(chat):
+    assert _counts(chat) == chat.before
+
+
+@then(P('the last entry is {grams:g} g of "{name:Q}", from {ml:g} ml, declared'))
+def then_last_from_ml(chat, grams, name, ml):
+    entry = _last_entry(chat)
+    assert (entry.food_name_snapshot, entry.grams, entry.volume_ml) == (name, grams, ml)
+    assert (entry.quantity_source, entry.quantity_estimated) == ("declared", False)
+
+
+@then(P('the chat is told {ml:g} ml became {grams:g} g at {density:g} g/ml, with the density\'s source'))
+def then_told_volume(chat, ml, grams, density):
+    line = chat.content()["logged"][-1]
+    assert line["grams"] == grams
+    assert line["volume"]["ml"] == ml
+    assert line["volume"]["density_g_ml"] == density
+    assert "INFOODS" in line["volume"]["density_source"]
+
+
+@then(P('the chat is told Fitit has no documented density for "{name:Q}"'))
+def then_no_density(chat, name):
+    (unresolved,) = chat.content()["unresolved"]
+    assert (unresolved["text"], unresolved["status"]) == (name, "needs_amount")
+    assert "density" in unresolved["hint"]
+
+
+@then(P('the preview has an oil line of {grams:g} g of "{name:Q}", estimated'))
+def then_preview_oil(chat, grams, name):
+    line = chat.content()["lines"][-1]
+    assert (line["food"], line["grams"], line["estimated"]) == (name, grams, True)
+    assert line["added_fat"]["scope"] == "cooking"
+
+
+@then(P('the chat is told the frying fat of "{name:Q}" is already in its figures'))
+def then_fat_in_profile(chat, name):
+    (unresolved,) = chat.content()["unresolved"]
+    assert unresolved["status"] == "fat_in_profile"
+    assert name in unresolved["hint"] and "twice" in unresolved["hint"]
+    assert '"extra"' in unresolved["hint"]
+
+
+@then(P('the oil line says it is extra on top of the frying fat of "{name:Q}"'))
+def then_extra_scope(chat, name):
+    line = chat.content()["logged"][-1]
+    assert line["added_fat"]["scope"] == "extra"
+    assert line["added_fat"]["for_foods"] == [name]
+    assert "on top of" in line["added_fat"]["note"]
+
+
+@then("the oil line says Fitit does not assume it was all absorbed")
+def then_not_all_absorbed(chat):
+    line = chat.content()["logged"][-1]
+    assert line["added_fat"]["scope"] == "cooking"
+    assert "absorbed" in line["added_fat"]["note"]
+
+
+@then(P("the chat is told {grams:g} g were split between {servings:g} servings and {eaten:g} was eaten"))
+def then_told_split(chat, grams, servings, eaten):
+    line = chat.content()["logged"][-1]
+    assert line["split"] == {"total_grams": grams, "servings": servings, "eaten": eaten}
+
+
+@then("the chat is told Fitit does not convert with cooking factors")
+def then_no_cooking_factors(chat):
+    (unresolved,) = chat.content()["unresolved"]
+    assert unresolved["status"] == "basis_mismatch"
+    assert "cooking factors" in unresolved["hint"]
+
+
+@then(P('the last entry is {grams:g} g of "{name:Q}", weighed {basis}'))
+def then_last_weighed(chat, grams, name, basis):
+    entry = _last_entry(chat)
+    assert (entry.food_name_snapshot, entry.grams, entry.weight_basis) == (name, grams, basis)
+
+
+@then("the line's raw or cooked check is pending")
+def then_basis_pending(chat):
+    line = chat.content()["logged"][-1]
+    assert line["basis_check"] == "pending"
+    assert line["basis_note"]
+
+
+@then("Fitit tells it not to add oil to a fried food and to declare cooking fat with fat_for")
+def then_fat_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "fat_in_profile" in instructions
+    assert "fat_for" in instructions

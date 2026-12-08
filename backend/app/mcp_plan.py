@@ -527,7 +527,7 @@ async def _new_dishes(
             user_id,
             [ItemIn(**ingredient.model_dump()) for ingredient in spec.ingredients],
         )
-        dish.ingredients = [(food, grams) for food, grams, *_ in resolved]
+        dish.ingredients = [(line.food, line.grams) for line in resolved]
     return out
 
 

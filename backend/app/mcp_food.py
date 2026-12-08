@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
@@ -45,9 +46,26 @@ from .my_measures import (
     set_user_portion,
     standard_measure,
 )
+from .cooking import (
+    FatRefused,
+    basis_check,
+    basis_hint,
+    basis_note,
+    check_added_fat,
+    density_of,
+    fat_in_profile,
+    profile_state,
+)
 from .naming import fold_exercise_name
 from .food_day import read_food_day
-from .nutrition import food_log_date, gramos_de_medida, kcal_disagreement, restante
+from .nutrition import (
+    food_log_date,
+    gramos_de_medida,
+    gramos_de_volumen,
+    gramos_repartidos,
+    kcal_disagreement,
+    restante,
+)
 from .routers.food_log import (
     add_entries,
     correct,
@@ -116,6 +134,8 @@ OPEN = ("new", "accepted")
 # Lo que un chat ya apuntó, en sus manos: se acota para que un fallo de bucle
 # no apunte una semana de comidas en una llamada.
 MAX_ITEMS = 20
+# Lo que vuelve sin apuntar y arregla el chat, no Fitit: no deja señal de mejora.
+FOR_THE_CHAT = frozenset({"needs_amount", "basis_mismatch", "fat_in_profile", "fat_target_unresolved"})
 # Contar el día a toro pasado es lo normal; una semana atrás basta, y un día
 # que no ha llegado no se apunta.
 MAX_DAYS_BACK = 7
@@ -139,7 +159,52 @@ class KeptMeasure(BaseModel):
     grams: float
 
 
-class EntryOut(BaseModel):
+# --- Cocina (#414, `app/cooking.py`) ----------------------------------------------
+
+
+class VolumeOut(BaseModel):
+    """Los mililitros de la línea pasados a gramos con una densidad con fuente."""
+
+    ml: float
+    density_g_ml: float
+    density_source: str
+
+
+class SplitOut(BaseModel):
+    """La cantidad dada era para `servings` raciones y se comió `eaten`:
+    `total_grams` es lo de todas, la línea es tu parte."""
+
+    total_grams: float
+    servings: float
+    eaten: float
+
+
+class AddedFatOut(BaseModel):
+    """Grasa declarada para otras líneas de la misma llamada (`fat_for`) y su
+    alcance: `cooking` (en la sartén: estimación, no se da por absorbida
+    entera), `eaten` (entera en el plato) o `extra` (encima de la que ya trae
+    un frito). `note` lo dice en claro para contárselo al usuario."""
+
+    scope: str
+    for_foods: list[str]
+    note: str
+
+
+class CookingOut(BaseModel):
+    """Lo que dice la línea de cocina: cuántos ml eran, cómo se repartió, cómo
+    se pesó (`weight_basis`) y si casa con las cifras del alimento
+    (`basis_check`: `match`, o `pending` cuando sólo se sabe uno de los dos
+    lados; `basis_note` dice qué falta), y la grasa añadida."""
+
+    volume: VolumeOut | None = None
+    split: SplitOut | None = None
+    weight_basis: Literal["raw", "cooked"] | None = None
+    basis_check: Literal["match", "pending"] | None = None
+    basis_note: str | None = None
+    added_fat: AddedFatOut | None = None
+
+
+class EntryOut(CookingOut):
     id: int
     # De qué alimento es, para apuntarlo otra vez («lo mismo que ayer»). Nulo si
     # la entrada no tiene alimento detrás.
@@ -159,6 +224,9 @@ class EntryOut(BaseModel):
     quantity_source: str | None = None
     quantity_estimated: bool | None = None
     kept_measure: KeptMeasure | None = None
+    # Lo que la entrada guarda de su cocina (#414): los ml dichos, si fue un
+    # volumen, y cómo se pesó. El resto de `CookingOut`, sólo al apuntarla.
+    volume_ml: float | None = None
 
 
 class DayOut(BaseModel):
@@ -207,6 +275,12 @@ class FoundFood(BaseModel):
     portions: list[Portion]
     identity: ProductIdentity | None = None
     match: Literal["barcode", "name", "partial"] | None = None
+    # Lo que Fitit sabe de su perfil (#414, `app/cooking.py`): si las cifras son
+    # de crudo o de cocinado, si ya traen la grasa de freírlo (`null`: no se
+    # sabe, no «sin grasa») y su densidad, si tiene una documentada (aceites).
+    profile_state: Literal["raw", "cooked"] | None = None
+    fat_in_profile: bool | None = None
+    density_g_ml: float | None = None
 
 
 class FoodsFound(BaseModel):
@@ -228,10 +302,21 @@ class Unresolved(BaseModel):
     a llamar con su `food_id`. `missing`: no está entre tus alimentos ni en el
     catálogo: el chat lo busca y lo da de alta con `create_food`. `needs_amount`: di los gramos o
     las piezas (piezas sólo si el alimento tiene peso por pieza). `text` es lo que
-    se pidió, o el nombre del alimento si se pidió por `food_id`."""
+    se pidió, o el nombre del alimento si se pidió por `food_id`.
+    De cocina (#414): `basis_mismatch`, pesado crudo y las cifras son de
+    cocinado o al revés (no se convierte); `fat_in_profile`, grasa para un frito
+    que ya la trae; `fat_target_unresolved`, grasa para una línea que no se
+    resolvió. `hint` dice qué hacer."""
 
     text: str
-    status: Literal["ambiguous", "missing", "needs_amount"]
+    status: Literal[
+        "ambiguous",
+        "missing",
+        "needs_amount",
+        "basis_mismatch",
+        "fat_in_profile",
+        "fat_target_unresolved",
+    ]
     candidates: list[Candidate] = []
     hint: str | None = None
 
@@ -253,7 +338,7 @@ class LogResult(BaseModel):
     day: DaySoFar | None = None
 
 
-class PreviewLine(BaseModel):
+class PreviewLine(CookingOut):
     """Lo que se apuntaría, con las cifras de Fitit. Para apuntarlo tal cual,
     `log_food` con este `food_id` en vez del nombre y el resto igual.
     `kept_measure`: la medida que al apuntarlo quedaría como tuya."""
@@ -390,6 +475,48 @@ class ItemIn(BaseModel):
         description="True when you estimated the grams or pieces because the user did not "
         "say how much. Fitit logs it marked as an estimate.",
     )
+    ml: float | None = Field(
+        default=None,
+        gt=0,
+        le=2000,
+        description="Millilitres, instead of grams, pieces or a measure (\"10 ml de aceite\"). "
+        "Fitit turns them into grams only with a documented density (cooking oils); for "
+        "anything else the line comes back asking for grams.",
+    )
+    weighed: Literal["raw", "cooked"] | None = Field(
+        default=None,
+        description="How the amount was weighed, raw or cooked, when the user said it or "
+        "it is plain from what they cooked. Fitit never converts between the two: if the "
+        "food's figures are the other one, the line comes back to fix.",
+    )
+    split_servings: float | None = Field(
+        default=None,
+        gt=0,
+        le=50,
+        description="The amount given was for this many servings (the oil of a dish for "
+        "two): Fitit logs the user's share, split evenly.",
+    )
+    eaten_servings: float | None = Field(
+        default=None,
+        gt=0,
+        le=50,
+        description="How many of `split_servings` the user ate. Default 1.",
+    )
+    fat_for: list[int] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=MAX_ITEMS,
+        description="This item is fat (oil, butter) used to cook or dress other items of "
+        "this same call: their positions in `items`, from 0. Give `fat_scope` too.",
+    )
+    fat_scope: Literal["cooking", "eaten", "extra"] | None = Field(
+        default=None,
+        description='With fat_for. "cooking": put in the pan or tray; how much was '
+        'absorbed is unknown, so it is logged as an estimate. "eaten": all of it ended on '
+        'the plate (dressing, spray on the food). "extra": on top of the frying fat a fried '
+        "food's figures already include (fat_in_profile: true); the only way to add fat to "
+        "such a food.",
+    )
 
     @model_validator(mode="after")
     def _one_food_one_amount(self) -> ItemIn:
@@ -397,6 +524,16 @@ class ItemIn(BaseModel):
             raise ValueError("give either name or food_id")
         if self.grams is not None and self.pieces is not None:
             raise ValueError("give grams or pieces, not both")
+        if self.ml is not None and (
+            self.grams is not None or self.pieces is not None or self.measure is not None
+        ):
+            raise ValueError("give ml alone, not with grams, pieces or a measure")
+        if self.eaten_servings is not None and self.split_servings is None:
+            raise ValueError("eaten_servings goes with split_servings")
+        if (self.eaten_servings or 1) > (self.split_servings or 1) and self.split_servings:
+            raise ValueError("eaten_servings cannot be more than split_servings")
+        if (self.fat_for is None) != (self.fat_scope is None):
+            raise ValueError("fat_for and fat_scope go together: what the fat was for, and its scope")
         if self.measure is not None and (self.grams is not None or self.pieces is not None):
             raise ValueError("with a measure, give count (and measure_grams), not grams or pieces")
         if self.measure is None and (self.count is not None or self.measure_grams is not None):
@@ -406,6 +543,7 @@ class ItemIn(BaseModel):
             and self.grams is None
             and self.pieces is None
             and self.measure is None
+            and self.ml is None
         ):
             raise ValueError("estimated needs grams or pieces: the amount you estimated")
         return self
@@ -431,10 +569,12 @@ def _entry_from_row(entry: LogEntry) -> EntryOut:
         estimated=is_estimated(entry),
         quantity_source=entry.quantity_source,
         quantity_estimated=entry.quantity_estimated,
+        weight_basis=entry.weight_basis,
+        volume_ml=entry.volume_ml,
     )
 
 
-MAIN_NUTRIENTS = ("kcal", "protein", "fat", "carbs", "fiber")
+MAIN_NUTRIENTS =("kcal", "protein", "fat", "carbs", "fiber")
 
 
 async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
@@ -515,6 +655,9 @@ def _found(f, match: str | None = None) -> FoundFood:
         portions=[Portion(label=p.label, grams=p.grams, estimated=p.estimated) for p in f.portions],
         identity=f.identity,
         match=match,
+        profile_state=profile_state(f),
+        fat_in_profile=fat_in_profile(f),
+        density_g_ml=density.g_ml if (density := density_of(f)) else None,
     )
 
 
@@ -630,24 +773,14 @@ async def preview_items(
     # Leer no escribe: las señales de lo que no se resolvió las deja `log_food`.
     resolved, unresolved, _ = await _resolve(session, user_id, items)
     lines = []
-    for food, grams, measure, count, quantity, kept in resolved:
-        entry = new_entry(
-            food,
-            grams,
-            user_id=user_id,
-            moment=moment,
-            meal_slot=meal_slot,
-            entry_source=_source(quantity),
-            measure=measure,
-            measure_count=count,
-            quantity=quantity,
-        )
+    for line in resolved:
+        entry = line.entry(user_id=user_id, moment=moment, meal_slot=meal_slot)
         lines.append(
             PreviewLine(
-                food_id=food.id,
-                food=food.name,
-                brand=food.brand,
-                grams=grams,
+                food_id=line.food.id,
+                food=line.food.name,
+                brand=line.food.brand,
+                grams=line.grams,
                 meal=meal_slot,
                 kcal=entry.kcal,
                 protein=entry.protein,
@@ -656,7 +789,8 @@ async def preview_items(
                 estimated=is_estimated(entry),
                 quantity_source=entry.quantity_source,
                 quantity_estimated=entry.quantity_estimated,
-                kept_measure=kept,
+                kept_measure=line.kept,
+                **line.cooking.model_dump(),
             )
         )
     day = await day_so_far(session, user_id, food_log_date(moment), lines)
@@ -748,31 +882,21 @@ async def log_items(
     async def work(operation: McpOperation) -> LogResult:
         resolved, unresolved, no_portion = await _resolve(session, user_id, items)
         entries = [
-            new_entry(
-                food,
-                grams,
-                user_id=user_id,
-                moment=moment,
-                meal_slot=meal_slot,
-                entry_source=_source(quantity),
-                measure=measure,
-                measure_count=count,
-                quantity=quantity,
-            )
-            for food, grams, measure, count, quantity, _kept in resolved
+            line.entry(user_id=user_id, moment=moment, meal_slot=meal_slot) for line in resolved
         ]
         for entry in entries:
             entry.mcp_operation_id = operation.id
-        for food, *_rest, kept in resolved:
-            if kept is not None:
-                keep_estimate(session, food, user_id, kept.label, kept.grams)
+        for line in resolved:
+            if line.kept is not None:
+                keep_estimate(session, line.food, user_id, line.kept.label, line.kept.grams)
         await add_entries(session, user_id, entries)
         # Sólo el nombre: ni la cantidad ni el resto de la comida. En orden de
         # huella y sin repetir, para que dos llamadas que tocan los mismos
         # incidentes los bloqueen en el mismo orden y no se interbloqueen.
         # Sin cantidad no es un hueco de Fitit (el chat tiene que preguntarla);
         # piezas de un alimento sin peso por pieza, sí.
-        details = {f'{u.status}: "{u.text}"' for u in unresolved if u.status != "needs_amount"}
+        # Lo de cocina (`basis_mismatch`, `fat_*`) lo arregla el chat, tampoco.
+        details = {f'{u.status}: "{u.text}"' for u in unresolved if u.status not in FOR_THE_CHAT}
         details |= {f'no weight per piece: "{name}"' for name in no_portion}
         if details:
             await purge_feedback(session, user_id)
@@ -787,9 +911,11 @@ async def log_items(
                 detail=detail,
             )
         logged = []
-        for entry, (*_rest, kept) in zip(entries, resolved, strict=True):
+        for entry, line in zip(entries, resolved, strict=True):
             out = _entry_from_row(entry)
-            out.kept_measure = kept
+            out.kept_measure = line.kept
+            for name, value in line.cooking:
+                setattr(out, name, value)
             logged.append(out)
         return LogResult(
             logged=logged,
@@ -822,7 +948,10 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
     )
     habits = await habits_for(session, user_id, [f.id for f in by_name] + list(by_id))
 
-    resolved, unresolved, no_portion = [], [], set()
+    # Por posición: la grasa de una línea se refiere a otras por su sitio en
+    # `items` (`fat_for`), así que primero se resuelve cada una y luego la grasa.
+    slots: list[_Line | Unresolved] = []
+    no_portion = set()
     for item in items:
         text = item.name or str(item.food_id)
         heard = Heard(
@@ -834,7 +963,7 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
         if item.food_id is not None:
             food = by_id.get(item.food_id)
             if food is None:
-                unresolved.append(Unresolved(text=text, status="missing"))
+                slots.append(Unresolved(text=text, status="missing"))
                 continue
             # Por id, el chat lo reconoce por su nombre, no por el número.
             text = food.name
@@ -843,7 +972,7 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
         else:
             status, food, candidates = _pick(item, by_name, user_id, habits)
             if food is None:
-                unresolved.append(
+                slots.append(
                     Unresolved(
                         text=text,
                         status=status,
@@ -858,21 +987,112 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
                 continue
             amount = _amount(item, heard, food, user_id, habits)
         if amount.get("grams") is None:
-            unresolved.append(Unresolved(text=text, status="needs_amount", hint=amount.get("hint")))
+            slots.append(Unresolved(text=text, status="needs_amount", hint=amount.get("hint")))
             if item.pieces is not None:
                 no_portion.add(food.name)
             continue
-        resolved.append(
-            (
-                food,
-                amount["grams"],
-                amount.get("measure"),
-                amount.get("measure_count"),
-                _quantity(amount).said_estimated(item.estimated),
-                amount.get("kept"),
-            )
-        )
+        slots.append(_cook(item, text, food, amount))
+    for index, item in enumerate(items):
+        if item.fat_for is not None and isinstance(slots[index], _Line):
+            slots[index] = _added_fat(index, item, slots)
+    resolved = [s for s in slots if isinstance(s, _Line)]
+    unresolved = [s for s in slots if isinstance(s, Unresolved)]
     return resolved, unresolved, no_portion
+
+
+@dataclass
+class _Line:
+    """Una línea resuelta: el alimento, sus gramos (tu parte, si se repartió) y
+    de dónde salen, y lo que dice de su cocina (#414)."""
+
+    food: Food
+    grams: float
+    measure: str | None
+    count: float | None
+    quantity: Quantity
+    kept: KeptMeasure | None
+    cooking: CookingOut
+
+    def entry(self, *, user_id: int, moment: datetime, meal_slot) -> LogEntry:
+        """La entrada que apuntaría, sin añadirla a la sesión (preview y log igual)."""
+        entry = new_entry(
+            self.food,
+            self.grams,
+            user_id=user_id,
+            moment=moment,
+            meal_slot=meal_slot,
+            entry_source=_source(self.quantity),
+            measure=self.measure,
+            measure_count=self.count,
+            quantity=self.quantity,
+        )
+        entry.weight_basis = self.cooking.weight_basis
+        entry.volume_ml = self.cooking.volume.ml if self.cooking.volume else None
+        return entry
+
+
+def _cook(item: ItemIn, text: str, food: Food, amount: dict) -> _Line | Unresolved:
+    """Reparto entre raciones y crudo/cocinado de una línea con gramos. Ni
+    factores de cocción ni de merma: lo que no casa vuelve al chat."""
+    check = basis_check(item.weighed, food)
+    if check == "mismatch":
+        return Unresolved(text=text, status="basis_mismatch", hint=basis_hint(item.weighed, food))
+    grams = amount["grams"]
+    count = amount.get("measure_count")
+    volume = amount.get("volume")
+    split = None
+    if item.split_servings is not None:
+        eaten = item.eaten_servings or 1
+        split = SplitOut(total_grams=grams, servings=item.split_servings, eaten=eaten)
+        grams = gramos_repartidos(grams, item.split_servings, eaten)
+        if count is not None:
+            count = gramos_repartidos(count, item.split_servings, eaten)
+        if volume is not None:
+            volume = volume.model_copy(
+                update={"ml": gramos_repartidos(volume.ml, item.split_servings, eaten)}
+            )
+    return _Line(
+        food=food,
+        grams=grams,
+        measure=amount.get("measure"),
+        count=count,
+        quantity=_quantity(amount).said_estimated(item.estimated),
+        kept=amount.get("kept"),
+        cooking=CookingOut(
+            volume=volume,
+            split=split,
+            weight_basis=item.weighed,
+            basis_check=check,
+            basis_note=basis_note(item.weighed, food) if check == "pending" else None,
+        ),
+    )
+
+
+def _added_fat(index: int, item: ItemIn, slots: list) -> _Line | Unresolved:
+    """La grasa declarada para otras líneas, validada contra ellas (`cooking`)."""
+    line = slots[index]
+    for target in item.fat_for:
+        if not 0 <= target < len(slots) or target == index:
+            raise McpRefused(
+                f"fat_for of item {index} must point at other items of this call, "
+                f"from 0 to {len(slots) - 1}"
+            )
+    pending = [t for t in item.fat_for if not isinstance(slots[t], _Line)]
+    if pending:
+        return Unresolved(
+            text=line.food.name,
+            status="fat_target_unresolved",
+            hint=f"the fat is for items {pending}, which were not logged: resolve them and "
+            "send the fat again with them",
+        )
+    try:
+        fat = check_added_fat(item.fat_scope, [slots[t].food for t in item.fat_for])
+    except FatRefused as refused:
+        return Unresolved(text=line.food.name, status="fat_in_profile", hint=str(refused))
+    if fat.estimated:
+        line.quantity = line.quantity.said_estimated(True)
+    line.cooking.added_fat = AddedFatOut(scope=fat.scope, for_foods=fat.for_foods, note=fat.note)
+    return line
 
 
 def _quantity(amount: dict) -> Quantity:
@@ -888,7 +1108,23 @@ def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dic
     """Los gramos de una línea. Sin medida, como la voz (`line_amount`). Con una
     de cocina, su tamaño estándar. Con una de casa, la tuya para este alimento;
     si aún no la hay, la que estima el chat (`measure_grams`), que queda como
-    tuya y marca la entrada como estimada. Sin ninguna, no se adivina."""
+    tuya y marca la entrada como estimada. Sin ninguna, no se adivina. En
+    mililitros, sólo con una densidad documentada (#414)."""
+    if item.ml is not None:
+        density = density_of(food)
+        grams = gramos_de_volumen(item.ml, density)
+        if grams is None:
+            return {
+                "hint": f'Fitit has no documented density for "{food.name}": it turns '
+                "millilitres into grams only for cooking oils. Give the grams or a measure"
+            }
+        return {
+            "grams": grams,
+            "quantity": Quantity(DECLARED, False),
+            "volume": VolumeOut(
+                ml=item.ml, density_g_ml=density.g_ml, density_source=density.fuente
+            ),
+        }
     if item.measure is None:
         amount = line_amount(heard, food, user_id, habits.get(food.id))
         if item.grams is not None:

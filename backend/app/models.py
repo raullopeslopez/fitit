@@ -479,6 +479,14 @@ class LogEntry(Base):
     # leen la app y el MCP. Es incertidumbre de cantidad: los nutrientes
     # desconocidos siguen siendo `NULL` aparte.
     quantity_estimated: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Cómo se pesaron los gramos: 'raw' | 'cooked' (#414, `app/cooking.py`).
+    # Es de la entrada, no del alimento: el estado del producto es de #409.
+    # `NULL`: nadie lo dijo. Nunca se convierte entre los dos.
+    weight_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Los mililitros dichos, cuando la cantidad fue un volumen («10 ml de
+    # aceite»): `grams` sale de ellos con una densidad documentada
+    # (`nutrition.gramos_de_volumen`). Congelado; `NULL` si no fue un volumen.
+    volume_ml: Mapped[float | None] = mapped_column(Float, nullable=True)
     # La llamada MCP que la apuntó (`entry_source = 'mcp'`). Es lo que deja a un
     # chat deshacer lo suyo y nada más: ni lo apuntado en la app ni lo de otro
     # cliente (docs/mcp-diseno.md §4).
