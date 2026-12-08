@@ -143,6 +143,16 @@ def when_app_create_barcode(chat, name, ean):
     chat.result = {"response": chat.web.post("/api/foods", json={"name": name, "barcode": ean})}
 
 
+@when(P('I create "{name:Q}" in the app from "{brand:Q}" in the variant "{variant:Q}"'))
+def when_app_create_variant(chat, name, brand, variant):
+    chat.result = {
+        "response": chat.web.post(
+            "/api/foods",
+            json={"name": name, "brand": brand, "variant": variant, "kcal_100g": 60},
+        )
+    }
+
+
 @when(P('I scan "{ean:Q}" in the app'))
 def when_app_scan(chat, off, ean):
     resp = chat.web.get(f"/api/foods/barcode/{ean}")
@@ -296,3 +306,28 @@ def then_app_identity(chat, name, maker, variant, state):
     assert identity["manufacturer"] == maker
     assert identity["variant"] == variant
     assert (identity["state"], identity["state_source"]) == (state, "declared")
+
+
+@then(P('the app says I already have "{name:Q}", with its id'))
+def then_app_same_product(chat, name):
+    resp = chat.result["response"]
+    assert resp.status_code == 409, resp.text
+    detail = resp.json()["detail"]
+    existing = chat.foods[name]["id"]
+    assert detail["food"]["id"] == existing
+    assert detail["food"]["name"] == name
+    assert f"«{name}»" in detail["message"] and str(existing) in detail["message"]
+
+
+@then("the app creates it")
+def then_app_created(chat):
+    resp = chat.result["response"]
+    assert resp.status_code == 201, resp.text
+
+
+@then(P('I have {count:d} food called "{name:Q}"'))
+@then(P('I have {count:d} foods called "{name:Q}"'))
+def then_mine_called(chat, count, name):
+    resp = chat.web.get("/api/foods", params={"q": ""})
+    assert resp.status_code == 200, resp.text
+    assert sum(f["name"] == name for f in resp.json()) == count

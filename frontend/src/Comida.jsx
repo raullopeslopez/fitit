@@ -3544,6 +3544,8 @@ function NewFood({ name: initialName, label = null, scan = null, barcode = null,
   const [brand, setBrand] = useState(label?.brand ?? scan?.brand ?? '')
   const [values, setValues] = useState(() => fromNutrients(label?.nutrients ?? scan?.nutrients))
   const [busy, setBusy] = useState(false)
+  // Lo que el servidor contestó al no guardar: «ya tienes ese producto…» (409).
+  const [failed, setFailed] = useState(null)
   // El hueso típico del nombre, según la tabla del servidor. Mientras no
   // toques «Lleva hueso» ni el %, lo siguen: `on`/`pct` a `null` es «lo que diga
   // la tabla». La respuesta a la pregunta nunca viene puesta.
@@ -3620,27 +3622,38 @@ function NewFood({ name: initialName, label = null, scan = null, barcode = null,
           refuse_pct: bone.basis === 'edible' && pct !== boneRef ? pct : null,
         }
       : { kcal_basis: null, refuse_pct: boneRef != null ? 0 : null }
-    const food = await createFood({
-      ...boneFields,
-      name: name.trim(),
-      // En blanco es `null`, no cadena vacía: no tiene marca, que es distinto
-      // de tener una marca que se llama «».
-      brand: brand.trim() || null,
-      // El código que trajo la foto. Sin guardarlo, fotografiar el mismo yogur
-      // mañana vuelve a preguntar por algo que ya tienes — y llega hasta aquí
-      // aunque la escalada haya acabado en un formulario en blanco, porque el
-      // código se leyó igual.
-      barcode,
-      kcal_100g: number(values.kcal),
-      protein_100g: number(values.protein),
-      fat_100g: number(values.fat),
-      carbs_100g: number(values.carbs),
-      fiber_100g: number(values.fiber),
-      // Revisado en «Revisa la lectura»: las cifras salen de la etiqueta, aunque
-      // hayas corregido alguna (era el modelo leyendo mal, no otra fuente).
-      // Tecleado en blanco no dice nada: `null` es «nadie lo ha dicho».
-      ...(leido ? { source_kind: 'label' } : {}),
-    })
+    setFailed(null)
+    let food
+    try {
+      food = await createFood({
+        ...boneFields,
+        name: name.trim(),
+        // En blanco es `null`, no cadena vacía: no tiene marca, que es distinto
+        // de tener una marca que se llama «».
+        brand: brand.trim() || null,
+        // El código que trajo la foto. Sin guardarlo, fotografiar el mismo yogur
+        // mañana vuelve a preguntar por algo que ya tienes — y llega hasta aquí
+        // aunque la escalada haya acabado en un formulario en blanco, porque el
+        // código se leyó igual.
+        barcode,
+        kcal_100g: number(values.kcal),
+        protein_100g: number(values.protein),
+        fat_100g: number(values.fat),
+        carbs_100g: number(values.carbs),
+        fiber_100g: number(values.fiber),
+        // Revisado en «Revisa la lectura»: las cifras salen de la etiqueta, aunque
+        // hayas corregido alguna (era el modelo leyendo mal, no otra fuente).
+        // Tecleado en blanco no dice nada: `null` es «nadie lo ha dicho».
+        ...(leido ? { source_kind: 'label' } : {}),
+      })
+    } catch (err) {
+      // Sin esto el formulario se quedaba en «ocupado» para siempre. El 409 de
+      // un producto que ya tienes dice cuál es; lo demás, que no se guardó.
+      const said = typeof err?.detail === 'string' ? err.detail : err?.detail?.message
+      setFailed(said ? said[0].toUpperCase() + said.slice(1) : 'No se ha podido guardar el alimento.')
+      setBusy(false)
+      return
+    }
     onCreated(food)
   }
 
@@ -3732,6 +3745,12 @@ function NewFood({ name: initialName, label = null, scan = null, barcode = null,
         <p className="hint">Lo que dejes en blanco queda como desconocido, no como cero.</p>
 
         {label?.rows?.length > 0 && <Transcripcion rows={label.rows} />}
+
+        {failed && (
+          <p className="food-label-warn" role="alert">
+            {failed}
+          </p>
+        )}
 
         <button type="submit" className="primary btn-full" disabled={busy || boneBlocked}>
           {leido ? 'Dar de alta y continuar' : 'Guardar alimento'}
