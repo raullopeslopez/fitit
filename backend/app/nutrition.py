@@ -741,3 +741,45 @@ def medida_casera(grams: float | None) -> MedidaCasera | None:
     if count == 0:
         return None
     return MedidaCasera(measure, int(count) if count.is_integer() else count)
+
+
+# --- Volumen y grasa añadida (#414, docs/cocina.md) ----------------------------
+#
+# Un volumen sólo pasa a gramos con una densidad que tenga fuente. Sin ella no se
+# toma como agua (1 g/ml): no se sabe, y `gramos_de_volumen` devuelve `None`. Las
+# medidas de cocina (`MEDIDAS`) son otra decisión, anterior: pesan lo mismo para
+# todo alimento, también una cucharada de aceite.
+
+
+@dataclass(frozen=True)
+class Densidad:
+    g_ml: float
+    fuente: str
+
+
+# Aceites vegetales de cocinar. FAO/INFOODS Density Database v2.0 (2012):
+# aceite de oliva 0,91 g/ml a 20 °C; los de semillas (girasol, maíz, soja) dan
+# 0,91–0,92, así que una sola cifra se equivoca en menos de un 1 %. Es la misma
+# del fixture sintético de #415 (`ACEITE_DENSIDAD_G_ML`).
+DENSIDAD_ACEITE = Densidad(
+    g_ml=0.91,
+    fuente="FAO/INFOODS Density Database v2.0 (2012): aceite de oliva, 0,91 g/ml a 20 °C",
+)
+
+
+def gramos_de_volumen(ml: float, densidad: Densidad | None) -> float | None:
+    """Los gramos de `ml` mililitros con su densidad documentada; `None` sin ella."""
+    if densidad is None:
+        return None
+    return round(ml * densidad.g_ml, _MACRO_PLACES)
+
+
+def gramos_repartidos(grams: float, raciones: float, comidas: float = 1) -> float:
+    """La parte de `grams` que te comes cuando se repartió entre `raciones` y
+    comiste `comidas` de ellas: 10 ml de aceite para dos, uno para ti, es la
+    mitad. A partes iguales, como lo dijo quien comió: nada se supone."""
+    if raciones <= 0 or comidas <= 0:
+        raise ValueError("servings must be greater than zero")
+    if comidas > raciones:
+        raise ValueError("cannot eat more servings than the amount was split into")
+    return round(grams * comidas / raciones, _MACRO_PLACES)

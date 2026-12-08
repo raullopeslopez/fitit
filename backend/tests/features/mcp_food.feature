@@ -1269,3 +1269,123 @@ Feature: Food from any AI chat (MCP)
     When the chat corrects "Queso batido" to 60 kcal per 100 g from "product label"
     Then the chat is told writing is not granted to client "claude"
     And in the app "Queso batido" has 46 kcal
+
+  # --- Cooking and added fat (#414, docs/cocina.md) ---------------------------------
+  # El chat interpreta la técnica y los ingredientes; Fitit calcula y valida. Un
+  # volumen sólo pasa a gramos con una densidad documentada. El aceite de la
+  # sartén no se da por absorbido entero, un frito que ya trae su grasa no suma
+  # otra, y crudo/cocinado no se convierte con factores de cocción. El aceite es
+  # el sintético de #415 (V27–V30): 0,91 g/ml.
+
+  Scenario: Ten millilitres of oil weigh 9.1 g at its documented density
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    When the chat logs 10 ml of "Aceite de oliva virgen extra"
+    Then the last entry is 9.1 g of "Aceite de oliva virgen extra", from 10 ml, declared
+    And the chat is told 10 ml became 9.1 g at 0.91 g/ml, with the density's source
+
+  Scenario: A volume with no documented density is not taken as water
+    Given writing is granted to client "claude"
+    And a food "Leche entera" with 64 kcal per 100 g
+    When the chat logs 200 ml of "Leche entera"
+    Then nothing is logged
+    And the chat is told Fitit has no documented density for "Leche entera"
+
+  Scenario: Previewing oil writes nothing
+    Given my olive oil "Aceite de oliva virgen extra"
+    And a food "Pechuga de pollo troceada" with 110 kcal per 100 g
+    When the chat previews 150 g of "Pechuga de pollo troceada" cooked in 10 ml of "Aceite de oliva virgen extra"
+    Then the preview has an oil line of 9.1 g of "Aceite de oliva virgen extra", estimated
+    And Fitit wrote nothing
+
+  Scenario: My spray calibration weighs six pulsaciones
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    When the chat corrects my "pulsación" of "Aceite de oliva virgen extra" to 0.25 g
+    And the chat logs 6 "pulsaciones" of "Aceite de oliva virgen extra"
+    Then the last entry is 1.5 g of "Aceite de oliva virgen extra", not estimated
+
+  Scenario: A calibration set in the app weighs the chat's pulsaciones too
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    And I set my portion "pulsación" of "Aceite de oliva virgen extra" to 0.25 g in the app
+    When the chat logs 6 "pulsaciones" of "Aceite de oliva virgen extra"
+    Then the last entry is 1.5 g of "Aceite de oliva virgen extra", not estimated
+
+  Scenario: Correcting the calibration weighs the next pulsaciones, not the logged ones
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    And the chat corrected my "pulsación" of "Aceite de oliva virgen extra" to 0.25 g
+    And the chat logged 6 "pulsaciones" of "Aceite de oliva virgen extra"
+    When the chat corrects my "pulsación" of "Aceite de oliva virgen extra" to 0.3 g
+    And the chat previews 6 "pulsaciones" of "Aceite de oliva virgen extra"
+    Then the preview has 1.8 g of "Aceite de oliva virgen extra", not estimated
+    And the diary still has 1.5 g of "Aceite de oliva virgen extra"
+
+  Scenario: Without a calibration, pulsaciones are not guessed
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    When the chat logs 6 "pulsaciones" of "Aceite de oliva virgen extra"
+    Then nothing is logged
+    And the chat is told to estimate one "pulsaciones" of "Aceite de oliva virgen extra"
+
+  Scenario: A calibration the chat estimated stays an estimate
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    When the chat logs 6 "pulsación" of "Aceite de oliva virgen extra", estimating 0.2 g each
+    Then the last entry is 1.2 g of "Aceite de oliva virgen extra", estimated
+
+  Scenario: Oil to cook a fried food that already has its frying fat is not counted twice
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    And a food "Patatas fritas" with 312 kcal per 100 g
+    When the chat logs 150 g of "Patatas fritas" cooked in 10 ml of "Aceite de oliva virgen extra"
+    Then the diary still has 150 g of "Patatas fritas"
+    And the chat is told the frying fat of "Patatas fritas" is already in its figures
+
+  Scenario: Extra oil on a fried food is logged and says it goes on top
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    And a food "Patatas fritas" with 312 kcal per 100 g
+    When the chat logs 150 g of "Patatas fritas" with 5 ml of "Aceite de oliva virgen extra" as extra
+    Then the last entry is 4.55 g of "Aceite de oliva virgen extra", from 5 ml, declared
+    And the oil line says it is extra on top of the frying fat of "Patatas fritas"
+
+  Scenario: Oil in the pan is an estimate, not all absorbed
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    And a food "Pechuga de pollo troceada" with 110 kcal per 100 g
+    When the chat logs 150 g of "Pechuga de pollo troceada" cooked in 10 ml of "Aceite de oliva virgen extra"
+    Then the last entry is 9.1 g of "Aceite de oliva virgen extra", estimated
+    And the oil line says Fitit does not assume it was all absorbed
+
+  Scenario: Oil for two servings puts half in mine
+    Given writing is granted to client "claude"
+    And my olive oil "Aceite de oliva virgen extra"
+    When the chat logs 10 ml of "Aceite de oliva virgen extra" split between 2 servings
+    Then the last entry is 4.55 g of "Aceite de oliva virgen extra", from 5 ml, declared
+    And the chat is told 9.1 g were split between 2 servings and 1 was eaten
+
+  Scenario: Cooked grams of a raw profile are not logged
+    Given writing is granted to client "claude"
+    And a catalogue food "Pollo, pechuga, sin piel, cruda" with 112 kcal per 100 g
+    When the chat logs 150 g of "Pollo, pechuga, sin piel, cruda" weighed cooked
+    Then nothing is logged
+    And the chat is told Fitit does not convert with cooking factors
+
+  Scenario: Cooked grams of a food whose state Fitit does not know are pending
+    Given writing is granted to client "claude"
+    And a food "Pechuga de pollo troceada" with 110 kcal per 100 g
+    When the chat logs 150 g of "Pechuga de pollo troceada" weighed cooked
+    Then the last entry is 150 g of "Pechuga de pollo troceada", weighed cooked
+    And the line's raw or cooked check is pending
+
+  Scenario: Grams of a raw profile without saying how they were weighed are pending
+    Given writing is granted to client "claude"
+    And a catalogue food "Pollo, pechuga, sin piel, cruda" with 112 kcal per 100 g
+    When the chat logs 150 g of "Pollo, pechuga, sin piel, cruda" without saying how it was weighed
+    Then the line's raw or cooked check is pending
+
+  Scenario: On connecting, the chat learns how Fitit counts cooking fat
+    When the chat connects
+    Then Fitit tells it not to add oil to a fried food and to declare cooking fat with fat_for

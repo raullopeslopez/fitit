@@ -54,8 +54,21 @@ def standard_measure(label: str) -> str | None:
     return STANDARD_MEASURES.get(measure_label(label))
 
 
+def _singular(word: str) -> str:
+    """«pulsaciones» → «pulsacion», «platos» → «plato», «cucharones» → «cucharon».
+    Basta para medidas de casa dichas en plural; no es un lematizador."""
+    if len(word) > 4 and word.endswith("es") and word[-3] in "nrldj":
+        return word[:-2]
+    if len(word) > 3 and word.endswith("s"):
+        return word[:-1]
+    return word
+
+
 def _same(a: str, b: str) -> bool:
-    return fold_exercise_name(a) == fold_exercise_name(b)
+    """La misma medida: plegada, y en singular o en plural («6 pulsaciones» con
+    la calibración «pulsación», #414)."""
+    fa, fb = fold_exercise_name(a), fold_exercise_name(b)
+    return fa == fb or _singular(fa) == _singular(fb)
 
 
 def user_portion(food: Food, user_id: int, label: str) -> Portion | None:

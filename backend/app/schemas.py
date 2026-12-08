@@ -631,6 +631,17 @@ class LogEntryIn(BaseModel):
     # Los gramos son de la pieza con su hueso, tal cual la pesaste. Por
     # defecto no: lo de siempre es que pesas lo que te comes.
     with_bone: bool = False
+    # La cuarta forma (#414, docs/cocina.md): mililitros, que pasan a gramos
+    # sólo con una densidad documentada (aceites). Sin ella, 422: no se toma
+    # como agua.
+    ml: float | None = Field(default=None, gt=0, le=2000)
+    # Cómo se pesó: 'raw' | 'cooked'. Si las cifras del alimento son lo otro,
+    # 422: no se convierte con factores de cocción. Queda en la entrada.
+    weight_basis: Literal["raw", "cooked"] | None = None
+    # La cantidad era para `split_servings` raciones y comiste `eaten_servings`
+    # (1 si no se dice): se apunta tu parte, a partes iguales.
+    split_servings: float | None = Field(default=None, gt=0, le=50)
+    eaten_servings: float | None = Field(default=None, gt=0, le=50)
 
     @field_validator("portion_id")
     @classmethod
@@ -643,6 +654,14 @@ class LogEntryIn(BaseModel):
     def _measure_alone(self) -> "LogEntryIn":
         if self.measure is not None and (self.grams is not None or self.portion_id is not None):
             raise ValueError("send grams, portion_id or measure — only one")
+        if self.ml is not None and (
+            self.grams is not None or self.portion_id is not None or self.measure is not None
+        ):
+            raise ValueError("send grams, portion_id, measure or ml — only one")
+        if self.eaten_servings is not None and self.split_servings is None:
+            raise ValueError("eaten_servings goes with split_servings")
+        if self.split_servings is not None and (self.eaten_servings or 1) > self.split_servings:
+            raise ValueError("eaten_servings cannot be more than split_servings")
         return self
 
 
@@ -701,6 +720,10 @@ class LogEntryOut(BaseModel):
     # lo mismo que `quantity_estimated is True`.
     quantity_source: str | None = None
     quantity_estimated: bool | None = None
+    # Cómo se pesó ('raw' | 'cooked') y los ml dichos, si fue un volumen (#414).
+    # `null`: nadie lo dijo / no fue un volumen.
+    weight_basis: str | None = None
+    volume_ml: float | None = None
     # De qué plato salió, cuando salió de uno. La fila se lee igual sin él; esto
     # es lo que deja a la pantalla agrupar.
     dish_id: int | None = None

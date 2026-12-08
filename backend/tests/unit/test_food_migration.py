@@ -73,6 +73,9 @@ COLUMN_MIGRATIONS = (
     # `log_entries.quantity_source` y `quantity_estimated` (#411). Lo que
     # rellena se comprueba en `test_quantity_migration.py`.
     "664353ef9239_quantity_provenance.py",
+    # Añade `log_entries.weight_basis` (crudo/cocinado, como lo pesaste) y
+    # `volume_ml` (lo que dijiste en mililitros) (#414, docs/cocina.md).
+    "fd1089ffe2ad_entry_weight_basis_volume.py",
 )
 
 FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries")
