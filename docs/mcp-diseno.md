@@ -42,7 +42,7 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 
 | Dominio | Leer | Hacer |
 |---|---|---|
-| Comida | `get_day(fecha)`, `get_days(desde, hasta)` (hasta 31 días), `search_foods(texto, marca)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food` (§8) |
+| Comida | `get_day(fecha)`, `get_days(desde, hasta)` (hasta 31 días), `search_foods(texto, marca)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food`, `correct_food`, `correct_measure` (§8) |
 | Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
 | Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
 | Planificar | `get_profile()`, `preview_plan(...)`, `get_shopping_list(semana)` (§9) | `save_notes(...)`, `save_plan(...)`: se acepta en el chat, no en la app (§9) |
@@ -274,6 +274,17 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   fiable el registro es que la medida no cambie, no que sea exacta: la tendencia del peso
   corrige el resto. Pesar el plato una vez en la app (tu ración) la fija para siempre.
   Comiendo fuera, el chat estima la ración de restaurante, aceite incluido, sin preguntar.
+- **Corregir una medida, no una ingesta.** Decidido el 2026-12-08 (#410). Una medida
+  aprendida sólo cambia por una acción explícita: «mi cuenco es de 350 g» la corrige con
+  `correct_measure(food_id, measure, grams)`, y `forget: true` la olvida (vuelve a valer la
+  del alimento si la tiene; si no, el chat la estima otra vez con `measure_grams`). Una vez
+  distinta («hoy el cuenco iba más lleno, unos 300 g») no es una corrección: se apunta en
+  gramos y la medida no se toca; un `measure_grams` con la medida ya guardada se ignora.
+  En la app, guardar la ración (`POST /foods/{id}/portions`, también al pesarla una vez) es
+  la misma corrección explícita, y `DELETE /foods/{id}/portions/{portion_id}` la olvida
+  (sólo las tuyas: `PortionOut.mine`). Las dos puertas escriben por `app/my_measures.py`.
+  Nada de esto mueve lo ya apuntado: las entradas guardan sus gramos y no apuntan a
+  `portions`.
 - **Lo mismo que ayer.** «Lo mismo que ayer en la cena», «el desayuno de siempre»: el
   chat lee ese día con `get_day` (para «el de siempre», el último día que tuvo esa
   comida) y apunta sus entradas otra vez por `food_id` y gramos, en una llamada. No hay

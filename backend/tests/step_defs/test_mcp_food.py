@@ -29,6 +29,7 @@ from app.models import (
     DailyTarget,
     McpGrant,
     Plan,
+    Portion as PortionRow,
     PlanEntry,
     User,
 )
@@ -1641,6 +1642,156 @@ def then_preview_keeps(chat, grams, name, measure):
     (line,) = chat.content()["lines"]
     assert (line["food"], line["grams"], line["estimated"]) == (name, grams, True)
     assert line["kept_measure"] == {"label": measure, "grams": grams}
+
+
+# --- Correcting my house measures (#410) ---------------------------------------------
+
+
+def _food_id(chat, name):
+    """El id de un alimento del escenario: el mío por la app o uno del catálogo."""
+    if name in chat.foods:
+        return chat.foods[name]["id"]
+
+    async def read(session):
+        return await session.scalar(
+            select(Food.id).where(Food.user_id.is_(None), Food.name == name)
+        )
+
+    return chat.db(read)
+
+
+@given(P('a food "{name:Q}" with {kcal:g} kcal per 100 g and a portion "{label:Q}" of {grams:g} g'))
+def given_food_with_portion(chat, name, kcal, label, grams):
+    resp = chat.web.post(
+        "/api/foods",
+        json={"name": name, "kcal_100g": kcal, "portions": [{"label": label, "grams": grams}]},
+    )
+    assert resp.status_code == 201, resp.text
+    chat.foods[name] = resp.json()
+
+
+def _correct_measure(chat, measure, name, request_id=None, **change):
+    return chat.call(
+        "correct_measure",
+        request_id=request_id or uuid.uuid4().hex,
+        food_id=_food_id(chat, name),
+        measure=measure,
+        **change,
+    )
+
+
+@given(P('the chat corrected my "{measure:Q}" of "{name:Q}" to {grams:g} g'))
+@when(P('the chat corrects my "{measure:Q}" of "{name:Q}" to {grams:g} g'))
+def when_correct_measure(chat, measure, name, grams):
+    _correct_measure(chat, measure, name, grams=grams)
+
+
+@when(P('the chat corrects my "{measure:Q}" of "{name:Q}" to {grams:g} g twice with the same request_id'))
+def when_correct_measure_twice(chat, measure, name, grams):
+    rid = uuid.uuid4().hex
+    first = _correct_measure(chat, measure, name, request_id=rid, grams=grams)
+    second = _correct_measure(chat, measure, name, request_id=rid, grams=grams)
+    assert first["structuredContent"] == second["structuredContent"]
+
+
+@when(P('the chat forgets my "{measure:Q}" of "{name:Q}"'))
+def when_forget_measure(chat, measure, name):
+    _correct_measure(chat, measure, name, forget=True)
+
+
+@when(P('the chat previews {count:g} "{measure:Q}" of "{name:Q}"'))
+@when(P('the chat previews {count:g} "{measure:Q}" of "{name:Q}" without an estimate'))
+def when_preview_kept_measure(chat, count, measure, name):
+    # Por id, como anuncia el chat lo que va a apuntar: así vale también para
+    # un alimento del catálogo, que por nombre podría casar con otro.
+    item = {"food_id": _food_id(chat, name), "measure": measure, "count": count}
+    chat.call("preview_food", items=[item])
+
+
+@then(P('the preview has {grams:g} g of "{name:Q}", not estimated'))
+def then_preview_not_estimated(chat, grams, name):
+    (line,) = chat.content()["lines"]
+    assert (line["food"], line["grams"], line["estimated"]) == (name, grams, False)
+    assert line["kept_measure"] is None
+
+
+@then(P('the chat is told my "{measure:Q}" of "{name:Q}" went from {before:g} g to {after:g} g'))
+def then_measure_went(chat, measure, name, before, after):
+    out = chat.content()
+    assert (out["food"], out["measure"]) == (name, measure)
+    assert (out["before"], out["grams"], out["mine"]) == (before, after, True)
+
+
+@then(P('the chat is told my "{measure:Q}" of "{name:Q}" was {before:g} g and now has no weight'))
+def then_measure_forgotten(chat, measure, name, before):
+    out = chat.content()
+    assert (out["food"], out["measure"]) == (name, measure)
+    assert (out["before"], out["grams"], out["mine"]) == (before, None, False)
+
+
+@then(P('the chat is told my "{measure:Q}" of "{name:Q}" was not kept and has no weight'))
+def then_measure_not_kept(chat, measure, name):
+    out = chat.content()
+    assert (out["food"], out["measure"]) == (name, measure)
+    assert (out["before"], out["grams"], out["mine"]) == (None, None, False)
+
+
+@then(P('the chat is told "{measure:Q}" of "{name:Q}" now weighs the food\'s own {grams:g} g'))
+def then_measure_falls_back(chat, measure, name, grams):
+    out = chat.content()
+    assert (out["food"], out["measure"]) == (name, measure)
+    assert (out["before"], out["grams"], out["mine"]) == (350, grams, False)
+
+
+@then(P('the chat is told "{measure:Q}" has a standard size'))
+def then_measure_standard(chat, measure):
+    error = chat.error()
+    assert f'"{measure}"' in error and "standard size" in error
+
+
+def _portion_rows(chat, name, owner):
+    food_id = _food_id(chat, name)
+
+    async def read(session):
+        rows = await session.scalars(
+            select(PortionRow).where(PortionRow.food_id == food_id, PortionRow.user_id == owner)
+        )
+        return [(p.label, p.grams) for p in rows]
+
+    return chat.db(read)
+
+
+@then(P('"{name:Q}" has {n:d} portion "{label:Q}" of mine, of {grams:g} g'))
+def then_portion_rows(chat, name, n, label, grams):
+    assert _portion_rows(chat, name, chat.user_id) == [(label, grams)] * n
+
+
+@given(P('someone else keeps a "{label:Q}" of "{name:Q}" of {grams:g} g'))
+def given_someone_else_portion(chat, label, name, grams):
+    food_id = _food_id(chat, name)
+
+    async def add(session):
+        other = User(username="otra", password_hash=hash_password("x"))
+        session.add(other)
+        await session.flush()
+        session.add(PortionRow(food_id=food_id, label=label, grams=grams, user_id=other.id))
+        return other.id
+
+    chat.other_user_id = chat.db(add)
+
+
+@then(P('someone else\'s "{label:Q}" of "{name:Q}" still weighs {grams:g} g'))
+def then_someone_else_portion(chat, label, name, grams):
+    assert _portion_rows(chat, name, chat.other_user_id) == [(label, grams)]
+
+
+@then(
+    "Fitit tells it to correct a usual measure with correct_measure and to log a one-off in grams"
+)
+def then_correct_measure_instructions(chat):
+    instructions = chat.result["instructions"]
+    assert "correct_measure" in instructions
+    assert "one-off" in instructions.lower() and "grams" in instructions
 
 
 # --- The same as yesterday ----------------------------------------------------------

@@ -506,6 +506,8 @@ Feature: Food from any AI chat (MCP)
     When the chat logs 0.5 "plato" of "Lentejas"
     Then the last entry is 150 g of "Lentejas", not estimated
 
+  # Guardar la ración en la app es una corrección explícita (#410), no una vez
+  # distinta: ésa se apunta en gramos y no toca la medida (más abajo).
   Scenario: Weighing my plate once in the app fixes the measure for good
     Given writing is granted to client "claude"
     And a food "Lentejas" with 116 kcal per 100 g
@@ -526,6 +528,116 @@ Feature: Food from any AI chat (MCP)
     When the chat previews 1 "plato" of "Lentejas", estimating 300 g each
     Then the preview has an estimated 300 g of "Lentejas" that would keep "plato"
     And in the app "Lentejas" has no portion "plato"
+
+  # --- Correcting my house measures (#410) -------------------------------------------
+  # Decidido el 2026-12-08. Una medida aprendida sólo cambia por una acción
+  # explícita: «mi cuenco es de 350 g» la corrige con correct_measure. Una vez
+  # distinta («hoy el cuenco iba más lleno, unos 300 g») es una excepción de esa
+  # ingesta: se apunta en gramos y la medida no se toca. Ninguna de las dos
+  # cosas mueve lo ya apuntado: `log_entries` congela.
+
+  Scenario: A kept measure weighs the preview and the log alike
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "cuenco" of "Lentejas", estimating 250 g each
+    When the chat previews 1 "cuenco" of "Lentejas"
+    Then the preview has 250 g of "Lentejas", not estimated
+    When the chat logs 1 "cuenco" of "Lentejas"
+    Then the last entry is 250 g of "Lentejas", not estimated
+
+  Scenario: On connecting, the chat learns to tell a correction from a one-off
+    When the chat connects
+    Then Fitit tells it to correct a usual measure with correct_measure and to log a one-off in grams
+
+  Scenario: Correcting my cuenco makes later previews weigh the new one
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "cuenco" of "Lentejas", estimating 250 g each
+    When the chat corrects my "cuenco" of "Lentejas" to 350 g
+    Then the chat is told my "cuenco" of "Lentejas" went from 250 g to 350 g
+    And in the app "Lentejas" has my portion "cuenco" of 350 g
+    When the chat previews 1 "cuenco" of "Lentejas"
+    Then the preview has 350 g of "Lentejas", not estimated
+    And the diary still has 250 g of "Lentejas"
+
+  Scenario: A one-off 300 g leaves my usual cuenco as it was
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "cuenco" of "Lentejas", estimating 250 g each
+    When the chat logs 300 g of "Lentejas"
+    And the chat logs 1 "cuenco" of "Lentejas", estimating 300 g each
+    Then the last entry is 250 g of "Lentejas", not estimated
+    And in the app "Lentejas" has my portion "cuenco" of 250 g
+
+  Scenario: Forgetting my measure makes Fitit ask for it again
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "cuenco" of "Lentejas", estimating 250 g each
+    When the chat forgets my "cuenco" of "Lentejas"
+    Then the chat is told my "cuenco" of "Lentejas" was 250 g and now has no weight
+    And in the app "Lentejas" has no portion "cuenco"
+    And the diary still has 250 g of "Lentejas"
+    When the chat previews 1 "cuenco" of "Lentejas" without an estimate
+    Then the chat is told to estimate one "cuenco" of "Lentejas"
+
+  Scenario: Forgetting my measure falls back to the food's own one
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g and a portion "cuenco" of 200 g
+    And the chat corrected my "cuenco" of "Lentejas" to 350 g
+    When the chat forgets my "cuenco" of "Lentejas"
+    Then the chat is told "cuenco" of "Lentejas" now weighs the food's own 200 g
+    When the chat previews 1 "cuenco" of "Lentejas"
+    Then the preview has 200 g of "Lentejas", not estimated
+
+  Scenario: Repeating a correction writes it once
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat corrects my "cuenco" of "Lentejas" to 350 g twice with the same request_id
+    And the chat corrects my "cuenco" of "Lentejas" to 350 g
+    Then "Lentejas" has 1 portion "cuenco" of mine, of 350 g
+
+  Scenario: Forgetting a measure I do not have changes nothing
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    When the chat forgets my "cuenco" of "Lentejas"
+    Then the chat is told my "cuenco" of "Lentejas" was not kept and has no weight
+
+  Scenario: A kitchen measure has its standard size, not mine
+    Given writing is granted to client "claude"
+    And a food "Aceite de oliva" with 900 kcal per 100 g
+    When the chat corrects my "cucharada" of "Aceite de oliva" to 20 g
+    Then the chat is told "cucharada" has a standard size
+
+  Scenario: My measure on a catalogue food is mine alone
+    Given writing is granted to client "claude"
+    And a catalogue food "Arroz cocido" with 130 kcal per 100 g
+    And someone else keeps a "cuenco" of "Arroz cocido" of 500 g
+    When the chat corrects my "cuenco" of "Arroz cocido" to 180 g
+    And the chat previews 1 "cuenco" of "Arroz cocido"
+    Then the preview has 180 g of "Arroz cocido", not estimated
+    And someone else's "cuenco" of "Arroz cocido" still weighs 500 g
+
+  Scenario: Someone else's measure is not mine to forget
+    Given writing is granted to client "claude"
+    And a catalogue food "Arroz cocido" with 130 kcal per 100 g
+    And someone else keeps a "cuenco" of "Arroz cocido" of 500 g
+    When the chat forgets my "cuenco" of "Arroz cocido"
+    Then the chat is told my "cuenco" of "Arroz cocido" was not kept and has no weight
+    And someone else's "cuenco" of "Arroz cocido" still weighs 500 g
+
+  Scenario: Correcting a measure needs writing
+    Given a food "Lentejas" with 116 kcal per 100 g
+    When the chat corrects my "cuenco" of "Lentejas" to 350 g
+    Then the chat is told writing is not granted to client "claude"
+    And in the app "Lentejas" has no portion "cuenco"
+
+  Scenario: A preview with a kept measure writes nothing
+    Given a food "Lentejas" with 116 kcal per 100 g
+    And I set my portion "cuenco" of "Lentejas" to 250 g in the app
+    When the chat previews 1 "cuenco" of "Lentejas", estimating 400 g each
+    Then the preview has 250 g of "Lentejas", not estimated
+    And in the app "Lentejas" has my portion "cuenco" of 250 g
+    And nothing is logged
 
   # --- The same as yesterday -------------------------------------------------------
   # «Lo mismo que ayer en la cena»: el chat lee ese día y apunta lo mismo por id.
