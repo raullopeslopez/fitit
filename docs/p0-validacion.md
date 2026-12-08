@@ -1,17 +1,18 @@
-# Validación de P0: plan de pruebas (#415)
+# Validación de P0: plan y resultado (#415)
 
-Épica #408. Qué se valida, con qué datos, en qué capa y qué tarea lo desbloquea.
-Esto es el **diseño**: #409, #410 y #411 están en marcha y #412, #413 y #414 van
-después, así que aquí no hay ni un test que falle contra `main`. Cada fila se
-convierte en escenario (pytest-bdd) o test cuando su tarea entre, dentro de esa
-misma tarea; #415 cierra cuando todas estén verdes y pasen dev y el humo de
-producción de abajo.
+Épica #408. Qué se valida de #409–#414, con qué datos, en qué capa y con qué test.
+Empezó como diseño en paralelo a las tareas; cada una trajo sus escenarios, y #415
+cerró sobre la integración (`p0/integracion`) con lo que faltaba: recorridos que
+encadenan varias tareas por el chat y la app, la comprobación de que ningún preview
+escribe en ninguna tabla nueva y la cadena de migraciones. Antes de autorizar
+producción quedan el E2E en `fitit_dev` y el humo de producción de abajo.
 
 ## Datos sintéticos
 
 `backend/tests/sinteticos.py`, comprobado por `tests/unit/test_sinteticos.py`
-(verde en `main`). Sólo trae lo que la app acepta **hoy**; lo que añadan las tareas
-(peso escurrido, formatos, calibración) se suma ahí cuando exista.
+Son cuerpos de `POST /foods` de antes de P0; los formatos con fuente, la calibración
+y el frito se construyen en cada test de `test_p0_integracion.py` a partir de ellos
+(la ficha de OFF da el formato de 360 g con fuente `off`).
 
 | Fixture | Qué es | Para |
 |---|---|---|
@@ -35,88 +36,111 @@ Capas: **REST** = `TestClient` contra `/foods`, `/food-log`; **MCP** = `tools/ca
 por `/mcp` con el fixture `chat`; **Mig.** = Alembic (`test_*_migration.py` y
 `alembic upgrade head` sobre `fitit_dev`).
 
-## Matriz
+## Matriz y resultado
 
-«Hoy» dice si ya hay un escenario que cubre parte (regresión que no debe romperse) o
-si no hay nada. Los números `mcp_food:N` son líneas de `tests/features/mcp_food.feature`.
+Cerrada el 2026-12-08 sobre `p0/integracion` (#409–#414 juntas). Cada fila dice qué
+test la cubre y si pasa. **Hija** = lo escribió la tarea que la desbloqueaba; **#415** =
+nuevo aquí, sólo donde hacía falta encadenar tareas o nadie lo comprobaba; **fuera** =
+no se puede probar en este entorno. Abreviaturas:
 
-### Identificación comercial — desbloquea #409
+- `mcp_food` = `tests/features/mcp_food.feature`; `identity` =
+  `product_identity.feature`; `provenance` = `food_provenance.feature`; `formats` =
+  `commercial_formats.feature` (todas en `backend/tests/features/`). Se citan por el
+  título del escenario, que no se mueve con las líneas.
+- `e2e` = `backend/tests/test_p0_integracion.py`; `mig` =
+  `backend/tests/unit/test_p0_migrations.py`.
 
-| ID | Criterio | Escenario | Fixture | Capa | Hoy |
-|---|---|---|---|---|---|
-| V1 | #415 «fresco frente a fiambre»; #409 «diferenciar pollo fresco troceado de fiambre» | «pechuga de pollo» de `Granja Ficticia` → **candidatos** con los dos, ninguno apuntado; «pollo en lonchas» → el fiambre sin preguntar; `preview_food` y `log_food` dicen lo mismo | `POLLO_FRESCO`, `POLLO_FIAMBRE`, `CATALOGO` | MCP + REST (`GET /foods?q=`) | Nada específico; `mcp_food:314` («una marca que no hay no se cambia por otra») es la regresión cercana |
-| V2 | #409 buscar por nombre, marca, súper y EAN sin fusionar | La misma búsqueda por marca, por súper, por código; dos productos con nombre parecido siguen siendo dos ids | todos los `TUYOS` | MCP + REST | Parcial: `mcp_food:296–314`, `:865–886` |
-| V3 | #409 EAN existente inequívoco; si falta, fuente/estado | `find_barcode(EAN_POLLO_FRESCO)` → ese alimento sin preguntar a OFF; `EAN_DESCONOCIDO` → «no resuelto» con su estado, sin escribir | `EAN_*`, `ficha_off()` | MCP + REST (`GET /foods/barcode/{ean}`) | Mayormente: `mcp_food:745–762`. Falta el **estado** de resolución explícito |
-| V4 | #409 falsos positivos y duplicados | Un nombre parecido de otra marca no casa; dar de alta otra vez el mismo código → 409 | `POLLO_*` | REST + MCP | Parcial: `mcp_food:650`, `:796`, `:1040` |
-| V5 | #409 compatibilidad con hábitos y favoritos | La suite de siempre sigue verde | — | REST + MCP | `frequent_foods.feature`, `usual_amounts.feature`, `mcp_food:308` |
+### Identificación comercial (#409)
 
-### Trazabilidad del catálogo — desbloquea #412 (contrato de #409)
+| ID | Criterio | Cubierto por | Estado |
+|---|---|---|---|
+| V1 | Fresco frente a fiambre: inequívoco o candidatos | Hija: `identity` «Chicken is not logged as a cold cut, even the only one from my supermarket», «My supermarket's chicken is not swapped for its cold cut», «Between my supermarket's fresh chicken and its cold cut, chicken is the fresh one», «Asking for the cold cut gets the cold cut», «A state written on a product counts…». #415: `e2e::test_fresco_frente_a_fiambre_de_la_misma_marca` (sintéticos, REST + MCP, preview = log) | Verde |
+| V2 | Buscar por nombre, marca, súper y EAN sin fusionar | Hija: `identity` «Name and brand in one search…», «The supermarket finds its own brand», «A supermarket written on a product is found by it», «A plural finds the singular», «The barcode finds that product, however it is written», «Two variants of one product are two products»; `mcp_food` «A search with a brand keeps only that brand…» | Verde |
+| V3 | EAN existente inequívoco; si falta, estado | Hija: `identity` «A barcode I have resolves to my food…», «A barcode in the catalogue resolves to it…», «…says where it was resolved», «A barcode nobody knows says so», «The app's scanner resolves the same way» (`resolution`) | Verde |
+| V4 | Falsos positivos y duplicados | Hija: `identity` «The same variant is not created twice», «A barcode with another padding is the same barcode»; `mcp_food` «A brand not on record is not swapped for another», «A barcode I already have is not created again», «A barcode another of my foods already has is refused» | Verde |
+| V5 | Hábitos y favoritos | Hija: `identity` «A habit still decides, whatever the brand tie-break»; regresión `frequent_foods.feature`, `usual_amounts.feature` | Verde |
 
-| ID | Criterio | Escenario | Fixture | Capa | Hoy |
-|---|---|---|---|---|---|
-| V6 | Consulta devuelve origen y revisión | Leer un alimento (REST y `search_foods`) trae `source_kind`, `needs_review` y lo que #412 añada (referencia, fecha) | `TUYOS` | REST + MCP | Parcial: `source_kind`, `needs_review` ya salen |
-| V7 | Alta/corrección valida y conserva `null` | Corregir sin fibra la deja `null`; incoherencias (p. ej. macros > 100 g) → 422 | `GARBANZOS_360` | REST + MCP (`correct_food`) | Parcial: `mcp_food:639` |
-| V8 | Corrección autorizada sólo hacia delante | Apunto `POLLO_FRESCO`, lo corrijo, apunto otra vez: la primera entrada conserva sus kcal | `POLLO_FRESCO` | REST + MCP | Sí para alimentos revisados (`mcp_food:707–716`); el provisional es la excepción documentada en CLAUDE.md |
-| V9 | Catálogo compartido protegido, fichas privadas aisladas, cambios auditables | Bob no lee ni corrige lo de Alicia; nadie corrige `CATALOGO`; la corrección deja rastro | `CATALOGO`, Alicia/Bob | REST + MCP | Parcial: `test_food_isolation.py`. Auditoría: nada |
-| V10 | Datos antiguos | Una fila sin las columnas nuevas se lee como «desconocido», no como verificada | fila sembrada a mano | Mig. | Nada |
+### Trazabilidad del catálogo (#412)
 
-### Formatos comerciales — desbloquea #413 (contrato de #409)
+| ID | Criterio | Cubierto por | Estado |
+|---|---|---|---|
+| V6 | Origen y revisión al leer | Hija: `provenance` «A CIQUAL food is official…», «An Open Food Facts catalogue product is not official», «A food the chat created from the label…», «A provisional food says so…», «The preview says where each line's figures come from» | Verde |
+| V7 | Alta/corrección valida y conserva `null` | Hija: `provenance` «Figures that cannot fit in 100 g are refused, in the app and in the chat», «Correcting some figures keeps an unknown nutrient unknown»; `unit/test_food_coherence.py` | Verde |
+| V8 | Corrección sólo hacia delante | Hija: `provenance` «A correction applies to what I log next, not to what is logged»; `mcp_food` «Correcting a reviewed food from the chat leaves the diary frozen». #415: `e2e::test_medio_envase_identificado_por_su_codigo_de_punta_a_punta` (alimento creado por EAN, corregido por el chat) | Verde |
+| V9 | Catálogo protegido, aislamiento, auditoría | Hija: `provenance` «Every change to a food leaves a trace…», «The shared catalogue has no history…», «Correcting a food into another product I already have is refused…»; `test_food_isolation.py::test_bob_cannot_read_the_history_of_alices_food`, `::test_bobs_correction_never_reaches_alices_food_or_its_history`, `::test_the_shared_catalogue_is_not_editable`; `mcp_food` «The shared catalogue cannot be corrected from the chat». #415: historial `create` → `correct` por el chat en `e2e::test_medio_envase…` | Verde |
+| V10 | Datos antiguos = desconocido | Hija: `provenance` «A food stored before provenance existed reads as unknown, never as verified»; `unit/test_food_migration.py::test_a_food_from_before_provenance_is_left_unverified` (**arreglado en #415**: al integrarse #413 detrás, sembraba la fila ya migrada y no probaba nada) | Verde |
 
-| ID | Criterio | Escenario | Fixture | Capa | Hoy |
-|---|---|---|---|---|---|
-| V11 | #415 «medio envase de 360 g = 180 g con origen verificable» | «medio bote de garbanzos» → 180 g, y la línea dice que el peso viene del envase y de qué fuente | `GARBANZOS_360` (+ `ficha_off(…, quantity="360 g")`) | MCP | Nada. **Hueco REST:** `package_grams` se guarda pero `FoodOut` no lo devuelve |
-| V12 | Neto frente a escurrido | Con peso escurrido y base de nutrientes escurrida, medio bote usa el escurrido; nunca mezcla | `GARBANZOS_360` + columna nueva de #413 | MCP | Nada (no hay columna) |
-| V13 | Formatos ambiguos pendientes | Mismo producto en 360 g y 570 g sin decir cuál → pendiente con los dos | dos formatos, de #413 | MCP | Nada |
-| V14 | Preview no escribe; log reutiliza el resultado | Ver V25 y V26 aplicados a «medio envase» | `GARBANZOS_360` | MCP | — |
+### Formatos comerciales (#413)
 
-### Medidas personales — desbloquea #410
+| ID | Criterio | Cubierto por | Estado |
+|---|---|---|---|
+| V11 | Medio envase de 360 g = 180 g con origen verificable | Hija: `formats` «Half an identified 360 g package is 180 g, from the package», «A package nobody sourced gives a weight whose certainty is unknown»; `test_food_packages.py` (REST: `package_grams` y `packages` en `FoodOut`). #415: `e2e::test_medio_envase…` (EAN → OFF → alta → 180 g con `format.source = off` y `provenance`) | Verde |
+| V12 | Neto frente a escurrido | Hija: `formats` «Half a jar uses the weight the figures are per», «A drained weight with figures nobody said are per what is pending», «Open Food Facts' quantity with a drained weight becomes the format»; `unit/test_packages.py` | Verde |
+| V13 | Formatos ambiguos pendientes | Hija: `formats` «Two formats that weigh differently are pending with both, and choosing one logs it» | Verde |
+| V14 | Preview no escribe; log reutiliza | Hija: `formats` (cuenta `foods`, `food_packages`, `portions`, `log_entries`, `mcp_operations`). #415: `e2e::test_medio_envase…` (preview = log campo a campo), `e2e::test_ningun_preview_escribe_en_ninguna_tabla` | Verde |
 
-| ID | Criterio | Escenario | Fixture | Capa | Hoy |
-|---|---|---|---|---|---|
-| V15 | Equivalencia aprendida en preview y log | El segundo cuenco pesa lo que el primero | `LENTEJAS`, `item_cuenco()` | MCP | Sí: `mcp_food:487–509` |
-| V16 | #415 «corrección explícita surte efecto sin cambiar el histórico»; #410 cuenco 250→350 | Cuenco a 250 g, acción explícita a 350, el preview siguiente da 350 y la entrada de 250 sigue en 250 | `LENTEJAS`, `item_cuenco()` | MCP + REST | Nada (no hay acción explícita) |
-| V17 | Excepción de 300 g no toca la medida | Un cuenco «de 300 g esta vez» se apunta a 300; el siguiente sigue en 250 | ídem | MCP | Nada. Ojo: `mcp_food:509` fija que **pesar en la app** sí la cambia; #410 decide si eso sigue |
-| V18 | Borrar/resetear | Sin medida vuelve a pedir `measure_grams` (no a pesar: CLAUDE.md, regla 4 del MCP) | ídem | MCP | `mcp_food:517` es el estado «sin medida» |
-| V19 | Aislamiento, idempotencia | La medida de Alicia no la ve Bob; repetir la corrección con el mismo `request_id` no duplica | Alicia/Bob | MCP | Parcial: `Portion.user_id` ya aísla |
+### Medidas personales (#410)
 
-### Incertidumbre — desbloquea #411 (coordina con #410 y #413)
+| ID | Criterio | Cubierto por | Estado |
+|---|---|---|---|
+| V15 | Equivalencia aprendida en preview y log | Hija: `mcp_food` «The next plate weighs the same, and is still an estimate», «A kept measure weighs the preview and the log alike» | Verde |
+| V16 | Corrección explícita sin tocar el histórico (cuenco 250 → 350) | Hija: `mcp_food` «Correcting my cuenco makes later previews weigh the new one». #415: `e2e::test_medida_estimada_reutilizada_corregida_y_el_historico_intacto` (también por REST) | Verde |
+| V17 | Excepción de 300 g no toca la medida | Hija: `mcp_food` «A one-off 300 g leaves my usual cuenco as it was» | Verde |
+| V18 | Olvidar la medida | Hija: `mcp_food` «Forgetting my measure makes Fitit ask for it again», «…falls back to the food's own one», «Forgetting a measure I do not have changes nothing» | Verde |
+| V19 | Aislamiento, idempotencia | Hija: `mcp_food` «Repeating a correction writes it once», «My measure on a catalogue food is mine alone», «Someone else's measure is not mine to forget», «Correcting a measure needs writing» | Verde |
 
-| ID | Criterio | Escenario | Fixture | Capa | Hoy |
-|---|---|---|---|---|---|
-| V20 | #415 «medida estimada reutilizada mantiene incertidumbre» | El primer cuenco es estimado (`measure_grams`); el segundo **sigue** estimado hasta confirmar o calibrar | `LENTEJAS`, `item_cuenco()` | MCP + REST | **Contradice hoy:** `mcp_food:495` fija «…and is no longer an estimate». #411 tiene que reescribir ese escenario, no sólo añadir uno |
-| V21 | Pesada o confirmada ≠ estimada | `grams` dicho → no estimado; tras confirmar la medida → no estimado | ídem | MCP | Parcial: `mcp_food:330–349` |
-| V22 | Preview y log coherentes | La bandera del preview es la del log, línea a línea | ídem | MCP | Parcial: `mcp_food:338` |
-| V23 | Nutriente desconocido sigue `null` | Garbanzos sin fibra: total del día con fibra desconocida, nunca 0 | `GARBANZOS_360` | MCP + REST | Sí: `mcp_food:28` |
-| V24 | Migración conservadora | Entradas antiguas de origen desconocido quedan «desconocido», no «pesado» | filas sembradas antes de migrar | Mig. | Nada |
+### Incertidumbre de cantidades (#411)
 
-### Cocina y aceite — desbloquea #414 (tras #410 y #411)
+| ID | Criterio | Cubierto por | Estado |
+|---|---|---|---|
+| V20 | Medida estimada reutilizada sigue estimada | Hija: `mcp_food` «The next plate weighs the same, and is still an estimate» (el antiguo «…no longer an estimate» se reescribió), «Reusing a measure the chat estimated keeps it an estimate, in preview and log», «Logging in the app with a measure the chat estimated keeps it an estimate». #415: `e2e::test_medida_estimada…` | Verde |
+| V21 | Pesada o confirmada ≠ estimada | Hija: `mcp_food` «An amount I said is not an estimate», «Setting my measure in the app confirms it…», «Correcting one entry does not confirm the measure it came from» | Verde |
+| V22 | Preview y log coherentes | Hija: `mcp_food` «The preview carries the estimate it will log», «Each entry says where its amount came from». #415: las cuatro `e2e` comparan preview y log | Verde |
+| V23 | Nutriente desconocido sigue `null` | Hija: `mcp_food` «A day with something unmeasured does not pretend to know the total», «An estimated amount of an unmeasured food is still unknown, not zero»; `formats` (garbanzos sin fibra) | Verde |
+| V24 | Migración conservadora | Hija: `unit/test_quantity_migration.py` (4 tests) | Verde |
 
-| ID | Criterio | Escenario | Fixture | Capa | Hoy |
-|---|---|---|---|---|---|
-| V27 | 10 ml de aceite | 10 ml → 9,1 g (0,91 g/ml), con el origen de la cantidad | `ACEITE`, `ACEITE_DENSIDAD_G_ML` | MCP | Nada |
-| V28 | Calibración del pulverizador | Guardar 0,25 g/pulsación, corregirla; 6 pulsaciones → 1,5 g; sin calibración → pendiente, no un número inventado | `ACEITE` | MCP + REST | Nada |
-| V29 | Sin duplicar grasa | Un frito cuyo perfil ya incluye la grasa no suma aceite solo; aceite declarado aparte pide alcance | `ACEITE` + un frito de #414 | MCP | Nada |
-| V30 | Reparto entre raciones; crudo/cocido | 10 ml para 2 raciones → la mitad a cada una; peso crudo/cocido explícito o pendiente | `ACEITE`, `POLLO_FRESCO` | MCP | Nada |
+### Cocina y aceite (#414)
 
-### Transversales — todas las tareas
+| ID | Criterio | Cubierto por | Estado |
+|---|---|---|---|
+| V27 | 10 ml de aceite = 9,1 g | Hija: `mcp_food` «Ten millilitres of oil weigh 9.1 g at its documented density», «A volume with no documented density is not taken as water»; `test_cooking_rest.py::test_ten_ml_of_oil_are_logged_as_9_1_g_with_the_volume` | Verde |
+| V28 | Calibración del pulverizador | Hija: `mcp_food` «My spray calibration weighs six pulsaciones», «A calibration set in the app…», «Correcting the calibration weighs the next pulsaciones, not the logged ones», «Without a calibration, pulsaciones are not guessed», «A calibration the chat estimated stays an estimate»; `test_cooking_rest.py::test_six_pulsaciones_with_my_calibration_are_1_5_g` | Verde |
+| V29 | Sin duplicar grasa | Hija: `mcp_food` «Oil to cook a fried food that already has its frying fat is not counted twice», «Extra oil on a fried food…», «Oil in the pan is an estimate, not all absorbed»; `unit/test_cooking.py`. #415: `e2e::test_aceite_pulverizador_y_frito_en_una_comida_sin_duplicar_grasa` (una comida con todo, y la grasa apuntada es exactamente la suma) | Verde |
+| V30 | Reparto; crudo/cocinado | Hija: `mcp_food` «Oil for two servings puts half in mine», «Cooked grams of a raw profile are not logged», «…whose state Fitit does not know are pending», «Grams of a raw profile without saying how they were weighed are pending»; `test_cooking_rest.py` | Verde |
 
-| ID | Criterio | Escenario | Capa | Hoy |
-|---|---|---|---|---|
-| V25 | **Preview no persiste** | Contar `foods`, `portions`, `log_entries`, `mcp_operations` antes y después de cada `preview_food` nuevo (medida, envase, aceite): iguales | MCP | Sí para el preview básico (`mcp_food:261`, `:524`); cada camino nuevo añade el suyo |
-| V26 | Log respeta lo confirmado + idempotencia | Lo que dijo el preview es lo que entra (gramos y kcal); el mismo `request_id` devuelve lo mismo sin duplicar; con otro cuerpo, rechazo | MCP | Sí: `mcp_food:155`, `:181` |
-| V31 | Deshacer respeta la propiedad | Un cliente no deshace lo de otro, ni Bob lo de Alicia | MCP + REST | Sí: `mcp_food:198`, `test_food_isolation.py` |
-| V32 | Migraciones | Una sola cabeza; modelo y migración dicen lo mismo (nulabilidad) por cada migración nueva; `alembic upgrade head` sobre una copia de `fitit_dev` con datos | Mig. | `test_migrations.py`, patrón `test_food_migration.py` |
-| V33 | Regresión | `uv run python -m pytest -n auto` y `npm test` (no se espera cambio de UI) | todas | — |
+### Transversales
 
-## Lo que bloquea cada tarea
+| ID | Criterio | Cubierto por | Estado |
+|---|---|---|---|
+| V25 | Preview no persiste | Hija: `mcp_food` «A preview says what would be logged…», «A preview with a new measure…keeps nothing», «A preview with a kept measure writes nothing», «Previewing oil writes nothing»; `formats`. #415: `e2e::test_ningun_preview_escribe_en_ninguna_tabla` — once previews (medida nueva, reutilizada, envase, envase desconocido, ml, pulsaciones sin calibrar y estimadas, reparto, crudo/cocinado + grasa, ambigüedad, nombre inexistente) y `find_barcode`/`GET /foods/barcode` sin cambiar `foods`, `portions`, `log_entries`, `food_packages`, `food_changes` ni `mcp_operations` | Verde |
+| V26 | Log = preview; idempotencia | Hija: `mcp_food` «Repeating a call after a lost reply does not log twice», «The same request id with a different request is refused». #415: `e2e::test_medio_envase…` (mismo `request_id` → mismo id, una entrada) | Verde |
+| V31 | Deshacer respeta la propiedad | Hija: `mcp_food` «The chat only undoes what this same client logged»; `test_food_isolation.py`. #415: `e2e::test_medio_envase…` (otro cliente no; lo de la app no; el propio sí) | Verde |
+| V32 | Migraciones | `unit/test_migrations.py` (una cabeza, todo alcanzable); `unit/test_food_migration.py` (modelo = migración, nulabilidad); #415: `mig::test_p0_is_one_chain_on_top_of_what_was_there` (`b9d2e6f1a487` → `664353ef9239` → `a6c3e8d1f925` → `fd1089ffe2ad` → `b4d7e2a9c613` → `c2f5a8e1d374`, sin ramas), `mig::test_the_food_migration_list_walks_p0_in_the_same_order`, `mig::test_each_p0_migration_goes_down_and_up_again_keeping_the_rows` (×5, SQLite con filas). **Fuera:** `alembic upgrade head` sobre Postgres con datos (paso 1 del E2E en `fitit_dev`) | Verde en SQLite; Postgres pendiente |
+| V33 | Regresión | `uv run python -m pytest -n auto`: 2130 tests en verde (2103 de la integración, los sintéticos y los 12 de #415). Sin cambio de UI: `npm test` no se toca | Verde |
 
-- **#409:** V1–V5, y el contrato de identidad del que dependen V6–V14.
-- **#410:** V15–V19, y la parte de medidas de V25.
-- **#411:** V20–V24; reescribe `mcp_food:495`.
-- **#412:** V6–V10.
-- **#413:** V11–V14; exponer `package_grams` por REST si el contrato lo pide.
-- **#414:** V27–V30 (necesita #410 y #411).
-- **Ya verde hoy y a vigilar:** V5, V15, V23, V26, V31 y la parte cubierta de V3, V8 y V25.
+### Resumen
+
+- **33 filas** (V1–V33; no hay V-filas sin test).
+- **Sólo por las hijas:** V2–V7, V10, V12, V13, V15, V17–V19, V21, V23, V24, V27, V28, V30.
+- **Con test nuevo de #415** (encadenan tareas o nadie lo comprobaba junto): V1, V8, V9,
+  V11, V14, V16, V20, V22, V25, V26, V29, V31, V32 — cinco recorridos en `e2e` y siete
+  tests en `mig`.
+- **Fuera de este entorno:** el E2E en `fitit_dev` (Postgres real, conector de Claude,
+  cuentas `qa-1`/`qa-2`) y el humo de producción, de abajo. No se ha ejecutado ninguno.
+
+### Decidido el 2026-12-08, en curso
+
+Cambios que se están haciendo en paralelo sobre `p0/integracion`. Los tests de #415 no
+afirman lo contrario de ninguno:
+
+1. Una cucharada, cucharadita o vaso de un alimento con densidad documentada (el aceite)
+   pesará ml × densidad: una cucharada de aceite, 13,65 g y no 15 g.
+2. Si el chat manda un `measure_grams` distinto de la medida guardada, la línea dirá que
+   se ignoró.
+3. `POST /foods` (la app) rechazará con 409 un alimento con la misma identidad que otro
+   tuyo.
+4. Corregir cifras a mano **no** borrará `source_note` (se deshace esa parte de #412).
+5. «Comer fuera» no añadirá aceite a un frito cuyo perfil ya trae la grasa.
 
 ## E2E en `fitit_dev`
 
@@ -162,7 +186,8 @@ ni notas, ni feedback. Ni siquiera «uno para probar y lo deshago».
 Herramientas permitidas: las anotadas `READS` (`get_day`, `get_days`, `search_foods`,
 `preview_food`, `get_profile`, `preview_plan`, `get_shopping_list`) y `find_barcode`,
 que no escribe en Fitit (sólo pregunta a Open Food Facts). Prohibidas: `log_food`,
-`edit_entry`, `undo_entries`, `create_food`, `correct_food`, `log_weight`,
+`edit_entry`, `undo_entries`, `create_food`, `correct_food`, `correct_measure`,
+`log_weight`,
 `save_notes`, `save_plan`, `plan_dish`, `report_feedback`.
 
 - [ ] `GET /api/health` → `ok`.
@@ -171,7 +196,8 @@ que no escribe en Fitit (sólo pregunta a Open Food Facts). Prohibidas: `log_foo
 - [ ] Migraciones: `select version_num from alembic_version` (consulta de lectura en
       Neon) = cabeza del repo.
 - [ ] Anotar `select count(*)` de `foods`, `portions`, `log_entries`,
-      `mcp_operations` y `mcp_feedback` **antes** de empezar.
+      `food_packages`, `food_changes`, `mcp_operations` y `mcp_feedback` **antes**
+      de empezar.
 - [ ] `tools/list` (el conector lo enseña): están las herramientas nuevas de #409–#414
       con sus descripciones.
 - [ ] `get_day` de hoy y `get_days` de la semana: cuadran con lo que enseña la app.
@@ -184,10 +210,35 @@ que no escribe en Fitit (sólo pregunta a Open Food Facts). Prohibidas: `log_foo
 - [ ] Repetir los `count(*)` del principio: **idénticos**. Si cambia uno, el humo
       falla y se mira qué escribió.
 
-## Limitaciones conocidas
+## Limitaciones
 
-- La suite corre sobre SQLite en memoria (`Base.metadata.create_all`): no recorre la
-  cadena de Alembic contra datos. Eso sólo lo prueba el paso 1 del E2E en `fitit_dev`.
+De este entorno:
+
+- La suite corre sobre SQLite en memoria (`Base.metadata.create_all`). Las migraciones
+  de P0 se suben y bajan sobre SQLite (`mig`), pero la cadena entera contra Postgres
+  con datos sólo la prueba el paso 1 del E2E en `fitit_dev`, **no ejecutado** desde
+  aquí, igual que el humo de producción.
 - El OAuth real (Neon Auth, consentimiento) sólo se prueba en Render; los tests usan
   tokens Ed25519 efímeros.
-- `FoodOut` (REST) no devuelve `package_grams`; sólo lo enseña `create_food` por MCP.
+
+De producto, recogidas de los informes de #409–#414 (abiertas, no son fallos):
+
+- **Nada de esto tiene pantalla.** Identidad, procedencia, formatos, origen de la
+  cantidad, ml y crudo/cocinado viajan en las respuestas REST y MCP; la app no enseña
+  ninguno todavía, y la hoja de «Corregir» no escribe los campos de identidad.
+- `plan_dish` no acepta ml, reparto (`split_servings`) ni grasa con alcance.
+- El parser de recetas (`ingredient_line.py`) sigue tomando 1 ml = 1 g para todo.
+- `scripts/import_off.py` no escribe filas de `food_packages`: los envases del catálogo
+  siguen como `package_grams` de unidad desconocida.
+- La app no manda `nutrient_basis`: un escaneo de bebida guarda cifras por 100 ml sin
+  decirlo.
+- Un mismo producto con dos EAN (pack de 4 y de 8) son dos alimentos.
+- `package_basis` (neto/escurrido) no se puede fijar desde el chat; sólo
+  `PATCH /foods/{id}` en la app. Con escurrido conocido y sin base, «medio bote» queda
+  pendiente.
+- La cucharada de aceite sigue pesando 15 g (`MEDIDAS`); cambia con la decisión 1 de
+  arriba, en curso.
+- «Corregir» en la app (`PATCH /food-log/{id}`) repesa una entrada estimada pero la deja
+  estimada; el MCP la desmarca.
+- Qué aceite fue para qué plato se dice en la respuesta, no se guarda.
+- No se valida el dígito de control del EAN.

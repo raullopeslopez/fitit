@@ -163,8 +163,10 @@ def test_a_food_from_before_provenance_is_left_unverified():
         conn.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY)"))
         context = MigrationContext.configure(conn)
         with Operations.context(context):
-            *before, last = COLUMN_MIGRATIONS
-            for filename in before:
+            # La de #412, no la última de la lista: desde #413 hay otra detrás, y
+            # con `*before, last` la fila se sembraba ya con las columnas puestas.
+            last = "b4d7e2a9c613_food_provenance_and_changes.py"
+            for filename in COLUMN_MIGRATIONS[: COLUMN_MIGRATIONS.index(last)]:
                 _load_migration(filename).upgrade()
             conn.execute(text("INSERT INTO users (id) VALUES (1)"))
             conn.execute(

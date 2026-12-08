@@ -198,6 +198,15 @@ chat (a menudo por voz, en el móvil) y contar lo comido de un tirón: «esta ma
 con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar es el
 único gesto; el chat **anuncia lo que va a apuntar** y lo apunta.
 
+Contratos de P0 (épica #408) que este apartado usa; la validación conjunta está en
+`docs/p0-validacion.md` (#415):
+
+- `docs/identidad-producto.md` (#409): qué producto es un alimento, búsqueda y EAN.
+- `docs/trazabilidad-catalogo.md` (#412): de dónde salen las cifras y cómo se corrigen.
+- `docs/formatos-comerciales.md` (#413): «medio bote», «una lata», neto y escurrido.
+- `docs/cantidades.md` (#411): de dónde sale una cantidad y si es estimación.
+- `docs/cocina.md` (#414): aceite por volumen, pulverizador, grasa con alcance, crudo/cocinado.
+
 - **Anuncia y hace; espera sólo si hay algo que decidir.** Antes de escribir, el chat
   llama a `preview_food` (sólo lee) y dice qué va a apuntar con las cifras de Fitit y la
   marca de cada producto. Luego llama a `log_food` con los `food_id` y gramos de esa
