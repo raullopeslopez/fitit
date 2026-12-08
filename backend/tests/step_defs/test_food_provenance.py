@@ -246,6 +246,11 @@ def then_origin(chat, origin, ref, basis):
     )
 
 
+@then(P('its source note is still "{note:Q}", with no kind of source'))
+def then_note_kept(chat, note):
+    assert (chat.app_food["source_note"], chat.app_food["source_kind"]) == (note, None)
+
+
 @then(P('its review state is "{review:Q}" and it is official'))
 def then_official(chat, review):
     prov = chat.app_food["provenance"]

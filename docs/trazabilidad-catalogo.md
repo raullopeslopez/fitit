@@ -26,7 +26,8 @@ Ya había piezas, repartidas y sin contrato:
   renombrar un alimento lo podía dejar igual que otro tuyo.
 - `correct_food` (chat) no aceptaba los campos de identidad; `PATCH /foods/{id}` sí.
 - Corregir a mano una cifra borraba `source_kind` pero dejaba `source_note`: la URL
-  de antes seguía firmando cifras que ya eran tuyas.
+  de antes seguía firmando cifras que ya eran tuyas. (Se arregla en la procedencia,
+  no borrando la nota: §4.)
 
 ## 2. Lo que se guarda
 
@@ -75,7 +76,10 @@ En `FoodOut` (`GET /foods`, `GET /foods/{id}`, `PATCH`, `POST`, el alimento de
   antes de que hubiera fecha). Una fila de antes **nunca** se lee como verificada.
 - **`origin`** sale de `source_kind` si lo hay; si no, `user` para lo tecleado en la
   app y para un alimento de chat cuyas cifras se reescribieron a mano; `null` si
-  nadie lo dijo (un alimento de chat de antes de `source_kind`).
+  nadie lo dijo (un alimento de chat de antes de `source_kind`). Un alimento de chat
+  sin `source_kind` pero verificado por una persona se lee como reescrito a mano: el
+  chat siempre dice la clase de su fuente, así que si falta es que se olvidó al
+  teclear encima. Entonces `reference` es `null` aunque la nota siga guardada (ver §4).
 - **Lo deducido al leer**, sin guardarlo: CIQUAL es por 100 g; la referencia de una
   fila del catálogo es su `source_ref`; un alimento escaneado en la app (`off` sin
   nota) se refiere a «Open Food Facts, EAN» de su código.
@@ -107,9 +111,13 @@ Una sola función, `fix_food`, para `PATCH /foods/{id}` y `correct_food`:
   única excepción sigue siendo la de CLAUDE.md: corregir un provisional rehace todas
   sus entradas; nada de esto la amplía.
 - **La fuente**: cifras nuevas del chat traen su fuente, que sustituye a la anterior.
-  Cifras reescritas a mano olvidan `source_kind` **y** `source_note` (antes sólo la
-  clase): quedan tuyas (`origin: user`), y lo que decía la fuente vieja queda en el
-  historial.
+  Cifras reescritas a mano olvidan `source_kind`, y **`source_note` se queda como
+  estaba**. #412 borraba también la nota; el usuario lo rechazó el 2026-12-08 y se
+  volvió a lo de antes. Las cifras quedan tuyas (`origin: user`, verificadas por ti,
+  `verified_by: user`) y la procedencia no las atribuye a la nota: `reference: null`,
+  nunca `official`, nunca `verified_by: barcode`. La nota sigue en `FoodOut.source_note`
+  (y en el historial de cada cambio) como lo que es: de dónde salieron las cifras
+  antes de que las corrigieras.
 - **Identidad desde el chat**: `correct_food` acepta `variant`, `state`, `retailer`,
   `manufacturer` y `per`, y pasa por `fix_food` como la app. Cierra el hueco de #409.
 - Corregir verifica (`verified_by: user`) y deja su línea en el historial.

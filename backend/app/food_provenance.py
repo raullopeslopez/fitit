@@ -74,11 +74,19 @@ def provenance_of(food: Food) -> Provenance:
     if origin is None and food.source == "manual":
         # Tecleado en la app, sin escáner ni etiqueta: la fuente eres tú.
         origin = "user"
-    if origin is None and food.source == "chat" and not food.source_note:
-        # Un chat lo dio de alta y alguien tecleó encima las cifras: quedan
-        # tuyas, y la fuente del chat se olvidó con ellas (`fix_food`).
+    # Un chat lo dio de alta y alguien tecleó encima las cifras: quedan tuyas.
+    # El chat siempre dice la clase de su fuente, así que un alimento de chat
+    # sin ella es que se olvidó al teclear encima (`fix_food`), o uno de antes
+    # de `source_kind`. Si una persona lo verificó, las cifras son su palabra:
+    # la nota se conserva (decidido el 2026-12-08) pero no las firma.
+    typed_over = (
+        origin is None
+        and food.source == "chat"
+        and (not food.source_note or food.verified_by == "user")
+    )
+    if typed_over:
         origin = "user"
-    reference = food.source_note
+    reference = None if typed_over else food.source_note
     if reference is None and food.source_kind == "off" and food.barcode:
         # Escaneado en la app: el formulario venía de OFF por ese código.
         reference = f"Open Food Facts, EAN {food.barcode}"

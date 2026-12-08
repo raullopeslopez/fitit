@@ -1143,10 +1143,10 @@ def _olvidar_la_fuente_si_cambian_las_cifras(food: Food, fields: dict) -> None:
     raciones, el hueso ni la base de las kcal: ninguno es una cifra de la fuente.
     """
     if any(k in fields and fields[k] != getattr(food, k) for k in CIFRAS_DE_LA_FUENTE):
-        # Y su nota (`source_note`), desde #412: la URL o «la etiqueta» de antes
-        # tampoco es de dónde salen ya. Lo que decía queda en el historial.
+        # La nota (`source_note`) se queda como estaba: #412 la borraba también,
+        # y el usuario lo rechazó el 2026-12-08. No firma las cifras tecleadas:
+        # `food_provenance.provenance_of` las da como tuyas y sin referencia.
         food.source_kind = None
-        food.source_note = None
 
 
 @router.post("/{food_id}/confirm", response_model=FoodOut)
