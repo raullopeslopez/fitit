@@ -129,6 +129,52 @@ Feature: Logging food by voice
     When someone else logs 2 of my portion on "Huevo, crudo"
     Then the answer is 404
 
+  # Corregir y olvidar una medida tuya (#410). Por la misma puerta que el chat
+  # (app/my_measures.py), y sin tocar nada de lo ya apuntado.
+
+  Scenario: Saving my portion again corrects it, whatever the capitals
+    Given a shared food "Lentejas cocidas"
+    And I saved a portion "Cuenco" of 250 g on "Lentejas cocidas"
+    When I save a portion "cuenco" of 350 g on "Lentejas cocidas"
+    Then "Lentejas cocidas" shows only my portion "Cuenco" of 350 g
+    And the portion "Cuenco" on "Lentejas cocidas" is marked as mine
+
+  Scenario: Logging a different amount once leaves my portion as it was
+    Given a shared food "Lentejas cocidas"
+    And I saved a portion "cuenco" of 250 g on "Lentejas cocidas"
+    When I log 300 g of "Lentejas cocidas"
+    Then "Lentejas cocidas" shows only my portion "cuenco" of 250 g
+
+  Scenario: Forgetting my portion leaves what I logged with it
+    Given a shared food "Lentejas cocidas"
+    And I saved a portion "cuenco" of 250 g on "Lentejas cocidas"
+    And I logged 1 of my portion on "Lentejas cocidas"
+    When I forget my portion on "Lentejas cocidas"
+    Then the answer is 204
+    And "Lentejas cocidas" shows no portions
+    And my diary still has 250 g of "Lentejas cocidas"
+
+  Scenario: Forgetting my portion twice finds nothing the second time
+    Given a shared food "Lentejas cocidas"
+    And I saved a portion "cuenco" of 250 g on "Lentejas cocidas"
+    And I forgot my portion on "Lentejas cocidas"
+    When I forget my portion on "Lentejas cocidas"
+    Then the answer is 404
+
+  Scenario: Someone else cannot forget my portion
+    Given a shared food "Huevo, crudo"
+    And I saved a portion "unidad" of 60 g on "Huevo, crudo"
+    When someone else forgets my portion on "Huevo, crudo"
+    Then the answer is 404
+    And "Huevo, crudo" shows my portion "unidad" of 60 g
+
+  Scenario: A food's own portion is not mine to forget
+    Given a food "Pan de molde" of mine with a portion "rebanada" of 30 g
+    When I forget the portion "rebanada" on "Pan de molde"
+    Then the answer is 404
+    And "Pan de molde" shows my portion "rebanada" of 30 g
+    And the portion "rebanada" on "Pan de molde" is not marked as mine
+
   # --- Saving -----------------------------------------------------------------
 
   Scenario: Confirmed lines are logged together, as voice

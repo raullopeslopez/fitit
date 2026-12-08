@@ -376,6 +376,87 @@ def when_someone_else_logs(client, ctx, count, name):
     ctx["response"] = _como_otra(client, lambda: client.post("/food-log", json=body))
 
 
+@then(parsers.parse('"{name}" shows only my portion "{label}" of {grams:g} g'))
+def then_shows_only(client, ctx, name, label, grams):
+    assert _portions(client, ctx["foods"][name]) == [(label, grams)]
+
+
+@then(parsers.parse('"{name}" shows no portions'))
+def then_no_portions(client, ctx, name):
+    assert _portions(client, ctx["foods"][name]) == []
+
+
+@given(parsers.parse('a food "{name}" of mine with a portion "{label}" of {grams:g} g'))
+def given_mine_with_portion(client, ctx, name, label, grams):
+    body = {"name": name, "kcal_100g": 250, "portions": [{"label": label, "grams": grams}]}
+    resp = client.post("/foods", json=body)
+    assert resp.status_code == 201, resp.text
+    ctx["foods"][name] = resp.json()["id"]
+
+
+@when(parsers.parse('I log {grams:g} g of "{name}"'))
+def when_log_grams(client, ctx, grams, name):
+    _log(client, ctx["foods"][name], grams)
+
+
+@given(parsers.parse('I logged {count:d} of my portion on "{name}"'))
+def given_logged_portion(client, ctx, count, name):
+    body = {"food_id": ctx["foods"][name], "portion_id": ctx["portion"], "quantity": count}
+    resp = client.post("/food-log", json=body)
+    assert resp.status_code == 201, resp.text
+
+
+def _forget(client, ctx, name, portion_id=None):
+    url = f"/foods/{ctx['foods'][name]}/portions/{portion_id or ctx['portion']}"
+    return client.delete(url)
+
+
+@given(parsers.parse('I forgot my portion on "{name}"'))
+def given_forgot(client, ctx, name):
+    assert _forget(client, ctx, name).status_code == 204
+
+
+@when(parsers.parse('I forget my portion on "{name}"'))
+def when_forget(client, ctx, name):
+    ctx["response"] = _forget(client, ctx, name)
+
+
+@when(parsers.parse('someone else forgets my portion on "{name}"'))
+def when_someone_else_forgets(client, ctx, name):
+    ctx["response"] = _como_otra(client, lambda: _forget(client, ctx, name))
+
+
+@when(parsers.parse('I forget the portion "{label}" on "{name}"'))
+def when_forget_food_portion(client, ctx, label, name):
+    portion = _portion_named(client, ctx, name, label)
+    ctx["response"] = _forget(client, ctx, name, portion["id"])
+
+
+def _portion_named(client, ctx, name, label):
+    food = client.get(f"/foods/{ctx['foods'][name]}").json()
+    (portion,) = [p for p in food["portions"] if p["label"] == label]
+    return portion
+
+
+@then(parsers.parse('the portion "{label}" on "{name}" is marked as mine'))
+def then_marked_mine(client, ctx, label, name):
+    assert _portion_named(client, ctx, name, label)["mine"] is True
+
+
+@then(parsers.parse('the portion "{label}" on "{name}" is not marked as mine'))
+def then_not_marked_mine(client, ctx, label, name):
+    assert _portion_named(client, ctx, name, label)["mine"] is False
+
+
+@then(parsers.parse('my diary still has {grams:g} g of "{name}"'))
+def then_diary_still(ctx, grams, name):
+    async def read(session):
+        rows = await session.scalars(select(LogEntry))
+        return [(e.food_name_snapshot, e.grams) for e in rows]
+
+    assert asyncio.run(_con_sesion(read)) == [(name, grams)]
+
+
 # --- Apuntar ----------------------------------------------------------------------
 
 

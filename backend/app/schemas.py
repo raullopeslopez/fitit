@@ -371,6 +371,24 @@ class PortionOut(BaseModel):
     label: str
     grams: float
     is_default: bool = False
+    # Tuya (`portions.user_id` = tú): la única que se puede olvidar con
+    # `DELETE /foods/{id}/portions/{portion_id}`. Las del alimento, no.
+    mine: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _mine_from_row(cls, data):
+        # Desde una fila de `portions`: es tuya si lleva dueño, porque
+        # `visible_portions` sólo deja pasar las del alimento y las tuyas.
+        if hasattr(data, "user_id"):
+            return {
+                "id": data.id,
+                "label": data.label,
+                "grams": data.grams,
+                "is_default": bool(data.is_default),
+                "mine": data.user_id is not None,
+            }
+        return data
 
 
 class MyPortionIn(BaseModel):

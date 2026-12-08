@@ -35,10 +35,16 @@ from .models import (
     LogEntry,
     McpFeedback,
     McpOperation,
-    Portion as PortionRow,
     User,
     visible_foods,
-    visible_portions,
+)
+from .my_measures import (
+    keep_estimate,
+    measure_label,
+    portion_for,
+    reset_user_portion,
+    set_user_portion,
+    standard_measure,
 )
 from .naming import fold_exercise_name
 from .food_day import read_food_day
@@ -730,7 +736,7 @@ async def log_items(
             entry.mcp_operation_id = operation.id
         for food, *_rest, kept in resolved:
             if kept is not None:
-                _keep_measure(session, food, user_id, kept)
+                keep_estimate(session, food, user_id, kept.label, kept.grams)
         await add_entries(session, user_id, entries)
         # Sólo el nombre: ni la cantidad ni el resto de la comida. En orden de
         # huella y sin repetir, para que dos llamadas que tocan los mismos
@@ -837,22 +843,6 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
     return resolved, unresolved, no_portion
 
 
-# Las medidas de cocina tienen tamaño estándar (`MEDIDAS`); el resto («plato»,
-# «cuenco», «cucharón») es tuyo y de cada alimento.
-STANDARD_MEASURES = {
-    "cucharada": "cda",
-    "cucharadas": "cda",
-    "cda": "cda",
-    "cucharadita": "cdta",
-    "cucharaditas": "cdta",
-    "cdta": "cdta",
-    "taza": "taza",
-    "tazas": "taza",
-    "vaso": "vaso",
-    "vasos": "vaso",
-}
-
-
 def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dict:
     """Los gramos de una línea. Sin medida, como la voz (`line_amount`). Con una
     de cocina, su tamaño estándar. Con una de casa, la tuya para este alimento;
@@ -861,15 +851,15 @@ def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dic
     if item.measure is None:
         return line_amount(heard, food, user_id, habits.get(food.id))
     count = item.count or 1
-    label = " ".join(item.measure.lower().split())
-    standard = STANDARD_MEASURES.get(label)
+    label = measure_label(item.measure)
+    standard = standard_measure(label)
     if standard is not None:
         return {
             "grams": gramos_de_medida(standard, count),
             "measure": standard,
             "measure_count": count,
         }
-    portion = _portion_named(food, user_id, label)
+    portion = portion_for(food, user_id, label)
     if portion is not None:
         return {"grams": round(portion.grams * count, 2)}
     if item.measure_grams is not None:
@@ -882,28 +872,6 @@ def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dic
         "hint": f'no weight for one "{label}" of {food.name}: estimate the grams of one '
         "and pass them as measure_grams"
     }
-
-
-def _portion_named(food: Food, user_id: int, label: str):
-    """La ración de ese nombre que vale para ti: la tuya antes que la del alimento."""
-    folded = fold_exercise_name(label)
-    named = [p for p in visible_portions(food, user_id) if fold_exercise_name(p.label) == folded]
-    named.sort(key=lambda p: p.user_id is None)
-    return named[0] if named else None
-
-
-def _keep_measure(session: AsyncSession, food: Food, user_id: int, kept: KeptMeasure) -> None:
-    """Guarda la medida estimada como ración tuya del alimento, como hace la app en
-    `POST /foods/{id}/portions`: tu dato sobre él, también si es del catálogo.
-    Si ya la tenías (dos líneas de la misma llamada), no se duplica."""
-    folded = fold_exercise_name(kept.label)
-    if any(
-        p.user_id == user_id and fold_exercise_name(p.label) == folded for p in food.portions
-    ):
-        return
-    row = PortionRow(food_id=food.id, label=kept.label, grams=kept.grams, user_id=user_id)
-    session.add(row)
-    food.portions.append(row)
 
 
 def _brand_terms(brand: str) -> tuple[str, ...]:
@@ -1458,6 +1426,88 @@ async def _own_food(session: AsyncSession, user_id: int, food_id: int) -> Food:
             "corrected: only the user's own foods can be corrected"
         )
     return food
+
+
+# --- Corregir una medida de casa (#410) ------------------------------------------
+# «Mi cuenco es de 350 g» corrige la medida; «hoy el cuenco iba más lleno» no:
+# eso se apunta en gramos esa vez. Ni una cosa ni la otra mueven lo apuntado.
+
+
+class CorrectedMeasure(BaseModel):
+    """Tu medida de un alimento antes y después. `before`: lo que pesaba la tuya
+    (`null`: no la tenías). `grams`: lo que pesa ahora una para ti, tuya
+    (`mine`) o, si la olvidaste, la del alimento; `null` es que Fitit no sabe lo
+    que pesa y la próxima vez hay que estimarla (`measure_grams`)."""
+
+    food_id: int
+    food: str
+    measure: str
+    before: float | None
+    grams: float | None
+    mine: bool
+
+
+async def correct_measure(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    food_id: int,
+    measure: str,
+    *,
+    grams: float | None,
+    forget: bool,
+) -> CorrectedMeasure:
+    """Corrige (`grams`) u olvida (`forget`) tu medida de casa de un alimento,
+    por las mismas funciones que la app (`app/my_measures.py`)."""
+    if (grams is None) == (not forget):
+        raise McpRefused("give the new grams of one measure, or forget: true, not both")
+    label = measure_label(measure)
+    if standard_measure(label) is not None:
+        raise McpRefused(
+            f'"{label}" has a standard size, the same for every food: it is not '
+            "the user's to correct"
+        )
+
+    async def work(operation: McpOperation) -> CorrectedMeasure:
+        food = await session.scalar(
+            select(Food)
+            .options(selectinload(Food.portions))
+            .where(Food.id == food_id, visible_foods(user_id))
+        )
+        if food is None:
+            raise McpRefused(
+                f"food_id {food_id} is not a food the user can see: find it with search_foods"
+            )
+        if forget:
+            change = reset_user_portion(session, food, user_id, label)
+        else:
+            change = set_user_portion(session, food, user_id, label, grams)
+        await session.flush()
+        now = portion_for(food, user_id, label)
+        return CorrectedMeasure(
+            food_id=food.id,
+            food=food.name,
+            measure=label,
+            before=change.before,
+            grams=now.grams if now is not None else None,
+            mine=now is not None and now.user_id == user_id,
+        )
+
+    try:
+        return await _once(
+            session,
+            user_id,
+            client_id,
+            "correct_measure",
+            request_id,
+            {"food_id": food_id, "measure": label, "grams": grams, "forget": forget},
+            work,
+            CorrectedMeasure,
+        )
+    except McpRefused:
+        await session.rollback()
+        raise
 
 
 def _check_fix(fix: FoodFix, food: Food) -> None:

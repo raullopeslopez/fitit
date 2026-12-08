@@ -32,7 +32,8 @@ from ..openfoodfacts import (
     looks_like_a_barcode,
     read_product,
 )
-from ..models import Food, FoodAlias, LogEntry, Portion, visible_foods, visible_portions
+from ..models import Food, FoodAlias, LogEntry, Portion, visible_foods
+from ..my_measures import reset_user_portion, set_user_portion
 from ..naming import fold_exercise_name as fold
 from ..nutrition import NUTRIENTS, kcal_disagreement
 from ..recompute import rehacer_entradas
@@ -887,21 +888,36 @@ async def add_my_portion(
     No es editar el alimento —el catálogo compartido no se toca—: es tu dato sobre
     él, que sólo ves tú. Lo escribe el modal de la voz cuando confirmas cuánto
     pesa «un huevo» (docs/registro-por-voz.md). Si ya tenías una con esa
-    etiqueta, se corrige en vez de duplicarse.
+    etiqueta —sin mirar mayúsculas ni tildes—, se corrige en vez de duplicarse.
+    Es la corrección explícita de una medida (`app/my_measures.py`, la misma
+    que usa el chat): lo ya apuntado no cambia.
     """
     food = await _load(session, food_id, user_id)
-    label = payload.label
-    mine = next(
-        (p for p in visible_portions(food, user_id) if p.user_id == user_id and p.label == label),
-        None,
-    )
-    if mine is None:
-        mine = Portion(food_id=food.id, label=label, grams=payload.grams, user_id=user_id)
-        session.add(mine)
-    else:
-        mine.grams = payload.grams
+    change = set_user_portion(session, food, user_id, payload.label, payload.grams)
     await session.commit()
-    return PortionOut.model_validate(mine)
+    return PortionOut.model_validate(change.portion)
+
+
+@router.delete("/{food_id}/portions/{portion_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def forget_my_portion(
+    food_id: int,
+    portion_id: int,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Olvida una ración tuya. Sólo las tuyas: las del alimento se corrigen con
+    el alimento y las de otra persona no existen para ti (404 las dos).
+
+    Sin ella vuelve a valer la del alimento, si la tiene; si no, la próxima vez
+    se pregunta el peso. Las entradas que se apuntaron con ella conservan sus
+    gramos: `log_entries` congela y no apunta a `portions`.
+    """
+    food = await _load(session, food_id, user_id)
+    mine = next((p for p in food.portions if p.id == portion_id and p.user_id == user_id), None)
+    if mine is None:
+        raise HTTPException(status_code=404, detail="portion not found among yours")
+    reset_user_portion(session, food, user_id, mine.label)
+    await session.commit()
 
 
 @router.get("/{food_id}", response_model=FoodOut)
