@@ -592,6 +592,23 @@ def given_model_reads(texto, linea1, linea2):
     return llamadas
 
 
+@given(
+    parsers.parse(
+        'the model reads "{texto}" as lines "{linea1}", "{linea2}" and "{linea3}"'
+    ),
+    target_fixture="llamadas",
+)
+def given_model_reads_three(texto, linea1, linea2, linea3):
+    llamadas = []
+
+    async def estimator(description: str, hidden_fat: bool) -> dict:
+        llamadas.append({"description": description, "hidden_fat": hidden_fat})
+        return {"lines": [linea1, linea2, linea3]}
+
+    app.dependency_overrides[get_meal_estimator] = lambda: estimator
+    return llamadas
+
+
 @given("no model to estimate meals")
 def given_no_estimator():
     app.dependency_overrides[get_meal_estimator] = lambda: None
@@ -614,6 +631,26 @@ def then_estimate_line(estimacion, texto, food):
     linea = next(line for line in estimacion["lines"] if line["text"] == texto)
     assert linea["food"]["name"] == food
     assert linea["grams"] == 250
+
+
+@then(parsers.parse('the estimate has no line "{texto}"'))
+def then_estimate_no_line(estimacion, texto):
+    assert texto not in [line["text"] for line in estimacion["lines"]]
+
+
+@then(parsers.parse('the estimate keeps the line "{texto}"'))
+def then_estimate_keeps(estimacion, texto):
+    assert texto in [line["text"] for line in estimacion["lines"]]
+
+
+@then(parsers.parse('the estimate says it left out "{texto}"'))
+def then_estimate_left_out(estimacion, texto):
+    assert estimacion["fat_left_out"] == [texto]
+
+
+@then("the estimate left nothing out")
+def then_estimate_left_nothing(estimacion):
+    assert estimacion["fat_left_out"] == []
 
 
 @then("the model was told there was oil or sauce")

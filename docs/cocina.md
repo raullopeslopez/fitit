@@ -19,7 +19,7 @@ de merma ni de absorción sin fuente.
 | `Batch` / `gramos_de_fraccion` | La olla se reparte por fracción de la receta; el peso cocinado sólo traduce la fracción. |
 | MCP `log_food` | Sin mililitros ni reparto ni crudo/cocinado. «Pulsación» era una medida de casa cualquiera: sin peso, pedía `measure_grams`; con él, estimación guardada como tuya. «6 pulsaciones» no casaba con «pulsación». |
 | Instrucciones MCP, regla 5 | «Comer fuera: estima la ración, aceite incluido». Nada impedía sumar aceite a un frito que ya lo trae. |
-| «Comer fuera» (Gemini, `hidden_fat`) | Con «sí», una línea de aceite o salsa obligatoria. No cambia aquí (ver Abierto). |
+| «Comer fuera» (Gemini, `hidden_fat`) | Con «sí», una línea de aceite o salsa obligatoria, también para un frito. Resuelto el 2026-12-08 (ver «Comer fuera»). |
 
 ## Volumen → masa
 
@@ -79,6 +79,20 @@ varias raciones; se apunta tu parte, a partes iguales. 10 ml para dos → 4,55 g
   dijiste cómo lo pesaste). Se apunta y la línea lo dice (`basis_note`).
 - `match`, o nada si no se sabe ninguno de los dos (un yogur).
 
+## «Comer fuera» (decidido por el usuario el 2026-12-08)
+
+`POST /plans/out/estimate`: Gemini describe la comida en líneas y Fitit las casa con
+alimentos. Con «llevaba aceite o salsa», el prompt pide la línea de aceite **pero no
+para lo frito**, que ya trae en sus cifras la grasa de freírlo. El prompt no basta:
+lo hace cumplir `cooking.fat_left_out`. Una línea de aceite (casada con un aceite
+con densidad, o cuyo texto dice «aceite») se quita si otra línea es un frito
+(`fat_in_profile` del alimento casado, o «frito/a/os/as» en su texto) **y** ninguna
+otra podría llevar aceite aparte (plancha, salteado, asado, horno, ensalada, aliño,
+tostada): como no se sabe para qué línea lo puso el modelo, con algo así se queda.
+Una salsa (mayonesa, alioli) no es aceite de cocinar y se queda. Lo quitado va en
+`fat_left_out` (sus textos). Lo que el usuario elige al cerrar la comida
+(`PATCH /plans/entries/{id}` con `items`) no se toca: ahí ya decidió él.
+
 ## Dónde enchufa #409
 
 El estado de un **producto** (crudo/cocinado, frito con su grasa) es de #409.
@@ -96,8 +110,9 @@ columnas de #414.
   copia `MEASURES` de `food.js`, sin densidad, así que con aceite anuncia ≈ 30 g y
   se guardan 27,3 g. El parser de recetas sigue tomando 1 ml = 1 g en «10 ml de
   aceite» (sólo las medidas de cocina se repesan en el borrador).
-- «Comer fuera» por Gemini puede añadir aceite a un frito; el prompt no lo
-  distingue y no se ha tocado.
+- ~~«Comer fuera» puede añadir aceite a un frito~~: resuelto el 2026-12-08 (ver
+  «Comer fuera» arriba). Queda que la pantalla de revisión no enseña todavía
+  `fat_left_out`: la línea quitada simplemente no aparece.
 - Qué grasa fue para qué línea se dice en la respuesta, pero no se guarda: la
   entrada del aceite no apunta a la del frito.
 - `plan_dish` no acepta todavía ml, reparto ni grasa con alcance.
