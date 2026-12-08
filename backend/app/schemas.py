@@ -1743,6 +1743,9 @@ class OutEstimateOut(BaseModel):
     es la pantalla de revisión la que decide qué se guarda."""
 
     lines: list["DraftLineOut"] = Field(default_factory=list)
+    # Las líneas de aceite que el modelo puso y Fitit quitó porque lo frito ya
+    # trae la grasa de freírlo (`cooking.fat_left_out`, 2026-12-08). Su texto.
+    fat_left_out: list[str] = Field(default_factory=list)
     # 'unreadable' | 'quota', como al leer un plan.
     refusal: str | None = None
     quota_scope: str | None = None

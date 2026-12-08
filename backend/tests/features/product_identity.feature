@@ -87,6 +87,25 @@ Feature: Which product a food is (identity, #409)
     When the chat creates "Yogur griego" from "Hacendado" in the variant "natural" with 110 kcal per 100 g from "product label", confirmed by me
     Then the chat is told it already exists, with its food id
 
+  # Decidido el 2026-12-08: la app, como el chat. Mismo nombre, marca, variante
+  # y estado que otro tuyo es el mismo producto; se dice cuál es, con su id.
+  Scenario: The app does not create the same product twice
+    Given a food of mine "Yogur griego" from "Hacendado" in the variant "natural"
+    When I create "Yogur griego" in the app from "Hacendado" in the variant "natural"
+    Then the app says I already have "Yogur griego", with its id
+    And I have 1 food called "Yogur griego"
+
+  Scenario: The app creates another variant of a product I have
+    Given a food of mine "Yogur griego" from "Hacendado" in the variant "natural"
+    When I create "Yogur griego" in the app from "Hacendado" in the variant "con fresa"
+    Then the app creates it
+    And I have 2 foods called "Yogur griego"
+
+  Scenario: A product in the shared catalogue can still be mine too
+    Given a catalogue product "Yogur griego" from "Hacendado"
+    When I create "Yogur griego" in the app from "Hacendado" in the variant "natural"
+    Then the app creates it
+
   Scenario: A barcode with another padding is the same barcode
     Given a food "Yogur natural" with 61 kcal per 100 g and barcode "8480000123456"
     When I create "Otro yogur" in the app with barcode "08480000123456"

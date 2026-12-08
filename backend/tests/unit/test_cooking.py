@@ -16,6 +16,7 @@ from app.cooking import (
     basis_check,
     check_added_fat,
     density_of,
+    fat_left_out,
     fat_in_profile,
     profile_state,
 )
@@ -184,3 +185,40 @@ def test_a_cold_cut_is_neither_raw_nor_cooked_to_weigh():
 def test_without_a_written_state_the_name_still_says_it():
     pollo = SimpleNamespace(name="Pechuga de pollo cruda", fat_100g=2, state=None)
     assert profile_state(pollo) == "raw"
+
+
+# --- «Comer fuera»: sin aceite de más para un frito (2026-12-08) ------------------
+
+
+def test_eating_out_drops_the_oil_of_a_food_whose_figures_include_frying_fat():
+    # La línea no lo dice; el alimento con el que casó, sí.
+    lines = [
+        ("200 g patatas", food("Patatas fritas", 15)),
+        ("15 g aceite", food("Aceite de oliva", 100)),
+    ]
+    assert fat_left_out(lines) == [1]
+
+
+def test_eating_out_drops_an_oil_line_that_matched_no_food():
+    lines = [("200 g calamares fritos", None), ("15 g aceite de girasol", None)]
+    assert fat_left_out(lines) == [1]
+
+
+def test_eating_out_keeps_oil_when_something_else_could_take_it():
+    lines = [
+        ("200 g patatas fritas", None),
+        ("100 g ensalada verde", None),
+        ("10 g aceite de oliva", None),
+    ]
+    assert fat_left_out(lines) == []
+
+
+def test_eating_out_keeps_oil_with_nothing_fried():
+    lines = [("250 g lentejas", food("Lentejas", 1)), ("15 g aceite de oliva", None)]
+    assert fat_left_out(lines) == []
+
+
+def test_eating_out_keeps_a_sauce_next_to_a_fried_dish():
+    # Mayonesa con las patatas no es la grasa de freírlas: es otra cosa que se comió.
+    lines = [("200 g patatas fritas", None), ("20 g mayonesa", None)]
+    assert fat_left_out(lines) == []

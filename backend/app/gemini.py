@@ -557,7 +557,12 @@ REGLAS:
 {aceite}
 """
 
-ACEITE_SI = "- Llevaba aceite o salsa: incluye una línea con el aceite o la salsa y sus gramos."
+ACEITE_SI = (
+    "- Llevaba aceite o salsa: incluye una línea con el aceite o la salsa y sus gramos.\n"
+    "- Lo frito (fritos, rebozados, a la romana, croquetas, patatas fritas) ya trae en sus "
+    "cifras la grasa de freírlo: no añadas aceite por ello. Sólo el que vaya aparte (un "
+    "aliño, lo hecho a la plancha)."
+)
 ACEITE_NO = "- No llevaba aceite ni salsa a la vista: no añadas líneas de aceite ni de salsa."
 
 OUT_TIMEOUT = 30.0

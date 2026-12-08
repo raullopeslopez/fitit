@@ -82,7 +82,7 @@ Feature: Logging food by voice
     Given a food "Aceite de oliva" I have logged at 10 g twice
     And the model hears "dos cucharadas de aceite" as 2 "cda" of "aceite"
     When I send a voice note
-    Then the line "dos cucharadas de aceite" is 2 "cda", 30 g
+    Then the line "dos cucharadas de aceite" is 2 "cda", 27.3 g
 
   Scenario: Units use my portion of that food
     Given a food "Huevo" I have logged at 60 g three times

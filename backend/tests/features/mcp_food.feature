@@ -480,9 +480,16 @@ Feature: Food from any AI chat (MCP)
 
   Scenario: A kitchen measure is weighed by its standard size
     Given writing is granted to client "claude"
+    And a food "Harina de trigo" with 350 kcal per 100 g
+    When the chat logs 2 "cucharada" of "Harina de trigo"
+    Then the last entry is 30 g of "Harina de trigo", not estimated
+
+  # Decidido el 2026-12-08: con densidad documentada, 15 ml × 0,91 g/ml.
+  Scenario: A kitchen measure of oil is weighed by the oil's density
+    Given writing is granted to client "claude"
     And a food "Aceite de oliva" with 900 kcal per 100 g
     When the chat logs 2 "cucharada" of "Aceite de oliva"
-    Then the last entry is 30 g of "Aceite de oliva", not estimated
+    Then the last entry is 27.3 g of "Aceite de oliva", not estimated
 
   Scenario: The first plate is estimated and kept as my measure
     Given writing is granted to client "claude"
@@ -641,6 +648,28 @@ Feature: Food from any AI chat (MCP)
     Then the preview has 250 g of "Lentejas", not estimated
     And in the app "Lentejas" has my portion "cuenco" of 250 g
     And nothing is logged
+
+  # Decidido el 2026-12-08: la medida tuya manda, pero lo que el chat mandó y no
+  # se usó se dice; si no, el chat cree que apuntó 400 g y no lo sabe nadie.
+  Scenario: A measure_grams that my kept measure overrides is said to be ignored
+    Given a food "Lentejas" with 116 kcal per 100 g
+    And I set my portion "cuenco" of "Lentejas" to 250 g in the app
+    When the chat previews 1 "cuenco" of "Lentejas", estimating 400 g each
+    Then the preview line says 400 g for one "cuenco" was ignored for my 250 g
+
+  Scenario: The log line says it too
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And I set my portion "cuenco" of "Lentejas" to 250 g in the app
+    When the chat logs 1 "cuenco" of "Lentejas", estimating 400 g each
+    Then the last entry is 250 g of "Lentejas", not estimated
+    And the logged line says 400 g for one "cuenco" was ignored for my 250 g
+
+  Scenario: A measure_grams equal to my kept measure says nothing
+    Given a food "Lentejas" with 116 kcal per 100 g
+    And I set my portion "cuenco" of "Lentejas" to 250 g in the app
+    When the chat previews 1 "cuenco" of "Lentejas", estimating 250 g each
+    Then the preview line ignored nothing
   # --- Where an amount comes from (#411) ------------------------------------------
   # Cada entrada dice de dónde salió su cantidad (`quantity_source`: declared,
   # estimated, portion, standard, usual) y si es una estimación
@@ -664,7 +693,7 @@ Feature: Food from any AI chat (MCP)
       | food            | grams | source    | estimated |
       | Pan             | 300   | declared  | false     |
       | Pan             | 80    | estimated | true      |
-      | Aceite de oliva | 30    | standard  | false     |
+      | Aceite de oliva | 27.3  | standard  | false     |
       | Lentejas        | 300   | portion   | true      |
 
   Scenario: Reusing a measure the chat estimated keeps it an estimate, in preview and log

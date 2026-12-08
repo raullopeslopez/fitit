@@ -135,12 +135,20 @@ Feature: Where a food's figures come from, and how a food is corrected (#412)
     And I log 200 g of "Pollo fresco" in the app again
     Then the diary has "Pollo fresco" at 220 kcal and at 240 kcal
 
-  Scenario: Typing over the figures forgets their source instead of crediting it with my numbers
+  # Decidido por el usuario el 2026-12-08 (deshace una parte de #412): teclear
+  # encima de las cifras olvida la clase de fuente, pero la nota se queda como
+  # estaba. Las cifras son tuyas: la nota no las firma, ni como oficial ni como
+  # verificada por la fuente.
+  Scenario: Typing over the figures keeps the source note, without crediting it with my numbers
     Given writing is granted to client "claude"
     When the chat creates "Queso batido" with 46 kcal per 100 g from "product label" of kind "label"
     And I set the kcal of "Queso batido" to 60 in the app
     And I read "Queso batido" in the app
     Then its figures come from "user", referenced as "nothing", per "unknown"
+    And its review state is "verified" by "user" today and it is not official
+    And its source note is still "product label", with no kind of source
+    When the chat searches foods for "queso batido"
+    Then the chat finds "Queso batido" from "user", review "verified", not official
 
   # --- Auditable, protected, isolated --------------------------------------------------
 
@@ -154,7 +162,7 @@ Feature: Where a food's figures come from, and how a food is corrected (#412)
     And change 1 is a "create" from the "chat" with kcal from none to 46
     And change 2 is a "confirm" from the "app" that took it out of review
     And change 3 is a "correct" from the "chat" with kcal from 46 to 60, source "product label"
-    And change 4 is a "correct" from the "app" with kcal from 60 to 62, source "none"
+    And change 4 is a "correct" from the "app" with kcal from 60 to 62, source "product label"
 
   Scenario: The shared catalogue has no history to show and cannot be corrected in the app
     Given a CIQUAL food "Lentejas cocidas" with code "20503" and 116 kcal per 100 g

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.cooking import density_of
 from app.ingredient_line import GRAMS_PER_UNIT
 from app.ingredient_match import food_words, match_ingredient
 from app.models import Food, visible_portions
@@ -160,7 +161,7 @@ def line_amount(heard: Heard, food: Food | None, user_id: int, habit: Habit | No
     if quantity is not None:
         if unit in MEDIDAS:
             return {
-                "grams": gramos_de_medida(unit, quantity),
+                "grams": gramos_de_medida(unit, quantity, density_of(food) if food else None),
                 "measure": unit,
                 "measure_count": quantity,
                 "quantity": Quantity(STANDARD, False),

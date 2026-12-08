@@ -187,3 +187,49 @@ def check_added_fat(scope: str, targets) -> AddedFat:
     if unknown:
         note += f". Fitit does not know whether the figures of {_names(unknown)} include cooking fat"
     return AddedFat(scope, names, note, estimated)
+
+
+# --- «Comer fuera» (2026-12-08) ---------------------------------------------------
+#
+# El modelo interpreta lo que comiste fuera en líneas; Fitit no le deja sumar
+# aceite a un frito, que ya trae en sus cifras la grasa de freírlo. Como no se
+# sabe para qué línea puso el modelo el aceite, sólo se quita si no queda nada
+# en la comida que pudiera llevarlo aparte: algo a la plancha, salteado, asado o
+# al horno, una ensalada o un aliño, una tostada.
+_OIL_TAKERS = frozenset(
+    {
+        "plancha", "salteado", "salteada", "salteados", "salteadas",
+        "asado", "asada", "asados", "asadas",
+        "horneado", "horneada", "horneados", "horneadas", "horno",
+        "ensalada", "ensaladas", "alino", "alinado", "alinada", "alinados", "alinadas",
+        "tostada", "tostadas",
+    }
+)  # fmt: skip
+
+
+def _is_oil_line(text: str, food) -> bool:
+    if food is not None:
+        return density_of(food) is not None
+    return "aceite" in _words(text)
+
+
+def _is_fried_line(text: str, food) -> bool:
+    if food is not None and fat_in_profile(food):
+        return True
+    return bool(set(_words(text)) & _FRIED_WORDS)
+
+
+def fat_left_out(lines) -> list[int]:
+    """Las posiciones de las líneas de aceite que sobran en una comida de fuera.
+
+    `lines`: pares (texto de la línea, alimento con el que casó o `None`). Si
+    hay algo frito y nada más que pudiera llevar aceite aparte, el aceite se
+    contaría dos veces: se quita. Una salsa (mayonesa, alioli) no es aceite de
+    cocinar y se queda."""
+    oil = [i for i, (text, food) in enumerate(lines) if _is_oil_line(text, food)]
+    rest = [(text, food) for i, (text, food) in enumerate(lines) if i not in oil]
+    if not oil or not any(_is_fried_line(text, food) for text, food in rest):
+        return []
+    if any(set(_words(text)) & _OIL_TAKERS for text, _ in rest):
+        return []
+    return oil

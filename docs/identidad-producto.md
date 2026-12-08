@@ -155,6 +155,16 @@ identidad** (nombre, marca, variante y estado), dando su id. Otra variante u otr
 del mismo nombre y marca es otro producto y sí entra. Un código que ya tienes, con
 cualquier relleno, se rechaza en la app (409) y en el chat.
 
+**La app también, desde el 2026-12-08 (decisión del usuario).** `POST /foods` rechaza con
+409 otro de **tus** alimentos con la misma identidad; la comprobación vive en `add_food`,
+la puerta compartida, así que vale igual para el chat. El `detail` es el del código
+repetido (`message` + `food {id, name, brand}`), con el mensaje
+«ya tienes ese producto: «Yogur griego» (Hacendado), alimento 12. Mismo nombre, marca,
+variante y estado». Tener tu ficha de algo que también está en el catálogo compartido
+sigue permitido en la app (es tuya y la corriges tú); el chat, en cambio, también mira el
+catálogo antes de crear. El formulario «Nuevo alimento» enseña el mensaje encima de
+«Guardar alimento» y deja volver a intentarlo.
+
 ## 7. Lo que no cambia
 
 - Búsquedas genéricas («arroz», «pollo»), costumbres (`/foods/frequent`, `habits_for`) y

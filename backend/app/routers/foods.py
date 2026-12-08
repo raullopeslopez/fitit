@@ -165,7 +165,12 @@ async def search_foods(
     "",
     response_model=FoodOut,
     status_code=status.HTTP_201_CREATED,
-    responses={409: {"model": BarcodeTakenError, "description": "That barcode is already yours"}},
+    responses={
+        409: {
+            "model": BarcodeTakenError,
+            "description": "That barcode, or that same product, is already yours",
+        }
+    },
 )
 async def create_food(
     payload: FoodIn,
@@ -176,7 +181,10 @@ async def create_food(
 
     The app's side of the one door into your foods (`add_food`).
     """
-    food = await add_food(session, user_id, payload, source_kind=payload.source_kind)
+    try:
+        food = await add_food(session, user_id, payload, source_kind=payload.source_kind)
+    except SameProduct as same:
+        raise _same_product_exists(same.food) from None
     try:
         await session.commit()
     except IntegrityError:
@@ -263,6 +271,9 @@ async def add_food(
         mcp_operation_id=mcp_operation_id,
         **dict(zip(("group_code", "subgroup_code"), _codigos_de_familia(payload.familia), strict=True)),
     )
+    # Otro tuyo con la misma identidad es el mismo producto (#409): ni la app ni
+    # el chat lo dan de alta dos veces (la app, desde el 2026-12-08).
+    await _refuse_the_same_product(session, user_id, food)
     if not food.needs_review:
         verify(food, "barcode" if from_chat and source_kind == "off" else "user")
     session.add(food)
@@ -342,6 +353,19 @@ async def _refuse_a_taken_barcode(
     clash = (await session.execute(stmt.order_by(Food.id))).scalars().first()
     if clash is not None:
         raise _barcode_taken(clash)
+
+
+def _same_product_exists(existing: Food) -> HTTPException:
+    """El 409 de dar de alta otra vez un producto que ya tienes, con cuál es."""
+    brand = f" ({existing.brand})" if existing.brand else ""
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=BarcodeTaken(
+            message=f"ya tienes ese producto: «{existing.name}»{brand}, alimento {existing.id}. "
+            "Mismo nombre, marca, variante y estado",
+            food=BarcodeClash(id=existing.id, name=existing.name, brand=existing.brand),
+        ).model_dump(),
+    )
 
 
 def _barcode_taken(clash: Food) -> HTTPException:
@@ -1119,10 +1143,10 @@ def _olvidar_la_fuente_si_cambian_las_cifras(food: Food, fields: dict) -> None:
     raciones, el hueso ni la base de las kcal: ninguno es una cifra de la fuente.
     """
     if any(k in fields and fields[k] != getattr(food, k) for k in CIFRAS_DE_LA_FUENTE):
-        # Y su nota (`source_note`), desde #412: la URL o «la etiqueta» de antes
-        # tampoco es de dónde salen ya. Lo que decía queda en el historial.
+        # La nota (`source_note`) se queda como estaba: #412 la borraba también,
+        # y el usuario lo rechazó el 2026-12-08. No firma las cifras tecleadas:
+        # `food_provenance.provenance_of` las da como tuyas y sin referencia.
         food.source_kind = None
-        food.source_note = None
 
 
 @router.post("/{food_id}/confirm", response_model=FoodOut)
