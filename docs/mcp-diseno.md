@@ -291,6 +291,14 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   (sólo las tuyas: `PortionOut.mine`). Las dos puertas escriben por `app/my_measures.py`.
   Nada de esto mueve lo ya apuntado: las entradas guardan sus gramos y no apuntan a
   `portions`.
+- **De dónde salen las cifras.** Decidido el 2026-12-08 (#412). `search_foods`,
+  `find_barcode`, `preview_food`, `create_food` y `correct_food` devuelven
+  `provenance` (origen, referencia, por 100 g o 100 ml, revisión y su fecha) y sólo
+  CIQUAL es `official`: el chat no presenta como oficial lo que viene de Open Food
+  Facts, una etiqueta, una web o del usuario. `correct_food` corrige también la
+  identidad (variante, estado, súper, fabricante) y la base (`per`), por la misma
+  `fix_food` que la app, y cada alta, corrección o confirmación queda en el historial
+  del alimento. Contrato: `docs/trazabilidad-catalogo.md`.
 - **Lo mismo que ayer.** «Lo mismo que ayer en la cena», «el desayuno de siempre»: el
   chat lee ese día con `get_day` (para «el de siempre», el último día que tuvo esa
   comida) y apunta sus entradas otra vez por `food_id` y gramos, en una llamada. No hay

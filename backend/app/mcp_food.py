@@ -47,7 +47,14 @@ from .my_measures import (
 )
 from .naming import fold_exercise_name
 from .food_day import read_food_day
-from .nutrition import food_log_date, gramos_de_medida, kcal_disagreement, restante
+from .nutrition import (
+    food_log_date,
+    gramos_de_medida,
+    grams_beyond_100,
+    kcal_disagreement,
+    restante,
+)
+from .food_provenance import proposal
 from .routers.food_log import (
     add_entries,
     correct,
@@ -60,11 +67,13 @@ from .routers.targets import read_target
 from . import food_search
 from .product_identity import brand_terms, may_stand_for, requested_state, same_identity
 from .routers.foods import (
+    ImpossibleFigures,
+    SameProduct,
     add_food,
     fix_food,
     known_barcode,
 )
-from .serialization import identity_out, to_food_out
+from .serialization import identity_out, provenance_out, to_food_out
 from .schemas import (
     MAX_KG,
     MIN_KG,
@@ -72,6 +81,8 @@ from .schemas import (
     FoodPatch,
     FoodState,
     MealSlot,
+    NutrientBasis,
+    NutrientProvenance,
     PortionIn,
     ProductIdentity,
 )
@@ -193,7 +204,8 @@ class FoundFood(BaseModel):
     """`provisional`: lo dio de alta un chat y el usuario aún no lo ha revisado.
     `identity`: qué producto es (docs/identidad-producto.md). `match`, al buscar:
     'barcode' (es ese producto), 'name' (el nombre entero) o 'partial' (se
-    parece): sólo el código identifica."""
+    parece): sólo el código identifica. `provenance`: de dónde salen las cifras
+    y si alguien las revisó (#412); sólo `official` es una tabla oficial."""
 
     id: int
     name: str
@@ -207,6 +219,7 @@ class FoundFood(BaseModel):
     portions: list[Portion]
     identity: ProductIdentity | None = None
     match: Literal["barcode", "name", "partial"] | None = None
+    provenance: NutrientProvenance | None = None
 
 
 class FoodsFound(BaseModel):
@@ -271,6 +284,8 @@ class PreviewLine(BaseModel):
     quantity_source: str | None = None
     quantity_estimated: bool | None = None
     kept_measure: KeptMeasure | None = None
+    # De dónde salen las cifras del alimento (#412).
+    provenance: NutrientProvenance | None = None
 
 
 class Preview(BaseModel):
@@ -307,6 +322,7 @@ class CreatedFood(BaseModel):
     # El envase que se guardó: el de Open Food Facts si lo daba en gramos, si
     # no el que mandó el chat. Así el chat ve cuál quedó.
     package_grams: float | None = None
+    provenance: NutrientProvenance | None = None
 
 
 class BarcodeFound(BaseModel):
@@ -328,6 +344,9 @@ class BarcodeFound(BaseModel):
     # 'unknown': OFF no lo tiene. 'unusable': lo tiene a medias (`reason`).
     # 'offline': no se le pudo preguntar. En los tres, la etiqueta.
     refusal: Literal["unknown", "unusable", "offline"] | None = None
+    # De dónde salen las cifras de la propuesta: Open Food Facts por ese código,
+    # nunca oficial (#412). Con `food`, va dentro del alimento.
+    provenance: NutrientProvenance | None = None
     reason: str | None = None
     # De dónde salió: 'mine', 'catalogue', 'open_food_facts' (cifras para
     # darlo de alta, nada escrito) o por qué no: 'unknown', 'unusable', 'offline'.
@@ -515,6 +534,7 @@ def _found(f, match: str | None = None) -> FoundFood:
         portions=[Portion(label=p.label, grams=p.grams, estimated=p.estimated) for p in f.portions],
         identity=f.identity,
         match=match,
+        provenance=f.provenance,
     )
 
 
@@ -570,6 +590,7 @@ async def find_barcode(session: AsyncSession, user_id: int, value: str) -> Barco
         carbs_100g=n["carbs"],
         fiber_100g=n["fiber"],
         resolution="open_food_facts",
+        provenance=provenance_out(proposal(code, read.per)),
     )
 
 
@@ -657,6 +678,7 @@ async def preview_items(
                 quantity_source=entry.quantity_source,
                 quantity_estimated=entry.quantity_estimated,
                 kept_measure=kept,
+                provenance=provenance_out(food),
             )
         )
     day = await day_so_far(session, user_id, food_log_date(moment), lines)
@@ -1162,6 +1184,9 @@ class NewFood(BaseModel):
     retailer: str | None = Field(default=None, min_length=1, max_length=60)
     variant: str | None = Field(default=None, min_length=1, max_length=120)
     state: FoodState | None = None
+    # Si las cifras son por 100 g o por 100 ml (#412). Con código y ficha de
+    # OFF lo pone Fitit.
+    per: NutrientBasis | None = None
 
     def own_figures(self) -> bool:
         return any(
@@ -1199,11 +1224,11 @@ async def create(
     async def work(operation: McpOperation) -> CreatedFood:
         figures = {k: getattr(new, k) for k in FIGURES}
         brand, source, reviewed = new.brand, new.source, new.user_confirmed
-        kind, package = new.source_kind, new.package_grams
+        kind, package, per = new.source_kind, new.package_grams, new.per
         if code is not None:
             off = await _from_barcode(session, user_id, code, new)
             if off is not None:
-                figures, brand, source, reviewed, package = off
+                figures, brand, source, reviewed, package, per = off
                 kind = "off"
 
         same = await _same_product(session, user_id, new, brand)
@@ -1222,6 +1247,7 @@ async def create(
             retailer=new.retailer,
             variant=new.variant,
             state=new.state,
+            nutrient_basis=per,
             **figures,
         )
         food = await add_food(
@@ -1246,6 +1272,7 @@ async def create(
             portions=[Portion(label=p.label, grams=p.grams) for p in portions],
             source=source,
             package_grams=food.package_grams,
+            provenance=provenance_out(food),
         )
 
     try:
@@ -1303,17 +1330,19 @@ def _check_figures(new: NewFood, code: str | None) -> None:
             'product label), "brand" (the brand\'s website) or "supermarket" (the '
             "supermarket's website)"
         )
-    _check_source_and_kcal(new.source, {k: getattr(new, k) for k in FIGURES})
+    _check_source_and_kcal(new.source, {k: getattr(new, k) for k in FIGURES}, new.per)
 
 
-def _check_source_and_kcal(source: str, figures: dict) -> None:
+def _check_source_and_kcal(source: str, figures: dict, basis: str | None = None) -> None:
     """Lo común a dar de alta y corregir: ni un agregador de calorías como
-    fuente, ni kcal que no cuadran con los macros."""
+    fuente, ni cifras que no caben en 100 g, ni kcal que no cuadran con los
+    macros."""
     if any(site in source.lower() for site in AGGREGATORS):
         raise McpRefused(
             "calorie-counting sites are not a source: take the figures from the barcode "
             "(find_barcode), the product label or the brand's or supermarket's website"
         )
+    _check_possible(figures, basis)
     mismatch = kcal_disagreement(*(figures[k] for k in FIGURES))
     if mismatch is not None:
         declared, computed = mismatch
@@ -1323,10 +1352,27 @@ def _check_source_and_kcal(source: str, figures: dict) -> None:
         )
 
 
+def _check_possible(figures: dict, basis: str | None) -> None:
+    """Lo que no cabe en 100 g no es un alimento raro: es una cifra mal leída
+    (`nutrition.grams_beyond_100`, la misma comprobación que la app)."""
+    beyond = grams_beyond_100(
+        figures.get("protein_100g"),
+        figures.get("fat_100g"),
+        figures.get("carbs_100g"),
+        figures.get("fiber_100g"),
+        basis=basis,
+    )
+    if beyond is not None:
+        raise McpRefused(
+            f"protein, fat, carbs and fibre add up to {beyond:g} g: they do not fit in "
+            "100 g. Check the source per 100 g"
+        )
+
+
 async def _from_barcode(session: AsyncSession, user_id: int, code: str, new: NewFood):
     """Las cifras de OFF para ese código, como (cifras, marca, fuente, revisado,
-    envase), o `None` si OFF no las da y valen las de la etiqueta que trajo el
-    chat (con su envase)."""
+    envase, base), o `None` si OFF no las da y valen las de la etiqueta que trajo
+    el chat (con su envase)."""
     known = await known_barcode(session, user_id, code)
     if known is not None:
         raise McpRefused(
@@ -1349,12 +1395,21 @@ async def _from_barcode(session: AsyncSession, user_id: int, code: str, new: New
         )
     n = read.nutrients
     figures = {f"{k}_100g": n[k] for k in ("kcal", "protein", "fat", "carbs", "fiber")}
+    # OFF lo rellena cualquiera: una ficha cuyas cifras no caben en 100 g no se
+    # guarda como identificada. Que el chat lea la etiqueta.
+    try:
+        _check_possible(figures, read.per)
+    except McpRefused as impossible:
+        raise McpRefused(
+            f"Open Food Facts' figures for barcode {code} are wrong ({impossible}): read "
+            "the label instead"
+        ) from None
     # El envase de OFF gana al del chat, por lo mismo que sus cifras: es dato
     # identificado. Pero no se rechaza el del chat como se rechazan sus cifras
     # —no hay nada que corregir, sólo un dato de sobra—, y cuando OFF no lo da
     # en gramos («1 L», nada) vale el que el chat dijo («una lata de 80 g»).
     package = read.package_grams or new.package_grams
-    return figures, new.brand or read.brand, f"Open Food Facts, EAN {code}", True, package
+    return figures, new.brand or read.brand, f"Open Food Facts, EAN {code}", True, package, read.per
 
 
 def _needs_figures(code: str | None) -> str:
@@ -1389,6 +1444,8 @@ class FoodCard(BaseModel):
     fiber_100g: float | None
     source: str | None
     source_kind: str | None
+    identity: ProductIdentity | None = None
+    provenance: NutrientProvenance | None = None
 
 
 class CorrectedFood(BaseModel):
@@ -1415,6 +1472,13 @@ class FoodFix(BaseModel):
     fiber_100g: float | None = Field(default=None, ge=0, le=100)
     source: str | None = Field(default=None, min_length=1, max_length=300)
     source_kind: SourceKind | None = None
+    # La identidad (docs/identidad-producto.md) y la base de las cifras (#412),
+    # por la misma puerta que «Corregir» en la app.
+    manufacturer: str | None = Field(default=None, min_length=1, max_length=120)
+    retailer: str | None = Field(default=None, min_length=1, max_length=60)
+    variant: str | None = Field(default=None, min_length=1, max_length=120)
+    state: FoodState | None = None
+    per: NutrientBasis | None = None
 
     def figures(self) -> dict:
         return {k: getattr(self, k) for k in FIGURES if getattr(self, k) is not None}
@@ -1430,6 +1494,8 @@ def _card(food: Food) -> FoodCard:
         **{k: getattr(food, k) for k in FIGURES},
         source=food.source_note,
         source_kind=food.source_kind,
+        identity=identity_out(food),
+        provenance=provenance_out(food),
     )
 
 
@@ -1447,13 +1513,17 @@ async def correct_food(
     alta: kcal que cuadran con los macros —los que cambian junto con los que
     ya tenía— y nunca un agregador de calorías. El nombre, la marca o el
     código solos no piden fuente: no son cifras."""
-    changes = {k: v for k, v in fix.model_dump(include={"name", "brand"}).items() if v}
+    identity = {"name", "brand", "manufacturer", "retailer", "variant", "state"}
+    changes = {k: v for k, v in fix.model_dump(include=identity).items() if v}
     if fix.barcode is not None:
         changes["barcode"] = _barcode(fix.barcode)
+    if fix.per is not None:
+        changes["nutrient_basis"] = fix.per
     changes |= fix.figures()
     if not changes:
         raise McpRefused(
-            "say what to correct: name, brand, barcode or the figures per 100 g"
+            "say what to correct: name, brand, manufacturer, retailer, variant, state, "
+            "barcode, per or the figures per 100 g"
         )
 
     async def work(operation: McpOperation) -> CorrectedFood:
@@ -1469,7 +1539,18 @@ async def correct_food(
                 FoodPatch(**changes),
                 source_note=fix.source if has_figures else None,
                 source_kind=fix.source_kind if has_figures else None,
+                mcp_operation_id=operation.id,
             )
+        except ImpossibleFigures as impossible:
+            raise McpRefused(
+                f"protein, fat, carbs and fibre add up to {impossible.grams:g} g: they do not "
+                "fit in 100 g. Check the source per 100 g"
+            ) from None
+        except SameProduct as same:
+            raise McpRefused(
+                f'"{same.food.name}" already exists as food_id {same.food.id} with the same '
+                "name, brand, variant and state: log or correct that one instead"
+            ) from None
         except HTTPException as taken:
             raise McpRefused(_barcode_taken(changes["barcode"], taken.detail)) from None
         await session.flush()
@@ -1602,7 +1683,11 @@ def _check_fix(fix: FoodFix, food: Food) -> None:
         )
     # Las kcal se comparan con los macros como quedarían: los que cambian y los
     # que ya tenía.
-    _check_source_and_kcal(fix.source, {k: getattr(food, k) for k in FIGURES} | fix.figures())
+    _check_source_and_kcal(
+        fix.source,
+        {k: getattr(food, k) for k in FIGURES} | fix.figures(),
+        fix.per or food.nutrient_basis,
+    )
 
 
 def _barcode_taken(code: str, detail) -> str:

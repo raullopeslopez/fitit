@@ -76,9 +76,12 @@ COLUMN_MIGRATIONS = (
     # Añade la identidad de producto: `foods.manufacturer`, `retailer`,
     # `retailer_folded`, `variant` y `state` (docs/identidad-producto.md).
     "a6c3e8d1f925_food_product_identity.py",
+    # Añade la trazabilidad de las cifras: `foods.nutrient_basis`, `verified_at`
+    # y `verified_by`, y crea `food_changes`, el historial (#412).
+    "b4d7e2a9c613_food_provenance_and_changes.py",
 )
 
-FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries")
+FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries", "food_changes")
 
 
 def _load_migration(filename):
@@ -136,3 +139,30 @@ def test_an_entry_keeps_its_name_when_its_food_is_deleted(migrated):
     assert columns["food_name_snapshot"].nullable is False
     (fk,) = columns["food_id"].foreign_keys
     assert fk.ondelete == "SET NULL"
+
+
+def test_a_food_from_before_provenance_is_left_unverified():
+    """#412: la migración no le da a nadie una verificación que no tuvo. Una
+    fila de antes sale con la base, la fecha y el verificador a `NULL`, que se
+    leen como «no se sabe» (`app/food_provenance.py`)."""
+    engine = create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY)"))
+        context = MigrationContext.configure(conn)
+        with Operations.context(context):
+            *before, last = COLUMN_MIGRATIONS
+            for filename in before:
+                _load_migration(filename).upgrade()
+            conn.execute(text("INSERT INTO users (id) VALUES (1)"))
+            conn.execute(
+                text(
+                    "INSERT INTO foods (user_id, name, name_folded, source, needs_review) "
+                    "VALUES (1, 'Croquetas', 'croquetas', 'chat', 0)"
+                )
+            )
+            _load_migration(last).upgrade()
+        row = conn.execute(
+            text("SELECT nutrient_basis, verified_at, verified_by FROM foods")
+        ).one()
+    engine.dispose()
+    assert tuple(row) == (None, None, None)

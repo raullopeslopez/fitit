@@ -405,6 +405,51 @@ class ProductIdentity(BaseModel):
     gtin: str | None = None
 
 
+NutrientBasis = Literal["100g", "100ml"]
+
+
+class NutrientProvenance(BaseModel):
+    """De dónde salen las cifras por 100 de un alimento (#412,
+    docs/trazabilidad-catalogo.md), igual para la app y el chat. `null` es «no
+    se sabe», nunca «no tiene».
+
+    `origin`: 'ciqual', 'open_food_facts', 'label', 'brand', 'supermarket',
+    'user' (tecleado por ti) o `null` (nadie lo dijo). `reference`: lo que se
+    puede ir a comprobar (código CIQUAL, EAN, URL, «etiqueta»). `basis`: '100g'
+    o '100ml'. `review`: 'catalogue' (catálogo compartido), 'provisional' (de un
+    chat, sin revisar), 'verified' (alguien lo dio por bueno el `verified_on`) o
+    'unverified' (no consta: un alimento de antes). `verified_by`: 'user' o
+    'barcode' (leído de Open Food Facts por su código). `official`: sólo una
+    tabla de composición publicada (CIQUAL); nada más se presenta como oficial.
+    """
+
+    origin: str | None = None
+    reference: str | None = None
+    basis: NutrientBasis | None = None
+    review: Literal["catalogue", "provisional", "verified", "unverified"] | None = None
+    verified_on: Date | None = None
+    verified_by: Literal["user", "barcode"] | None = None
+    official: bool = False
+
+
+class FoodChangeOut(BaseModel):
+    """Una línea del historial de un alimento tuyo (`GET /foods/{id}/changes`).
+
+    `action`: 'create' | 'correct' | 'confirm'. `channel`: 'app' | 'chat'.
+    `changes`: `{campo: [antes, después]}`, sólo lo que cambió.
+    `source_note`/`source_kind`: la fuente de las cifras tal como quedó.
+    `redone_entries`: entradas rehechas (sólo al corregir un provisional).
+    """
+
+    at: datetime
+    action: str
+    channel: str
+    changes: dict[str, list]
+    source_note: str | None = None
+    source_kind: str | None = None
+    redone_entries: int | None = None
+
+
 class PortionIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
@@ -496,6 +541,8 @@ class FoodIn(IdentityIn):
     # se revisó en «Revisa la lectura». `brand` y `supermarket` las trae un chat
     # y no un formulario, así que aquí son un 422. Tecleado a mano: `null`.
     source_kind: Literal["off", "label"] | None = None
+    # Si las cifras son por 100 g o por 100 ml (#412). `null`: nadie lo dijo.
+    nutrient_basis: NutrientBasis | None = None
 
     @field_validator("brand")
     @classmethod
@@ -531,6 +578,8 @@ class FoodPatch(IdentityIn):
     refuse_pct: float | None = Field(default=None, ge=0, lt=100)
     # A qué se refieren las kcal. `null` es que nadie lo ha dicho.
     kcal_basis: KcalBasis | None = None
+    # Si las cifras son por 100 g o por 100 ml (#412). `null`: nadie lo dijo.
+    nutrient_basis: NutrientBasis | None = None
 
 
 class BarcodeClash(BaseModel):
@@ -603,6 +652,12 @@ class FoodOut(BaseModel):
     source_kind: str | None = None
     # Qué producto es (docs/identidad-producto.md).
     identity: ProductIdentity = Field(default_factory=ProductIdentity)
+    # De dónde salen sus cifras y si alguien las revisó (#412).
+    provenance: NutrientProvenance = Field(default_factory=NutrientProvenance)
+    # Las kcal no cuadran con los macros (`kcal_disagreement`). La app las
+    # guarda si tú las escribiste —eres quien mira la etiqueta— y lo dice aquí;
+    # un chat no puede guardarlas así.
+    mismatch: "KcalMismatch | None" = None
     # Sólo al buscar: cómo casó con lo escrito. 'barcode' (el código: identifica),
     # 'name' (el nombre entero, plegado) o 'partial' (parte del nombre, la marca,
     # el súper o un alias). Sólo 'barcode' dice que es **ese** producto.
@@ -930,6 +985,9 @@ class BarcodeLookupOut(BaseModel):
     # catálogo compartido), 'open_food_facts' (una propuesta, sin escribir nada),
     # o por qué no hay ninguna: 'unknown', 'unusable', 'offline'.
     resolution: BarcodeResolution | None = None
+    # De dónde salen las cifras de la propuesta de Open Food Facts (#412): nunca
+    # oficiales. Con `food`, la suya va dentro del alimento.
+    provenance: NutrientProvenance | None = None
 
 
 # --- Peso corporal -----------------------------------------------------------

@@ -105,6 +105,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 12. When the user wants a plan or a routine, act as their nutritionist. Read get_profile first, ask only what it does not tell you (schedule, what they do not eat, where they slip, what they like to cook) and keep what you learn with save_notes. Propose a plan built from what they already eat: one dish for every meal of every day, the same every week, with cooking slots for what they like to cook (two by default: Saturday's cena and Sunday's comida), filled later with plan_dish when they say what they will make. Preview it with preview_plan, show it meal by meal with Fitit's grams and the day's total against the target, and save it with save_plan only after their yes. Call it their plan.
 13. When the user asks what to buy, read get_shopping_list and answer from it, aisle by aisle, with its grams and packages. Never make up quantities; with no plan for that week, say so. Sending the list to Taski is done in the app.
 14. When the user says a food's figures are wrong, show them the old → new figures per 100 g and the source of the new ones (the barcode, the label or the brand's or supermarket's website, as in rule 7), wait for their OK, then fix it with correct_food. Never create another food instead of correcting it.
+15. Each food says where its figures come from in `provenance`. Only `official: true` (the CIQUAL composition table) is an official reference: say Open Food Facts, a label, a website, the user's own figures or a provisional food as what they are, never as official data.
 """
 
 Day = Annotated[
@@ -501,6 +502,13 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 description="Who makes it, only if the label says and it is not the brand.",
             ),
         ] = None,
+        per: Annotated[
+            Literal["100g", "100ml"] | None,
+            Field(
+                description='Whether the figures are per 100 g or per 100 ml, as the '
+                'source says ("100ml" for most drinks). Leave out if unsure.'
+            ),
+        ] = None,
     ) -> CreatedFood:
         """Add a food Fitit does not have: by its barcode, or with its figures per 100 g and their source.
 
@@ -538,6 +546,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             state=state,
             retailer=retailer,
             manufacturer=manufacturer,
+            per=per,
         )
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
@@ -744,11 +753,34 @@ def _register_correction_tools(
             Literal["label", "brand", "supermarket"] | None,
             Field(description="What kind of source `source` is, as in create_food."),
         ] = None,
+        variant: Annotated[
+            str | None,
+            Field(min_length=1, max_length=120, description="As in create_food."),
+        ] = None,
+        state: Annotated[
+            Literal["raw", "cooked", "cold_cut"] | None,
+            Field(description="As in create_food."),
+        ] = None,
+        retailer: Annotated[
+            str | None, Field(min_length=1, max_length=60, description="As in create_food.")
+        ] = None,
+        manufacturer: Annotated[
+            str | None, Field(min_length=1, max_length=120, description="As in create_food.")
+        ] = None,
+        per: Annotated[
+            Literal["100g", "100ml"] | None,
+            Field(
+                description='Whether the figures are per 100 g or per 100 ml, as the '
+                'source says ("100ml" for most drinks). Leave out if unsure.'
+            ),
+        ] = None,
     ) -> CorrectedFood:
-        """Correct one of the user's own foods: its name, brand, barcode or figures per 100 g.
+        """Correct one of the user's own foods: its name, brand, identity (variant, state, retailer, manufacturer), barcode or figures.
 
         Only what you pass changes. Not for the shared catalogue, and never
-        create another food instead of correcting this one. New figures need
+        create another food instead of correcting this one; Fitit refuses a
+        correction that would make it the same product as another of the
+        user's foods, and figures that do not fit in 100 g. New figures need
         their source, like create_food, and Fitit refuses kcal that do not
         match the macros. Show the user the old → new figures and the source
         and wait for their OK first. Returns the food before and after: if it
@@ -766,6 +798,11 @@ def _register_correction_tools(
             fiber_100g=fiber_100g,
             source=source,
             source_kind=source_kind,
+            variant=variant,
+            state=state,
+            retailer=retailer,
+            manufacturer=manufacturer,
+            per=per,
         )
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
