@@ -16,12 +16,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -78,6 +78,7 @@ from .routers.food_log import (
 )
 from .routers.targets import read_target
 from . import food_search
+from . import packages as formats
 from .product_identity import brand_terms, may_stand_for, requested_state, same_identity
 from .routers.foods import (
     ImpossibleFigures,
@@ -86,7 +87,7 @@ from .routers.foods import (
     fix_food,
     known_barcode,
 )
-from .serialization import identity_out, provenance_out, to_food_out
+from .serialization import identity_out, packages_out, provenance_out, to_food_out
 from .schemas import (
     MAX_KG,
     MIN_KG,
@@ -96,6 +97,9 @@ from .schemas import (
     MealSlot,
     NutrientBasis,
     NutrientProvenance,
+    PackageBasis,
+    PackageIn,
+    PackageOut,
     PortionIn,
     ProductIdentity,
 )
@@ -210,6 +214,29 @@ class CookingOut(BaseModel):
     added_fat: AddedFatOut | None = None
 
 
+class PackageUse(BaseModel):
+    """De qué formato comercial salió la cantidad (#413): cuántos envases
+    (`count`, 0.5 es medio), lo que pesa uno entero según la base de las cifras
+    (`basis`: 'net' el contenido, 'drained' escurrido) y el formato, con su
+    fuente (`format.source`: off, label, brand, supermarket o null) y si se
+    confirmó. `by_units`: se contó en unidades del pack («un yogur»)."""
+
+    format: PackageOut
+    count: float
+    grams_per_package: float
+    basis: Literal["net", "drained"]
+    by_units: bool = False
+
+
+class PackageOption(PackageOut):
+    """Un formato entre los que elegir: lo que pesaría un envase entero
+    (`grams_per_package`) o, si no se puede decir sin suponer, por qué
+    (`reason`)."""
+
+    grams_per_package: float | None = None
+    reason: str | None = None
+
+
 class EntryOut(CookingOut):
     id: int
     # De qué alimento es, para apuntarlo otra vez («lo mismo que ayer»). Nulo si
@@ -233,6 +260,8 @@ class EntryOut(CookingOut):
     # Lo que la entrada guarda de su cocina (#414): los ml dichos, si fue un
     # volumen, y cómo se pesó. El resto de `CookingOut`, sólo al apuntarla.
     volume_ml: float | None = None
+    # Sólo al apuntar: el formato del que salió (`quantity_source = 'package'`).
+    package: PackageUse | None = None
 
 
 class DayOut(BaseModel):
@@ -289,6 +318,11 @@ class FoundFood(BaseModel):
     fat_in_profile: bool | None = None
     density_g_ml: float | None = None
     provenance: NutrientProvenance | None = None
+    # Cómo se vende (#413): los formatos y a qué peso van las cifras por 100 g
+    # ('net' o 'drained'; null es que nadie lo ha dicho).
+    package_grams: float | None = None
+    package_basis: PackageBasis | None = None
+    packages: list[PackageOut] = []
 
 
 class FoodsFound(BaseModel):
@@ -314,7 +348,10 @@ class Unresolved(BaseModel):
     De cocina (#414): `basis_mismatch`, pesado crudo y las cifras son de
     cocinado o al revés (no se convierte); `fat_in_profile`, grasa para un frito
     que ya la trae; `fat_target_unresolved`, grasa para una línea que no se
-    resolvió. `hint` dice qué hacer."""
+    resolvió. `hint` dice qué hacer.
+    De envase (#413): `pending_package`, un envase cuyo peso no se puede dar sin
+    suponer (`reason`); si hay que elegir formato, vuelve a llamar con su
+    `package_id`, y si no, di los gramos."""
 
     text: str
     status: Literal[
@@ -324,9 +361,13 @@ class Unresolved(BaseModel):
         "basis_mismatch",
         "fat_in_profile",
         "fat_target_unresolved",
+        "pending_package",
     ]
     candidates: list[Candidate] = []
     hint: str | None = None
+    # Sólo con `pending_package`: por qué y entre qué formatos.
+    reason: str | None = None
+    packages: list[PackageOption] = []
 
 
 class DaySoFar(BaseModel):
@@ -366,6 +407,7 @@ class PreviewLine(CookingOut):
     kept_measure: KeptMeasure | None = None
     # De dónde salen las cifras del alimento (#412).
     provenance: NutrientProvenance | None = None
+    package: PackageUse | None = None
 
 
 class Preview(BaseModel):
@@ -403,6 +445,8 @@ class CreatedFood(BaseModel):
     # no el que mandó el chat. Así el chat ve cuál quedó.
     package_grams: float | None = None
     provenance: NutrientProvenance | None = None
+    packages: list[PackageOut] = []
+    package_basis: PackageBasis | None = None
 
 
 class BarcodeFound(BaseModel):
@@ -531,6 +575,11 @@ class ItemIn(BaseModel):
         "food's figures already include (fat_in_profile: true); the only way to add fat to "
         "such a food.",
     )
+    package_id: int | None = Field(
+        default=None,
+        description='With a package `measure` ("medio bote", "una lata"): the id of the '
+        "package format to use, from a `pending_package` line's `packages`.",
+    )
 
     @model_validator(mode="after")
     def _one_food_one_amount(self) -> ItemIn:
@@ -550,8 +599,10 @@ class ItemIn(BaseModel):
             raise ValueError("fat_for and fat_scope go together: what the fat was for, and its scope")
         if self.measure is not None and (self.grams is not None or self.pieces is not None):
             raise ValueError("with a measure, give count (and measure_grams), not grams or pieces")
-        if self.measure is None and (self.count is not None or self.measure_grams is not None):
-            raise ValueError("count and measure_grams go with a measure")
+        if self.measure is None and (
+            self.count is not None or self.measure_grams is not None or self.package_id is not None
+        ):
+            raise ValueError("count, measure_grams and package_id go with a measure")
         if (
             self.estimated
             and self.grams is None
@@ -673,6 +724,9 @@ def _found(f, match: str | None = None) -> FoundFood:
         fat_in_profile=fat_in_profile(f),
         density_g_ml=density.g_ml if (density := density_of(f)) else None,
         provenance=f.provenance,
+        package_grams=f.package_grams,
+        package_basis=f.package_basis,
+        packages=f.packages,
     )
 
 
@@ -808,6 +862,7 @@ async def preview_items(
                 kept_measure=line.kept,
                 provenance=provenance_out(line.food),
                 **line.cooking.model_dump(),
+                package=line.package,
             )
         )
     day = await day_so_far(session, user_id, food_log_date(moment), lines)
@@ -933,6 +988,7 @@ async def log_items(
             out.kept_measure = line.kept
             for name, value in line.cooking:
                 setattr(out, name, value)
+            out.package = line.package
             logged.append(out)
         return LogResult(
             logged=logged,
@@ -1003,6 +1059,18 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
                 )
                 continue
             amount = _amount(item, heard, food, user_id, habits)
+        pending = amount.get("pending")
+        if pending is not None:
+            slots.append(
+                Unresolved(
+                    text=text,
+                    status="pending_package",
+                    hint=_PENDING_HINTS[pending.reason].format(food=food.name),
+                    reason=pending.reason,
+                    packages=[_option_out(o) for o in pending.options],
+                )
+            )
+            continue
         if amount.get("grams") is None:
             slots.append(Unresolved(text=text, status="needs_amount", hint=amount.get("hint")))
             if item.pieces is not None:
@@ -1029,6 +1097,8 @@ class _Line:
     quantity: Quantity
     kept: KeptMeasure | None
     cooking: CookingOut
+    # De qué formato comercial salió la cantidad (#413), si salió de uno.
+    package: "PackageUse | None" = None
 
     def entry(self, *, user_id: int, moment: datetime, meal_slot) -> LogEntry:
         """La entrada que apuntaría, sin añadirla a la sesión (preview y log igual)."""
@@ -1075,6 +1145,7 @@ def _cook(item: ItemIn, text: str, food: Food, amount: dict) -> _Line | Unresolv
         count=count,
         quantity=_quantity(amount).said_estimated(item.estimated),
         kept=amount.get("kept"),
+        package=amount.get("package"),
         cooking=CookingOut(
             volume=volume,
             split=split,
@@ -1121,6 +1192,22 @@ def _quantity(amount: dict) -> Quantity:
     return quantity
 
 
+def _volume_amount(ml: float, food: Food) -> dict:
+    """Mililitros a gramos, sólo con una densidad documentada (#414)."""
+    density = density_of(food)
+    grams = gramos_de_volumen(ml, density)
+    if grams is None:
+        return {
+            "hint": f'Fitit has no documented density for "{food.name}": it turns '
+            "millilitres into grams only for cooking oils. Give the grams or a measure"
+        }
+    return {
+        "grams": grams,
+        "quantity": Quantity(DECLARED, False),
+        "volume": VolumeOut(ml=ml, density_g_ml=density.g_ml, density_source=density.fuente),
+    }
+
+
 def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dict:
     """Los gramos de una línea. Sin medida, como la voz (`line_amount`). Con una
     de cocina, su tamaño estándar. Con una de casa, la tuya para este alimento;
@@ -1128,27 +1215,21 @@ def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dic
     tuya y marca la entrada como estimada. Sin ninguna, no se adivina. En
     mililitros, sólo con una densidad documentada (#414)."""
     if item.ml is not None:
-        density = density_of(food)
-        grams = gramos_de_volumen(item.ml, density)
-        if grams is None:
-            return {
-                "hint": f'Fitit has no documented density for "{food.name}": it turns '
-                "millilitres into grams only for cooking oils. Give the grams or a measure"
-            }
-        return {
-            "grams": grams,
-            "quantity": Quantity(DECLARED, False),
-            "volume": VolumeOut(
-                ml=item.ml, density_g_ml=density.g_ml, density_source=density.fuente
-            ),
-        }
+        return _volume_amount(item.ml, food)
     if item.measure is None:
         amount = line_amount(heard, food, user_id, habits.get(food.id))
         if item.grams is not None:
             amount.setdefault("quantity", Quantity(DECLARED, False))
+        if amount.get("grams") is None and item.pieces is not None:
+            # «Un yogur» sin peso por unidad: el pack dice cuántas trae (#413).
+            by_units = formats.by_units(food, item.pieces)
+            if by_units is not None:
+                return _from_package(by_units)
         return amount
     count = item.count or 1
     label = measure_label(item.measure)
+    if item.package_id is not None or formats.is_package_word(label):
+        return _package_amount(item, food, user_id, label, count)
     standard = standard_measure(label)
     if standard is not None:
         return {
@@ -1173,6 +1254,68 @@ def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dic
         "hint": f'no weight for one "{label}" of {food.name}: estimate the grams of one '
         "and pass them as measure_grams"
     }
+
+
+def _package_amount(item: ItemIn, food: Food, user_id: int, label: str, count: float) -> dict:
+    """«Medio bote», «una lata»: una fracción de un formato del alimento (#413).
+
+    Sin formatos, vale tu medida de ese nombre si la tienes (es tuya). Si no,
+    la línea queda pendiente: el envase de un producto no se estima, y la
+    estimación del chat (`measure_grams`) no se guarda como medida tuya, que
+    un formato comercial no es una medida de casa. El chat puede apuntarlo en
+    gramos estimados."""
+    got = formats.resolve(food, count, item.package_id)
+    if isinstance(got, formats.Pending) and got.reason == formats.NO_FORMAT:
+        portion = portion_for(food, user_id, label)
+        if portion is not None:
+            return {"grams": round(portion.grams * count, 2), "quantity": from_portion(portion)}
+    return _from_package(got)
+
+
+def _from_package(got) -> dict:
+    """Lo que devuelve `packages` como la cantidad de una línea, o su pendiente."""
+    if isinstance(got, formats.Pending):
+        return {"pending": got}
+    return {
+        "grams": got.grams,
+        "quantity": got.quantity,
+        "package": PackageUse(
+            format=PackageOut(**asdict(got.format)),
+            count=got.count,
+            grams_per_package=got.grams_per_package,
+            basis=got.basis,
+            by_units=got.by_units,
+        ),
+    }
+
+
+def _option_out(option) -> PackageOption:
+    return PackageOption(
+        **asdict(option.format),
+        grams_per_package=option.grams_per_package,
+        reason=option.reason,
+    )
+
+
+# Lo que se le dice al chat de una línea de envase pendiente. Nunca «estímalo»
+# como medida: o elige un formato, o da los gramos (con `estimated` si los estima).
+_PENDING_HINTS = {
+    formats.NO_FORMAT: "Fitit does not know the package of {food}: log it in grams "
+    "(estimated: true if you estimate them), or give its package with create_food or the app",
+    formats.UNKNOWN_FORMAT: "that package_id is not a package of {food}: pick one from packages",
+    formats.FORMATS_DIFFER: "{food} is sold in packages that weigh differently: ask which one "
+    "and log again with its package_id",
+    formats.UNKNOWN_BASIS: "the package of {food} has a net and a drained weight, and nobody "
+    "said which one its figures are per: log it in grams, or say it in the app",
+    formats.NO_DRAINED: "the figures of {food} are per drained product and its package has no "
+    "drained weight: log it in grams",
+    formats.VOLUME_ONLY: "the package of {food} is in millilitres and Fitit does not turn "
+    "volume into grams: log it in grams",
+    formats.UNKNOWN_NET: "Fitit does not know whether the package of {food} is grams or "
+    "millilitres: log it in grams",
+    formats.UNITS_DIFFER: "the packs of {food} have units of different weights: log it in "
+    "grams, or as a fraction of one package with its package_id",
+}
 
 
 def _pick(item: ItemIn, foods: list[Food], user_id: int, habits) -> tuple:
@@ -1401,6 +1544,13 @@ class NewFood(BaseModel):
     package_grams: float | None = Field(
         default=None, gt=0, le=openfoodfacts.PACKAGE_MAX_GRAMS
     )
+    # El resto del formato (#413): el peso escurrido de la etiqueta, cuántas
+    # unidades trae, y a qué peso van las cifras por 100 g ('net' o 'drained').
+    drained_grams: float | None = Field(
+        default=None, gt=0, le=openfoodfacts.PACKAGE_MAX_GRAMS
+    )
+    package_units: int | None = Field(default=None, ge=1, le=100)
+    package_basis: PackageBasis | None = None
     source: str | None = Field(default=None, min_length=1, max_length=300)
     # Qué clase de fuente es: la etiqueta, la web de la marca o la del súper.
     # Con código y ficha de OFF lo pone Fitit ('off').
@@ -1455,7 +1605,7 @@ async def create(
     async def work(operation: McpOperation) -> CreatedFood:
         figures = {k: getattr(new, k) for k in FIGURES}
         brand, source, reviewed = new.brand, new.source, new.user_confirmed
-        kind, package, per = new.source_kind, new.package_grams, new.per
+        kind, package, per = new.source_kind, _chat_package(new), new.per
         if code is not None:
             off = await _from_barcode(session, user_id, code, new)
             if off is not None:
@@ -1473,7 +1623,9 @@ async def create(
             brand=brand,
             barcode=code,
             portions=portions,
-            package_grams=package,
+            package_grams=package.net_quantity if package and package.net_unit == "g" else None,
+            packages=[package] if package else [],
+            package_basis=new.package_basis,
             manufacturer=new.manufacturer,
             retailer=new.retailer,
             variant=new.variant,
@@ -1504,6 +1656,8 @@ async def create(
             source=source,
             package_grams=food.package_grams,
             provenance=provenance_out(food),
+            packages=packages_out(food),
+            package_basis=food.package_basis,
         )
 
     try:
@@ -1639,8 +1793,50 @@ async def _from_barcode(session: AsyncSession, user_id: int, code: str, new: New
     # identificado. Pero no se rechaza el del chat como se rechazan sus cifras
     # —no hay nada que corregir, sólo un dato de sobra—, y cuando OFF no lo da
     # en gramos («1 L», nada) vale el que el chat dijo («una lata de 80 g»).
-    package = read.package_grams or new.package_grams
+    # El formato entero sale de la misma ficha (#413): neto, escurrido y unidades
+    # de su `quantity`, con fuente 'off'. Mezclar el neto de OFF con un escurrido
+    # que dijo el chat sería juntar dos envases que quizá no son el mismo.
+    if read.package_grams is not None:
+        package = _package_in(
+            net=read.package_grams,
+            drained=read.drained_grams,
+            units=read.package_units,
+            source="off",
+            confirmed=None,
+        )
+    else:
+        package = _chat_package(new)
     return figures, new.brand or read.brand, f"Open Food Facts, EAN {code}", True, package, read.per
+
+
+def _chat_package(new: NewFood) -> PackageIn | None:
+    """El formato que dijo el chat, con la fuente de sus cifras. Confirmado si el
+    usuario dio su «vale» a lo que el chat le enseñó."""
+    return _package_in(
+        net=new.package_grams,
+        drained=new.drained_grams,
+        units=new.package_units,
+        source=new.source_kind,
+        confirmed=True if new.user_confirmed else None,
+    )
+
+
+def _package_in(*, net, drained, units, source, confirmed) -> PackageIn | None:
+    if net is None and drained is None and units is None:
+        return None
+    try:
+        return PackageIn(
+            net_quantity=net,
+            net_unit="g" if net is not None else None,
+            drained_grams=drained,
+            units=units,
+            source=source,
+            confirmed=confirmed,
+        )
+    except ValidationError as exc:
+        raise McpRefused(
+            f"that package does not add up ({exc.errors()[0]['msg']}): check the label"
+        ) from None
 
 
 def _needs_figures(code: str | None) -> str:

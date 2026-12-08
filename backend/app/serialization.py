@@ -12,6 +12,7 @@ from .models import Food, LogEntry, visible_portions
 from .food_groups import familia
 from .food_provenance import Provenance, provenance_of
 from .nutrition import kcal_disagreement
+from .packages import formats_of
 from .product_identity import identity_of
 from .refuse import hueso_de
 from .schemas import (
@@ -19,6 +20,7 @@ from .schemas import (
     KcalMismatch,
     LogEntryOut,
     NutrientProvenance,
+    PackageOut,
     PortionOut,
     ProductIdentity,
 )
@@ -41,6 +43,9 @@ def to_food_out(food: Food, user_id: int) -> FoodOut:
         familia=familia(food.subgroup_code),
         barcode=food.barcode,
         portions=[PortionOut.model_validate(p) for p in visible_portions(food, user_id)],
+        package_grams=food.package_grams,
+        packages=packages_out(food),
+        package_basis=food.package_basis,
         is_mine=food.user_id == user_id,
         refuse_pct=hueso.refuse_pct if hueso else None,
         refuse_source=hueso.origen if hueso else None,
@@ -70,6 +75,9 @@ def mismatch_of(food: Food) -> KcalMismatch | None:
         food.kcal_100g, food.protein_100g, food.fat_100g, food.carbs_100g, food.fiber_100g
     )
     return KcalMismatch(declared=off_by[0], computed=off_by[1]) if off_by else None
+def packages_out(food: Food) -> list[PackageOut]:
+    """Los formatos (`packages.formats_of`), como los ven la app y el chat."""
+    return [PackageOut(**asdict(f)) for f in formats_of(food)]
 
 
 def identity_out(food: Food) -> ProductIdentity:

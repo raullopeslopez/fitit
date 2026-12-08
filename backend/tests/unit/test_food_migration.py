@@ -82,9 +82,19 @@ COLUMN_MIGRATIONS = (
     # Añade la trazabilidad de las cifras: `foods.nutrient_basis`, `verified_at`
     # y `verified_by`, y crea `food_changes`, el historial (#412).
     "b4d7e2a9c613_food_provenance_and_changes.py",
+    # Crea `food_packages` (los formatos comerciales) y añade
+    # `foods.package_basis` (#413, docs/formatos-comerciales.md).
+    "c2f5a8e1d374_food_packages.py",
 )
 
-FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries", "food_changes")
+FOOD_TABLES = (
+    "foods",
+    "food_aliases",
+    "portions",
+    "log_entries",
+    "food_changes",
+    "food_packages",
+)
 
 
 def _load_migration(filename):

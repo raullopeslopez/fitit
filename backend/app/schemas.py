@@ -448,6 +448,57 @@ class FoodChangeOut(BaseModel):
     source_note: str | None = None
     source_kind: str | None = None
     redone_entries: int | None = None
+# Formatos comerciales (#413, docs/formatos-comerciales.md). La fuente usa el
+# vocabulario de `foods.source_kind`; la base dice a qué peso van las cifras.
+PackageSource = Literal["off", "label", "brand", "supermarket"]
+PackageBasis = Literal["net", "drained"]
+PACKAGE_MAX = 25_000  # el tope de `openfoodfacts.PACKAGE_MAX_GRAMS`
+
+
+class PackageIn(BaseModel):
+    """Un formato con que se vende un alimento: «bote de 400 g, 240 g escurridos»,
+    «pack de 4», «lata de 330 ml». Todo opcional, pero dice algo: un formato sin
+    contenido, escurrido ni unidades no es un formato."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    label: str | None = Field(default=None, max_length=40)
+    net_quantity: float | None = Field(default=None, gt=0, le=PACKAGE_MAX)
+    # 'g' (masa) o 'ml' (volumen). Obligatoria con `net_quantity`.
+    net_unit: Literal["g", "ml"] | None = None
+    drained_grams: float | None = Field(default=None, gt=0, le=PACKAGE_MAX)
+    units: int | None = Field(default=None, ge=1, le=100)
+    source: PackageSource | None = None
+    confirmed: bool | None = None
+
+    @model_validator(mode="after")
+    def _says_something(self) -> "PackageIn":
+        if self.net_quantity is None and self.drained_grams is None and self.units is None:
+            raise ValueError("a package needs its net quantity, its drained weight or its units")
+        if (self.net_quantity is None) != (self.net_unit is None):
+            raise ValueError("net_quantity and net_unit go together")
+        if (
+            self.drained_grams is not None
+            and self.net_unit == "g"
+            and self.drained_grams > self.net_quantity
+        ):
+            raise ValueError("the drained weight cannot be above the net weight")
+        return self
+
+
+class PackageOut(BaseModel):
+    """Un formato como lo leen la app y el chat. `id` es `null` en el envase de
+    antes de #413 (sólo `package_grams`): un formato neto en gramos (`null` si es
+    del catálogo, que no dice si son g o ml) del que nadie dijo la fuente."""
+
+    id: int | None = None
+    label: str | None = None
+    net_quantity: float | None = None
+    net_unit: Literal["g", "ml"] | None = None
+    drained_grams: float | None = None
+    units: int | None = None
+    source: str | None = None
+    confirmed: bool | None = None
 
 
 class PortionIn(BaseModel):
@@ -536,6 +587,13 @@ class FoodIn(IdentityIn):
     # la compra hable en envases. `null` es «no se sabe»: se compra al peso.
     # El tope es el de `openfoodfacts.PACKAGE_MAX_GRAMS`.
     package_grams: float | None = Field(default=None, gt=0, le=25_000)
+    # Los formatos con que se vende (#413). Sin ellos, `package_grams` cuenta
+    # como un formato neto en gramos. Con ellos y sin `package_grams`, la compra
+    # toma el primero que esté en gramos.
+    packages: list[PackageIn] = Field(default_factory=list, max_length=8)
+    # A qué peso se refieren las cifras por 100 g: 'net' o 'drained'. `null` es
+    # que nadie lo ha dicho.
+    package_basis: PackageBasis | None = None
     # De dónde salen las cifras (2026-12-06). Desde la app sólo caben dos:
     # `off`, la ficha de Open Food Facts que trajo el escáner, y `label`, lo que
     # se revisó en «Revisa la lectura». `brand` y `supermarket` las trae un chat
@@ -580,6 +638,10 @@ class FoodPatch(IdentityIn):
     kcal_basis: KcalBasis | None = None
     # Si las cifras son por 100 g o por 100 ml (#412). `null`: nadie lo dijo.
     nutrient_basis: NutrientBasis | None = None
+    # Los formatos (#413): la lista entera sustituye a la que hubiera, como las
+    # raciones; omitida los deja, `[]` los quita (y con ellos `package_grams`).
+    packages: list[PackageIn] | None = Field(default=None, max_length=8)
+    package_basis: PackageBasis | None = None
 
 
 class BarcodeClash(BaseModel):
@@ -634,6 +696,11 @@ class FoodOut(BaseModel):
     # uno tecleado a mano.
     barcode: str | None = None
     portions: list[PortionOut] = Field(default_factory=list)
+    # El envase en gramos que usa la lista de la compra (`null`: al peso), los
+    # formatos con que se vende y a qué peso van las cifras (#413).
+    package_grams: float | None = None
+    packages: list[PackageOut] = Field(default_factory=list)
+    package_basis: PackageBasis | None = None
     # True when this row is yours to correct. The shared CIQUAL catalogue is
     # reference data: the screen offers "Corregir" only where it would work.
     is_mine: bool = False

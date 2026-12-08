@@ -34,7 +34,7 @@ from ..openfoodfacts import (
     read_product,
 )
 from ..food_provenance import proposal, record_change, snapshot, verify
-from ..models import Food, FoodChange, LogEntry, Portion, visible_foods
+from ..models import Food, FoodChange, FoodPackage, LogEntry, Portion, visible_foods
 from ..my_measures import reset_user_portion, set_user_portion
 from ..naming import fold_exercise_name as fold
 from ..nutrition import NUTRIENTS, grams_beyond_100, kcal_disagreement
@@ -49,6 +49,7 @@ from ..food_search import (  # noqa: F401
     _sin_repetidos,
     search_stmt,
 )
+from ..packages import SOURCES
 from ..product_identity import gtin_forms, same_identity
 from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado, referencia
@@ -67,6 +68,7 @@ from ..schemas import (
     UsualAmountOut,
     LabelReadOut,
     MyPortionIn,
+    PackageIn,
     PortionOut,
 )
 from ..serialization import provenance_out, to_food_out
@@ -203,6 +205,7 @@ async def add_food(
     source_kind: str | None = None,
     mcp_operation_id: int | None = None,
     reviewed: bool = False,
+    package_source: str | None = None,
 ) -> Food:
     """La única puerta para tus alimentos: el formulario de la app y un chat.
 
@@ -222,6 +225,15 @@ async def add_food(
     if payload.barcode:
         await _refuse_a_taken_barcode(session, user_id, payload.barcode)
     from_chat = mcp_operation_id is not None
+    # Los formatos (#413). Sólo `package_grams` es un formato neto en gramos, de
+    # la misma fuente que las cifras salvo que quien llama diga otra
+    # (`package_source`: el chat da el envase cuando OFF no lo trae en gramos).
+    packages = _package_rows(payload.packages) or _package_rows(
+        _net_grams(payload.package_grams, package_source or source_kind)
+    )
+    package_grams = (
+        payload.package_grams if payload.package_grams is not None else shopping_grams(packages)
+    )
     food = Food(
         user_id=user_id,
         name=payload.name,
@@ -240,8 +252,10 @@ async def add_food(
         fiber_100g=payload.fiber_100g,
         refuse_pct=payload.refuse_pct,
         kcal_basis=payload.kcal_basis,
-        package_grams=payload.package_grams,
+        package_grams=package_grams,
         nutrient_basis=payload.nutrient_basis,
+        package_basis=payload.package_basis,
+        packages=packages,
         needs_review=from_chat and not reviewed,
         **identity_columns(payload.manufacturer, payload.retailer, payload.variant, payload.state),
         source_note=source_note,
@@ -344,6 +358,26 @@ def _barcode_taken(clash: Food) -> HTTPException:
             message="ya tienes un alimento con ese código de barras",
             food=BarcodeClash(id=clash.id, name=clash.name, brand=clash.brand),
         ).model_dump(),
+    )
+
+
+def _net_grams(grams: float | None, source: str | None) -> list[PackageIn]:
+    """El envase de siempre (`package_grams`) como formato: neto, en gramos."""
+    if grams is None:
+        return []
+    return [PackageIn(net_quantity=grams, net_unit="g", source=source if source in SOURCES else None)]
+
+
+def _package_rows(packages: list[PackageIn]) -> list[FoodPackage]:
+    """Los formatos tal como se guardan. Compartido por el alta y la corrección."""
+    return [FoodPackage(**p.model_dump()) for p in packages]
+
+
+def shopping_grams(packages: list[FoodPackage]) -> float | None:
+    """El envase que cuenta la lista de la compra: el primer formato en gramos.
+    Un volumen no es masa, y sin ninguno se compra al peso."""
+    return next(
+        (p.net_quantity for p in packages if p.net_unit == "g" and p.net_quantity), None
     )
 
 
@@ -930,6 +964,21 @@ async def correct_food(
     return to_food_out(food, user_id).model_copy(update={"recomputed": recomputed})
 
 
+def _replace_lists(food: Food, fields: dict, payload: FoodPatch) -> None:
+    """Raciones y formatos: la lista entera sustituye a la anterior. Se puede
+    rehacer sin miedo porque el diario guarda los gramos ya resueltos y nunca
+    un puntero a una ración ni a un formato: nada de lo apuntado se mueve."""
+    if "portions" in fields:
+        fields.pop("portions")
+        food.portions.clear()
+        food.portions.extend(_portion_rows(payload.portions or [], food.id))
+    if "packages" in fields:
+        fields.pop("packages")
+        food.packages.clear()
+        food.packages.extend(_package_rows(payload.packages or []))
+        food.package_grams = shopping_grams(food.packages)
+
+
 async def fix_food(
     session: AsyncSession,
     user_id: int,
@@ -985,13 +1034,7 @@ async def fix_food(
                 session, user_id, new_barcode, except_food_id=food.id
             )
         food.barcode = new_barcode
-    if "portions" in fields:
-        fields.pop("portions")
-        # La lista entera sustituye a la anterior. Se puede rehacer sin miedo
-        # porque el diario guarda los gramos ya resueltos y nunca un puntero a
-        # la ración: nada de lo registrado apunta a estas filas.
-        food.portions.clear()
-        food.portions.extend(_portion_rows(payload.portions or [], food.id))
+    _replace_lists(food, fields, payload)
     _olvidar_la_fuente_si_cambian_las_cifras(food, fields)
     for field, value in fields.items():
         setattr(food, field, value)

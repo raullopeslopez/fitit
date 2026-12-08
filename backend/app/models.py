@@ -16,6 +16,7 @@ from sqlalchemy import (
     false,
     func,
     or_,
+    event,
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -286,6 +287,12 @@ class Food(Base):
     # (el producto con su hueso) o 'unknown'. NULL es que nadie lo ha dicho, y
     # entonces se supone (`refuse.hueso_de`) — y la suposición no se guarda.
     kcal_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # A qué parte del envase se refieren las cifras por 100 g (#413): 'net' (el
+    # contenido tal cual, con su líquido) o 'drained' (el producto escurrido).
+    # NULL es que nadie lo ha dicho, y entonces un formato con peso escurrido no
+    # se usa para pasar «medio bote» a gramos: neto y escurrido no se mezclan
+    # (`app/packages.py`). No es procedencia de nutrientes: dice de qué peso son.
+    package_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # La clasificación de CIQUAL, en códigos. `0201` es verdura, `0203`
     # legumbre, `0202` tubérculo — el mapa a familias vive en
     # `app/food_groups.py`. Nullable porque hay 45 filas de CIQUAL sin grupo y
@@ -352,6 +359,61 @@ class Food(Base):
     portions: Mapped[list["Portion"]] = relationship(
         back_populates="food", cascade="all, delete-orphan", order_by="Portion.id"
     )
+    # Los formatos con que se vende (#413). `selectin`: los lee toda respuesta
+    # que describe un alimento (`FoodOut`, el chat), y así ninguna consulta tiene
+    # que acordarse de pedirlos.
+    packages: Mapped[list["FoodPackage"]] = relationship(
+        back_populates="food",
+        cascade="all, delete-orphan",
+        order_by="FoodPackage.id",
+        lazy="selectin",
+    )
+
+
+@event.listens_for(Food, "init")
+def _food_starts_without_packages(target, args, kwargs):
+    # Un alimento recién creado no tiene formatos hasta que alguien los da: así
+    # leerlos no va a la base (en async, una carga perezosa revienta).
+    kwargs.setdefault("packages", [])
+
+
+class FoodPackage(Base):
+    """Un formato comercial de un alimento: cómo se vende (#413).
+
+    «Garbanzos cocidos, bote de 400 g, 240 g escurridos»; «yogur, pack de 4 ×
+    125 g»; «refresco, lata de 330 ml». Es del alimento, como sus cifras: lo
+    escriben las mismas puertas (`POST`/`PATCH /foods`, `create_food`), y el del
+    catálogo sólo los imports. Tus medidas de casa no son esto: van en
+    `portions` con tu `user_id`.
+
+    Todo nulo a propósito: NULL es «nadie lo ha dicho», y una regla que necesita
+    el dato y no lo tiene deja la línea pendiente en vez de suponerlo
+    (`app/packages.py`, docs/formatos-comerciales.md).
+    """
+
+    __tablename__ = "food_packages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    food_id: Mapped[int] = mapped_column(ForeignKey("foods.id", ondelete="CASCADE"), index=True)
+    # Cómo se llama el envase, si alguien lo dijo: «bote», «lata», «pack 4».
+    label: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # El contenido neto y en qué: 'g' (masa) o 'ml' (volumen). Un volumen no se
+    # pasa a gramos: haría falta una densidad que nadie ha dado.
+    net_quantity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    net_unit: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    # El peso escurrido de la etiqueta, en gramos. Sólo vale si las cifras del
+    # alimento son del producto escurrido (`foods.package_basis = 'drained'`).
+    drained_grams: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Cuántas unidades trae (4 yogures). NULL: no se sabe, o no va por unidades.
+    units: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # De dónde salió: el vocabulario de `foods.source_kind` ('off', 'label',
+    # 'brand', 'supermarket'). NULL: nadie lo dijo.
+    source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Lo confirmaste tú. NULL: no se sabe. Con fuente o confirmado, lo que se
+    # apunte con él es una cantidad cierta; sin ninguna de las dos, no se sabe.
+    confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+    food: Mapped["Food"] = relationship(back_populates="packages")
 
 
 def visible_foods(user_id: int):
