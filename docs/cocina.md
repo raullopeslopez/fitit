@@ -29,6 +29,12 @@ Density Database v2.0 (2012), aceite de oliva a 20 °C; los de semillas dan
 0,91–0,92. 10 ml → 9,1 g. Cualquier otro volumen vuelve pidiendo gramos (MCP
 `needs_amount`, REST 422): no se toma como agua.
 
+**Las medidas de cocina también (decidido por el usuario el 2026-12-08).** Una
+cucharada (15 ml), cucharadita, vaso o taza de un alimento con densidad pesa sus ml
+por ella: una cucharada de aceite, 13,65 g. Sin densidad, la tabla de siempre (15 g).
+Misma cuenta (`nutrition.gramos_de_medida`) en REST, voz, MCP y el borrador de un
+plato desde receta; lo ya apuntado no cambia (docs/medidas-caseras.md §2).
+
 La entrada guarda los ml (`log_entries.volume_ml`) junto a los gramos, y la cantidad
 es `declared` (#411): la dijiste tú. Repesarla en gramos olvida los ml, como «2 cdas».
 
@@ -85,8 +91,11 @@ columnas de #414.
 
 ## Abierto
 
-- Una **cucharada de aceite** sigue pesando 15 g (`MEDIDAS`, decisión anterior);
-  con la densidad serían 13,65 g. Cambiarlo es rediscutir docs/medidas-caseras.md.
+- ~~Una cucharada de aceite pesa 15 g~~: resuelto el 2026-12-08, pesa 13,65 g.
+  Queda la hoja del alimento de la app: su «≈ 30 g» bajo el selector sale de la
+  copia `MEASURES` de `food.js`, sin densidad, así que con aceite anuncia ≈ 30 g y
+  se guardan 27,3 g. El parser de recetas sigue tomando 1 ml = 1 g en «10 ml de
+  aceite» (sólo las medidas de cocina se repesan en el borrador).
 - «Comer fuera» por Gemini puede añadir aceite a un frito; el prompt no lo
   distingue y no se ha tocado.
 - Qué grasa fue para qué línea se dice en la respuesta, pero no se guarda: la

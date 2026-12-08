@@ -28,8 +28,8 @@ from .models import Food, Portion, visible_portions
 from .naming import fold_exercise_name
 from .quantity import mark_portion_declared, mark_portion_estimated
 
-# Las medidas de cocina tienen tamaño estándar (`nutrition.MEDIDAS`), igual para
-# todo alimento; el resto («plato», «cuenco», «cucharón») es tuyo y de cada uno.
+# Las medidas de cocina tienen tamaño estándar (`nutrition.MEDIDAS`, en ml; con
+# densidad documentada pesan por ella, `gramos_de_medida`); el resto («plato», «cuenco», «cucharón») es tuyo y de cada uno.
 STANDARD_MEASURES = {
     "cucharada": "cda",
     "cucharadas": "cda",

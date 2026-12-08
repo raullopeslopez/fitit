@@ -1233,7 +1233,7 @@ def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dic
     standard = standard_measure(label)
     if standard is not None:
         return {
-            "grams": gramos_de_medida(standard, count),
+            "grams": gramos_de_medida(standard, count, density_of(food)),
             "measure": standard,
             "measure_count": count,
             "quantity": Quantity(STANDARD, False),

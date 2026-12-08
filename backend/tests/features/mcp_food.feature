@@ -480,9 +480,16 @@ Feature: Food from any AI chat (MCP)
 
   Scenario: A kitchen measure is weighed by its standard size
     Given writing is granted to client "claude"
+    And a food "Harina de trigo" with 350 kcal per 100 g
+    When the chat logs 2 "cucharada" of "Harina de trigo"
+    Then the last entry is 30 g of "Harina de trigo", not estimated
+
+  # Decidido el 2026-12-08: con densidad documentada, 15 ml × 0,91 g/ml.
+  Scenario: A kitchen measure of oil is weighed by the oil's density
+    Given writing is granted to client "claude"
     And a food "Aceite de oliva" with 900 kcal per 100 g
     When the chat logs 2 "cucharada" of "Aceite de oliva"
-    Then the last entry is 30 g of "Aceite de oliva", not estimated
+    Then the last entry is 27.3 g of "Aceite de oliva", not estimated
 
   Scenario: The first plate is estimated and kept as my measure
     Given writing is granted to client "claude"
@@ -664,7 +671,7 @@ Feature: Food from any AI chat (MCP)
       | food            | grams | source    | estimated |
       | Pan             | 300   | declared  | false     |
       | Pan             | 80    | estimated | true      |
-      | Aceite de oliva | 30    | standard  | false     |
+      | Aceite de oliva | 27.3  | standard  | false     |
       | Lentejas        | 300   | portion   | true      |
 
   Scenario: Reusing a measure the chat estimated keeps it an estimate, in preview and log

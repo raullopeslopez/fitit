@@ -735,11 +735,12 @@ def reparto_macros(*, kcal: float | None, kg: float | None) -> dict[str, int] | 
 
 # --- Medidas caseras (docs/medidas-caseras.md) ---------------------------------
 #
-# Gramos de cada medida, **iguales para todo alimento**. Una cucharada es
-# volumen y lo que pesa depende de la densidad (aceite 13,5 g, harina 8 g), así
-# que esto es aproximado a sabiendas: se eligió sencillo, y el diario guarda la
-# medida junto a los gramos para que se vea que no salió de una báscula.
-# Ésta es la única copia: el parser de recetas y la API leen de aquí.
+# Mililitros de cada medida. Una cucharada es volumen: con la densidad
+# documentada del alimento (`cooking.density_of`, hoy los aceites) pesa sus ml
+# por ella —una de aceite, 13,65 g—; sin densidad, los ml se toman como gramos,
+# aproximado a sabiendas (decidido el 2026-12-08, docs/medidas-caseras.md §2).
+# El diario guarda la medida junto a los gramos para que se vea que no salió de
+# una báscula. Ésta es la única copia: el parser de recetas y la API leen de aquí.
 MEDIDAS = {"cdta": 5.0, "cda": 15.0, "taza": 240.0, "vaso": 200.0}
 
 # En una receta, por encima de esto la cuchara deja de ayudar: nadie echa
@@ -749,8 +750,11 @@ MEDIDA_RECETA_MAX_G = 60.0
 MEDIDA_CDTA_HASTA_G = 10.0
 
 
-def gramos_de_medida(measure: str, count: float) -> float:
-    return round(MEDIDAS[measure] * count, 2)
+def gramos_de_medida(measure: str, count: float, densidad: "Densidad | None" = None) -> float:
+    """Los gramos de `count` medidas: sus ml por la densidad documentada, si el
+    alimento la tiene; si no, los ml como gramos (la tabla de siempre)."""
+    g_ml = densidad.g_ml if densidad is not None else 1.0
+    return round(MEDIDAS[measure] * g_ml * count, 2)
 
 
 @dataclass(frozen=True)
@@ -782,8 +786,8 @@ def medida_casera(grams: float | None) -> MedidaCasera | None:
 #
 # Un volumen sólo pasa a gramos con una densidad que tenga fuente. Sin ella no se
 # toma como agua (1 g/ml): no se sabe, y `gramos_de_volumen` devuelve `None`. Las
-# medidas de cocina (`MEDIDAS`) son otra decisión, anterior: pesan lo mismo para
-# todo alimento, también una cucharada de aceite.
+# medidas de cocina (`MEDIDAS`) usan la misma densidad cuando la hay
+# (`gramos_de_medida`); sin ella, siguen pesando sus ml como gramos.
 
 
 @dataclass(frozen=True)

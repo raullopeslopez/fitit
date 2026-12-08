@@ -10,10 +10,12 @@ si fuese agua (1 ml ≈ 1 g): para caldo, leche, vino o nata el error es de unos
 pocos por ciento; para aceite (~0,92 g/ml) o miel (~1,4 g/ml) es mayor, y aun
 así la cifra está a la vista y se corrige a mano en el borrador del plato.
 
-Cucharadita, cucharada, taza y vaso pesan lo que dice la tabla de medidas
-caseras (`nutrition.MEDIDAS`), igual para todo alimento: es aproximado a
-sabiendas (docs/medidas-caseras.md). Dientes, pizcas o puñados no tienen un
-peso que no dependa de qué se mida con ellos, y se quedan sin gramos.
+Cucharadita, cucharada, taza y vaso pesan sus ml de la tabla de medidas
+caseras (`nutrition.MEDIDAS`) como gramos: aquí aún no se sabe qué alimento es.
+Cuando la línea casa con uno de densidad documentada (aceite), el borrador la
+repesa con ella (`dish_draft`, docs/medidas-caseras.md). Dientes, pizcas o
+puñados no tienen un peso que no dependa de qué se mida con ellos, y se quedan
+sin gramos.
 
 Función pura: sin base de datos y sin red.
 """
@@ -50,6 +52,9 @@ GRAMS_PER_UNIT = {
     "taza": MEDIDAS["taza"],
     "vaso": MEDIDAS["vaso"],
 }
+
+# La clave de `nutrition.MEDIDAS` de cada medida casera del parser.
+MEASURE_OF_UNIT = {"cucharadita": "cdta", "cucharada": "cda", "taza": "taza", "vaso": "vaso"}
 
 # Cómo se escribe cada unidad → su forma canónica. Las claves van plegadas
 # (sin tildes, en minúscula), igual que la palabra con la que se comparan.

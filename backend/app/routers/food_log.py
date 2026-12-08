@@ -404,7 +404,9 @@ async def log_batch(
     entries = [
         new_entry(
             foods[item.food_id],
-            gramos_de_medida(item.measure, item.quantity) if item.measure else item.grams,
+            gramos_de_medida(item.measure, item.quantity, density_of(foods[item.food_id]))
+            if item.measure
+            else item.grams,
             user_id=user_id,
             moment=moment,
             meal_slot=payload.meal_slot,
@@ -523,8 +525,8 @@ def _resolve_grams(payload: LogEntryIn, food: Food, user_id: int) -> float:
             raise HTTPException(status_code=404, detail="portion not found for this food")
         return round(portion.grams * payload.quantity, 2)
     if payload.measure is not None:
-        # «2 cdas»: lo que pesan según la tabla, igual para todo alimento.
-        return gramos_de_medida(payload.measure, payload.quantity)
+        # «2 cdas»: sus ml, por la densidad del alimento si la tiene (aceite).
+        return gramos_de_medida(payload.measure, payload.quantity, density_of(food))
     if payload.ml is not None:
         # Sólo con una densidad documentada (#414): sin ella no es agua.
         grams = gramos_de_volumen(payload.ml, density_of(food))
