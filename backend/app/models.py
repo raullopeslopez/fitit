@@ -326,6 +326,20 @@ class Food(Base):
     retailer_folded: Mapped[str | None] = mapped_column(String(60), nullable=True)
     variant: Mapped[str | None] = mapped_column(String(120), nullable=True)
     state: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    # La trazabilidad de las cifras (docs/trazabilidad-catalogo.md, #412). Todo
+    # nulo a propósito, y nada lo rellena a toro pasado: una fila de antes se lee
+    # como «no se sabe», nunca como verificada.
+    # - `nutrient_basis`: '100g' | '100ml'. Las columnas se llaman `_100g`, pero
+    #   en una bebida de Open Food Facts las cifras son por 100 ml. NULL: nadie
+    #   lo dijo (CIQUAL es siempre por 100 g, y eso se dice al leer).
+    # - `verified_at`: cuándo alguien dio las cifras por buenas — tú en un
+    #   formulario, tu «vale» en el chat, «Confirmar» o una corrección — o Fitit
+    #   las leyó de Open Food Facts por el código de barras.
+    # - `verified_by`: 'user' (una persona) | 'barcode' (identificado por su
+    #   código, sin que nadie las mirara).
+    nutrient_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verified_by: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # La llamada MCP que lo dio de alta: qué chat fue.
     mcp_operation_id: Mapped[int | None] = mapped_column(
         ForeignKey("mcp_operations.id", ondelete="SET NULL"), nullable=True
@@ -350,6 +364,36 @@ def visible_foods(user_id: int):
     no enseñaba.
     """
     return (Food.archived.is_(False)) & (or_(Food.user_id.is_(None), Food.user_id == user_id))
+
+
+class FoodChange(Base):
+    """Un cambio en un alimento tuyo: cuándo, por dónde, qué y con qué fuente (#412).
+
+    Lo escriben las tres puertas que cambian un alimento —darlo de alta
+    (`add_food`), corregirlo (`fix_food`) y confirmarlo— y nada más; nunca se
+    reescribe ni se borra a mano. `changes` es un objeto JSON `{campo: [antes,
+    después]}` con sólo lo que cambió; al dar de alta, `antes` es `null`.
+    `channel`: 'app' o 'chat' (y entonces `mcp_operation_id` dice qué llamada).
+    `source_note`/`source_kind`: la fuente de las cifras tal como quedó.
+    `redone_entries`: cuántas entradas rehízo una corrección de un provisional.
+    El catálogo compartido no tiene historial: lo escriben los imports.
+    """
+
+    __tablename__ = "food_changes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    food_id: Mapped[int] = mapped_column(ForeignKey("foods.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    action: Mapped[str] = mapped_column(String(12))
+    channel: Mapped[str] = mapped_column(String(8))
+    mcp_operation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mcp_operations.id", ondelete="SET NULL"), nullable=True
+    )
+    changes: Mapped[str] = mapped_column(Text)
+    source_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    source_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    redone_entries: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class FoodAlias(Base):

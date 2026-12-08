@@ -10,9 +10,18 @@ from datetime import UTC
 
 from .models import Food, LogEntry, visible_portions
 from .food_groups import familia
+from .food_provenance import Provenance, provenance_of
+from .nutrition import kcal_disagreement
 from .product_identity import identity_of
 from .refuse import hueso_de
-from .schemas import FoodOut, LogEntryOut, PortionOut, ProductIdentity
+from .schemas import (
+    FoodOut,
+    KcalMismatch,
+    LogEntryOut,
+    NutrientProvenance,
+    PortionOut,
+    ProductIdentity,
+)
 
 
 def to_food_out(food: Food, user_id: int) -> FoodOut:
@@ -40,7 +49,27 @@ def to_food_out(food: Food, user_id: int) -> FoodOut:
         source_note=food.source_note,
         source_kind=food.source_kind,
         identity=identity_out(food),
+        provenance=provenance_out(food),
+        mismatch=mismatch_of(food),
     )
+
+
+def provenance_out(food_or_provenance: Food | Provenance) -> NutrientProvenance:
+    """De dónde salen las cifras (`food_provenance.provenance_of`), como la ven
+    la app y el chat: la misma para los dos."""
+    prov = (
+        food_or_provenance
+        if isinstance(food_or_provenance, Provenance)
+        else provenance_of(food_or_provenance)
+    )
+    return NutrientProvenance(**asdict(prov))
+
+
+def mismatch_of(food: Food) -> KcalMismatch | None:
+    off_by = kcal_disagreement(
+        food.kcal_100g, food.protein_100g, food.fat_100g, food.carbs_100g, food.fiber_100g
+    )
+    return KcalMismatch(declared=off_by[0], computed=off_by[1]) if off_by else None
 
 
 def identity_out(food: Food) -> ProductIdentity:

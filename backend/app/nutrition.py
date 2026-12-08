@@ -326,6 +326,41 @@ def kcal_disagreement(
     return (kcal, round(computed, 1))
 
 
+# Lo que cabe en 100 g, con el redondeo de una etiqueta: cada cifra se imprime
+# redondeada a la décima o al gramo, y cuatro redondeos al alza suman casi 2 g.
+_MAX_GRAMS_IN_100G = 102.0
+
+
+def grams_beyond_100(
+    protein: float | None = None,
+    fat: float | None = None,
+    carbs: float | None = None,
+    fiber: float | None = None,
+    *,
+    carb_convention: str = "available",
+    basis: str | None = None,
+) -> float | None:
+    """Cuántos gramos dicen las cifras que hay en 100 g, si no caben; `None` si caben.
+
+    Es la otra comprobación de coherencia (#412), junto a `kcal_disagreement`:
+    aquella es una sospecha (un poliol, un redondeo raro) y ésta es imposible.
+    Proteína, grasa, hidratos y fibra son partes del mismo peso: no pueden
+    sumar más que el peso. Un desconocido no suma —no es cero, pero tampoco
+    puede hacer imposible lo que se sabe—. En `by_difference` la fibra ya está
+    dentro de los hidratos y no se cuenta dos veces. Por 100 ml no se decide:
+    un sirope pesa más que su volumen.
+    """
+    if basis == "100ml":
+        return None
+    parts = [protein, fat, carbs]
+    if carb_convention != "by_difference":
+        parts.append(fiber)
+    total = sum(v for v in parts if v is not None)
+    if total <= _MAX_GRAMS_IN_100G:
+        return None
+    return round(total, 1)
+
+
 # --- El ajuste de gramos ------------------------------------------------------
 #
 # Paso 3 del generador (§39 del brainstorming): **el ajuste vive en el día, no

@@ -83,7 +83,9 @@ la misma al buscar.
 `PATCH /foods/{id}` (`FoodIn`/`FoodPatch`, vía `IdentityIn`) y, desde el chat,
 `create_food` (`variant`, `state`, `retailer`, `manufacturer`), que pasa por la misma
 `add_food`. Ninguna migración ni import rellena nada a toro pasado. `correct_food` del chat
-todavía no los acepta (queda para #412).
+los acepta desde #412, por `fix_food` como `PATCH /foods/{id}`, y una corrección que
+dejara el alimento con la misma identidad que otro tuyo se rechaza
+(`docs/trazabilidad-catalogo.md`).
 
 ## 3. El código de barras
 
@@ -164,8 +166,8 @@ cualquier relleno, se rechaza en la app (409) y en el chat.
 
 - ¿Un mismo producto con varios EAN (pack de 4 y de 8)? Hoy son dos alimentos; #413 decide
   si se promueve `barcode` a tabla.
-- `correct_food` (chat) y la hoja de «Corregir» (app) aún no escriben los campos de
-  identidad; `PATCH /foods/{id}` sí.
+- La hoja de «Corregir» (app) aún no escribe los campos de identidad;
+  `PATCH /foods/{id}` y `correct_food` (chat, desde #412) sí.
 - El import de Open Food Facts no rellena `retailer` ni `variant` (OFF trae `stores`, pero
   lo rellena cualquiera: dato interpretado, no identificado).
 - No se valida el dígito de control del EAN: un código mal tecleado se guarda tal cual.
