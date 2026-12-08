@@ -34,6 +34,7 @@ from ..openfoodfacts import (
 )
 from ..models import Food, FoodAlias, LogEntry, Portion, visible_foods, visible_portions
 from ..naming import fold_exercise_name as fold
+from ..quantity import mark_portion_declared
 from ..nutrition import NUTRIENTS, kcal_disagreement
 from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado, referencia
@@ -900,6 +901,9 @@ async def add_my_portion(
         session.add(mine)
     else:
         mine.grams = payload.grams
+    # Un peso que confirmas tú: lo que el chat estimó con esa etiqueta deja de
+    # ser estimación desde aquí (#411). Lo ya apuntado no cambia.
+    mark_portion_declared(mine)
     await session.commit()
     return PortionOut.model_validate(mine)
 

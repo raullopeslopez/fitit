@@ -6,6 +6,7 @@ contra la misma base, para que lo que lee el chat sea lo que escribió la app.
 """
 
 import asyncio
+import re
 import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -30,6 +31,7 @@ from app.models import (
     McpGrant,
     Plan,
     PlanEntry,
+    Portion,
     User,
 )
 from app.naming import fold_exercise_name
@@ -1569,7 +1571,9 @@ def when_log_measure(chat, count, measure, name):
 @when(P('the chat logs {count:g} "{measure:Q}" of "{name:Q}", estimating {each:g} g each'))
 def when_log_measure_estimating(chat, count, measure, name, each):
     chat.log([_measure_item(name, count, measure, each)])
-    chat.content()
+    logged = chat.content()["logged"]
+    if logged:
+        chat.entry_id = logged[0]["id"]
 
 
 @when(P('the chat previews {count:g} "{measure:Q}" of "{name:Q}", estimating {each:g} g each'))
@@ -2311,3 +2315,166 @@ def then_barcode_clash(chat, name):
 @then(P('in the app "{name:Q}" has no barcode'))
 def then_app_no_barcode(chat, name):
     assert _app_food(chat, name)["barcode"] is None
+
+
+# --- Where an amount comes from (#411) ------------------------------------------------
+
+_ROW = re.compile(
+    r'^(?:(?P<estimated>an estimated )?(?P<grams>[\d.]+) g of "(?P<name>[^"]+)"'
+    r'|(?P<count>[\d.]+) "(?P<measure>[^"]+)" of "(?P<mname>[^"]+)"(?:, (?P<each>[\d.]+) g each)?)$'
+)
+
+
+def _item_from(text):
+    m = _ROW.match(text.strip())
+    assert m, text
+    if m["grams"]:
+        item = {"name": m["name"], "grams": float(m["grams"])}
+        if m["estimated"]:
+            item["estimated"] = True
+        return item
+    each = float(m["each"]) if m["each"] else None
+    return _measure_item(m["mname"], float(m["count"]), m["measure"], each)
+
+
+def _table(datatable):
+    return [[cell.strip() for cell in row] for row in datatable[1:]]
+
+
+@when("the chat logs these in one call:")
+def when_log_table(chat, datatable):
+    chat.log([_item_from(row[0]) for row in _table(datatable)])
+    chat.content()
+
+
+def _bool(text):
+    return {"true": True, "false": False, "null": None}[text]
+
+
+@then("reading today, the entries' amounts come from:")
+def then_read_sources(chat, datatable):
+    expected = [(r[0], float(r[1]), r[2], _bool(r[3])) for r in _table(datatable)]
+    chat.call("get_day")
+    entries = chat.content()["entries"]
+    got = [
+        (e["food"], e["grams"], e["quantity_source"], e["quantity_estimated"]) for e in entries
+    ]
+    assert sorted(got, key=str) == sorted(expected, key=str)
+    # `estimated` de siempre dice lo mismo, para quien no lee los campos nuevos.
+    for e in entries:
+        assert e["estimated"] is (e["quantity_estimated"] is True)
+
+
+@when(P('the chat previews {count:g} "{measure:Q}" of "{name:Q}"'))
+def when_preview_measure_plain(chat, count, measure, name):
+    chat.call("preview_food", items=[_measure_item(name, count, measure)])
+
+
+@then(P('the preview line for "{name:Q}" is {grams:g} g from my measure, estimated'))
+def then_preview_from_measure(chat, name, grams):
+    (line,) = chat.content()["lines"]
+    assert (line["food"], line["grams"]) == (name, grams)
+    assert (line["estimated"], line["quantity_source"], line["quantity_estimated"]) == (
+        True,
+        "portion",
+        True,
+    )
+    # Nada que guardar: la medida ya era tuya.
+    assert line["kept_measure"] is None
+
+
+@then(P("there is {n:d} entry in the diary"))
+def then_n_entries(chat, n):
+    assert len(chat.entries()) == n
+
+
+_CERTAINTY = {"estimated": True, "not estimated": False, "of unknown certainty": None}
+_FROM = {"my measure": "portion", "my usual amount": "usual"}
+
+
+@then(P('the last entry is {grams:g} g of "{name:Q}" from {origin}, {certainty}'))
+def then_last_from(chat, grams, name, origin, certainty):
+    entry = _last_entry(chat)
+    expected = _CERTAINTY[certainty]
+    assert (entry.food_name_snapshot, entry.grams) == (name, grams)
+    assert (entry.quantity_source, entry.quantity_estimated) == (_FROM[origin], expected)
+    assert (entry.entry_source == "estimated") is (expected is True)
+
+
+@then("reading today, the last entry says it is estimated")
+def then_read_last_estimated(chat):
+    chat.call("get_day")
+    last = max(chat.content()["entries"], key=lambda e: e["id"])
+    assert (last["estimated"], last["quantity_estimated"]) == (True, True)
+
+
+@then(P('the found "{name:Q}" has my measure "{label:Q}" of {grams:g} g, estimated'))
+def then_found_measure_estimated(chat, name, label, grams):
+    (food,) = [f for f in chat.content()["foods"] if f["name"] == name]
+    (portion,) = [p for p in food["portions"] if p["label"] == label]
+    assert (portion["grams"], portion["estimated"]) == (grams, True)
+
+
+@then("that entry's amount was declared")
+def then_entry_declared(chat):
+    (entry,) = chat.entries()
+    assert (entry.quantity_source, entry.quantity_estimated) == ("declared", False)
+    read = chat.content()["entry"]
+    assert (read["quantity_source"], read["quantity_estimated"]) == ("declared", False)
+
+
+@then("the first entry is still estimated")
+def then_first_still_estimated(chat):
+    first = min(chat.entries(), key=lambda e: e.id)
+    assert (first.entry_source, first.quantity_estimated) == ("estimated", True)
+
+
+def _my_portion_id(chat, name, label):
+    resp = chat.web.get(f"/api/foods/{chat.foods[name]['id']}")
+    assert resp.status_code == 200, resp.text
+    (portion,) = [p for p in resp.json()["portions"] if p["label"] == label]
+    return portion["id"]
+
+
+@when(P('I log {count:g} of my portion "{label:Q}" of "{name:Q}" in the app'))
+def when_log_portion_in_app(chat, count, label, name):
+    resp = chat.web.post(
+        "/api/food-log",
+        json={
+            "food_id": chat.foods[name]["id"],
+            "portion_id": _my_portion_id(chat, name, label),
+            "quantity": count,
+            "logged_at": now_iso(),
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    chat.result = {"app": resp.json()}
+
+
+@then(P("the app says that entry is {grams:g} g from my measure, estimated"))
+def then_app_entry_estimated(chat, grams):
+    out = chat.result["app"]
+    assert out["grams"] == grams
+    # La app ya pinta «~300 g · estimado» con `entry_source`.
+    assert out["entry_source"] == "estimated"
+    assert (out["quantity_source"], out["quantity_estimated"]) == ("portion", True)
+
+
+@given(
+    P('"{name:Q}" has my portion "{label:Q}" of {grams:g} g from before anyone recorded its origin')
+)
+def given_legacy_portion(chat, name, label, grams):
+    async def add(session):
+        session.add(
+            Portion(food_id=chat.foods[name]["id"], label=label, grams=grams, user_id=chat.user_id)
+        )
+
+    chat.db(add)
+
+
+@then("that entry has no kcal on record, not zero")
+def then_entry_no_kcal(chat):
+    entry = _last_entry(chat)
+    assert entry.kcal is None
+    (logged,) = chat.content()["logged"]
+    assert logged["kcal"] is None

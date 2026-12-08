@@ -32,6 +32,7 @@ from app.ingredient_line import GRAMS_PER_UNIT
 from app.ingredient_match import food_words, match_ingredient
 from app.models import Food, visible_portions
 from app.nutrition import MEDIDAS, gramos_de_medida
+from app.quantity import DECLARED, ESTIMATED, STANDARD, USUAL, Quantity, from_portion
 
 MAX_CANDIDATES = 3
 # Las marcas del catálogo de tu súper (scripts/import_off.py).
@@ -59,6 +60,9 @@ class Habit:
     grams: float
     measure: str | None = None
     measure_count: float | None = None
+    # Si esa cantidad es una estimación (#411): True si todas las veces lo fue,
+    # False si alguna la dijiste tú, `None` si no se sabe.
+    estimated: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +75,8 @@ class VoiceLine:
     measure: str | None = None
     measure_count: float | None = None
     estimated: bool = False
+    # De dónde sale la cantidad (#411, `app/quantity.py`).
+    quantity: Quantity | None = None
     # «¿Cuánto pesa 1 huevo?»: {"name", "label", "count", "suggested_grams"}.
     unit_question: dict | None = None
 
@@ -157,13 +163,19 @@ def line_amount(heard: Heard, food: Food | None, user_id: int, habit: Habit | No
                 "grams": gramos_de_medida(unit, quantity),
                 "measure": unit,
                 "measure_count": quantity,
+                "quantity": Quantity(STANDARD, False),
             }
         if unit in GRAMS_PER_UNIT:
-            return {"grams": round(quantity * GRAMS_PER_UNIT[unit], 2)}
+            return {
+                "grams": round(quantity * GRAMS_PER_UNIT[unit], 2),
+                "quantity": Quantity(DECLARED, False),
+            }
         # Con cantidad y sin unidad de peso, son piezas: «dos huevos», «un plátano».
         portion = _unit_portion(food, user_id) if food else None
         if portion is not None:
-            return {"grams": round(portion.grams * quantity, 2)}
+            return _estimate_if(
+                {"grams": round(portion.grams * quantity, 2)}, from_portion(portion)
+            )
         return {
             "unit_question": {
                 # Lo dicho, para preguntar «¿Cuánto pesa 1 huevo?».
@@ -175,14 +187,31 @@ def line_amount(heard: Heard, food: Food | None, user_id: int, habit: Habit | No
         }
 
     if habit is not None:
-        return {
-            "grams": habit.grams,
-            "measure": habit.measure,
-            "measure_count": habit.measure_count,
-        }
+        # Tu cantidad de siempre, pero una que nunca nadie dijo sigue siendo
+        # estimación: repetirla no la hace cierta (#411).
+        return _estimate_if(
+            {
+                "grams": habit.grams,
+                "measure": habit.measure,
+                "measure_count": habit.measure_count,
+            },
+            Quantity(USUAL, habit.estimated),
+        )
     if heard.portion_grams is not None:
-        return {"grams": heard.portion_grams, "estimated": True}
+        return {
+            "grams": heard.portion_grams,
+            "estimated": True,
+            "quantity": Quantity(ESTIMATED, True),
+        }
     return {}
+
+
+def _estimate_if(amount: dict, quantity: Quantity) -> dict:
+    """La cantidad con su procedencia, marcada `estimated` si lo es."""
+    amount["quantity"] = quantity
+    if quantity.estimated:
+        amount["estimated"] = True
+    return amount
 
 
 def _unit_portion(food: Food, user_id: int):

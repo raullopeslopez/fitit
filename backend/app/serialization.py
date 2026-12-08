@@ -63,5 +63,7 @@ def to_entry_out(entry: LogEntry) -> LogEntryOut:
         entry_source=entry.entry_source,
         measure=entry.measure,
         measure_count=entry.measure_count,
+        quantity_source=entry.quantity_source,
+        quantity_estimated=entry.quantity_estimated,
         dish_id=entry.dish_id,
     )

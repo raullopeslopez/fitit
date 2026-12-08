@@ -371,6 +371,9 @@ class PortionOut(BaseModel):
     label: str
     grams: float
     is_default: bool = False
+    # Si su peso es una estimación (#411): true hasta que la confirmas, `null`
+    # si nadie apuntó de dónde salió.
+    estimated: bool | None = None
 
 
 class MyPortionIn(BaseModel):
@@ -674,6 +677,11 @@ class LogEntryOut(BaseModel):
     # «2 cdas»: la medida casera con la que se apuntó. `null` si se pesó.
     measure: str | None = None
     measure_count: float | None = None
+    # De dónde salió la cantidad y si es estimación (#411, `app/quantity.py`).
+    # `null` es que no se sabe. `entry_source == 'estimated'` sigue diciendo
+    # lo mismo que `quantity_estimated is True`.
+    quantity_source: str | None = None
+    quantity_estimated: bool | None = None
     # De qué plato salió, cuando salió de uno. La fila se lee igual sin él; esto
     # es lo que deja a la pantalla agrupar.
     dish_id: int | None = None

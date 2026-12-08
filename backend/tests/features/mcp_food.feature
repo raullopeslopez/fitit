@@ -492,19 +492,22 @@ Feature: Food from any AI chat (MCP)
     And the chat is told "plato" of "Lentejas" was kept as 300 g
     And in the app "Lentejas" has my portion "plato" of 300 g
 
-  Scenario: The next plate weighs the same, and is no longer an estimate
+  # Rediscutido el 2026-12-08 (#411): la segunda pesa lo mismo, pero sigue siendo
+  # una estimación. Reutilizar una cifra que nadie midió no la hace cierta; la
+  # hace cierta pesarla o confirmarla.
+  Scenario: The next plate weighs the same, and is still an estimate
     Given writing is granted to client "claude"
     And a food "Lentejas" with 116 kcal per 100 g
     And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
     When the chat logs 1 "plato" of "Lentejas", estimating 350 g each
-    Then the last entry is 300 g of "Lentejas", not estimated
+    Then the last entry is 300 g of "Lentejas", estimated
 
-  Scenario: Half a plate is half my measure
+  Scenario: Half a plate is half my measure, still an estimate
     Given writing is granted to client "claude"
     And a food "Lentejas" with 116 kcal per 100 g
     And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
     When the chat logs 0.5 "plato" of "Lentejas"
-    Then the last entry is 150 g of "Lentejas", not estimated
+    Then the last entry is 150 g of "Lentejas", estimated
 
   Scenario: Weighing my plate once in the app fixes the measure for good
     Given writing is granted to client "claude"
@@ -526,6 +529,104 @@ Feature: Food from any AI chat (MCP)
     When the chat previews 1 "plato" of "Lentejas", estimating 300 g each
     Then the preview has an estimated 300 g of "Lentejas" that would keep "plato"
     And in the app "Lentejas" has no portion "plato"
+
+  # --- Where an amount comes from (#411) ------------------------------------------
+  # Cada entrada dice de dónde salió su cantidad (`quantity_source`: declared,
+  # estimated, portion, standard, usual) y si es una estimación
+  # (`quantity_estimated`: true, false o null = no se sabe). Una medida tuya
+  # recuerda si la estimó el chat o la dijiste tú, y sigue siendo estimación
+  # hasta que la confirmas o la recalibras. La incertidumbre de la cantidad no
+  # toca los nutrientes: lo que no se midió sigue siendo null (docs/cantidades.md).
+
+  Scenario: Each entry says where its amount came from
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And a food "Aceite de oliva" with 900 kcal per 100 g
+    And a food "Pan" with 250 kcal per 100 g
+    When the chat logs these in one call:
+      | item                                  |
+      | 300 g of "Pan"                        |
+      | an estimated 80 g of "Pan"            |
+      | 2 "cucharada" of "Aceite de oliva"    |
+      | 1 "plato" of "Lentejas", 300 g each   |
+    Then reading today, the entries' amounts come from:
+      | food            | grams | source    | estimated |
+      | Pan             | 300   | declared  | false     |
+      | Pan             | 80    | estimated | true      |
+      | Aceite de oliva | 30    | standard  | false     |
+      | Lentejas        | 300   | portion   | true      |
+
+  Scenario: Reusing a measure the chat estimated keeps it an estimate, in preview and log
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    When the chat previews 1 "plato" of "Lentejas"
+    Then the preview line for "Lentejas" is 300 g from my measure, estimated
+    And there is 1 entry in the diary
+    When the chat logs 1 "plato" of "Lentejas"
+    Then the last entry is 300 g of "Lentejas" from my measure, estimated
+    And reading today, the last entry says it is estimated
+
+  Scenario: The chat sees which of my measures are still estimates
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    When the chat searches foods for "Lentejas"
+    Then the found "Lentejas" has my measure "plato" of 300 g, estimated
+
+  Scenario: Correcting one entry does not confirm the measure it came from
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    When the chat corrects that entry to 250 g
+    Then the diary has 250 g of "Lentejas" at 290 kcal, not estimated
+    And that entry's amount was declared
+    When the chat logs 1 "plato" of "Lentejas"
+    Then the last entry is 300 g of "Lentejas" from my measure, estimated
+
+  Scenario: Setting my measure in the app confirms it, and later plates are not estimates
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    And I set my portion "plato" of "Lentejas" to 300 g in the app
+    When the chat logs 1 "plato" of "Lentejas"
+    Then the last entry is 300 g of "Lentejas" from my measure, not estimated
+    And the first entry is still estimated
+
+  Scenario: Logging in the app with a measure the chat estimated keeps it an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged 1 "plato" of "Lentejas", estimating 300 g each
+    When I log 1 of my portion "plato" of "Lentejas" in the app
+    Then the app says that entry is 300 g from my measure, estimated
+
+  Scenario: A measure of unknown origin stays unknown, never certain
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And "Lentejas" has my portion "plato" of 280 g from before anyone recorded its origin
+    When the chat logs 1 "plato" of "Lentejas"
+    Then the last entry is 280 g of "Lentejas" from my measure, of unknown certainty
+
+  Scenario: My usual amount is an estimate if every time it was an estimate
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And the chat logged an estimated 300 g of "Lentejas"
+    When the chat logs "Lentejas" with no amount
+    Then the last entry is 300 g of "Lentejas" from my usual amount, estimated
+
+  Scenario: My usual amount is not an estimate once I said it
+    Given writing is granted to client "claude"
+    And a food "Lentejas" with 116 kcal per 100 g
+    And I logged 300 g of "Lentejas" today in the app
+    When the chat logs "Lentejas" with no amount
+    Then the last entry is 300 g of "Lentejas" from my usual amount, not estimated
+
+  Scenario: An estimated amount of an unmeasured food is still unknown, not zero
+    Given writing is granted to client "claude"
+    And a food "Piquillos de mi madre" with no kcal on record
+    When the chat logs 1 "plato" of "Piquillos de mi madre", estimating 150 g each
+    Then the last entry is 150 g of "Piquillos de mi madre", estimated
+    And that entry has no kcal on record, not zero
 
   # --- The same as yesterday -------------------------------------------------------
   # «Lo mismo que ayer en la cena»: el chat lee ese día y apunta lo mismo por id.

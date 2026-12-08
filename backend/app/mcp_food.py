@@ -65,6 +65,15 @@ from .serialization import to_food_out
 from .schemas import MAX_KG, MIN_KG, FoodIn, FoodPatch, MealSlot, PortionIn
 from .weight import tendencia
 from .ingredient_match import match_ingredient
+from .quantity import (
+    DECLARED,
+    STANDARD,
+    Quantity,
+    from_portion,
+    is_estimated,
+    mark_portion_estimated,
+    stamp,
+)
 from .voice import SUPERMERCADO, UNIDAD, Heard, choose_food, line_amount
 
 ToolName = Literal[
@@ -139,6 +148,11 @@ class EntryOut(BaseModel):
     carbs: float | None
     from_chat: bool
     estimated: bool
+    # De dónde salió la cantidad y si es una estimación (docs/cantidades.md):
+    # `quantity_estimated` null es que no se sabe. `estimated` es lo de
+    # siempre y dice lo mismo que `quantity_estimated is true`.
+    quantity_source: str | None = None
+    quantity_estimated: bool | None = None
     kept_measure: KeptMeasure | None = None
 
 
@@ -162,8 +176,12 @@ class DaysOut(BaseModel):
 
 
 class Portion(BaseModel):
+    """Una ración. `estimated`: su peso lo estimó un chat y no lo has confirmado
+    (dilo con «≈»); null si nadie apuntó de dónde salió."""
+
     label: str
     grams: float
+    estimated: bool | None = None
 
 
 class FoundFood(BaseModel):
@@ -236,6 +254,8 @@ class PreviewLine(BaseModel):
     fat: float | None
     carbs: float | None
     estimated: bool
+    quantity_source: str | None = None
+    quantity_estimated: bool | None = None
     kept_measure: KeptMeasure | None = None
 
 
@@ -342,8 +362,9 @@ class ItemIn(BaseModel):
         gt=0,
         le=2000,
         description="Your estimate of the grams of ONE `measure` of this food. Fitit uses it "
-        "only the first time, keeps it as the user's measure for this food and marks the "
-        "entry as an estimate; once kept, the kept weight wins.",
+        "only the first time and keeps it as the user's measure for this food; once kept, "
+        "the kept weight wins. Entries logged with it stay marked as estimates until the "
+        "user confirms the measure.",
     )
     estimated: bool = Field(
         default=False,
@@ -388,7 +409,9 @@ def _entry_from_row(entry: LogEntry) -> EntryOut:
         # De un chat es lo que apuntó una llamada MCP, estimado o no: el origen
         # ya no basta, porque lo estimado va como `estimated`, igual que en la app.
         from_chat=entry.mcp_operation_id is not None,
-        estimated=entry.entry_source == "estimated",
+        estimated=is_estimated(entry),
+        quantity_source=entry.quantity_source,
+        quantity_estimated=entry.quantity_estimated,
     )
 
 
@@ -491,7 +514,7 @@ def _found(f) -> FoundFood:
         protein_100g=f.protein_100g,
         fat_100g=f.fat_100g,
         carbs_100g=f.carbs_100g,
-        portions=[Portion(label=p.label, grams=p.grams) for p in f.portions],
+        portions=[Portion(label=p.label, grams=p.grams, estimated=p.estimated) for p in f.portions],
     )
 
 
@@ -600,16 +623,17 @@ async def preview_items(
     # Leer no escribe: las señales de lo que no se resolvió las deja `log_food`.
     resolved, unresolved, _ = await _resolve(session, user_id, items)
     lines = []
-    for food, grams, measure, count, estimated, kept in resolved:
+    for food, grams, measure, count, quantity, kept in resolved:
         entry = new_entry(
             food,
             grams,
             user_id=user_id,
             moment=moment,
             meal_slot=meal_slot,
-            entry_source=_source(estimated),
+            entry_source=_source(quantity),
             measure=measure,
             measure_count=count,
+            quantity=quantity,
         )
         lines.append(
             PreviewLine(
@@ -622,7 +646,9 @@ async def preview_items(
                 protein=entry.protein,
                 fat=entry.fat,
                 carbs=entry.carbs,
-                estimated=estimated,
+                estimated=is_estimated(entry),
+                quantity_source=entry.quantity_source,
+                quantity_estimated=entry.quantity_estimated,
                 kept_measure=kept,
             )
         )
@@ -630,10 +656,11 @@ async def preview_items(
     return Preview(lines=lines, unresolved=unresolved, day=day)
 
 
-def _source(estimated: bool) -> str:
+def _source(quantity: Quantity) -> str:
     """Unos gramos que puso el chat sin que los dijeras van como `estimated`, la
-    misma marca que lo comido fuera: la app los enseña «~300 g · estimado»."""
-    return "estimated" if estimated else "mcp"
+    misma marca que lo comido fuera: la app los enseña «~300 g · estimado».
+    También los de una medida tuya que el chat estimó y no has confirmado."""
+    return "estimated" if quantity.estimated else "mcp"
 
 
 # --- Escribir una vez -----------------------------------------------------------
@@ -720,11 +747,12 @@ async def log_items(
                 user_id=user_id,
                 moment=moment,
                 meal_slot=meal_slot,
-                entry_source=_source(estimated),
+                entry_source=_source(quantity),
                 measure=measure,
                 measure_count=count,
+                quantity=quantity,
             )
-            for food, grams, measure, count, estimated, _kept in resolved
+            for food, grams, measure, count, quantity, _kept in resolved
         ]
         for entry in entries:
             entry.mcp_operation_id = operation.id
@@ -830,11 +858,20 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
                 amount["grams"],
                 amount.get("measure"),
                 amount.get("measure_count"),
-                item.estimated or bool(amount.get("estimated")),
+                _quantity(amount).said_estimated(item.estimated),
                 amount.get("kept"),
             )
         )
     return resolved, unresolved, no_portion
+
+
+def _quantity(amount: dict) -> Quantity:
+    """De dónde sale la cantidad de una línea. Sin decirlo `line_amount` (no
+    debería pasar), no se sabe; una estimación nunca se pierde."""
+    quantity = amount.get("quantity")
+    if quantity is None:
+        return Quantity(None, True if amount.get("estimated") else None)
+    return quantity
 
 
 # Las medidas de cocina tienen tamaño estándar (`MEDIDAS`); el resto («plato»,
@@ -859,7 +896,10 @@ def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dic
     si aún no la hay, la que estima el chat (`measure_grams`), que queda como
     tuya y marca la entrada como estimada. Sin ninguna, no se adivina."""
     if item.measure is None:
-        return line_amount(heard, food, user_id, habits.get(food.id))
+        amount = line_amount(heard, food, user_id, habits.get(food.id))
+        if item.grams is not None:
+            amount.setdefault("quantity", Quantity(DECLARED, False))
+        return amount
     count = item.count or 1
     label = " ".join(item.measure.lower().split())
     standard = STANDARD_MEASURES.get(label)
@@ -868,14 +908,18 @@ def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dic
             "grams": gramos_de_medida(standard, count),
             "measure": standard,
             "measure_count": count,
+            "quantity": Quantity(STANDARD, False),
         }
     portion = _portion_named(food, user_id, label)
     if portion is not None:
-        return {"grams": round(portion.grams * count, 2)}
+        # La que ya es tuya manda, y trae su incertidumbre: una que estimó el
+        # chat sigue siendo estimación hasta que la confirmes (#411).
+        return {"grams": round(portion.grams * count, 2), "quantity": from_portion(portion)}
     if item.measure_grams is not None:
         return {
             "grams": round(item.measure_grams * count, 2),
             "estimated": True,
+            "quantity": Quantity("portion", True),
             "kept": KeptMeasure(label=label, grams=item.measure_grams),
         }
     return {
@@ -902,6 +946,7 @@ def _keep_measure(session: AsyncSession, food: Food, user_id: int, kept: KeptMea
     ):
         return
     row = PortionRow(food_id=food.id, label=kept.label, grams=kept.grams, user_id=user_id)
+    mark_portion_estimated(row)
     session.add(row)
     food.portions.append(row)
 
@@ -999,15 +1044,18 @@ async def edit(
         fields = _moves(entry, meal_slot, day, window)
         if clear_meal_slot and entry.meal_slot is not None:
             fields["meal_slot"] = None
-        if grams is not None or pieces is not None:
-            fields["grams"] = grams or await _weigh_pieces(session, user_id, entry, pieces)
+        quantity = Quantity(DECLARED, False)
+        if grams is not None:
+            fields["grams"] = grams
+        elif pieces is not None:
+            fields["grams"], quantity = await _weigh_pieces(session, user_id, entry, pieces)
         if not fields:
             raise McpRefused(
                 "nothing to change: give grams, pieces, meal_slot, clear_meal_slot or another day"
             )
         correct(entry, fields)
         if "grams" in fields:
-            _mark_estimate(entry, estimated)
+            _mark_estimate(entry, quantity.said_estimated(estimated))
         await session.flush()
         return EditResult(
             before=before,
@@ -1058,16 +1106,18 @@ def _moves(entry: LogEntry, meal_slot, day: date | None, window: _EditWindow) ->
     return fields
 
 
-def _mark_estimate(entry: LogEntry, estimated: bool) -> None:
+def _mark_estimate(entry: LogEntry, quantity: Quantity) -> None:
     """Una cantidad que dijiste ya no es una estimación; una que el chat estima,
-    sí. El origen de lo demás no cambia."""
-    if estimated:
-        entry.entry_source = "estimated"
-    elif entry.entry_source == "estimated":
+    sí. El origen de lo demás no cambia. Corregir una entrada no confirma la
+    medida de la que salió: eso es otro acto (`mark_portion_confirmed`)."""
+    if entry.entry_source == "estimated" and not quantity.estimated:
         entry.entry_source = "mcp" if entry.mcp_operation_id else "manual"
+    stamp(entry, quantity)
 
 
-async def _weigh_pieces(session, user_id: int, entry: LogEntry, pieces: float) -> float:
+async def _weigh_pieces(
+    session, user_id: int, entry: LogEntry, pieces: float
+) -> tuple[float, Quantity]:
     """Los gramos de esas piezas, con el peso por pieza del alimento (el tuyo antes
     que el del catálogo, como la voz). Sin peso por pieza no se adivina."""
     food = None
@@ -1078,9 +1128,9 @@ async def _weigh_pieces(session, user_id: int, entry: LogEntry, pieces: float) -
     name = food.name if food else entry.food_name_snapshot
     if food is not None:
         heard = Heard(text=name, name=name, quantity=pieces, unit=None)
-        grams = line_amount(heard, food, user_id, None).get("grams")
-        if grams is not None:
-            return grams
+        amount = line_amount(heard, food, user_id, None)
+        if amount.get("grams") is not None:
+            return amount["grams"], _quantity(amount)
     raise McpRefused(f'no weight per piece for "{name}": give the grams')
 
 

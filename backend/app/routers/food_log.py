@@ -31,6 +31,7 @@ from ..nutrition import (
     restante,
     sumar_nutrientes,
 )
+from ..quantity import DECLARED, ESTIMATED, STANDARD, Quantity, from_portion, stamp
 from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado
 from ..schemas import (
@@ -81,6 +82,7 @@ async def log_food(
         raise HTTPException(status_code=404, detail="food not found")
 
     grams = _resolve_grams(payload, food, user_id)
+    quantity = _app_quantity(payload, food, user_id)
     # The moment carries the phone's offset, and the offset is what decides
     # which food day a supper lands on. Absent means now.
     moment = payload.logged_at or datetime.now(UTC)
@@ -103,6 +105,7 @@ async def log_food(
         measure_count=payload.quantity if payload.measure else None,
         **computed,
     )
+    stamp(entry, quantity)
     session.add(entry)
     await session.flush()
     await responder_al_plan(session, user_id, entry)
@@ -335,9 +338,27 @@ async def habits_for(session: AsyncSession, user_id: int, food_ids: list[int]) -
         by_food.setdefault(row.food_id, []).append(row)
     habits = {}
     for food_id, entries in by_food.items():
-        measure, count, grams = _most_repeated((e.measure, e.measure_count, e.grams) for e in entries)
-        habits[food_id] = Habit(times=len(entries), grams=grams, measure=measure, measure_count=count)
+        key = _most_repeated((e.measure, e.measure_count, e.grams) for e in entries)
+        measure, count, grams = key
+        same = [e for e in entries if (e.measure, e.measure_count, e.grams) == key]
+        habits[food_id] = Habit(
+            times=len(entries),
+            grams=grams,
+            measure=measure,
+            measure_count=count,
+            estimated=_usual_estimated(same),
+        )
     return habits
+
+
+def _usual_estimated(entries: list[LogEntry]) -> bool | None:
+    """Si tu cantidad de siempre es una estimación (#411): sí si cada vez lo fue,
+    no si alguna vez fue cierta, y si no, no se sabe (lo de antes de #411)."""
+    if any(e.quantity_estimated is False for e in entries):
+        return False
+    if all(e.entry_source == ESTIMATED for e in entries):
+        return True
+    return None
 
 
 @router.post("/batch", response_model=list[LogEntryOut], status_code=status.HTTP_201_CREATED)
@@ -371,6 +392,13 @@ async def log_batch(
             entry_source="estimated" if item.estimated else "voice",
             measure=item.measure,
             measure_count=item.quantity if item.measure else None,
+            # El lote no dice de dónde salieron los gramos que no estimó el
+            # modelo (dichos, tu costumbre, tu ración): no se sabe.
+            quantity=Quantity(ESTIMATED, True)
+            if item.estimated
+            else Quantity(STANDARD, False)
+            if item.measure
+            else None,
         )
         for item in payload.entries
     ]
@@ -391,6 +419,7 @@ def new_entry(
     entry_source: str,
     measure: str | None = None,
     measure_count: float | None = None,
+    quantity: Quantity | None = None,
 ) -> LogEntry:
     """Una entrada del diario con las cifras congeladas de `food`, sin hueso.
 
@@ -398,7 +427,7 @@ def new_entry(
     (`food_log_date`) y se guarda en UTC, como en `log_food`.
     """
     computed, edible = _pesar(food, grams, False)
-    return LogEntry(
+    entry = LogEntry(
         user_id=user_id,
         logged_at=moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC),
         log_date=food_log_date(moment),
@@ -413,6 +442,9 @@ def new_entry(
         measure_count=measure_count,
         **computed,
     )
+    if quantity is not None:
+        stamp(entry, quantity)
+    return entry
 
 
 async def add_entries(session: AsyncSession, user_id: int, entries: list[LogEntry]) -> None:
@@ -437,6 +469,26 @@ def _pesar(food: Food, grams: float, with_bone: bool) -> tuple[dict, float | Non
         return nutrientes_de_lo_pesado(food, grams, with_bone)
     except ValueError:
         raise HTTPException(status_code=422, detail=NO_SE_SABE_EL_HUESO) from None
+
+
+def _app_quantity(payload: LogEntryIn, food: Food, user_id: int) -> Quantity:
+    """De dónde sale la cantidad de lo que apuntas en la app (#411).
+
+    Con una ración, lo que diga la ración: una que estimó el chat sigue siendo
+    estimación aunque la elijas tú. Con una medida de cocina, su tamaño
+    estándar. Con gramos que tecleas (`manual`, `barcode`), los dices tú; los
+    que llegan ya puestos de otra entrada (`repeat`, `template`) no se sabe de
+    dónde salieron, y lo que no se sabe no se da por cierto."""
+    if payload.entry_source == "estimated":
+        return Quantity(ESTIMATED, True)
+    if payload.portion_id is not None:
+        portion = next(p for p in visible_portions(food, user_id) if p.id == payload.portion_id)
+        return from_portion(portion)
+    if payload.measure is not None:
+        return Quantity(STANDARD, False)
+    if payload.entry_source in ("manual", "barcode"):
+        return Quantity(DECLARED, False)
+    return Quantity(None, None)
 
 
 def _resolve_grams(payload: LogEntryIn, food: Food, user_id: int) -> float:
@@ -691,6 +743,10 @@ def correct(entry: LogEntry, fields: dict) -> None:
         # Repesada en gramos, ya no es «2 cdas»: lo que hiciste ahora es pesar.
         entry.measure = None
         entry.measure_count = None
+        # Y la cantidad la dices tú (#411). Una estimada sigue marcada como la
+        # marca la app hasta hoy; el MCP la desmarca él (`_mark_estimate`).
+        if entry.entry_source != ESTIMATED:
+            stamp(entry, Quantity(DECLARED, False))
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
