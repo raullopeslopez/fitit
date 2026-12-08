@@ -128,19 +128,20 @@ no se puede probar en este entorno. Abreviaturas:
 - **Fuera de este entorno:** el E2E en `fitit_dev` (Postgres real, conector de Claude,
   cuentas `qa-1`/`qa-2`) y el humo de producción, de abajo. No se ha ejecutado ninguno.
 
-### Decidido el 2026-12-08, en curso
+### Decidido el 2026-12-08, hecho
 
-Cambios que se están haciendo en paralelo sobre `p0/integracion`. Los tests de #415 no
-afirman lo contrario de ninguno:
+Decisiones del usuario tras revisar las seis tareas. Hechas en `p0/integracion`, cada
+una con sus tests (ver los documentos de contrato):
 
 1. Una cucharada, cucharadita o vaso de un alimento con densidad documentada (el aceite)
-   pesará ml × densidad: una cucharada de aceite, 13,65 g y no 15 g.
-2. Si el chat manda un `measure_grams` distinto de la medida guardada, la línea dirá que
-   se ignoró.
-3. `POST /foods` (la app) rechazará con 409 un alimento con la misma identidad que otro
-   tuyo.
-4. Corregir cifras a mano **no** borrará `source_note` (se deshace esa parte de #412).
-5. «Comer fuera» no añadirá aceite a un frito cuyo perfil ya trae la grasa.
+   pesa ml × densidad: una cucharada de aceite, 13,65 g y no 15 g.
+2. Si el chat manda un `measure_grams` distinto de la medida guardada, la línea dice que
+   se ignoró (`ignored_measure_grams`, `measure_note`).
+3. `POST /foods` (la app) rechaza con 409 un alimento con la misma identidad que otro
+   tuyo, y «Nuevo alimento» enseña el motivo en vez de quedarse bloqueado.
+4. Corregir cifras a mano **no** borra `source_note` (se deshace esa parte de #412).
+5. «Comer fuera» no añade aceite a un frito: lo quita el código (`cooking.fat_left_out`),
+   no sólo el prompt.
 
 ## E2E en `fitit_dev`
 
@@ -236,8 +237,9 @@ De producto, recogidas de los informes de #409–#414 (abiertas, no son fallos):
 - `package_basis` (neto/escurrido) no se puede fijar desde el chat; sólo
   `PATCH /foods/{id}` en la app. Con escurrido conocido y sin base, «medio bote» queda
   pendiente.
-- La cucharada de aceite sigue pesando 15 g (`MEDIDAS`); cambia con la decisión 1 de
-  arriba, en curso.
+- La hoja del alimento enseña «≈ 30 g» bajo dos cucharadas de aceite (`MEASURES` en
+  `food.js` no tiene densidad) aunque se apunten 27,3 g. Pide la densidad en `FoodOut` y
+  un cambio de pantalla.
 - «Corregir» en la app (`PATCH /food-log/{id}`) repesa una entrada estimada pero la deja
   estimada; el MCP la desmarca.
 - Qué aceite fue para qué plato se dice en la respuesta, no se guarda.
