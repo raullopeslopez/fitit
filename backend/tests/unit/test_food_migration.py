@@ -73,6 +73,9 @@ COLUMN_MIGRATIONS = (
     # `log_entries.quantity_source` y `quantity_estimated` (#411). Lo que
     # rellena se comprueba en `test_quantity_migration.py`.
     "664353ef9239_quantity_provenance.py",
+    # Añade la identidad de producto: `foods.manufacturer`, `retailer`,
+    # `retailer_folded`, `variant` y `state` (docs/identidad-producto.md).
+    "a6c3e8d1f925_food_product_identity.py",
 )
 
 FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries")

@@ -310,6 +310,22 @@ class Food(Base):
     # se encuentran sobre él (2026-12-06). Nulo: nadie lo dijo — lo tecleado en la
     # app y el catálogo, que ya lleva su origen en `source`.
     source_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # La identidad de producto (docs/identidad-producto.md, 2026-12-08). Todo
+    # nulo a propósito: NULL es «nadie lo ha dicho», nunca «no tiene».
+    # - `manufacturer`: quien lo fabrica, cuando no es la marca (un Hacendado lo
+    #   fabrica otro). Casi siempre desconocido.
+    # - `retailer`: el súper que lo vende, escrito. El de una marca blanca se
+    #   deduce al leer (`product_identity.retailer_of`) y no se guarda.
+    # - `variant`: lo que separa dos productos de mismo nombre y marca («natural»,
+    #   «con fresa», «lonchas finas»). Dos variantes nunca se funden al buscar.
+    # - `state`: 'raw' | 'cooked' | 'cold_cut'. Escrito manda; si no, se deduce
+    #   del grupo de CIQUAL y del nombre, y se dice que es deducido.
+    manufacturer: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    retailer: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # Plegado, como `brand_folded`: «dia» tiene que encontrar «Día».
+    retailer_folded: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    variant: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(12), nullable=True)
     # La llamada MCP que lo dio de alta: qué chat fue.
     mcp_operation_id: Mapped[int | None] = mapped_column(
         ForeignKey("mcp_operations.id", ondelete="SET NULL"), nullable=True

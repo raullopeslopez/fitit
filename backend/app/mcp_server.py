@@ -282,7 +282,13 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
     @server.tool(annotations=READS)
     async def search_foods(
         text: Annotated[
-            str | None, Field(min_length=1, max_length=80, description="Part of the name.")
+            str | None,
+            Field(
+                min_length=1,
+                max_length=80,
+                description="Words of the name, brand or supermarket, in any order, or "
+                "the barcode's digits.",
+            ),
         ] = None,
         brand: Annotated[
             str | None,
@@ -296,9 +302,13 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
     ) -> FoodsFound:
         """Find foods by name, by brand, or both: the user's own first, then the shared catalogue.
 
-        Each result has the id to log it with, its brand, nutrients per 100 g and
-        its portions. With a brand, only that brand comes back, never another.
-        Give a text, a brand or both.
+        Each result has the id to log it with, its brand, nutrients per 100 g,
+        its portions and its `identity` (brand, supermarket, variant, state:
+        raw, cooked or cold_cut, barcode). `match` says how it matched:
+        "barcode" is that very product; "name" and "partial" only resemble what
+        you asked for, so name the product and its brand to the user rather than
+        assume it is the one they meant. With a brand, only that brand comes
+        back, never another. Give a text, a brand or both.
         """
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
@@ -458,6 +468,39 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 "and they said yes (or corrected them). Then the food is reviewed."
             ),
         ] = False,
+        variant: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                max_length=120,
+                description='What tells it apart from the same name and brand ("natural", '
+                '"con fresa", "finas lonchas"), only if the package says it.',
+            ),
+        ] = None,
+        state: Annotated[
+            Literal["raw", "cooked", "cold_cut"] | None,
+            Field(
+                description="raw (cooked at home), cooked, or cold_cut (fiambre, "
+                "embutido, sliced and ready to eat). Leave out if unsure."
+            ),
+        ] = None,
+        retailer: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                max_length=60,
+                description="The supermarket that sells it, if not its own brand's "
+                "(a Hacendado product is Mercadona's already).",
+            ),
+        ] = None,
+        manufacturer: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                max_length=120,
+                description="Who makes it, only if the label says and it is not the brand.",
+            ),
+        ] = None,
     ) -> CreatedFood:
         """Add a food Fitit does not have: by its barcode, or with its figures per 100 g and their source.
 
@@ -491,6 +534,10 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             source=source,
             source_kind=source_kind,
             user_confirmed=user_confirmed,
+            variant=variant,
+            state=state,
+            retailer=retailer,
+            manufacturer=manufacturer,
         )
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)

@@ -354,6 +354,55 @@ EntrySource = Literal["manual", "barcode", "template", "repeat", "voice"]
 Measure = Literal["cdta", "cda", "taza", "vaso"]
 # A qué se refieren las kcal de un alimento con hueso (ver `app/nutrition.py`).
 KcalBasis = Literal["as_sold", "edible", "unknown"]
+# El estado del producto (docs/identidad-producto.md): crudo, cocinado o fiambre.
+FoodState = Literal["raw", "cooked", "cold_cut"]
+
+
+class IdentityIn(BaseModel):
+    """Lo que alguien dice de **qué** producto es, además del nombre y la marca.
+
+    Todo opcional, y `null` es «nadie lo ha dicho»: no saber quién lo fabrica no
+    es lo mismo que no tener fabricante. Compartido por el alta y la corrección,
+    de la app y de un chat (docs/identidad-producto.md).
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    # Quien lo fabrica, cuando no es la marca: un Hacendado lo fabrica otro.
+    manufacturer: str | None = Field(default=None, max_length=120)
+    # El súper que lo vende. El de una marca blanca no hace falta: se deduce.
+    retailer: str | None = Field(default=None, max_length=60)
+    # Lo que separa dos productos con el mismo nombre y marca: «natural»,
+    # «con fresa», «finas lonchas». Dos variantes son dos productos.
+    variant: str | None = Field(default=None, max_length=120)
+    state: FoodState | None = None
+
+    @field_validator("manufacturer", "retailer", "variant")
+    @classmethod
+    def _blank_is_none(cls, value: str | None) -> str | None:
+        return value or None
+
+
+class ProductIdentity(BaseModel):
+    """Qué producto es un alimento, como lo leen la app y el chat.
+
+    `kind`: 'generic' (sin marca ni código: CIQUAL, lo casero) o 'product'.
+    `retailer_source`: 'declared' (escrito en el alimento) o 'brand' (deducido
+    de su marca blanca). `state_source`: 'declared' o 'inferred' (de su grupo de
+    CIQUAL o de su nombre). `gtin`: el código en forma canónica de 13 cifras.
+    Lo deducido se dice deducido: una pista no es una verificación.
+    """
+
+    kind: Literal["generic", "product"] = "generic"
+    brand: str | None = None
+    manufacturer: str | None = None
+    retailer: str | None = None
+    retailer_source: Literal["declared", "brand"] | None = None
+    variant: str | None = None
+    state: FoodState | None = None
+    state_source: Literal["declared", "inferred"] | None = None
+    barcode: str | None = None
+    gtin: str | None = None
 
 
 class PortionIn(BaseModel):
@@ -404,7 +453,7 @@ class MyPortionIn(BaseModel):
     grams: float = Field(gt=0, le=5000)
 
 
-class FoodIn(BaseModel):
+class FoodIn(IdentityIn):
     """Creating a food by hand — the bakery's bread, your mother's piquillos.
 
     Nothing here is required beyond the name. A food you only know the calories
@@ -455,7 +504,7 @@ class FoodIn(BaseModel):
         return value or None
 
 
-class FoodPatch(BaseModel):
+class FoodPatch(IdentityIn):
     """Correcting a food you created. Never touches anything already logged."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -552,6 +601,12 @@ class FoodOut(BaseModel):
     source_note: str | None = None
     # 'off' | 'label' | 'brand' | 'supermarket', o nulo si nadie lo dijo.
     source_kind: str | None = None
+    # Qué producto es (docs/identidad-producto.md).
+    identity: ProductIdentity = Field(default_factory=ProductIdentity)
+    # Sólo al buscar: cómo casó con lo escrito. 'barcode' (el código: identifica),
+    # 'name' (el nombre entero, plegado) o 'partial' (parte del nombre, la marca,
+    # el súper o un alias). Sólo 'barcode' dice que es **ese** producto.
+    match: Literal["barcode", "name", "partial"] | None = None
     # Sólo en la respuesta de `PATCH /foods/{id}` de un provisional: cuántas
     # entradas se rehicieron con las cifras corregidas. `None` es que no se
     # tocó el diario (lo normal: corregir no reescribe lo registrado).
@@ -847,6 +902,11 @@ class LabelReadOut(BaseModel):
 #   `food`      — ya lo tenías. No se ha preguntado a nadie, y se registra ya.
 #   propuesta   — OFF lo conoce: nombre, marca y macros para el formulario.
 #   `refusal`   — no hay nada utilizable, y por qué.
+BarcodeResolution = Literal[
+    "mine", "catalogue", "open_food_facts", "unknown", "unusable", "offline"
+]
+
+
 class BarcodeLookupOut(BaseModel):
     barcode: str
     # El alimento tuyo que ya llevaba ese código. Cuando viene, la consulta no
@@ -866,6 +926,10 @@ class BarcodeLookupOut(BaseModel):
     # Por qué no servía: 'por ración', 'por 100 ml', 'sin kcal'. A la pantalla,
     # porque «no me vale» sin motivo se lee como un fallo de la app.
     refused_reason: str | None = None
+    # De dónde salió la respuesta: 'mine' (un alimento tuyo), 'catalogue' (el
+    # catálogo compartido), 'open_food_facts' (una propuesta, sin escribir nada),
+    # o por qué no hay ninguna: 'unknown', 'unusable', 'offline'.
+    resolution: BarcodeResolution | None = None
 
 
 # --- Peso corporal -----------------------------------------------------------

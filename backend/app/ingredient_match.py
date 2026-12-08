@@ -279,6 +279,17 @@ def food_words(text: str) -> tuple[str, ...]:
     return _tokens(text)
 
 
+def singular(word: str) -> str:
+    """Una palabra plegada, en singular: la misma regla con la que compara
+    `match_ingredient`, para que buscar y casar no discrepen."""
+    return _singular(word)
+
+
+def is_stopword(word: str) -> bool:
+    """¿Es una palabra vacía («de», «la»), de las que no nombran nada?"""
+    return word in _STOPWORDS
+
+
 def _alias_text(alias) -> str:
     return alias if isinstance(alias, str) else getattr(alias, "alias", "")
 
