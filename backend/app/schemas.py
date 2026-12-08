@@ -354,6 +354,151 @@ EntrySource = Literal["manual", "barcode", "template", "repeat", "voice"]
 Measure = Literal["cdta", "cda", "taza", "vaso"]
 # A qué se refieren las kcal de un alimento con hueso (ver `app/nutrition.py`).
 KcalBasis = Literal["as_sold", "edible", "unknown"]
+# El estado del producto (docs/identidad-producto.md): crudo, cocinado o fiambre.
+FoodState = Literal["raw", "cooked", "cold_cut"]
+
+
+class IdentityIn(BaseModel):
+    """Lo que alguien dice de **qué** producto es, además del nombre y la marca.
+
+    Todo opcional, y `null` es «nadie lo ha dicho»: no saber quién lo fabrica no
+    es lo mismo que no tener fabricante. Compartido por el alta y la corrección,
+    de la app y de un chat (docs/identidad-producto.md).
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    # Quien lo fabrica, cuando no es la marca: un Hacendado lo fabrica otro.
+    manufacturer: str | None = Field(default=None, max_length=120)
+    # El súper que lo vende. El de una marca blanca no hace falta: se deduce.
+    retailer: str | None = Field(default=None, max_length=60)
+    # Lo que separa dos productos con el mismo nombre y marca: «natural»,
+    # «con fresa», «finas lonchas». Dos variantes son dos productos.
+    variant: str | None = Field(default=None, max_length=120)
+    state: FoodState | None = None
+
+    @field_validator("manufacturer", "retailer", "variant")
+    @classmethod
+    def _blank_is_none(cls, value: str | None) -> str | None:
+        return value or None
+
+
+class ProductIdentity(BaseModel):
+    """Qué producto es un alimento, como lo leen la app y el chat.
+
+    `kind`: 'generic' (sin marca ni código: CIQUAL, lo casero) o 'product'.
+    `retailer_source`: 'declared' (escrito en el alimento) o 'brand' (deducido
+    de su marca blanca). `state_source`: 'declared' o 'inferred' (de su grupo de
+    CIQUAL o de su nombre). `gtin`: el código en forma canónica de 13 cifras.
+    Lo deducido se dice deducido: una pista no es una verificación.
+    """
+
+    kind: Literal["generic", "product"] = "generic"
+    brand: str | None = None
+    manufacturer: str | None = None
+    retailer: str | None = None
+    retailer_source: Literal["declared", "brand"] | None = None
+    variant: str | None = None
+    state: FoodState | None = None
+    state_source: Literal["declared", "inferred"] | None = None
+    barcode: str | None = None
+    gtin: str | None = None
+
+
+NutrientBasis = Literal["100g", "100ml"]
+
+
+class NutrientProvenance(BaseModel):
+    """De dónde salen las cifras por 100 de un alimento (#412,
+    docs/trazabilidad-catalogo.md), igual para la app y el chat. `null` es «no
+    se sabe», nunca «no tiene».
+
+    `origin`: 'ciqual', 'open_food_facts', 'label', 'brand', 'supermarket',
+    'user' (tecleado por ti) o `null` (nadie lo dijo). `reference`: lo que se
+    puede ir a comprobar (código CIQUAL, EAN, URL, «etiqueta»). `basis`: '100g'
+    o '100ml'. `review`: 'catalogue' (catálogo compartido), 'provisional' (de un
+    chat, sin revisar), 'verified' (alguien lo dio por bueno el `verified_on`) o
+    'unverified' (no consta: un alimento de antes). `verified_by`: 'user' o
+    'barcode' (leído de Open Food Facts por su código). `official`: sólo una
+    tabla de composición publicada (CIQUAL); nada más se presenta como oficial.
+    """
+
+    origin: str | None = None
+    reference: str | None = None
+    basis: NutrientBasis | None = None
+    review: Literal["catalogue", "provisional", "verified", "unverified"] | None = None
+    verified_on: Date | None = None
+    verified_by: Literal["user", "barcode"] | None = None
+    official: bool = False
+
+
+class FoodChangeOut(BaseModel):
+    """Una línea del historial de un alimento tuyo (`GET /foods/{id}/changes`).
+
+    `action`: 'create' | 'correct' | 'confirm'. `channel`: 'app' | 'chat'.
+    `changes`: `{campo: [antes, después]}`, sólo lo que cambió.
+    `source_note`/`source_kind`: la fuente de las cifras tal como quedó.
+    `redone_entries`: entradas rehechas (sólo al corregir un provisional).
+    """
+
+    at: datetime
+    action: str
+    channel: str
+    changes: dict[str, list]
+    source_note: str | None = None
+    source_kind: str | None = None
+    redone_entries: int | None = None
+# Formatos comerciales (#413, docs/formatos-comerciales.md). La fuente usa el
+# vocabulario de `foods.source_kind`; la base dice a qué peso van las cifras.
+PackageSource = Literal["off", "label", "brand", "supermarket"]
+PackageBasis = Literal["net", "drained"]
+PACKAGE_MAX = 25_000  # el tope de `openfoodfacts.PACKAGE_MAX_GRAMS`
+
+
+class PackageIn(BaseModel):
+    """Un formato con que se vende un alimento: «bote de 400 g, 240 g escurridos»,
+    «pack de 4», «lata de 330 ml». Todo opcional, pero dice algo: un formato sin
+    contenido, escurrido ni unidades no es un formato."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    label: str | None = Field(default=None, max_length=40)
+    net_quantity: float | None = Field(default=None, gt=0, le=PACKAGE_MAX)
+    # 'g' (masa) o 'ml' (volumen). Obligatoria con `net_quantity`.
+    net_unit: Literal["g", "ml"] | None = None
+    drained_grams: float | None = Field(default=None, gt=0, le=PACKAGE_MAX)
+    units: int | None = Field(default=None, ge=1, le=100)
+    source: PackageSource | None = None
+    confirmed: bool | None = None
+
+    @model_validator(mode="after")
+    def _says_something(self) -> "PackageIn":
+        if self.net_quantity is None and self.drained_grams is None and self.units is None:
+            raise ValueError("a package needs its net quantity, its drained weight or its units")
+        if (self.net_quantity is None) != (self.net_unit is None):
+            raise ValueError("net_quantity and net_unit go together")
+        if (
+            self.drained_grams is not None
+            and self.net_unit == "g"
+            and self.drained_grams > self.net_quantity
+        ):
+            raise ValueError("the drained weight cannot be above the net weight")
+        return self
+
+
+class PackageOut(BaseModel):
+    """Un formato como lo leen la app y el chat. `id` es `null` en el envase de
+    antes de #413 (sólo `package_grams`): un formato neto en gramos (`null` si es
+    del catálogo, que no dice si son g o ml) del que nadie dijo la fuente."""
+
+    id: int | None = None
+    label: str | None = None
+    net_quantity: float | None = None
+    net_unit: Literal["g", "ml"] | None = None
+    drained_grams: float | None = None
+    units: int | None = None
+    source: str | None = None
+    confirmed: bool | None = None
 
 
 class PortionIn(BaseModel):
@@ -371,6 +516,28 @@ class PortionOut(BaseModel):
     label: str
     grams: float
     is_default: bool = False
+    # Tuya (`portions.user_id` = tú): la única que se puede olvidar con
+    # `DELETE /foods/{id}/portions/{portion_id}`. Las del alimento, no.
+    mine: bool = False
+    # Si su peso es una estimación (#411): true hasta que la confirmas, `null`
+    # si nadie apuntó de dónde salió.
+    estimated: bool | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _mine_from_row(cls, data):
+        # Desde una fila de `portions`: es tuya si lleva dueño, porque
+        # `visible_portions` sólo deja pasar las del alimento y las tuyas.
+        if hasattr(data, "user_id"):
+            return {
+                "id": data.id,
+                "label": data.label,
+                "grams": data.grams,
+                "is_default": bool(data.is_default),
+                "mine": data.user_id is not None,
+                "estimated": data.estimated,
+            }
+        return data
 
 
 class MyPortionIn(BaseModel):
@@ -382,7 +549,7 @@ class MyPortionIn(BaseModel):
     grams: float = Field(gt=0, le=5000)
 
 
-class FoodIn(BaseModel):
+class FoodIn(IdentityIn):
     """Creating a food by hand — the bakery's bread, your mother's piquillos.
 
     Nothing here is required beyond the name. A food you only know the calories
@@ -420,11 +587,20 @@ class FoodIn(BaseModel):
     # la compra hable en envases. `null` es «no se sabe»: se compra al peso.
     # El tope es el de `openfoodfacts.PACKAGE_MAX_GRAMS`.
     package_grams: float | None = Field(default=None, gt=0, le=25_000)
+    # Los formatos con que se vende (#413). Sin ellos, `package_grams` cuenta
+    # como un formato neto en gramos. Con ellos y sin `package_grams`, la compra
+    # toma el primero que esté en gramos.
+    packages: list[PackageIn] = Field(default_factory=list, max_length=8)
+    # A qué peso se refieren las cifras por 100 g: 'net' o 'drained'. `null` es
+    # que nadie lo ha dicho.
+    package_basis: PackageBasis | None = None
     # De dónde salen las cifras (2026-12-06). Desde la app sólo caben dos:
     # `off`, la ficha de Open Food Facts que trajo el escáner, y `label`, lo que
     # se revisó en «Revisa la lectura». `brand` y `supermarket` las trae un chat
     # y no un formulario, así que aquí son un 422. Tecleado a mano: `null`.
     source_kind: Literal["off", "label"] | None = None
+    # Si las cifras son por 100 g o por 100 ml (#412). `null`: nadie lo dijo.
+    nutrient_basis: NutrientBasis | None = None
 
     @field_validator("brand")
     @classmethod
@@ -433,7 +609,7 @@ class FoodIn(BaseModel):
         return value or None
 
 
-class FoodPatch(BaseModel):
+class FoodPatch(IdentityIn):
     """Correcting a food you created. Never touches anything already logged."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -460,6 +636,12 @@ class FoodPatch(BaseModel):
     refuse_pct: float | None = Field(default=None, ge=0, lt=100)
     # A qué se refieren las kcal. `null` es que nadie lo ha dicho.
     kcal_basis: KcalBasis | None = None
+    # Si las cifras son por 100 g o por 100 ml (#412). `null`: nadie lo dijo.
+    nutrient_basis: NutrientBasis | None = None
+    # Los formatos (#413): la lista entera sustituye a la que hubiera, como las
+    # raciones; omitida los deja, `[]` los quita (y con ellos `package_grams`).
+    packages: list[PackageIn] | None = Field(default=None, max_length=8)
+    package_basis: PackageBasis | None = None
 
 
 class BarcodeClash(BaseModel):
@@ -514,6 +696,11 @@ class FoodOut(BaseModel):
     # uno tecleado a mano.
     barcode: str | None = None
     portions: list[PortionOut] = Field(default_factory=list)
+    # El envase en gramos que usa la lista de la compra (`null`: al peso), los
+    # formatos con que se vende y a qué peso van las cifras (#413).
+    package_grams: float | None = None
+    packages: list[PackageOut] = Field(default_factory=list)
+    package_basis: PackageBasis | None = None
     # True when this row is yours to correct. The shared CIQUAL catalogue is
     # reference data: the screen offers "Corregir" only where it would work.
     is_mine: bool = False
@@ -530,6 +717,18 @@ class FoodOut(BaseModel):
     source_note: str | None = None
     # 'off' | 'label' | 'brand' | 'supermarket', o nulo si nadie lo dijo.
     source_kind: str | None = None
+    # Qué producto es (docs/identidad-producto.md).
+    identity: ProductIdentity = Field(default_factory=ProductIdentity)
+    # De dónde salen sus cifras y si alguien las revisó (#412).
+    provenance: NutrientProvenance = Field(default_factory=NutrientProvenance)
+    # Las kcal no cuadran con los macros (`kcal_disagreement`). La app las
+    # guarda si tú las escribiste —eres quien mira la etiqueta— y lo dice aquí;
+    # un chat no puede guardarlas así.
+    mismatch: "KcalMismatch | None" = None
+    # Sólo al buscar: cómo casó con lo escrito. 'barcode' (el código: identifica),
+    # 'name' (el nombre entero, plegado) o 'partial' (parte del nombre, la marca,
+    # el súper o un alias). Sólo 'barcode' dice que es **ese** producto.
+    match: Literal["barcode", "name", "partial"] | None = None
     # Sólo en la respuesta de `PATCH /foods/{id}` de un provisional: cuántas
     # entradas se rehicieron con las cifras corregidas. `None` es que no se
     # tocó el diario (lo normal: corregir no reescribe lo registrado).
@@ -609,6 +808,17 @@ class LogEntryIn(BaseModel):
     # Los gramos son de la pieza con su hueso, tal cual la pesaste. Por
     # defecto no: lo de siempre es que pesas lo que te comes.
     with_bone: bool = False
+    # La cuarta forma (#414, docs/cocina.md): mililitros, que pasan a gramos
+    # sólo con una densidad documentada (aceites). Sin ella, 422: no se toma
+    # como agua.
+    ml: float | None = Field(default=None, gt=0, le=2000)
+    # Cómo se pesó: 'raw' | 'cooked'. Si las cifras del alimento son lo otro,
+    # 422: no se convierte con factores de cocción. Queda en la entrada.
+    weight_basis: Literal["raw", "cooked"] | None = None
+    # La cantidad era para `split_servings` raciones y comiste `eaten_servings`
+    # (1 si no se dice): se apunta tu parte, a partes iguales.
+    split_servings: float | None = Field(default=None, gt=0, le=50)
+    eaten_servings: float | None = Field(default=None, gt=0, le=50)
 
     @field_validator("portion_id")
     @classmethod
@@ -621,6 +831,14 @@ class LogEntryIn(BaseModel):
     def _measure_alone(self) -> "LogEntryIn":
         if self.measure is not None and (self.grams is not None or self.portion_id is not None):
             raise ValueError("send grams, portion_id or measure — only one")
+        if self.ml is not None and (
+            self.grams is not None or self.portion_id is not None or self.measure is not None
+        ):
+            raise ValueError("send grams, portion_id, measure or ml — only one")
+        if self.eaten_servings is not None and self.split_servings is None:
+            raise ValueError("eaten_servings goes with split_servings")
+        if self.split_servings is not None and (self.eaten_servings or 1) > self.split_servings:
+            raise ValueError("eaten_servings cannot be more than split_servings")
         return self
 
 
@@ -674,6 +892,15 @@ class LogEntryOut(BaseModel):
     # «2 cdas»: la medida casera con la que se apuntó. `null` si se pesó.
     measure: str | None = None
     measure_count: float | None = None
+    # De dónde salió la cantidad y si es estimación (#411, `app/quantity.py`).
+    # `null` es que no se sabe. `entry_source == 'estimated'` sigue diciendo
+    # lo mismo que `quantity_estimated is True`.
+    quantity_source: str | None = None
+    quantity_estimated: bool | None = None
+    # Cómo se pesó ('raw' | 'cooked') y los ml dichos, si fue un volumen (#414).
+    # `null`: nadie lo dijo / no fue un volumen.
+    weight_basis: str | None = None
+    volume_ml: float | None = None
     # De qué plato salió, cuando salió de uno. La fila se lee igual sin él; esto
     # es lo que deja a la pantalla agrupar.
     dish_id: int | None = None
@@ -820,6 +1047,11 @@ class LabelReadOut(BaseModel):
 #   `food`      — ya lo tenías. No se ha preguntado a nadie, y se registra ya.
 #   propuesta   — OFF lo conoce: nombre, marca y macros para el formulario.
 #   `refusal`   — no hay nada utilizable, y por qué.
+BarcodeResolution = Literal[
+    "mine", "catalogue", "open_food_facts", "unknown", "unusable", "offline"
+]
+
+
 class BarcodeLookupOut(BaseModel):
     barcode: str
     # El alimento tuyo que ya llevaba ese código. Cuando viene, la consulta no
@@ -839,6 +1071,13 @@ class BarcodeLookupOut(BaseModel):
     # Por qué no servía: 'por ración', 'por 100 ml', 'sin kcal'. A la pantalla,
     # porque «no me vale» sin motivo se lee como un fallo de la app.
     refused_reason: str | None = None
+    # De dónde salió la respuesta: 'mine' (un alimento tuyo), 'catalogue' (el
+    # catálogo compartido), 'open_food_facts' (una propuesta, sin escribir nada),
+    # o por qué no hay ninguna: 'unknown', 'unusable', 'offline'.
+    resolution: BarcodeResolution | None = None
+    # De dónde salen las cifras de la propuesta de Open Food Facts (#412): nunca
+    # oficiales. Con `food`, la suya va dentro del alimento.
+    provenance: NutrientProvenance | None = None
 
 
 # --- Peso corporal -----------------------------------------------------------
@@ -1504,6 +1743,9 @@ class OutEstimateOut(BaseModel):
     es la pantalla de revisión la que decide qué se guarda."""
 
     lines: list["DraftLineOut"] = Field(default_factory=list)
+    # Las líneas de aceite que el modelo puso y Fitit quitó porque lo frito ya
+    # trae la grasa de freírlo (`cooking.fat_left_out`, 2026-12-08). Su texto.
+    fat_left_out: list[str] = Field(default_factory=list)
     # 'unreadable' | 'quota', como al leer un plan.
     refusal: str | None = None
     quota_scope: str | None = None

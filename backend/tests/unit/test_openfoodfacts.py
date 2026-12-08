@@ -242,3 +242,48 @@ def test_una_ficha_sin_quantity_no_tiene_envase():
     payload = ficha()
     del payload["product"]["quantity"]
     assert read_product(EAN, payload).package_grams is None
+
+
+# --- Formatos comerciales (#413): escurrido y unidades ----------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "escurrido"),
+    [
+        ("420 g (peso neto escurrido 250 g)", 250.0),
+        ("400 g (peso escurrido 240 g)", 240.0),
+        ("400 g, escurrido: 240 g", 240.0),
+        ("Peso escurrido 240 g, peso neto 400 g", 240.0),
+        ("400 g (240 g escurrido)", 240.0),
+        ("400 g", None),
+        ("4 x 125 g", None),
+        ("1 L", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_el_peso_escurrido_se_lee_cuando_lo_dice(texto, escurrido):
+    from app.openfoodfacts import drained_grams
+
+    assert drained_grams(texto) == escurrido
+
+
+def test_el_neto_no_es_el_escurrido_aunque_vaya_delante():
+    from app.openfoodfacts import package_grams
+
+    assert package_grams("Peso escurrido 240 g, peso neto 400 g") == 400.0
+
+
+@pytest.mark.parametrize(
+    ("texto", "unidades"),
+    [("4 x 125 g", 4), ("6 × 1 L", None), ("500 g", None), ("1 x 500 g", None), (None, None)],
+)
+def test_las_unidades_de_un_pack(texto, unidades):
+    from app.openfoodfacts import package_units
+
+    assert package_units(texto) == unidades
+
+
+def test_la_ficha_trae_escurrido_y_unidades():
+    read = read_product(EAN, ficha(quantity="3 x 80 g (escurrido 156 g)"))
+    assert (read.package_grams, read.drained_grams, read.package_units) == (240.0, 156.0, 3)

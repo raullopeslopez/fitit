@@ -14,7 +14,7 @@ aceite», el parser de aquí ya lo convierte en gramos.
 |---|---|---|---|
 | 1 | ¿Dónde? | Al cocinar **y** al apuntar | Una sola tabla sirve para las dos cosas |
 | 2 | ¿De dónde salen los gramos? | Una tabla fija escrita a mano | Funciona desde el primer día; en prod hay 0 filas en `portions` |
-| 3 | ¿Depende del alimento? | **No** | Sencillez por encima de precisión (ver §2) |
+| 3 | ¿Depende del alimento? | **No**, salvo densidad documentada (2026-12-08) | Sencillez por encima de precisión; la densidad con fuente se usa (ver §2) |
 | 4 | ¿Se lee o también se apunta? | Las dos | Se acepta que lo apuntado así es aproximado |
 | 5 | ¿Cómo se ve en el diario? | «2 cdas · ~30 g» | Es lo que hiciste; el `~` avisa sin inventar otra etiqueta |
 | 6 | ¿Qué ingredientes de una receta la enseñan? | Sólo hasta 60 g | «≈ 13 cdas de pechuga» no ayuda a nadie |
@@ -38,6 +38,20 @@ sus gramos dependen de la densidad (aceite 13,5 g, harina 8 g, miel 21 g). Con l
 tabla fija, «2 cdas de harina» apunta 30 g cuando eran unos 16. Se eligió así a
 sabiendas: es sencillo, se entiende y el diario lo marca como aproximado.
 
+**Con densidad documentada, sí (decidido por el usuario el 2026-12-08).** La tabla
+son mililitros (5, 15, 240, 200). Un alimento con densidad que tiene fuente
+(`cooking.density_of`: hoy los aceites de cocinar, 0,91 g/ml, FAO/INFOODS Density
+Database v2.0, docs/cocina.md) pesa esos ml por ella: una cucharada de aceite son
+**13,65 g**, una cucharadita 4,55 g, un vaso 182 g, una taza 218,4 g. El resto sigue
+como arriba, ml como gramos: la harina no tiene densidad con fuente y no se inventa.
+La cuenta es `nutrition.gramos_de_medida(medida, cantidad, densidad)`, y la usan
+todos los caminos que saben el alimento: `POST /food-log`, el lote de la voz, el MCP
+(`preview_food`, `log_food`, `plan_dish`) y el borrador de un plato desde una receta
+cuando la línea casa con un aceite («2 cucharadas de aceite» → 27,3 g). El parser
+de líneas (`ingredient_line`) no sabe aún el alimento y sigue dando 30 g; lo repesa
+el borrador. **Lo apuntado antes no se toca**: «2 cdas · ~30 g» de aceite de
+noviembre sigue siendo 30 g (`log_entries` congela).
+
 **Lo que se queda fuera:** diente, rebanada, loncha, unidad, pizca, chorrito,
 puñado. Sólo existen con un alimento concreto, y una tabla fija no puede darles
 peso. Si alguna hace falta, su sitio es la tabla `portions` que ya existe (medidas
@@ -45,7 +59,8 @@ de un producto: «1 yogur = 125 g»), que convive con esto sin tocarlo.
 
 **Manda `backend/app/nutrition.py`** (`MEDIDAS`), con el resto de la aritmética:
 con ella se guardan los gramos. El frontend lleva una copia en `food.js`
-(`MEASURES`) para enseñar «≈ 30 g» mientras eliges sin ir al servidor, y
+(`MEASURES`) para enseñar «≈ 30 g» mientras eliges sin ir al servidor (sin la
+densidad: con aceite enseña ≈ 30 g y se guardan 27,3; ver «Abierto» en docs/cocina.md), y
 `tests/unit/test_measures_mirror.py` lee ese fichero y falla si se separan. Dos
 tablas distintas no darían error en ninguna parte (el mismo riesgo que
 `food_log_date()` y `foodDayIso()`).

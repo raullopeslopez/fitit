@@ -27,10 +27,14 @@ from ..nutrition import (
     escalar_nutrientes,
     food_log_date,
     gramos_de_medida,
+    gramos_de_volumen,
     gramos_comestibles,
+    gramos_repartidos,
     restante,
     sumar_nutrientes,
 )
+from ..cooking import basis_check, basis_hint, density_of
+from ..quantity import DECLARED, ESTIMATED, STANDARD, Quantity, from_portion, stamp
 from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado
 from ..schemas import (
@@ -80,7 +84,22 @@ async def log_food(
     if food is None:
         raise HTTPException(status_code=404, detail="food not found")
 
+    # Pesado crudo y las cifras son de cocinado, o al revés: no se convierte
+    # con un factor de cocción inventado (#414, `app/cooking.py`).
+    if basis_check(payload.weight_basis, food) == "mismatch":
+        raise HTTPException(status_code=422, detail=basis_hint(payload.weight_basis, food))
     grams = _resolve_grams(payload, food, user_id)
+    volume_ml = payload.ml
+    measure_count = payload.quantity if payload.measure else None
+    if payload.split_servings is not None:
+        # Tu parte de lo que era para varios: gramos, ml y cucharadas a la vez.
+        eaten = payload.eaten_servings or 1
+        grams = gramos_repartidos(grams, payload.split_servings, eaten)
+        if volume_ml is not None:
+            volume_ml = gramos_repartidos(volume_ml, payload.split_servings, eaten)
+        if measure_count is not None:
+            measure_count = gramos_repartidos(measure_count, payload.split_servings, eaten)
+    quantity = _app_quantity(payload, food, user_id)
     # The moment carries the phone's offset, and the offset is what decides
     # which food day a supper lands on. Absent means now.
     moment = payload.logged_at or datetime.now(UTC)
@@ -100,9 +119,12 @@ async def log_food(
         nutrients_json=dump_nutrients(computed.pop("nutrients")),
         entry_source=payload.entry_source,
         measure=payload.measure,
-        measure_count=payload.quantity if payload.measure else None,
+        measure_count=measure_count,
+        weight_basis=payload.weight_basis,
+        volume_ml=volume_ml,
         **computed,
     )
+    stamp(entry, quantity)
     session.add(entry)
     await session.flush()
     await responder_al_plan(session, user_id, entry)
@@ -335,9 +357,27 @@ async def habits_for(session: AsyncSession, user_id: int, food_ids: list[int]) -
         by_food.setdefault(row.food_id, []).append(row)
     habits = {}
     for food_id, entries in by_food.items():
-        measure, count, grams = _most_repeated((e.measure, e.measure_count, e.grams) for e in entries)
-        habits[food_id] = Habit(times=len(entries), grams=grams, measure=measure, measure_count=count)
+        key = _most_repeated((e.measure, e.measure_count, e.grams) for e in entries)
+        measure, count, grams = key
+        same = [e for e in entries if (e.measure, e.measure_count, e.grams) == key]
+        habits[food_id] = Habit(
+            times=len(entries),
+            grams=grams,
+            measure=measure,
+            measure_count=count,
+            estimated=_usual_estimated(same),
+        )
     return habits
+
+
+def _usual_estimated(entries: list[LogEntry]) -> bool | None:
+    """Si tu cantidad de siempre es una estimación (#411): sí si cada vez lo fue,
+    no si alguna vez fue cierta, y si no, no se sabe (lo de antes de #411)."""
+    if any(e.quantity_estimated is False for e in entries):
+        return False
+    if all(e.entry_source == ESTIMATED for e in entries):
+        return True
+    return None
 
 
 @router.post("/batch", response_model=list[LogEntryOut], status_code=status.HTTP_201_CREATED)
@@ -364,13 +404,22 @@ async def log_batch(
     entries = [
         new_entry(
             foods[item.food_id],
-            gramos_de_medida(item.measure, item.quantity) if item.measure else item.grams,
+            gramos_de_medida(item.measure, item.quantity, density_of(foods[item.food_id]))
+            if item.measure
+            else item.grams,
             user_id=user_id,
             moment=moment,
             meal_slot=payload.meal_slot,
             entry_source="estimated" if item.estimated else "voice",
             measure=item.measure,
             measure_count=item.quantity if item.measure else None,
+            # El lote no dice de dónde salieron los gramos que no estimó el
+            # modelo (dichos, tu costumbre, tu ración): no se sabe.
+            quantity=Quantity(ESTIMATED, True)
+            if item.estimated
+            else Quantity(STANDARD, False)
+            if item.measure
+            else None,
         )
         for item in payload.entries
     ]
@@ -391,6 +440,7 @@ def new_entry(
     entry_source: str,
     measure: str | None = None,
     measure_count: float | None = None,
+    quantity: Quantity | None = None,
 ) -> LogEntry:
     """Una entrada del diario con las cifras congeladas de `food`, sin hueso.
 
@@ -398,7 +448,7 @@ def new_entry(
     (`food_log_date`) y se guarda en UTC, como en `log_food`.
     """
     computed, edible = _pesar(food, grams, False)
-    return LogEntry(
+    entry = LogEntry(
         user_id=user_id,
         logged_at=moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC),
         log_date=food_log_date(moment),
@@ -413,6 +463,9 @@ def new_entry(
         measure_count=measure_count,
         **computed,
     )
+    if quantity is not None:
+        stamp(entry, quantity)
+    return entry
 
 
 async def add_entries(session: AsyncSession, user_id: int, entries: list[LogEntry]) -> None:
@@ -439,6 +492,26 @@ def _pesar(food: Food, grams: float, with_bone: bool) -> tuple[dict, float | Non
         raise HTTPException(status_code=422, detail=NO_SE_SABE_EL_HUESO) from None
 
 
+def _app_quantity(payload: LogEntryIn, food: Food, user_id: int) -> Quantity:
+    """De dónde sale la cantidad de lo que apuntas en la app (#411).
+
+    Con una ración, lo que diga la ración: una que estimó el chat sigue siendo
+    estimación aunque la elijas tú. Con una medida de cocina, su tamaño
+    estándar. Con gramos que tecleas (`manual`, `barcode`), los dices tú; los
+    que llegan ya puestos de otra entrada (`repeat`, `template`) no se sabe de
+    dónde salieron, y lo que no se sabe no se da por cierto."""
+    if payload.entry_source == "estimated":
+        return Quantity(ESTIMATED, True)
+    if payload.portion_id is not None:
+        portion = next(p for p in visible_portions(food, user_id) if p.id == payload.portion_id)
+        return from_portion(portion)
+    if payload.measure is not None:
+        return Quantity(STANDARD, False)
+    if payload.entry_source in ("manual", "barcode"):
+        return Quantity(DECLARED, False)
+    return Quantity(None, None)
+
+
 def _resolve_grams(payload: LogEntryIn, food: Food, user_id: int) -> float:
     """Grams, from whichever of the two ways the client asked.
 
@@ -452,10 +525,22 @@ def _resolve_grams(payload: LogEntryIn, food: Food, user_id: int) -> float:
             raise HTTPException(status_code=404, detail="portion not found for this food")
         return round(portion.grams * payload.quantity, 2)
     if payload.measure is not None:
-        # «2 cdas»: lo que pesan según la tabla, igual para todo alimento.
-        return gramos_de_medida(payload.measure, payload.quantity)
+        # «2 cdas»: sus ml, por la densidad del alimento si la tiene (aceite).
+        return gramos_de_medida(payload.measure, payload.quantity, density_of(food))
+    if payload.ml is not None:
+        # Sólo con una densidad documentada (#414): sin ella no es agua.
+        grams = gramos_de_volumen(payload.ml, density_of(food))
+        if grams is None:
+            raise HTTPException(
+                status_code=422,
+                detail=f'no documented density for "{food.name}": millilitres turn into grams '
+                "only for cooking oils; send grams",
+            )
+        return grams
     if payload.grams is None:
-        raise HTTPException(status_code=422, detail="grams, portion_id or measure is required")
+        raise HTTPException(
+            status_code=422, detail="grams, portion_id, measure or ml is required"
+        )
     return payload.grams
 
 
@@ -691,6 +776,12 @@ def correct(entry: LogEntry, fields: dict) -> None:
         # Repesada en gramos, ya no es «2 cdas»: lo que hiciste ahora es pesar.
         entry.measure = None
         entry.measure_count = None
+        # Ni «10 ml» (#414): tampoco es ya un volumen.
+        entry.volume_ml = None
+        # Y la cantidad la dices tú (#411). Una estimada sigue marcada como la
+        # marca la app hasta hoy; el MCP la desmarca él (`_mark_estimate`).
+        if entry.entry_source != ESTIMATED:
+            stamp(entry, Quantity(DECLARED, False))
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)

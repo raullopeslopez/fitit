@@ -658,6 +658,31 @@ describe('Comida', () => {
       expect(api.createFood.mock.calls[0][0]).not.toHaveProperty('source_kind')
     })
 
+    // 2026-12-08: el alta de la app rechaza un producto que ya tienes (409).
+    // El formulario no se queda colgado: dice cuál es y deja volver a intentarlo.
+    it('si ya tienes ese producto, lo dice y deja corregir', async () => {
+      api.searchFoods.mockResolvedValue([])
+      api.createFood.mockRejectedValue(
+        Object.assign(new Error('request failed: 409'), {
+          status: 409,
+          detail: {
+            message:
+              'ya tienes ese producto: «Yogur griego» (Hacendado), alimento 12. Mismo nombre, marca, variante y estado',
+            food: { id: 12, name: 'Yogur griego', brand: 'Hacendado' },
+          },
+        }),
+      )
+      render(<Comida abiertas />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Añadir a desayuno' }))
+      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'yogur griego')
+      await userEvent.click(await screen.findByRole('button', { name: 'Crear «yogur griego»' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Ya tienes ese producto: «Yogur griego» (Hacendado), alimento 12.',
+      )
+      expect(screen.getByRole('button', { name: 'Guardar alimento' })).toBeEnabled()
+    })
+
     it('guarda la marca del alimento', async () => {
       api.searchFoods.mockResolvedValue([])
       api.createFood.mockResolvedValue({ ...PAN, id: 43, name: 'Yogur natural' })

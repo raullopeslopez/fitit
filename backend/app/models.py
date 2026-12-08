@@ -16,6 +16,7 @@ from sqlalchemy import (
     false,
     func,
     or_,
+    event,
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -286,6 +287,12 @@ class Food(Base):
     # (el producto con su hueso) o 'unknown'. NULL es que nadie lo ha dicho, y
     # entonces se supone (`refuse.hueso_de`) — y la suposición no se guarda.
     kcal_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # A qué parte del envase se refieren las cifras por 100 g (#413): 'net' (el
+    # contenido tal cual, con su líquido) o 'drained' (el producto escurrido).
+    # NULL es que nadie lo ha dicho, y entonces un formato con peso escurrido no
+    # se usa para pasar «medio bote» a gramos: neto y escurrido no se mezclan
+    # (`app/packages.py`). No es procedencia de nutrientes: dice de qué peso son.
+    package_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # La clasificación de CIQUAL, en códigos. `0201` es verdura, `0203`
     # legumbre, `0202` tubérculo — el mapa a familias vive en
     # `app/food_groups.py`. Nullable porque hay 45 filas de CIQUAL sin grupo y
@@ -310,6 +317,36 @@ class Food(Base):
     # se encuentran sobre él (2026-12-06). Nulo: nadie lo dijo — lo tecleado en la
     # app y el catálogo, que ya lleva su origen en `source`.
     source_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # La identidad de producto (docs/identidad-producto.md, 2026-12-08). Todo
+    # nulo a propósito: NULL es «nadie lo ha dicho», nunca «no tiene».
+    # - `manufacturer`: quien lo fabrica, cuando no es la marca (un Hacendado lo
+    #   fabrica otro). Casi siempre desconocido.
+    # - `retailer`: el súper que lo vende, escrito. El de una marca blanca se
+    #   deduce al leer (`product_identity.retailer_of`) y no se guarda.
+    # - `variant`: lo que separa dos productos de mismo nombre y marca («natural»,
+    #   «con fresa», «lonchas finas»). Dos variantes nunca se funden al buscar.
+    # - `state`: 'raw' | 'cooked' | 'cold_cut'. Escrito manda; si no, se deduce
+    #   del grupo de CIQUAL y del nombre, y se dice que es deducido.
+    manufacturer: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    retailer: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # Plegado, como `brand_folded`: «dia» tiene que encontrar «Día».
+    retailer_folded: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    variant: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    state: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    # La trazabilidad de las cifras (docs/trazabilidad-catalogo.md, #412). Todo
+    # nulo a propósito, y nada lo rellena a toro pasado: una fila de antes se lee
+    # como «no se sabe», nunca como verificada.
+    # - `nutrient_basis`: '100g' | '100ml'. Las columnas se llaman `_100g`, pero
+    #   en una bebida de Open Food Facts las cifras son por 100 ml. NULL: nadie
+    #   lo dijo (CIQUAL es siempre por 100 g, y eso se dice al leer).
+    # - `verified_at`: cuándo alguien dio las cifras por buenas — tú en un
+    #   formulario, tu «vale» en el chat, «Confirmar» o una corrección — o Fitit
+    #   las leyó de Open Food Facts por el código de barras.
+    # - `verified_by`: 'user' (una persona) | 'barcode' (identificado por su
+    #   código, sin que nadie las mirara).
+    nutrient_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verified_by: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # La llamada MCP que lo dio de alta: qué chat fue.
     mcp_operation_id: Mapped[int | None] = mapped_column(
         ForeignKey("mcp_operations.id", ondelete="SET NULL"), nullable=True
@@ -322,6 +359,61 @@ class Food(Base):
     portions: Mapped[list["Portion"]] = relationship(
         back_populates="food", cascade="all, delete-orphan", order_by="Portion.id"
     )
+    # Los formatos con que se vende (#413). `selectin`: los lee toda respuesta
+    # que describe un alimento (`FoodOut`, el chat), y así ninguna consulta tiene
+    # que acordarse de pedirlos.
+    packages: Mapped[list["FoodPackage"]] = relationship(
+        back_populates="food",
+        cascade="all, delete-orphan",
+        order_by="FoodPackage.id",
+        lazy="selectin",
+    )
+
+
+@event.listens_for(Food, "init")
+def _food_starts_without_packages(target, args, kwargs):
+    # Un alimento recién creado no tiene formatos hasta que alguien los da: así
+    # leerlos no va a la base (en async, una carga perezosa revienta).
+    kwargs.setdefault("packages", [])
+
+
+class FoodPackage(Base):
+    """Un formato comercial de un alimento: cómo se vende (#413).
+
+    «Garbanzos cocidos, bote de 400 g, 240 g escurridos»; «yogur, pack de 4 ×
+    125 g»; «refresco, lata de 330 ml». Es del alimento, como sus cifras: lo
+    escriben las mismas puertas (`POST`/`PATCH /foods`, `create_food`), y el del
+    catálogo sólo los imports. Tus medidas de casa no son esto: van en
+    `portions` con tu `user_id`.
+
+    Todo nulo a propósito: NULL es «nadie lo ha dicho», y una regla que necesita
+    el dato y no lo tiene deja la línea pendiente en vez de suponerlo
+    (`app/packages.py`, docs/formatos-comerciales.md).
+    """
+
+    __tablename__ = "food_packages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    food_id: Mapped[int] = mapped_column(ForeignKey("foods.id", ondelete="CASCADE"), index=True)
+    # Cómo se llama el envase, si alguien lo dijo: «bote», «lata», «pack 4».
+    label: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # El contenido neto y en qué: 'g' (masa) o 'ml' (volumen). Un volumen no se
+    # pasa a gramos: haría falta una densidad que nadie ha dado.
+    net_quantity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    net_unit: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    # El peso escurrido de la etiqueta, en gramos. Sólo vale si las cifras del
+    # alimento son del producto escurrido (`foods.package_basis = 'drained'`).
+    drained_grams: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Cuántas unidades trae (4 yogures). NULL: no se sabe, o no va por unidades.
+    units: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # De dónde salió: el vocabulario de `foods.source_kind` ('off', 'label',
+    # 'brand', 'supermarket'). NULL: nadie lo dijo.
+    source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Lo confirmaste tú. NULL: no se sabe. Con fuente o confirmado, lo que se
+    # apunte con él es una cantidad cierta; sin ninguna de las dos, no se sabe.
+    confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+    food: Mapped["Food"] = relationship(back_populates="packages")
 
 
 def visible_foods(user_id: int):
@@ -334,6 +426,36 @@ def visible_foods(user_id: int):
     no enseñaba.
     """
     return (Food.archived.is_(False)) & (or_(Food.user_id.is_(None), Food.user_id == user_id))
+
+
+class FoodChange(Base):
+    """Un cambio en un alimento tuyo: cuándo, por dónde, qué y con qué fuente (#412).
+
+    Lo escriben las tres puertas que cambian un alimento —darlo de alta
+    (`add_food`), corregirlo (`fix_food`) y confirmarlo— y nada más; nunca se
+    reescribe ni se borra a mano. `changes` es un objeto JSON `{campo: [antes,
+    después]}` con sólo lo que cambió; al dar de alta, `antes` es `null`.
+    `channel`: 'app' o 'chat' (y entonces `mcp_operation_id` dice qué llamada).
+    `source_note`/`source_kind`: la fuente de las cifras tal como quedó.
+    `redone_entries`: cuántas entradas rehízo una corrección de un provisional.
+    El catálogo compartido no tiene historial: lo escriben los imports.
+    """
+
+    __tablename__ = "food_changes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    food_id: Mapped[int] = mapped_column(ForeignKey("foods.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    action: Mapped[str] = mapped_column(String(12))
+    channel: Mapped[str] = mapped_column(String(8))
+    mcp_operation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mcp_operations.id", ondelete="SET NULL"), nullable=True
+    )
+    changes: Mapped[str] = mapped_column(Text)
+    source_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    source_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    redone_entries: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class FoodAlias(Base):
@@ -370,8 +492,22 @@ class Portion(Base):
     user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True
     )
+    # Quién puso el peso (#411, `app/quantity.py`): 'declared' (tú), 'estimated'
+    # (el chat, `measure_grams`) o 'package' (el envase, #413). `NULL` es que
+    # nadie lo apuntó: las de antes y las del alimento. No es «cierta».
+    provenance: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # La confirmaste o recalibraste. `NULL`: no se sabe. Sólo un acto tuyo la
+    # pone a True (`mark_portion_confirmed`); reutilizarla no la confirma.
+    confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     food: Mapped["Food"] = relationship(back_populates="portions")
+
+    @property
+    def estimated(self) -> bool | None:
+        """Si su peso es una estimación (`quantity.portion_estimated`)."""
+        from .quantity import portion_estimated
+
+        return portion_estimated(self)
 
 
 def visible_portions(food: "Food", user_id: int) -> list[Portion]:
@@ -440,6 +576,23 @@ class LogEntry(Base):
     # so that, a month in, "how much do I actually use the voice parser?" is a
     # query rather than a guess.
     entry_source: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
+    # De dónde salió la cantidad (#411, `app/quantity.py`): 'declared' |
+    # 'estimated' | 'portion' | 'standard' | 'usual' | 'package' (#413). `NULL`
+    # es que no se sabe. Congelada como las macros.
+    quantity_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Si la cantidad es una estimación: True, False (cierta) o `NULL` (no se
+    # sabe). Con True, `entry_source` es además 'estimated', la marca que ya
+    # leen la app y el MCP. Es incertidumbre de cantidad: los nutrientes
+    # desconocidos siguen siendo `NULL` aparte.
+    quantity_estimated: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Cómo se pesaron los gramos: 'raw' | 'cooked' (#414, `app/cooking.py`).
+    # Es de la entrada, no del alimento: el estado del producto es de #409.
+    # `NULL`: nadie lo dijo. Nunca se convierte entre los dos.
+    weight_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Los mililitros dichos, cuando la cantidad fue un volumen («10 ml de
+    # aceite»): `grams` sale de ellos con una densidad documentada
+    # (`nutrition.gramos_de_volumen`). Congelado; `NULL` si no fue un volumen.
+    volume_ml: Mapped[float | None] = mapped_column(Float, nullable=True)
     # La llamada MCP que la apuntó (`entry_source = 'mcp'`). Es lo que deja a un
     # chat deshacer lo suyo y nada más: ni lo apuntado en la app ni lo de otro
     # cliente (docs/mcp-diseno.md §4).

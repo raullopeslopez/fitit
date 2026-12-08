@@ -41,6 +41,7 @@ from . import mcp_food, mcp_plan, openfoodfacts
 from .mcp_food import (
     BarcodeFound,
     CorrectedFood,
+    CorrectedMeasure,
     CreatedFood,
     DayOut,
     DaysOut,
@@ -93,8 +94,8 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"), also when you search with search_foods. Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
 2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. Then log it with log_food, giving each line's food_id instead of the name and keeping the rest of the item as you previewed it.
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food, a food Fitit does not have yet (rule 7) or undoing entries. Then ask first.
-4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same. Say it with "≈" ("un plato de lentejas ≈300 g").
-5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking. The diary keeps it marked as an estimate.
+4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same, and it stays an estimate until the user confirms the measure: whenever a line comes back `estimated`, say it with "≈" ("un plato de lentejas ≈300 g"). Once kept, the kept weight wins over measure_grams; a line that ignored yours says so in `ignored_measure_grams`. When the user says their usual measure is different ("mi cuenco es de 350 g"), fix it with correct_measure; a one-off ("hoy el cuenco iba más lleno, unos 300 g") is not a correction: log that time in grams and leave the measure alone. A package ("medio bote", "una lata", "el paquete") is not a house measure: log it with `measure` set to the package word and `count` (0.5 for half), and Fitit weighs it from the product's package, never from an estimate. When the line comes back `pending_package`, do not guess: if it lists packages that weigh differently, ask which one and log again with its `package_id`; otherwise log it in grams, with `estimated: true` if you estimate them.
+5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking (rule 15). The diary keeps it marked as an estimate.
 6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
 7. When a food is missing from Fitit, take its figures from the product itself, in this order. First the barcode: if the user gives it or you can find it, call find_barcode; with Open Food Facts' figures, create it with create_food and that barcode only, without asking (the barcode identifies it, and Fitit takes the figures). If the barcode does not resolve or there is none, the label: you may ask for a photo of the label and read it. Last, the brand's or the supermarket's own website. Never take figures from calorie-counting sites (FatSecret, MyFitnessPal and the like) or from memory: without one of these sources, ask the user for the label. Before creating it from the label or a website, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source, its kind in `source_kind` (label, brand or supermarket), the barcode if it has one and `user_confirmed: true`, and log it with its food_id.
 8. "The same as yesterday", "the usual breakfast": read that day with get_day (for the usual one, the latest day that had that meal) and log its entries again by food_id and grams, in one call. Announce it like any other log. To look at several days ("how did this week go", the usual breakfast), read them with one get_days call instead of one get_day per day.
@@ -104,6 +105,8 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 12. When the user wants a plan or a routine, act as their nutritionist. Read get_profile first, ask only what it does not tell you (schedule, what they do not eat, where they slip, what they like to cook) and keep what you learn with save_notes. Propose a plan built from what they already eat: one dish for every meal of every day, the same every week, with cooking slots for what they like to cook (two by default: Saturday's cena and Sunday's comida), filled later with plan_dish when they say what they will make. Preview it with preview_plan, show it meal by meal with Fitit's grams and the day's total against the target, and save it with save_plan only after their yes. Call it their plan.
 13. When the user asks what to buy, read get_shopping_list and answer from it, aisle by aisle, with its grams and packages. Never make up quantities; with no plan for that week, say so. Sending the list to Taski is done in the app.
 14. When the user says a food's figures are wrong, show them the old → new figures per 100 g and the source of the new ones (the barcode, the label or the brand's or supermarket's website, as in rule 7), wait for their OK, then fix it with correct_food. Never create another food instead of correcting it.
+15. Cooking and added fat: you interpret the technique, Fitit does the numbers. Oil said in millilitres goes as `ml` (Fitit converts it only with a documented density); a spray goes as the measure "pulsación", the user's calibration (set it with correct_measure when they say how many grams one is). Fat used for other items of the same call goes on its own item with `fat_for` (their positions) and `fat_scope`: "cooking" for the pan (Fitit logs it as an estimate, never as all absorbed), "eaten" when all of it ended on the plate. A food with `fat_in_profile: true` (search_foods) already includes its frying fat: add no oil for it, unless the user added more on top, and then only that, with `fat_scope: "extra"`; say so when you announce it. Oil for a dish for several goes with `split_servings`. When the user weighed something raw or cooked, pass `weighed`; Fitit never converts between the two, and a line that does not match comes back to fix.
+16. Each food says where its figures come from in `provenance`. Only `official: true` (the CIQUAL composition table) is an official reference: say Open Food Facts, a label, a website, the user's own figures or a provisional food as what they are, never as official data.
 """
 
 Day = Annotated[
@@ -281,7 +284,13 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
     @server.tool(annotations=READS)
     async def search_foods(
         text: Annotated[
-            str | None, Field(min_length=1, max_length=80, description="Part of the name.")
+            str | None,
+            Field(
+                min_length=1,
+                max_length=80,
+                description="Words of the name, brand or supermarket, in any order, or "
+                "the barcode's digits.",
+            ),
         ] = None,
         brand: Annotated[
             str | None,
@@ -295,9 +304,13 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
     ) -> FoodsFound:
         """Find foods by name, by brand, or both: the user's own first, then the shared catalogue.
 
-        Each result has the id to log it with, its brand, nutrients per 100 g and
-        its portions. With a brand, only that brand comes back, never another.
-        Give a text, a brand or both.
+        Each result has the id to log it with, its brand, nutrients per 100 g,
+        its portions and its `identity` (brand, supermarket, variant, state:
+        raw, cooked or cold_cut, barcode). `match` says how it matched:
+        "barcode" is that very product; "name" and "partial" only resemble what
+        you asked for, so name the product and its brand to the user rather than
+        assume it is the one they meant. With a brand, only that brand comes
+        back, never another. Give a text, a brand or both.
         """
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
@@ -450,6 +463,28 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 "Facts knows in grams, Fitit takes its package size instead.",
             ),
         ] = None,
+        drained_grams: Annotated[
+            float | None,
+            Field(
+                gt=0,
+                le=openfoodfacts.PACKAGE_MAX_GRAMS,
+                description="Drained weight of one package in grams, only if the label "
+                "says it (\"peso escurrido 240 g\").",
+            ),
+        ] = None,
+        package_units: Annotated[
+            int | None,
+            Field(ge=1, le=100, description="How many units one package holds (a pack of 4)."),
+        ] = None,
+        package_basis: Annotated[
+            Literal["net", "drained"] | None,
+            Field(
+                description='What the figures per 100 g are of: "net" (the content as '
+                'packed) or "drained" (the drained product), only if the label says it. '
+                "Leave out if unsure: Fitit will not turn \"half a jar\" into grams until "
+                "someone says it."
+            ),
+        ] = None,
         user_confirmed: Annotated[
             bool,
             Field(
@@ -457,6 +492,46 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 "and they said yes (or corrected them). Then the food is reviewed."
             ),
         ] = False,
+        variant: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                max_length=120,
+                description='What tells it apart from the same name and brand ("natural", '
+                '"con fresa", "finas lonchas"), only if the package says it.',
+            ),
+        ] = None,
+        state: Annotated[
+            Literal["raw", "cooked", "cold_cut"] | None,
+            Field(
+                description="raw (cooked at home), cooked, or cold_cut (fiambre, "
+                "embutido, sliced and ready to eat). Leave out if unsure."
+            ),
+        ] = None,
+        retailer: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                max_length=60,
+                description="The supermarket that sells it, if not its own brand's "
+                "(a Hacendado product is Mercadona's already).",
+            ),
+        ] = None,
+        manufacturer: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                max_length=120,
+                description="Who makes it, only if the label says and it is not the brand.",
+            ),
+        ] = None,
+        per: Annotated[
+            Literal["100g", "100ml"] | None,
+            Field(
+                description='Whether the figures are per 100 g or per 100 ml, as the '
+                'source says ("100ml" for most drinks). Leave out if unsure.'
+            ),
+        ] = None,
     ) -> CreatedFood:
         """Add a food Fitit does not have: by its barcode, or with its figures per 100 g and their source.
 
@@ -487,9 +562,17 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             fiber_100g=fiber_100g,
             piece_grams=piece_grams,
             package_grams=package_grams,
+            drained_grams=drained_grams,
+            package_units=package_units,
+            package_basis=package_basis,
             source=source,
             source_kind=source_kind,
             user_confirmed=user_confirmed,
+            variant=variant,
+            state=state,
+            retailer=retailer,
+            manufacturer=manufacturer,
+            per=per,
         )
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
@@ -696,11 +779,34 @@ def _register_correction_tools(
             Literal["label", "brand", "supermarket"] | None,
             Field(description="What kind of source `source` is, as in create_food."),
         ] = None,
+        variant: Annotated[
+            str | None,
+            Field(min_length=1, max_length=120, description="As in create_food."),
+        ] = None,
+        state: Annotated[
+            Literal["raw", "cooked", "cold_cut"] | None,
+            Field(description="As in create_food."),
+        ] = None,
+        retailer: Annotated[
+            str | None, Field(min_length=1, max_length=60, description="As in create_food.")
+        ] = None,
+        manufacturer: Annotated[
+            str | None, Field(min_length=1, max_length=120, description="As in create_food.")
+        ] = None,
+        per: Annotated[
+            Literal["100g", "100ml"] | None,
+            Field(
+                description='Whether the figures are per 100 g or per 100 ml, as the '
+                'source says ("100ml" for most drinks). Leave out if unsure.'
+            ),
+        ] = None,
     ) -> CorrectedFood:
-        """Correct one of the user's own foods: its name, brand, barcode or figures per 100 g.
+        """Correct one of the user's own foods: its name, brand, identity (variant, state, retailer, manufacturer), barcode or figures.
 
         Only what you pass changes. Not for the shared catalogue, and never
-        create another food instead of correcting this one. New figures need
+        create another food instead of correcting this one; Fitit refuses a
+        correction that would make it the same product as another of the
+        user's foods, and figures that do not fit in 100 g. New figures need
         their source, like create_food, and Fitit refuses kcal that do not
         match the macros. Show the user the old → new figures and the source
         and wait for their OK first. Returns the food before and after: if it
@@ -718,11 +824,68 @@ def _register_correction_tools(
             fiber_100g=fiber_100g,
             source=source,
             source_kind=source_kind,
+            variant=variant,
+            state=state,
+            retailer=retailer,
+            manufacturer=manufacturer,
+            per=per,
         )
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
             return await mcp_food.correct_food(
                 session, user_id, client_id, request_id, food_id, fix
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def correct_measure(
+        request_id: RequestId,
+        food_id: Annotated[
+            int, Field(description="The food's id, from search_foods, preview_food or get_day.")
+        ],
+        measure: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=40,
+                description='The house measure as in log_food: "plato", "cuenco", "cucharón"...',
+            ),
+        ],
+        grams: Annotated[
+            float | None,
+            Field(gt=0, le=2000, description="What ONE measure of this food weighs from now on."),
+        ] = None,
+        forget: Annotated[
+            bool,
+            Field(
+                description="True to forget the user's measure instead: Fitit goes back to the "
+                "food's own one, or asks for an estimate again. Not with grams."
+            ),
+        ] = False,
+    ) -> CorrectedMeasure:
+        """Correct or forget the user's usual weight of a house measure of one food.
+
+        Only when the user says their usual measure is different ("my cuenco
+        is 350 g", "that plate is always bigger") or wrong. A one-off amount
+        ("today's cuenco was fuller, about 300 g") is not a correction: log it
+        in grams and leave the measure alone. Nothing already logged changes.
+        Works on catalogue foods too: the measure is the user's alone. Returns
+        the weight before and the one that applies now (null: none).
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_food.correct_measure(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                food_id,
+                measure,
+                grams=grams,
+                forget=forget,
             )
 
 

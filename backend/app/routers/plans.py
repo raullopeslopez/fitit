@@ -61,6 +61,7 @@ from ..taski import Unreachable as TaskiUnreachable
 from .dishes import registrar_plato
 from .ideas import ideas_available
 from ..config import settings
+from ..cooking import fat_left_out
 from ..dish_draft import build_draft_lines
 from ..gemini import LabelUnreadable, estimate_meal
 from ..llm_quota import spend_llm_call
@@ -1035,7 +1036,12 @@ async def estimate_out(
     if not textos:
         return OutEstimateOut(refusal="unreadable")
     lineas = await build_draft_lines(session, user_id, textos, 1)
+    # El modelo interpreta; Fitit valida: un frito no lleva aceite de más.
+    sobran = set(fat_left_out([(line.text, line.food) for line in lineas]))
+    quitadas = [line.text for i, line in enumerate(lineas) if i in sobran]
+    lineas = [line for i, line in enumerate(lineas) if i not in sobran]
     return OutEstimateOut(
+        fat_left_out=quitadas,
         lines=[
             DraftLineOut(
                 text=line.text,

@@ -47,6 +47,13 @@ Feature: Turning an idea into a dish
     Then the line "2 cucharadas de tahini" is missing
     And the catalogue has no food called "tahini"
 
+  # Una cucharada es volumen: la de aceite pesa por su densidad (0,91 g/ml).
+  Scenario: Spoons of oil in a recipe weigh by the oil's density
+    Given the catalogue has "Aceite de oliva virgen extra"
+    And its page publishes 2 servings with "2 cucharadas de aceite de oliva virgen extra"
+    When I open the idea as a dish
+    Then the draft has 13.65 g of "Aceite de oliva virgen extra"
+
   # NULL no es 0: «2 huevos» tiene cantidad y no tiene gramos.
   Scenario: A line with no grams has unknown grams, not zero
     Given its page publishes 2 servings with "2 huevos"

@@ -42,7 +42,7 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 
 | Dominio | Leer | Hacer |
 |---|---|---|
-| Comida | `get_day(fecha)`, `get_days(desde, hasta)` (hasta 31 días), `search_foods(texto, marca)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food` (§8) |
+| Comida | `get_day(fecha)`, `get_days(desde, hasta)` (hasta 31 días), `search_foods(texto, marca)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food`, `correct_food`, `correct_measure` (§8) |
 | Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
 | Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
 | Planificar | `get_profile()`, `preview_plan(...)`, `get_shopping_list(semana)` (§9) | `save_notes(...)`, `save_plan(...)`: se acepta en el chat, no en la app (§9) |
@@ -198,6 +198,15 @@ chat (a menudo por voz, en el móvil) y contar lo comido de un tirón: «esta ma
 con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar es el
 único gesto; el chat **anuncia lo que va a apuntar** y lo apunta.
 
+Contratos de P0 (épica #408) que este apartado usa; la validación conjunta está en
+`docs/p0-validacion.md` (#415):
+
+- `docs/identidad-producto.md` (#409): qué producto es un alimento, búsqueda y EAN.
+- `docs/trazabilidad-catalogo.md` (#412): de dónde salen las cifras y cómo se corrigen.
+- `docs/formatos-comerciales.md` (#413): «medio bote», «una lata», neto y escurrido.
+- `docs/cantidades.md` (#411): de dónde sale una cantidad y si es estimación.
+- `docs/cocina.md` (#414): aceite por volumen, pulverizador, grasa con alcance, crudo/cocinado.
+
 - **Anuncia y hace; espera sólo si hay algo que decidir.** Antes de escribir, el chat
   llama a `preview_food` (sólo lee) y dice qué va a apuntar con las cifras de Fitit y la
   marca de cada producto. Luego llama a `log_food` con los `food_id` y gramos de esa
@@ -217,6 +226,10 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   por otro: vuelve `missing` con los que sí hay y su marca. Una cadena se traduce a su
   marca blanca (Mercadona → Hacendado). Sin marca, la voz decide (costumbres, lo tuyo) y,
   si duda, gana uno claro de tu súper (Hacendado, Eroski). La voz de la app no cambia.
+  Precisado el 2026-12-08 (#409): ese desempate sólo elige entre lo que puede ser lo
+  pedido, así que un fiambre no gana solo a «pollo»; si no queda uno claro, vuelve
+  `ambiguous` con candidatos y su identidad. La búsqueda es la misma que la de la app y
+  dice cómo casó cada resultado (`match`). Contrato completo: `docs/identidad-producto.md`.
 
 - **Una cantidad estimada se marca, no se pregunta.** Si no dices cuánto y Fitit no tiene
   tu cantidad de siempre, el chat estima una ración y la pasa con `estimated: true`; la
@@ -270,10 +283,34 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   `count` («dos cucharadas», «medio plato»). Las de cocina (cucharada, cucharadita, vaso,
   taza) tienen su tamaño estándar. Una de casa («plato», «cuenco», «cucharón») la estima
   el chat la primera vez (`measure_grams`), entra como estimada y queda como ración tuya
-  de ese alimento; las siguientes pesan lo mismo y ya no son estimación. Lo que hace
+  de ese alimento; las siguientes pesan lo mismo y **siguen siendo estimación** hasta que
+  la confirmas o la recalibras (rediscutido el 2026-12-08, #411: repetir una cifra que
+  nadie midió no la hace cierta; `docs/cantidades.md`). Lo que hace
   fiable el registro es que la medida no cambie, no que sea exacta: la tendencia del peso
   corrige el resto. Pesar el plato una vez en la app (tu ración) la fija para siempre.
   Comiendo fuera, el chat estima la ración de restaurante, aceite incluido, sin preguntar.
+- **Corregir una medida, no una ingesta.** Decidido el 2026-12-08 (#410). Una medida
+  aprendida sólo cambia por una acción explícita: «mi cuenco es de 350 g» la corrige con
+  `correct_measure(food_id, measure, grams)`, y `forget: true` la olvida (vuelve a valer la
+  del alimento si la tiene; si no, el chat la estima otra vez con `measure_grams`). Una vez
+  distinta («hoy el cuenco iba más lleno, unos 300 g») no es una corrección: se apunta en
+  gramos y la medida no se toca; un `measure_grams` con la medida ya guardada se ignora,
+  y desde el 2026-12-08 (decisión del usuario) la línea lo dice: si difiere de la tuya,
+  `ignored_measure_grams` trae lo que mandó el chat y `measure_note` le dice que use
+  `correct_measure` si tu medida cambió o gramos si fue una vez.
+  En la app, guardar la ración (`POST /foods/{id}/portions`, también al pesarla una vez) es
+  la misma corrección explícita, y `DELETE /foods/{id}/portions/{portion_id}` la olvida
+  (sólo las tuyas: `PortionOut.mine`). Las dos puertas escriben por `app/my_measures.py`.
+  Nada de esto mueve lo ya apuntado: las entradas guardan sus gramos y no apuntan a
+  `portions`.
+- **De dónde salen las cifras.** Decidido el 2026-12-08 (#412). `search_foods`,
+  `find_barcode`, `preview_food`, `create_food` y `correct_food` devuelven
+  `provenance` (origen, referencia, por 100 g o 100 ml, revisión y su fecha) y sólo
+  CIQUAL es `official`: el chat no presenta como oficial lo que viene de Open Food
+  Facts, una etiqueta, una web o del usuario. `correct_food` corrige también la
+  identidad (variante, estado, súper, fabricante) y la base (`per`), por la misma
+  `fix_food` que la app, y cada alta, corrección o confirmación queda en el historial
+  del alimento. Contrato: `docs/trazabilidad-catalogo.md`.
 - **Lo mismo que ayer.** «Lo mismo que ayer en la cena», «el desayuno de siempre»: el
   chat lee ese día con `get_day` (para «el de siempre», el último día que tuvo esa
   comida) y apunta sus entradas otra vez por `food_id` y gramos, en una llamada. No hay

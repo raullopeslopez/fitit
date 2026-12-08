@@ -26,11 +26,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .ingredient_line import parse_line
+from .cooking import density_of
+from .ingredient_line import MEASURE_OF_UNIT, ParsedLine, parse_line
 from .ingredient_match import MAX_CANDIDATES, IngredientMatch, match_ingredient, prefilter_words
 from .models import Food, FoodAlias, visible_foods
 from .naming import fold_exercise_name
-from .nutrition import gramos_por_racion
+from .nutrition import gramos_de_medida, gramos_por_racion
 from .recipe_page import RecipeData
 
 # El modo que trae la idea es texto libre de la receta («horno», «sartén»,
@@ -157,6 +158,16 @@ async def build_draft_lines(
     return draft_lines(ingredients, servings, foods, user_id)
 
 
+def _recipe_grams(parsed: ParsedLine, food: Food | None) -> float | None:
+    """Los gramos de la línea. «2 cucharadas» de un alimento con densidad
+    documentada (aceite) pesan sus ml por ella, igual que al apuntar."""
+    measure = MEASURE_OF_UNIT.get(parsed.unit or "")
+    density = density_of(food) if food is not None else None
+    if measure is None or density is None or parsed.quantity is None:
+        return parsed.grams
+    return gramos_de_medida(measure, parsed.quantity, density)
+
+
 def draft_lines(
     ingredients: list[str], servings: float | None, foods: list[Food], user_id: int
 ) -> list[DraftLine]:
@@ -165,15 +176,17 @@ def draft_lines(
     for text in ingredients:
         parsed = parse_line(text)
         match = match_line(parsed.name, foods, user_id)
+        food = by_id.get(match.food_id) if match.food_id is not None else None
+        recipe_grams = _recipe_grams(parsed, food)
         lines.append(
             DraftLine(
                 text=text,
                 quantity=parsed.quantity,
                 unit=parsed.unit,
-                recipe_grams=parsed.grams,
-                grams=gramos_por_racion(parsed.grams, servings),
+                recipe_grams=recipe_grams,
+                grams=gramos_por_racion(recipe_grams, servings),
                 status=match.status,
-                food=by_id.get(match.food_id) if match.food_id is not None else None,
+                food=food,
                 candidates=[by_id[i] for i in match.candidates if i in by_id],
             )
         )
