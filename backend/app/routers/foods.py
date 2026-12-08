@@ -12,10 +12,10 @@ from time import perf_counter
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer, selectinload
+from sqlalchemy.orm import selectinload
 
 from ..auth import get_current_user
 from ..config import settings
@@ -32,9 +32,21 @@ from ..openfoodfacts import (
     looks_like_a_barcode,
     read_product,
 )
-from ..models import Food, FoodAlias, LogEntry, Portion, visible_foods, visible_portions
+from ..models import Food, LogEntry, Portion, visible_foods, visible_portions
 from ..naming import fold_exercise_name as fold
 from ..nutrition import NUTRIENTS, kcal_disagreement
+from .. import food_search
+# Lo de buscar vive en `app/food_search.py`, compartido con el chat; estos
+# nombres se siguen importando desde aquí (`scripts/check_catalogue.py`).
+from ..food_search import (  # noqa: F401
+    CANDIDATE_LIMIT,
+    SEARCH_LIMIT,
+    _completitud,
+    _rank,
+    _sin_repetidos,
+    search_stmt,
+)
+from ..product_identity import gtin_forms
 from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado, referencia
 from ..schemas import (
@@ -56,11 +68,6 @@ from ..schemas import (
 from ..serialization import to_food_out
 
 router = APIRouter(prefix="/foods", tags=["foods"])
-
-# A search box on a phone is a live filter, not a report. Thirty rows is more
-# than fits on the screen twice over, and the cap is what keeps "a" from
-# dragging three thousand CIQUAL rows across the wire.
-SEARCH_LIMIT = 30
 
 # Una foto de móvil ronda el megabyte. Ocho es sitio de sobra para la que venga
 # sin encoger, y un techo que impide que una subida rara ocupe la memoria del
@@ -130,94 +137,6 @@ async def get_label_reader():
     return reader
 
 
-# Cuántas filas se traen para ordenar, antes de quedarse con `SEARCH_LIMIT`.
-#
-# El orden fino se calcula en Python (`_rank`), así que hace falta el conjunto
-# de candidatos... salvo que sea absurdo. Con CIQUAL cargado, buscar `a` casa
-# con 3.090 de los 3.185 alimentos: 113 ms de ordenación para pintar treinta
-# nombres que, con una sola letra escrita, no responden a ninguna pregunta.
-# Medido, 2026-08-31.
-#
-# El corte va por longitud de nombre ascendente y no arbitrariamente: con una
-# consulta corta, los nombres cortos son los que más probablemente se buscan
-# (`Pan` antes que `Pan de centeno de la panadería de abajo`). Las búsquedas
-# reales no lo tocan — `pollo` casa con 74 filas y `pan` con 111.
-CANDIDATE_LIMIT = 400
-
-
-def _rank(food: Food, needle: str, alias_hits: set[int]) -> tuple:
-    """Best match first: the exact name, then names that start with what was
-    typed, then names that merely contain it, and only then alias-only hits.
-
-    Sorted in Python rather than in SQL because the folding it ranks on has no
-    portable SQL form (see app/naming.py), and because the candidate set is
-    already capped at what one screen can show.
-    """
-    folded = food.name_folded
-    if folded == needle:
-        bucket = 0
-    elif folded.startswith(needle):
-        bucket = 1
-    elif f" {needle}" in folded:
-        bucket = 2
-    elif needle in folded:
-        bucket = 3
-    elif food.brand_folded and needle in food.brand_folded:
-        # Acierto por marca: te ha traído el alimento, pero no por su nombre.
-        # Al mismo nivel que un alias, porque es lo mismo que es — otra forma
-        # de llamar a la misma cosa.
-        bucket = 4
-    else:
-        bucket = 4 if food.id in alias_hits else 5
-    # Yours ahead of the catalogue's at equal rank: you typed it because the
-    # catalogue did not have the thing you meant.
-    return (bucket, 0 if food.user_id is not None else 1, len(food.name), food.name_folded)
-
-
-def search_stmt(user_id: int, needle: str):
-    """La consulta de la caja de búsqueda.
-
-    Extraída del endpoint para que se pueda compilar y mirar en un test: lo que
-    hay que comprobar de ella es qué columnas **no** pide, y eso no se ve desde
-    la respuesta HTTP —`FoodOut` no lleva micronutrientes, así que el JSON sale
-    igual de bien con la optimización que sin ella—.
-    """
-    # `nutrients_json` se queda fuera a propósito. Cada byte que viajara aquí se
-    # tiraría, y son muchos: una fila de CIQUAL guarda 1,7 KB de vitaminas y
-    # ácidos grasos, de modo que una búsqueda de una sola letra (2.822
-    # coincidencias sobre el catálogo entero) arrastraba 4,7 MB desde Postgres
-    # para pintar treinta nombres. Medido, 2026-08-31.
-    stmt = (
-        select(Food)
-        .options(selectinload(Food.portions), defer(Food.nutrients_json))
-        .where(visible_foods(user_id))
-    )
-    if not needle:
-        # Nada escrito todavía: tu propia estantería, la más reciente primero.
-        # Listar el catálogo entero aquí serían tres mil filas que no contestan
-        # a ninguna pregunta. Ordenado por id y no por `created_at`: dos
-        # alimentos dados de alta en el mismo segundo comparten marca de tiempo,
-        # y el id es lo que el orden de inserción es de verdad (mismo
-        # razonamiento que `Day.workouts`).
-        #
-        # Con su tope, como la otra rama: sin él se traía la estantería entera
-        # para cortarla a treinta en Python, que es la única consulta del
-        # módulo que no se limitaba a sí misma.
-        return stmt.where(Food.user_id == user_id).order_by(Food.id.desc()).limit(SEARCH_LIMIT)
-    alias_matches = select(FoodAlias.food_id).where(FoodAlias.alias_folded.contains(needle))
-    return (
-        stmt.where(
-            or_(
-                Food.name_folded.contains(needle),
-                Food.brand_folded.contains(needle),
-                Food.id.in_(alias_matches),
-            )
-        )
-        .order_by(func.length(Food.name_folded))
-        .limit(CANDIDATE_LIMIT)
-    )
-
-
 @router.get("", response_model=list[FoodOut])
 async def search_foods(
     q: str = Query(default="", max_length=80),
@@ -225,94 +144,15 @@ async def search_foods(
     session: AsyncSession = Depends(get_session),
 ) -> list[FoodOut]:
     """Foods matching `q`, best match first. Empty `q` lists your own foods —
-    which on a fresh account is the only thing there is to show."""
-    needle = fold(q)
-    rows = list((await session.execute(search_stmt(user_id, needle))).unique().scalars().all())
-    if not needle:
-        return [to_food_out(f, user_id) for f in rows[:SEARCH_LIMIT]]
+    which on a fresh account is the only thing there is to show.
 
-    alias_hits = set(
-        (
-            await session.execute(
-                select(FoodAlias.food_id).where(FoodAlias.alias_folded.contains(needle))
-            )
-        )
-        .scalars()
-        .all()
-    )
-    rows.sort(key=lambda f: _rank(f, needle, alias_hits))
-    rows = _sin_repetidos(rows)
-    return [to_food_out(f, user_id) for f in rows[:SEARCH_LIMIT]]
-
-
-def _sin_repetidos(rows: list[Food]) -> list[Food]:
-    """Un mismo código de barras sale una vez, y es el tuyo.
-
-    Con el catálogo del súper importado, el queso batido que diste de alta
-    escaneando y el del catálogo son el mismo producto: enseñar los dos es
-    preguntarte cuál es cuál. Lo tuyo manda porque es lo que corregiste.
-
-    Y el mismo producto del catálogo en dos envases —brik y pack— son dos
-    códigos que tienen que poder escanearse, pero una sola fila al buscar. De
-    cada grupo sale el más completo, en el sitio del primero que apareció.
-    """
-    tuyos = {f.barcode for f in rows if f.barcode and f.user_id is not None}
-    filas = [f for f in rows if not (f.user_id is None and f.barcode in tuyos)]
-    grupo = _grupos_del_catalogo(filas)
-    fuera, sacados = [], set()
-    for f in filas:
-        g = grupo.get(f.id)
-        if g is None:
-            fuera.append(f)
-        elif id(g) not in sacados:
-            sacados.add(id(g))
-            fuera.append(max(g, key=_completitud))
-    return fuera
-
-
-# Cuánto pueden separarse dos fichas del catálogo y seguir siendo el mismo
-# producto (2026-12-06). El import de OFF trae el mismo pollo como 133 kcal de la
-# etiqueta y como 132,69 recalculadas de una ración: es redondeo, no otra receta.
-# Dos recetas con el mismo nombre (179 contra 134 kcal) quedan muy lejos.
-MISMO_PRODUCTO_KCAL = 5
-MISMO_PRODUCTO_PROTEINA = 1
-
-
-def _grupos_del_catalogo(filas: list[Food]) -> dict[int, list[Food]]:
-    """Cada fila del catálogo con código, al grupo de las que son el mismo producto:
-    mismo nombre y marca, y cifras iguales o a un redondeo de distancia."""
-    por_nombre: dict[tuple, list[list[Food]]] = {}
-    grupo: dict[int, list[Food]] = {}
-    for f in filas:
-        if f.user_id is not None or not f.barcode:
-            continue
-        grupos = por_nombre.setdefault((f.name_folded, f.brand_folded), [])
-        g = next((g for g in grupos if any(_mismo_producto(f, o) for o in g)), None)
-        if g is None:
-            g = []
-            grupos.append(g)
-        g.append(f)
-        grupo[f.id] = g
-    return grupo
-
-
-def _mismo_producto(a: Food, b: Food) -> bool:
-    if (a.kcal_100g, a.protein_100g) == (b.kcal_100g, b.protein_100g):
-        return True
-    # Una cifra desconocida no se da por cercana: `NULL` no es `0`, ni tampoco
-    # «parecido a lo que diga el otro».
-    if None in (a.kcal_100g, b.kcal_100g, a.protein_100g, b.protein_100g):
-        return False
-    return (
-        abs(a.kcal_100g - b.kcal_100g) <= MISMO_PRODUCTO_KCAL
-        and abs(a.protein_100g - b.protein_100g) <= MISMO_PRODUCTO_PROTEINA
-    )
-
-
-def _completitud(f: Food) -> int:
-    """Cuánto sabe la ficha: cifras medidas y el envase, que necesita la compra."""
-    cifras = (f.kcal_100g, f.protein_100g, f.fat_100g, f.carbs_100g, f.fiber_100g)
-    return sum(v is not None for v in cifras) + (f.package_grams is not None)
+    La misma búsqueda que la del chat (`app/food_search.py`): por nombre, marca,
+    súper o código de barras, y cada resultado dice cómo casó (`match`)."""
+    found = await food_search.search(session, user_id, q)
+    return [
+        to_food_out(f, user_id).model_copy(update={"match": match})
+        for f, match in found[:SEARCH_LIMIT]
+    ]
 
 
 @router.post(
@@ -390,6 +230,7 @@ async def add_food(
         kcal_basis=payload.kcal_basis,
         package_grams=payload.package_grams,
         needs_review=from_chat and not reviewed,
+        **identity_columns(payload.manufacturer, payload.retailer, payload.variant, payload.state),
         source_note=source_note,
         source_kind=source_kind,
         mcp_operation_id=mcp_operation_id,
@@ -402,19 +243,34 @@ async def add_food(
     return food
 
 
+def identity_columns(manufacturer, retailer, variant, state) -> dict:
+    """Las columnas de identidad (docs/identidad-producto.md) de un alta."""
+    return {
+        "manufacturer": manufacturer or None,
+        "retailer": retailer or None,
+        "retailer_folded": fold(retailer) if retailer else None,
+        "variant": variant or None,
+        "state": state or None,
+    }
+
+
 async def _refuse_a_taken_barcode(
     session: AsyncSession, user_id: int, barcode: str, *, except_food_id: int | None = None
 ) -> None:
     """Salta con un 409 si ese código ya es de otro alimento tuyo.
 
+    El mismo código escrito con otro relleno («08480000123456») es el mismo
+    código (`gtin_forms`): darlo de alta otra vez sería un duplicado.
+
     `except_food_id` deja que una corrección reescriba el código que el
     alimento ya tenía sin chocar consigo mismo (mismo motivo por el que el
     renombrado de ejercicios se excluye de su propia comprobación).
     """
-    stmt = select(Food).where(Food.user_id == user_id, Food.barcode == barcode)
+    forms = gtin_forms(barcode) or (barcode,)
+    stmt = select(Food).where(Food.user_id == user_id, Food.barcode.in_(forms))
     if except_food_id is not None:
         stmt = stmt.where(Food.id != except_food_id)
-    clash = (await session.execute(stmt)).scalar_one_or_none()
+    clash = (await session.execute(stmt.order_by(Food.id))).scalars().first()
     if clash is not None:
         raise _barcode_taken(clash)
 
@@ -460,21 +316,26 @@ async def known_barcode(session: AsyncSession, user_id: int, code: str) -> Food 
     están en la base, y escanear uno es lo mismo que escanear uno tuyo. Lo
     comparten el escáner de la app y el chat (`find_barcode`), para que un
     mismo código no conteste distinto según por dónde entres.
+
+    Inequívoco (#409): el código se busca en todas sus formas (`gtin_forms`:
+    con y sin el 0 de relleno), y si el catálogo lo tuviera dos veces gana
+    siempre la misma fila —la más completa, y a igualdad la más antigua—, no la
+    que la base devuelva primero.
     """
+    forms = gtin_forms(code) or (code,)
     for owner in (Food.user_id == user_id, Food.user_id.is_(None)):
-        found = (
+        found = list(
             (
                 await session.execute(
                     select(Food)
                     .options(selectinload(Food.portions))
-                    .where(Food.barcode == code, owner, Food.archived.is_(False))
+                    .where(Food.barcode.in_(forms), owner, Food.archived.is_(False))
+                    .order_by(Food.id)
                 )
-            )
-            .scalars()
-            .first()
+            ).scalars()
         )
-        if found is not None:
-            return found
+        if found:
+            return max(found, key=lambda f: (_completitud(f), -f.id))
     return None
 
 
@@ -522,24 +383,32 @@ async def scan_barcode(
         # `asked=no` es la línea que dice que la regla se está cumpliendo: un
         # producto conocido no sale a la red. Si esto empieza a salir `yes` para
         # cosas que ya tienes, el escáner ha dejado de ser la puerta barata.
-        note("mine" if known.user_id == user_id else "catalogue", asked="no")
-        return BarcodeLookupOut(barcode=code, food=to_food_out(known, user_id))
+        resolution = "mine" if known.user_id == user_id else "catalogue"
+        note(resolution, asked="no")
+        return BarcodeLookupOut(
+            barcode=code, food=to_food_out(known, user_id), resolution=resolution
+        )
 
     try:
         payload = await lookup(code)
         read = read_product(code, payload)
     except NotFound:
         note("unknown", asked="yes")
-        return BarcodeLookupOut(barcode=code, refusal="unknown")
+        return BarcodeLookupOut(barcode=code, refusal="unknown", resolution="unknown")
     except Unusable as refused:
         # Con su motivo: «no me vale» sin decir por qué se lee como un fallo de
         # la app, y esto no lo es — es una ficha que no da para lo que pide la
         # base de datos.
         note("unusable", asked="yes", reason=repr(refused.reason))
-        return BarcodeLookupOut(barcode=code, refusal="unusable", refused_reason=refused.reason)
+        return BarcodeLookupOut(
+            barcode=code,
+            refusal="unusable",
+            refused_reason=refused.reason,
+            resolution="unusable",
+        )
     except Unreachable as exc:
         note("offline", asked="yes", error=type(exc.__cause__).__name__)
-        return BarcodeLookupOut(barcode=code, refusal="offline")
+        return BarcodeLookupOut(barcode=code, refusal="offline", resolution="offline")
 
     off_by = kcal_disagreement(**read.nutrients)
     note(
@@ -556,6 +425,7 @@ async def scan_barcode(
         per=read.per,
         nutrients=read.nutrients,
         mismatch=KcalMismatch(declared=off_by[0], computed=off_by[1]) if off_by else None,
+        resolution="open_food_facts",
     )
 
 
@@ -981,9 +851,7 @@ async def fix_food(
             )
         food.name = fields.pop("name")
         food.name_folded = fold(food.name)
-    if "brand" in fields:
-        food.brand = fields.pop("brand") or None
-        food.brand_folded = fold(food.brand) if food.brand else None
+    _patch_folded(food, fields)
     if "barcode" in fields:
         new_barcode = fields.pop("barcode") or None
         if new_barcode:
@@ -1019,6 +887,16 @@ async def fix_food(
     # espera tu «vale» (instrucciones del MCP).
     food.needs_review = False
     return recomputed
+
+
+def _patch_folded(food: Food, fields: dict) -> None:
+    """La marca y el súper llevan su forma plegada al lado, para buscar."""
+    if "brand" in fields:
+        food.brand = fields.pop("brand") or None
+        food.brand_folded = fold(food.brand) if food.brand else None
+    if "retailer" in fields:
+        retailer = fields.pop("retailer") or None
+        food.retailer, food.retailer_folded = retailer, fold(retailer) if retailer else None
 
 
 CIFRAS_DE_LA_FUENTE = ("kcal_100g", "protein_100g", "fat_100g", "carbs_100g", "fiber_100g")

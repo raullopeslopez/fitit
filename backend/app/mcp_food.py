@@ -21,17 +21,16 @@ from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer, selectinload
+from sqlalchemy.orm import selectinload
 
 from . import openfoodfacts
 from .dish_draft import candidate_foods
 from .models import (
     BodyWeight,
     Food,
-    FoodAlias,
     LogEntry,
     McpFeedback,
     McpOperation,
@@ -52,17 +51,24 @@ from .routers.food_log import (
     remove_entry,
 )
 from .routers.targets import read_target
+from . import food_search
+from .product_identity import brand_terms, may_stand_for, requested_state, same_identity
 from .routers.foods import (
-    CANDIDATE_LIMIT,
-    _rank,
-    _sin_repetidos,
     add_food,
     fix_food,
     known_barcode,
-    search_foods,
 )
-from .serialization import to_food_out
-from .schemas import MAX_KG, MIN_KG, FoodIn, FoodPatch, MealSlot, PortionIn
+from .serialization import identity_out, to_food_out
+from .schemas import (
+    MAX_KG,
+    MIN_KG,
+    FoodIn,
+    FoodPatch,
+    FoodState,
+    MealSlot,
+    PortionIn,
+    ProductIdentity,
+)
 from .weight import tendencia
 from .ingredient_match import match_ingredient
 from .voice import SUPERMERCADO, UNIDAD, Heard, choose_food, line_amount
@@ -102,12 +108,6 @@ MAX_DAYS_BACK = 7
 # Leer varios días de una vez: un mes cabe, y es lo más que se mira de golpe
 # («¿cómo voy este mes?»). Más que eso se rechaza entero, no se recorta.
 MAX_RANGE_DAYS = 31
-# La cadena dicha, por su marca blanca: «de Mercadona» es Hacendado. Una marca
-# que no está aquí se busca tal cual.
-CHAIN_BRANDS = {
-    "mercadona": ("hacendado",),
-    "alcampo": ("auchan", "alcampo"),
-}
 
 
 class McpRefused(ValueError):
@@ -167,7 +167,10 @@ class Portion(BaseModel):
 
 
 class FoundFood(BaseModel):
-    """`provisional`: lo dio de alta un chat y el usuario aún no lo ha revisado."""
+    """`provisional`: lo dio de alta un chat y el usuario aún no lo ha revisado.
+    `identity`: qué producto es (docs/identidad-producto.md). `match`, al buscar:
+    'barcode' (es ese producto), 'name' (el nombre entero) o 'partial' (se
+    parece): sólo el código identifica."""
 
     id: int
     name: str
@@ -179,6 +182,8 @@ class FoundFood(BaseModel):
     fat_100g: float | None
     carbs_100g: float | None
     portions: list[Portion]
+    identity: ProductIdentity | None = None
+    match: Literal["barcode", "name", "partial"] | None = None
 
 
 class FoodsFound(BaseModel):
@@ -186,9 +191,13 @@ class FoodsFound(BaseModel):
 
 
 class Candidate(BaseModel):
+    """Uno de los alimentos entre los que hay que elegir, con su identidad para
+    distinguirlos: marca, súper, variante, estado (fiambre o no) y código."""
+
     id: int
     name: str
     brand: str | None = None
+    identity: ProductIdentity | None = None
 
 
 class Unresolved(BaseModel):
@@ -295,6 +304,11 @@ class BarcodeFound(BaseModel):
     # 'offline': no se le pudo preguntar. En los tres, la etiqueta.
     refusal: Literal["unknown", "unusable", "offline"] | None = None
     reason: str | None = None
+    # De dónde salió: 'mine', 'catalogue', 'open_food_facts' (cifras para
+    # darlo de alta, nada escrito) o por qué no: 'unknown', 'unusable', 'offline'.
+    resolution: (
+        Literal["mine", "catalogue", "open_food_facts", "unknown", "unusable", "offline"] | None
+    ) = None
 
 
 class UndoResult(BaseModel):
@@ -439,47 +453,26 @@ async def read_days(
 async def find_foods(
     session: AsyncSession, user_id: int, text: str | None, brand: str | None = None
 ) -> FoodsFound:
-    """La búsqueda de la app; con marca, sólo esa marca (decidido el 2026-12-06).
+    """La búsqueda de la app (`app/food_search.py`); con marca, sólo esa marca
+    (decidido el 2026-12-06).
 
-    La marca se entiende como al apuntar (`_brand_terms`: «Mercadona» es
+    La marca se entiende como al apuntar (`brand_terms`: «Mercadona» es
     Hacendado) y filtra: si no hay nada de esa marca no sale otra. Con sólo la
     marca lista lo de esa marca, lo tuyo primero. Sin texto ni marca no hay nada
     que buscar: la caja vacía de la app enseña tu estantería, pero al chat eso
     no le contesta ninguna pregunta.
     """
     text = (text or "").strip()
-    if brand and brand.strip():
-        found = await _search_brand(session, user_id, text, _brand_terms(brand))
-    elif text:
-        found = await search_foods(q=text, user_id=user_id, session=session)
-    else:
+    brand = brand.strip() if brand and brand.strip() else None
+    if not text and not brand:
         raise McpRefused("Give a text to search for, a brand, or both.")
-    return FoodsFound(foods=[_found(f) for f in found[:SEARCH_RESULTS]])
-
-
-async def _search_brand(session: AsyncSession, user_id: int, text: str, terms: tuple[str, ...]):
-    """`search_foods` acotada a una marca. Misma consulta (sin micronutrientes,
-    con su tope de candidatos), mismo orden (`_rank`) y mismo quitar repetidos;
-    lo único nuevo es el filtro de marca, que también abre el catálogo cuando
-    no hay texto."""
-    needle = fold_exercise_name(text)
-    stmt = (
-        select(Food)
-        .options(selectinload(Food.portions), defer(Food.nutrients_json))
-        .where(visible_foods(user_id), or_(*(Food.brand_folded.contains(t) for t in terms)))
+    found = await food_search.search(session, user_id, text, brand=brand)
+    return FoodsFound(
+        foods=[_found(to_food_out(f, user_id), match) for f, match in found[:SEARCH_RESULTS]]
     )
-    if needle:
-        aliases = select(FoodAlias.food_id).where(FoodAlias.alias_folded.contains(needle))
-        stmt = stmt.where(or_(Food.name_folded.contains(needle), Food.id.in_(aliases)))
-    stmt = stmt.order_by(Food.user_id.is_(None), func.length(Food.name_folded))
-    rows = list((await session.scalars(stmt.limit(CANDIDATE_LIMIT))).unique())
-    if needle:
-        # Sin los aciertos por alias: quedan detrás de los de nombre igualmente.
-        rows.sort(key=lambda f: _rank(f, needle, set()))
-    return [to_food_out(f, user_id) for f in _sin_repetidos(rows)]
 
 
-def _found(f) -> FoundFood:
+def _found(f, match: str | None = None) -> FoundFood:
     """Un `FoodOut` de la app, como lo ve el chat."""
     return FoundFood(
         id=f.id,
@@ -492,6 +485,8 @@ def _found(f) -> FoundFood:
         fat_100g=f.fat_100g,
         carbs_100g=f.carbs_100g,
         portions=[Portion(label=p.label, grams=p.grams) for p in f.portions],
+        identity=f.identity,
+        match=match,
     )
 
 
@@ -514,18 +509,24 @@ async def _ask_off(code: str) -> openfoodfacts.Scanned | BarcodeFound:
     try:
         return openfoodfacts.read_product(code, await openfoodfacts.fetch(code))
     except openfoodfacts.NotFound:
-        return BarcodeFound(barcode=code, refusal="unknown")
+        return BarcodeFound(barcode=code, refusal="unknown", resolution="unknown")
     except openfoodfacts.Unusable as refused:
-        return BarcodeFound(barcode=code, refusal="unusable", reason=refused.reason)
+        return BarcodeFound(
+            barcode=code, refusal="unusable", reason=refused.reason, resolution="unusable"
+        )
     except openfoodfacts.Unreachable:
-        return BarcodeFound(barcode=code, refusal="offline")
+        return BarcodeFound(barcode=code, refusal="offline", resolution="offline")
 
 
 async def find_barcode(session: AsyncSession, user_id: int, value: str) -> BarcodeFound:
     code = _barcode(value)
     known = await known_barcode(session, user_id, code)
     if known is not None:
-        return BarcodeFound(barcode=code, food=_found(to_food_out(known, user_id)))
+        return BarcodeFound(
+            barcode=code,
+            food=_found(to_food_out(known, user_id), "barcode"),
+            resolution="mine" if known.user_id == user_id else "catalogue",
+        )
     read = await _ask_off(code)
     if isinstance(read, BarcodeFound):
         return read
@@ -540,6 +541,7 @@ async def find_barcode(session: AsyncSession, user_id: int, value: str) -> Barco
         fat_100g=n["fat"],
         carbs_100g=n["carbs"],
         fiber_100g=n["fiber"],
+        resolution="open_food_facts",
     )
 
 
@@ -813,7 +815,10 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
                         text=text,
                         status=status,
                         candidates=[
-                            Candidate(id=f.id, name=f.name, brand=f.brand) for f in candidates
+                            Candidate(
+                                id=f.id, name=f.name, brand=f.brand, identity=identity_out(f)
+                            )
+                            for f in candidates
                         ],
                     )
                 )
@@ -906,11 +911,6 @@ def _keep_measure(session: AsyncSession, food: Food, user_id: int, kept: KeptMea
     food.portions.append(row)
 
 
-def _brand_terms(brand: str) -> tuple[str, ...]:
-    folded = fold_exercise_name(brand)
-    return CHAIN_BRANDS.get(folded, (folded,))
-
-
 def _pick(item: ItemIn, foods: list[Food], user_id: int, habits) -> tuple:
     """Qué alimento, como la voz (`choose_food`), con la marca delante.
 
@@ -919,7 +919,7 @@ def _pick(item: ItemIn, foods: list[Food], user_id: int, habits) -> tuple:
     varios, gana uno claro de tu súper (`SUPERMERCADO`: Hacendado, Eroski).
     """
     if item.brand:
-        terms = _brand_terms(item.brand)
+        terms = brand_terms(item.brand)
         branded = [f for f in foods if any(t in (f.brand_folded or "") for t in terms)]
         status, food, candidates = choose_food(item.name, branded, user_id, habits)
         if status == "missing":
@@ -936,7 +936,14 @@ def _pick(item: ItemIn, foods: list[Food], user_id: int, habits) -> tuple:
 
 
 def _clear(name: str, foods: list[Food]) -> tuple | None:
-    """Uno claro entre estos (ya acotados por marca o por súper), o `None`."""
+    """Uno claro entre estos (ya acotados por marca o por súper), o `None`.
+
+    Sólo entre los que pueden ser lo pedido (`may_stand_for`, #409): un fiambre
+    no se elige solo para «pollo» aunque sea el único de tu súper, y lo crudo y
+    lo cocinado no se cambian cuando se dijo cuál. Los demás no desaparecen:
+    vuelven como candidatos, con su estado, para que el chat pregunte."""
+    wanted = requested_state(name)
+    foods = [f for f in foods if may_stand_for(wanted, f)]
     if len(foods) == 1:
         return "chosen", foods[0], foods
     if foods:
@@ -1132,6 +1139,13 @@ class NewFood(BaseModel):
     # El chat enseñó las cifras y su fuente y el usuario dijo que sí: ya está
     # revisado y entra como cualquier alimento tuyo (docs/mcp-diseno.md §8).
     user_confirmed: bool = False
+    # La identidad de producto (docs/identidad-producto.md), sólo si la dice el
+    # envase o el usuario: quién lo fabrica, qué súper lo vende, la variante
+    # («con fresa», «finas lonchas») y el estado. Nada se adivina.
+    manufacturer: str | None = Field(default=None, min_length=1, max_length=120)
+    retailer: str | None = Field(default=None, min_length=1, max_length=60)
+    variant: str | None = Field(default=None, min_length=1, max_length=120)
+    state: FoodState | None = None
 
     def own_figures(self) -> bool:
         return any(
@@ -1176,17 +1190,7 @@ async def create(
                 figures, brand, source, reviewed, package = off
                 kind = "off"
 
-        same = await session.scalar(
-            select(Food)
-            .where(
-                visible_foods(user_id),
-                Food.name_folded == fold_exercise_name(new.name),
-                Food.brand_folded.is_(None)
-                if brand is None
-                else Food.brand_folded == fold_exercise_name(brand),
-            )
-            .limit(1)
-        )
+        same = await _same_product(session, user_id, new, brand)
         if same is not None:
             raise McpRefused(
                 f'"{same.name}" already exists as food_id {same.id}: log it with that id'
@@ -1198,6 +1202,10 @@ async def create(
             barcode=code,
             portions=portions,
             package_grams=package,
+            manufacturer=new.manufacturer,
+            retailer=new.retailer,
+            variant=new.variant,
+            state=new.state,
             **figures,
         )
         food = await add_food(
@@ -1238,6 +1246,30 @@ async def create(
     except McpRefused:
         await session.rollback()
         raise
+
+
+async def _same_product(session: AsyncSession, user_id: int, new: NewFood, brand: str | None):
+    """Uno que ya tienes (o el catálogo) con la misma identidad: nombre, marca,
+    variante y estado (`identity_key`). Otra variante u otro estado es otro
+    producto y sí se da de alta (#409)."""
+    candidates = await session.scalars(
+        select(Food).where(
+            visible_foods(user_id),
+            Food.name_folded == fold_exercise_name(new.name),
+            Food.brand_folded.is_(None)
+            if brand is None
+            else Food.brand_folded == fold_exercise_name(brand),
+        )
+    )
+    probe = Food(
+        name=new.name,
+        name_folded=fold_exercise_name(new.name),
+        brand=brand,
+        brand_folded=fold_exercise_name(brand) if brand else None,
+        variant=new.variant,
+        state=new.state,
+    )
+    return next((f for f in candidates if same_identity(f, probe)), None)
 
 
 def _check_figures(new: NewFood, code: str | None) -> None:

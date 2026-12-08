@@ -5,12 +5,14 @@ importing the other (the diary needs to describe a food; the catalogue never
 needs to know about the diary).
 """
 
+from dataclasses import asdict
 from datetime import UTC
 
 from .models import Food, LogEntry, visible_portions
 from .food_groups import familia
+from .product_identity import identity_of
 from .refuse import hueso_de
-from .schemas import FoodOut, LogEntryOut, PortionOut
+from .schemas import FoodOut, LogEntryOut, PortionOut, ProductIdentity
 
 
 def to_food_out(food: Food, user_id: int) -> FoodOut:
@@ -37,7 +39,14 @@ def to_food_out(food: Food, user_id: int) -> FoodOut:
         needs_review=food.needs_review,
         source_note=food.source_note,
         source_kind=food.source_kind,
+        identity=identity_out(food),
     )
+
+
+def identity_out(food: Food) -> ProductIdentity:
+    """La ficha de identidad (`product_identity.identity_of`) como la ven la app
+    y el chat: la misma para los dos."""
+    return ProductIdentity(**asdict(identity_of(food)))
 
 
 def to_entry_out(entry: LogEntry) -> LogEntryOut:

@@ -245,6 +245,17 @@ def identity_of(food) -> Identity:
     )
 
 
+def identity_key(food) -> tuple:
+    """Lo que dice **qué** producto es: nombre, marca, variante y estado,
+    plegados. Dos filas con distinta clave son dos productos."""
+    return (
+        food.name_folded,
+        food.brand_folded or None,
+        _fold_or_none(getattr(food, "variant", None)),
+        state_of(food)[0],
+    )
+
+
 def same_identity(a, b) -> bool:
     """¿Dicen lo mismo de **qué** producto son? Nombre, marca, variante y estado.
 
@@ -252,12 +263,7 @@ def same_identity(a, b) -> bool:
     (quitar repetidos al buscar, negarse a dar de alta otro igual). Las cifras
     se comparan aparte, donde haga falta.
     """
-    return (
-        a.name_folded == b.name_folded
-        and (a.brand_folded or None) == (b.brand_folded or None)
-        and _fold_or_none(getattr(a, "variant", None)) == _fold_or_none(getattr(b, "variant", None))
-        and state_of(a)[0] == state_of(b)[0]
-    )
+    return identity_key(a) == identity_key(b)
 
 
 def _fold_or_none(value: str | None) -> str | None:
