@@ -217,6 +217,10 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   por otro: vuelve `missing` con los que sí hay y su marca. Una cadena se traduce a su
   marca blanca (Mercadona → Hacendado). Sin marca, la voz decide (costumbres, lo tuyo) y,
   si duda, gana uno claro de tu súper (Hacendado, Eroski). La voz de la app no cambia.
+  Precisado el 2026-12-08 (#409): ese desempate sólo elige entre lo que puede ser lo
+  pedido, así que un fiambre no gana solo a «pollo»; si no queda uno claro, vuelve
+  `ambiguous` con candidatos y su identidad. La búsqueda es la misma que la de la app y
+  dice cómo casó cada resultado (`match`). Contrato completo: `docs/identidad-producto.md`.
 
 - **Una cantidad estimada se marca, no se pregunta.** Si no dices cuánto y Fitit no tiene
   tu cantidad de siempre, el chat estima una ración y la pasa con `estimated: true`; la

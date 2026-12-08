@@ -4,7 +4,7 @@ Revision ID: a6c3e8d1f925
 Revises: b9d2e6f1a487
 Create Date: 2026-12-08
 
-El contrato de identidad de producto (docs/identidad-producto.md). Cuatro
+El contrato de identidad de producto (docs/identidad-producto.md). Cinco
 columnas, todas nulas: NULL es «nadie lo ha dicho», nunca «no tiene». Ninguna
 se rellena aquí: lo que ya hay no gana una identidad que nadie le dio, y lo que
 se puede deducir (el súper de una marca blanca, el estado por el nombre) se
