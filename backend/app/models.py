@@ -370,8 +370,22 @@ class Portion(Base):
     user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True
     )
+    # Quién puso el peso (#411, `app/quantity.py`): 'declared' (tú), 'estimated'
+    # (el chat, `measure_grams`) o 'package' (el envase, #413). `NULL` es que
+    # nadie lo apuntó: las de antes y las del alimento. No es «cierta».
+    provenance: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # La confirmaste o recalibraste. `NULL`: no se sabe. Sólo un acto tuyo la
+    # pone a True (`mark_portion_confirmed`); reutilizarla no la confirma.
+    confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     food: Mapped["Food"] = relationship(back_populates="portions")
+
+    @property
+    def estimated(self) -> bool | None:
+        """Si su peso es una estimación (`quantity.portion_estimated`)."""
+        from .quantity import portion_estimated
+
+        return portion_estimated(self)
 
 
 def visible_portions(food: "Food", user_id: int) -> list[Portion]:
@@ -440,6 +454,15 @@ class LogEntry(Base):
     # so that, a month in, "how much do I actually use the voice parser?" is a
     # query rather than a guess.
     entry_source: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
+    # De dónde salió la cantidad (#411, `app/quantity.py`): 'declared' |
+    # 'estimated' | 'portion' | 'standard' | 'usual' | 'package' (#413). `NULL`
+    # es que no se sabe. Congelada como las macros.
+    quantity_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Si la cantidad es una estimación: True, False (cierta) o `NULL` (no se
+    # sabe). Con True, `entry_source` es además 'estimated', la marca que ya
+    # leen la app y el MCP. Es incertidumbre de cantidad: los nutrientes
+    # desconocidos siguen siendo `NULL` aparte.
+    quantity_estimated: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # La llamada MCP que la apuntó (`entry_source = 'mcp'`). Es lo que deja a un
     # chat deshacer lo suyo y nada más: ni lo apuntado en la app ni lo de otro
     # cliente (docs/mcp-diseno.md §4).

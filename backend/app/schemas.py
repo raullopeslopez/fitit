@@ -374,6 +374,9 @@ class PortionOut(BaseModel):
     # Tuya (`portions.user_id` = tú): la única que se puede olvidar con
     # `DELETE /foods/{id}/portions/{portion_id}`. Las del alimento, no.
     mine: bool = False
+    # Si su peso es una estimación (#411): true hasta que la confirmas, `null`
+    # si nadie apuntó de dónde salió.
+    estimated: bool | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -387,6 +390,7 @@ class PortionOut(BaseModel):
                 "grams": data.grams,
                 "is_default": bool(data.is_default),
                 "mine": data.user_id is not None,
+                "estimated": data.estimated,
             }
         return data
 
@@ -692,6 +696,11 @@ class LogEntryOut(BaseModel):
     # «2 cdas»: la medida casera con la que se apuntó. `null` si se pesó.
     measure: str | None = None
     measure_count: float | None = None
+    # De dónde salió la cantidad y si es estimación (#411, `app/quantity.py`).
+    # `null` es que no se sabe. `entry_source == 'estimated'` sigue diciendo
+    # lo mismo que `quantity_estimated is True`.
+    quantity_source: str | None = None
+    quantity_estimated: bool | None = None
     # De qué plato salió, cuando salió de uno. La fila se lee igual sin él; esto
     # es lo que deja a la pantalla agrupar.
     dish_id: int | None = None

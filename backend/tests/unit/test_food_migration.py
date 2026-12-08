@@ -69,6 +69,10 @@ COLUMN_MIGRATIONS = (
     "c5e1a9d7f342_foods_from_a_chat.py",
     # Añade `foods.source_kind`: qué clase de fuente dio las cifras.
     "b9d2e6f1a487_food_source_kind.py",
+    # Añade de dónde sale una cantidad: `portions.provenance` y `confirmed`,
+    # `log_entries.quantity_source` y `quantity_estimated` (#411). Lo que
+    # rellena se comprueba en `test_quantity_migration.py`.
+    "664353ef9239_quantity_provenance.py",
 )
 
 FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries")

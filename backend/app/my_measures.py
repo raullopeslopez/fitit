@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import Food, Portion, visible_portions
 from .naming import fold_exercise_name
+from .quantity import mark_portion_declared, mark_portion_estimated
 
 # Las medidas de cocina tienen tamaño estándar (`nutrition.MEDIDAS`), igual para
 # todo alimento; el resto («plato», «cuenco», «cucharón») es tuyo y de cada uno.
@@ -87,6 +88,8 @@ def keep_estimate(
     if user_portion(food, user_id, label) is not None:
         return None
     row = Portion(food_id=food.id, label=label, grams=grams, user_id=user_id)
+    # La estimó el chat: sigue siendo estimación hasta que la confirmes (#411).
+    mark_portion_estimated(row)
     session.add(row)
     food.portions.append(row)
     return row
@@ -118,8 +121,9 @@ def set_user_portion(
     else:
         before = mine.grams
         mine.grams = grams
-    # Punto de enganche de #411 (procedencia de cantidades): una medida corregida
-    # aquí la ha dicho el usuario, así que es la que se marca como confirmada.
+    # La has dicho tú (#411): cierta desde ya, también si antes la estimó el
+    # chat. Lo ya apuntado con ella no cambia.
+    mark_portion_declared(mine)
     return MeasureChange(before=before, portion=mine)
 
 
