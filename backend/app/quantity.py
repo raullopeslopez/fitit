@@ -32,7 +32,7 @@ PORTION = "portion"
 STANDARD = "standard"
 # Tu cantidad de siempre (la moda de lo que apuntas): hereda si era estimación.
 USUAL = "usual"
-# Reservado para #413: un formato comercial («una lata», «un envase»).
+# Un formato comercial («medio bote», «una lata»): `app/packages.py` (#413).
 PACKAGE = "package"
 
 ENTRY_SOURCES = frozenset({DECLARED, ESTIMATED, PORTION, STANDARD, USUAL, PACKAGE})

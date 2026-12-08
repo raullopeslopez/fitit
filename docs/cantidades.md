@@ -31,7 +31,7 @@ siempre» cuando todas las veces había sido una estimación.
 | `portion` | Salió de una equivalencia: una ración («plato», «unidad»), tuya o del alimento. Si es cierta lo dice la ración. |
 | `standard` | Una medida de cocina de tamaño estándar (cucharada, vaso: `nutrition.MEDIDAS`). |
 | `usual` | Tu cantidad de siempre (la moda de lo que apuntas). |
-| `package` | **Reservado para #413**: un formato comercial («una lata»). Nadie lo escribe aún. |
+| `package` | Un formato comercial («medio bote», «una lata»): `app/packages.py`, #413. |
 | `NULL` | No se sabe: filas de antes de #411, el lote de la voz sin estimar, `repeat`/`template`. |
 
 ### `log_entries.quantity_estimated` (nullable, tres estados)
@@ -89,8 +89,10 @@ sólo escribe hacia menos certeza:
   `confirmed = true`) o, si el usuario dijo el peso,
   `mark_portion_declared(portion)`. #410 no añade columnas a `portions` ni a
   `log_entries`.
-- #413 escribe `provenance = 'package'` en la ración y `quantity_source =
-  'package'` en la entrada; `portion_estimated` ya lo trata como cierto.
+- #413 (hecho, docs/formatos-comerciales.md) escribe `quantity_source =
+  'package'` en la entrada, con `quantity_estimated` `false` si el formato tiene
+  fuente o está confirmado y `NULL` si no. Los formatos no son raciones: viven en
+  `food_packages`, así que `portions.provenance = 'package'` sigue sin escribirse.
 
 ## Abierto
 

@@ -76,9 +76,12 @@ COLUMN_MIGRATIONS = (
     # Añade la identidad de producto: `foods.manufacturer`, `retailer`,
     # `retailer_folded`, `variant` y `state` (docs/identidad-producto.md).
     "a6c3e8d1f925_food_product_identity.py",
+    # Crea `food_packages` (los formatos comerciales) y añade
+    # `foods.package_basis` (#413, docs/formatos-comerciales.md).
+    "c2f5a8e1d374_food_packages.py",
 )
 
-FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries")
+FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries", "food_packages")
 
 
 def _load_migration(filename):
