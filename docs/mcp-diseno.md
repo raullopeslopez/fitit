@@ -285,7 +285,10 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   `correct_measure(food_id, measure, grams)`, y `forget: true` la olvida (vuelve a valer la
   del alimento si la tiene; si no, el chat la estima otra vez con `measure_grams`). Una vez
   distinta («hoy el cuenco iba más lleno, unos 300 g») no es una corrección: se apunta en
-  gramos y la medida no se toca; un `measure_grams` con la medida ya guardada se ignora.
+  gramos y la medida no se toca; un `measure_grams` con la medida ya guardada se ignora,
+  y desde el 2026-12-08 (decisión del usuario) la línea lo dice: si difiere de la tuya,
+  `ignored_measure_grams` trae lo que mandó el chat y `measure_note` le dice que use
+  `correct_measure` si tu medida cambió o gramos si fue una vez.
   En la app, guardar la ración (`POST /foods/{id}/portions`, también al pesarla una vez) es
   la misma corrección explícita, y `DELETE /foods/{id}/portions/{portion_id}` la olvida
   (sólo las tuyas: `PortionOut.mine`). Las dos puertas escriben por `app/my_measures.py`.

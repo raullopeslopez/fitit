@@ -1720,6 +1720,33 @@ def then_preview_not_estimated(chat, grams, name):
     assert line["kept_measure"] is None
 
 
+def _says_ignored(line, each, measure, mine):
+    assert line["grams"] == mine
+    assert line["ignored_measure_grams"] == each
+    note = line["measure_note"]
+    assert f'"{measure}"' in note and "correct_measure" in note and "grams" in note
+    assert f"{mine:g} g" in note
+
+
+@then(P('the preview line says {each:g} g for one "{measure:Q}" was ignored for my {mine:g} g'))
+def then_preview_ignored(chat, each, measure, mine):
+    (line,) = chat.content()["lines"]
+    _says_ignored(line, each, measure, mine)
+
+
+@then(P('the logged line says {each:g} g for one "{measure:Q}" was ignored for my {mine:g} g'))
+def then_logged_ignored(chat, each, measure, mine):
+    (line,) = chat.content()["logged"]
+    _says_ignored(line, each, measure, mine)
+
+
+@then("the preview line ignored nothing")
+def then_preview_ignored_nothing(chat):
+    (line,) = chat.content()["lines"]
+    assert line["ignored_measure_grams"] is None
+    assert line["measure_note"] is None
+
+
 @then(P('the preview has {grams:g} g of "{name:Q}", still estimated'))
 def then_preview_still_estimated(chat, grams, name):
     (line,) = chat.content()["lines"]

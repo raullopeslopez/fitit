@@ -257,6 +257,10 @@ class EntryOut(CookingOut):
     quantity_source: str | None = None
     quantity_estimated: bool | None = None
     kept_measure: KeptMeasure | None = None
+    # Sólo al apuntar: el `measure_grams` que mandó el chat y no se usó porque la
+    # medida ya era tuya, con lo que hacer si no era un error (2026-12-08).
+    ignored_measure_grams: float | None = None
+    measure_note: str | None = None
     # Lo que la entrada guarda de su cocina (#414): los ml dichos, si fue un
     # volumen, y cómo se pesó. El resto de `CookingOut`, sólo al apuntarla.
     volume_ml: float | None = None
@@ -405,6 +409,9 @@ class PreviewLine(CookingOut):
     quantity_source: str | None = None
     quantity_estimated: bool | None = None
     kept_measure: KeptMeasure | None = None
+    # El `measure_grams` que no se usaría porque la medida ya es tuya, y por qué.
+    ignored_measure_grams: float | None = None
+    measure_note: str | None = None
     # De dónde salen las cifras del alimento (#412).
     provenance: NutrientProvenance | None = None
     package: PackageUse | None = None
@@ -860,6 +867,8 @@ async def preview_items(
                 quantity_source=entry.quantity_source,
                 quantity_estimated=entry.quantity_estimated,
                 kept_measure=line.kept,
+                ignored_measure_grams=line.ignored_measure_grams,
+                measure_note=line.measure_note,
                 provenance=provenance_out(line.food),
                 **line.cooking.model_dump(),
                 package=line.package,
@@ -986,6 +995,8 @@ async def log_items(
         for entry, line in zip(entries, resolved, strict=True):
             out = _entry_from_row(entry)
             out.kept_measure = line.kept
+            out.ignored_measure_grams = line.ignored_measure_grams
+            out.measure_note = line.measure_note
             for name, value in line.cooking:
                 setattr(out, name, value)
             out.package = line.package
@@ -1099,6 +1110,9 @@ class _Line:
     cooking: CookingOut
     # De qué formato comercial salió la cantidad (#413), si salió de uno.
     package: "PackageUse | None" = None
+    # El `measure_grams` que la medida tuya dejó sin usar, y qué decirle al chat.
+    ignored_measure_grams: float | None = None
+    measure_note: str | None = None
 
     def entry(self, *, user_id: int, moment: datetime, meal_slot) -> LogEntry:
         """La entrada que apuntaría, sin añadirla a la sesión (preview y log igual)."""
@@ -1146,6 +1160,8 @@ def _cook(item: ItemIn, text: str, food: Food, amount: dict) -> _Line | Unresolv
         quantity=_quantity(amount).said_estimated(item.estimated),
         kept=amount.get("kept"),
         package=amount.get("package"),
+        ignored_measure_grams=amount.get("ignored_measure_grams"),
+        measure_note=amount.get("measure_note"),
         cooking=CookingOut(
             volume=volume,
             split=split,
@@ -1242,7 +1258,7 @@ def _amount(item: ItemIn, heard: Heard, food: Food, user_id: int, habits) -> dic
     if portion is not None:
         # La que ya es tuya manda, y trae su incertidumbre: una que estimó el
         # chat sigue siendo estimación hasta que la confirmes (#411).
-        return {"grams": round(portion.grams * count, 2), "quantity": from_portion(portion)}
+        return _kept_amount(item, food, portion, label, count)
     if item.measure_grams is not None:
         return {
             "grams": round(item.measure_grams * count, 2),
@@ -1268,8 +1284,24 @@ def _package_amount(item: ItemIn, food: Food, user_id: int, label: str, count: f
     if isinstance(got, formats.Pending) and got.reason == formats.NO_FORMAT:
         portion = portion_for(food, user_id, label)
         if portion is not None:
-            return {"grams": round(portion.grams * count, 2), "quantity": from_portion(portion)}
+            return _kept_amount(item, food, portion, label, count)
     return _from_package(got)
+
+
+def _kept_amount(item: ItemIn, food: Food, portion, label: str, count: float) -> dict:
+    """Los gramos con la medida que ya es tuya. Si el chat mandó otro peso para
+    una (`measure_grams`), no se usa, pero se dice (decidido el 2026-12-08): el
+    chat no debe creer que apuntó lo que estimó."""
+    amount = {"grams": round(portion.grams * count, 2), "quantity": from_portion(portion)}
+    if item.measure_grams is not None and item.measure_grams != portion.grams:
+        amount["ignored_measure_grams"] = item.measure_grams
+        amount["measure_note"] = (
+            f'measure_grams ignored: one "{label}" of {food.name} is already the user\'s '
+            f"measure, {portion.grams:g} g, and that is what is used. If the user's usual "
+            f'"{label}" changed, update it with correct_measure; for a one-off different '
+            "amount, give grams instead"
+        )
+    return amount
 
 
 def _from_package(got) -> dict:
