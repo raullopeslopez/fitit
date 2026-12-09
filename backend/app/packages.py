@@ -96,6 +96,8 @@ class Format:
     units: int | None
     source: str | None
     confirmed: bool | None
+    unit_grams: float | None = None
+    reference: str | None = None
 
     @property
     def estimated(self) -> bool | None:
@@ -125,11 +127,15 @@ class Resolved:
 
     grams: float
     format: Format
-    count: float  # cuántos envases (0,5 = medio)
-    grams_per_package: float
+    count: float | None  # cuántos envases (0,5 = medio); por unidades sin recuento, no se sabe
+    grams_per_package: float | None
     basis: str  # 'net' | 'drained': qué peso se usó
     quantity: Quantity
     by_units: bool = False
+    # Por unidades: lo que pesa una, y si la declaró la etiqueta (#417) o es el
+    # medio del envase entre sus unidades.
+    unit_grams: float | None = None
+    unit_grams_declared: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +165,8 @@ def formats_of(food: Any) -> list[Format]:
                 units=p.units,
                 source=p.source,
                 confirmed=p.confirmed,
+                unit_grams=p.unit_grams,
+                reference=p.reference,
             )
             for p in rows
         ]
@@ -232,29 +240,50 @@ def resolve(food: Any, count: float, package_id: int | None = None) -> Resolved 
     )
 
 
+def declared_unit_applies(fmt: Format, basis: str | None) -> bool:
+    """El peso declarado de una unidad es del producto tal cual se vende: vale si
+    las cifras van por neto, o si nadie lo dijo y no hay escurrido con que dudar."""
+    return fmt.unit_grams is not None and (
+        basis == NET or (basis is None and fmt.drained_grams is None)
+    )
+
+
+def _unit_weight(fmt: Format, basis: str | None):
+    """`(gramos de una unidad, declarado, base, gramos del envase, motivo)`."""
+    grams, used, reason = package_weight(fmt, basis)
+    if declared_unit_applies(fmt, basis):
+        return fmt.unit_grams, True, NET, grams, None
+    if reason is not None:
+        return None, None, None, None, reason
+    return grams / fmt.units, False, used, grams, None
+
+
 def by_units(food: Any, pieces: float) -> Resolved | Pending | None:
     """`pieces` unidades de un pack («un yogur» de un pack de 4), o `None` si
-    ningún formato dice cuántas trae. Una unidad es el envase entre sus unidades,
-    con el mismo peso que usaría «un envase»."""
+    ningún formato dice cuántas trae ni cuánto pesa una. Una unidad pesa lo que
+    declara la etiqueta (`unit_grams`, #417) o, si no lo declara, el envase entre
+    sus unidades, con el mismo peso que usaría «un envase»."""
     basis = food.package_basis
-    with_units = [f for f in formats_of(food) if f.units]
+    with_units = [f for f in formats_of(food) if f.units or f.unit_grams]
     if not with_units:
         return None
     each = []
     for fmt in with_units:
-        grams, used, reason = package_weight(fmt, basis)
+        unit, declared, used, package, reason = _unit_weight(fmt, basis)
         if reason is not None:
             return Pending(reason, [_option(f, basis) for f in with_units])
-        each.append((fmt, grams, used))
-    if len({round(g / f.units, 2) for f, g, _ in each}) > 1:
+        each.append((fmt, unit, declared, used, package))
+    if len({round(unit, 2) for _, unit, _, _, _ in each}) > 1:
         return Pending(UNITS_DIFFER, [_option(f, basis) for f in with_units])
-    fmt, grams, used = each[0]
+    fmt, unit, declared, used, package = each[0]
     return Resolved(
-        grams=round(grams / fmt.units * pieces, 2),
+        grams=round(unit * pieces, 2),
         format=fmt,
-        count=round(pieces / fmt.units, 4),
-        grams_per_package=grams,
+        count=round(pieces / fmt.units, 4) if fmt.units else None,
+        grams_per_package=package,
         basis=used,
         quantity=Quantity(PACKAGE, fmt.estimated),
         by_units=True,
+        unit_grams=round(unit, 2),
+        unit_grams_declared=declared,
     )

@@ -85,6 +85,9 @@ COLUMN_MIGRATIONS = (
     # Crea `food_packages` (los formatos comerciales) y añade
     # `foods.package_basis` (#413, docs/formatos-comerciales.md).
     "c2f5a8e1d374_food_packages.py",
+    # Añade a `food_packages` el peso declarado de una unidad (`unit_grams`) y
+    # dónde se leyó el formato (`reference`) (#417).
+    "e5b9d3a7c418_food_package_unit_and_reference.py",
 )
 
 FOOD_TABLES = (

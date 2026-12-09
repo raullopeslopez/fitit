@@ -181,15 +181,38 @@ TRACKED = (
     "refuse_pct",
     "kcal_basis",
     "package_grams",
+    "package_basis",
+    "packages",
     "source_note",
     "source_kind",
     "needs_review",
 )
 
 
+# Lo que se apunta de cada formato (#417): todo menos su `id`, que una corrección
+# desde la app renumera sin cambiar nada.
+PACKAGE_FIELDS = (
+    "label",
+    "net_quantity",
+    "net_unit",
+    "drained_grams",
+    "units",
+    "unit_grams",
+    "source",
+    "confirmed",
+    "reference",
+)
+
+
+def _value(food: Food, key: str):
+    if key == "packages":
+        return [{f: getattr(p, f) for f in PACKAGE_FIELDS} for p in food.packages]
+    return getattr(food, key)
+
+
 def snapshot(food: Food | None) -> dict:
     """Los campos de `TRACKED` como están ahora (todos `None` si aún no existe)."""
-    return {k: (getattr(food, k) if food is not None else None) for k in TRACKED}
+    return {k: (_value(food, k) if food is not None else None) for k in TRACKED}
 
 
 def diff(before: dict, after: dict) -> dict:

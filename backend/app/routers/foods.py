@@ -68,6 +68,7 @@ from ..schemas import (
     UsualAmountOut,
     LabelReadOut,
     MyPortionIn,
+    PackageEdit,
     PackageIn,
     PortionOut,
 )
@@ -1003,6 +1004,119 @@ def _replace_lists(food: Food, fields: dict, payload: FoodPatch) -> None:
         food.package_grams = shopping_grams(food.packages)
 
 
+class BadPackages(ValueError):
+    """Un cambio de formatos que no se puede aplicar sin suponer (#417): un `id`
+    que no es de este alimento, dos formatos a los que podría referirse, o un
+    formato que, como quedaría, no cuadra. El mensaje va para el chat."""
+
+
+# Los campos de un alimento que son sólo cómo se vende. Corregir sólo esto no
+# toca cifras: ni lo revisa ni rehace nada (#417).
+FORMAT_FIELDS = frozenset({"packages", "package_basis"})
+
+
+def _package_dict(row: FoodPackage) -> dict:
+    return {k: getattr(row, k) for k in PackageIn.model_fields}
+
+
+def _valid_package(values: dict) -> PackageIn:
+    try:
+        return PackageIn(**values)
+    except ValueError as exc:
+        errors = getattr(exc, "errors", None)
+        message = errors()[0]["msg"] if errors else str(exc)
+        raise BadPackages(f"that package does not add up ({message}): check the label") from None
+
+
+def _target(rows: list[FoodPackage], change) -> FoodPackage | None:
+    """El formato que ya tiene el alimento al que se refiere un cambio sin `id`:
+    el del mismo neto (y, si hay varios, el de la misma etiqueta). Varios que
+    podrían serlo no se eligen: se pregunta."""
+    if change.net_quantity is None:
+        return None
+    same = [
+        r
+        for r in rows
+        if r.net_quantity == change.net_quantity and r.net_unit == (change.net_unit or r.net_unit)
+    ]
+    if len(same) > 1 and change.label:
+        same = [r for r in same if r.label and fold(r.label) == fold(change.label)] or same
+    if len(same) > 1:
+        ids = ", ".join(str(r.id) for r in same)
+        raise BadPackages(
+            f"the food has several formats of {change.net_quantity:g} {change.net_unit or 'g'} "
+            f"(ids {ids}): say which one with its id"
+        )
+    return same[0] if same else None
+
+
+def _check_edit(edit: PackageEdit, by_id: dict) -> None:
+    """Lo que no se puede aplicar sin suponer: ids ajenos, repetidos o que se
+    cambian y se quitan a la vez, y un `replace` a medias."""
+    named = [c.id for c in edit.changes if c.id is not None]
+    if edit.replace and (not edit.changes or named or edit.remove):
+        raise BadPackages(
+            "replace_packages needs the whole new list of packages, without ids and "
+            "without remove_package_ids"
+        )
+    unknown = [i for i in [*named, *edit.remove] if i not in by_id]
+    if unknown:
+        raise BadPackages(
+            f"package id {unknown[0]} is not a format of this food: take the ids from search_foods"
+        )
+    if len(set(named)) != len(named) or set(named) & set(edit.remove):
+        raise BadPackages("each package id can be changed once, or removed, not both")
+
+
+def _starting_rows(food: Food, edit: PackageEdit) -> list[FoodPackage]:
+    """Los formatos sobre los que se aplican los cambios: ninguno si se
+    sustituyen; si no, los que hay menos los que se quitan, con el envase de
+    antes de #413 convertido en uno más para no perderlo por omisión."""
+    if edit.replace:
+        food.packages.clear()
+        return []
+    rows = list(food.packages)
+    if not rows and food.package_grams is not None and (edit.changes or edit.remove):
+        legacy = FoodPackage(net_quantity=food.package_grams, net_unit="g")
+        food.packages.append(legacy)
+        rows = [legacy]
+    for row in [r for r in rows if r.id in edit.remove]:
+        food.packages.remove(row)
+        rows.remove(row)
+    return rows
+
+
+def edit_packages(food: Food, edit: PackageEdit, basis: str | None) -> None:
+    """Aplica `edit` a los formatos de `food` sin rehacer los demás (#417).
+
+    Los que no se nombran se quedan con su `id`; un formato sólo desaparece si
+    se quita por su `id` o si `replace` dice que la lista es la nueva. El envase
+    de antes de #413 (`package_grams` sin filas) se conserva como un formato más
+    antes de tocar nada, para que añadir uno no lo borre por omisión. `basis` es
+    la base como quedaría: por escurrido pide algún peso escurrido."""
+    by_id = {r.id: r for r in food.packages}
+    _check_edit(edit, by_id)
+    rows = _starting_rows(food, edit)
+    for change in edit.changes:
+        row = by_id[change.id] if change.id is not None else _target(rows, change)
+        given = change.model_dump(exclude_unset=True, exclude={"id"})
+        if row is None:
+            new = FoodPackage(**_valid_package(given).model_dump())
+            food.packages.append(new)
+            rows.append(new)
+            continue
+        merged = _valid_package(_package_dict(row) | given)
+        for key, value in merged.model_dump().items():
+            setattr(row, key, value)
+
+    if basis == "drained" and not any(r.drained_grams for r in food.packages):
+        raise BadPackages(
+            "figures per drained product need the drained weight of a package: "
+            "give drained_grams from the label"
+        )
+    food.package_grams = shopping_grams(food.packages)
+
+
 async def fix_food(
     session: AsyncSession,
     user_id: int,
@@ -1012,6 +1126,7 @@ async def fix_food(
     source_note: str | None = None,
     source_kind: str | None = None,
     mcp_operation_id: int | None = None,
+    package_edit: PackageEdit | None = None,
 ) -> int | None:
     """La única forma de corregir un alimento tuyo: «Corregir» en la app y un chat.
 
@@ -1032,6 +1147,9 @@ async def fix_food(
     """
     before = snapshot(food)
     fields = payload.model_dump(exclude_unset=True)
+    # Sólo cómo se vende (#417): ni cifras ni identidad. Ni lo revisa ni rehace
+    # lo apuntado, aunque sea provisional: sus cifras siguen sin revisar.
+    formats_only = _apply_package_edit(food, fields, package_edit)
     refuse_impossible_figures(
         {k: fields.get(k, getattr(food, k)) for k in CIFRAS_DE_LA_FUENTE},
         fields.get("nutrient_basis", food.nutrient_basis),
@@ -1069,14 +1187,13 @@ async def fix_food(
     # Un provisional nunca tuvo una cifra cierta: lo apuntado con él se rehace
     # entero, todos sus días (`app/recompute.py`). Revisado, vuelve a congelar.
     recomputed = None
-    if food.needs_review:
-        await session.flush()
-        entries = list(
-            await session.scalars(
-                select(LogEntry).where(LogEntry.user_id == user_id, LogEntry.food_id == food.id)
-            )
+    if formats_only:
+        record_change(
+            session, food, user_id, "correct", before, mcp_operation_id=mcp_operation_id
         )
-        recomputed = rehacer_entradas(food, entries)
+        return None
+    if food.needs_review:
+        recomputed = await _redo_entries(session, user_id, food)
     # Corregirlo es revisarlo: lo que trajo un chat deja de estar marcado. Desde
     # un chat también, porque antes de corregir enseña lo viejo y lo nuevo y
     # espera tu «vale» (instrucciones del MCP).
@@ -1092,6 +1209,27 @@ async def fix_food(
         redone_entries=recomputed,
     )
     return recomputed
+
+
+def _apply_package_edit(food: Food, fields: dict, package_edit: PackageEdit | None) -> bool:
+    """Aplica el cambio de formatos del chat, si lo hay, y dice si la corrección
+    es **sólo** de formatos (#417): entonces ni lo revisa ni rehace lo apuntado,
+    aunque sea provisional, porque sus cifras siguen sin revisar."""
+    touched = set(fields) | ({"packages"} if package_edit is not None else set())
+    if package_edit is not None:
+        edit_packages(food, package_edit, fields.get("package_basis", food.package_basis))
+    return bool(touched) and touched <= FORMAT_FIELDS
+
+
+async def _redo_entries(session: AsyncSession, user_id: int, food: Food) -> int:
+    """Rehace con las cifras nuevas todo lo apuntado con un provisional."""
+    await session.flush()
+    entries = list(
+        await session.scalars(
+            select(LogEntry).where(LogEntry.user_id == user_id, LogEntry.food_id == food.id)
+        )
+    )
+    return rehacer_entradas(food, entries)
 
 
 async def _refuse_the_same_product(session: AsyncSession, user_id: int, food: Food) -> None:

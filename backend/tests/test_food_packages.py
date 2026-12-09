@@ -136,3 +136,45 @@ def test_the_search_returns_the_formats(client):
     (found,) = client.get("/foods", params={"q": "garbanzos cocidos"}).json()
     assert found["package_grams"] == 360
     assert found["packages"][0]["net_quantity"] == 360
+
+
+# --- #417: peso declarado de una unidad y referencia ---------------------------------
+
+
+def test_a_declared_unit_weight_and_its_reference_round_trip(client):
+    made = client.post(
+        "/foods",
+        json={**GARBANZOS_360, "packages": [
+            {"net_quantity": 360, "net_unit": "g", "units": 12, "unit_grams": 28,
+             "source": "label", "reference": "etiqueta de la bolsa"}
+        ]},
+    ).json()
+    (fmt,) = made["packages"]
+    assert (fmt["unit_grams"], fmt["reference"]) == (28, "etiqueta de la bolsa")
+    # El medio se calcula y se dice aparte: no es el declarado.
+    assert fmt["avg_unit_grams"] == 30
+
+
+def test_units_that_do_not_fit_in_the_package_are_refused(client):
+    resp = client.post(
+        "/foods",
+        json={**GARBANZOS_360, "packages": [
+            {"net_quantity": 360, "net_unit": "g", "units": 12, "unit_grams": 40}
+        ]},
+    )
+    assert resp.status_code == 422
+
+
+def test_a_format_only_patch_does_not_review_the_food_nor_change_its_figures(client):
+    made = client.post("/foods", json=GARBANZOS_360).json()
+    fixed = client.patch(
+        f"/foods/{made['id']}",
+        json={"packages": [{"net_quantity": 360, "net_unit": "g", "units": 12,
+                            "source": "label"}]},
+    ).json()
+    for key in ("kcal_100g", "protein_100g", "fat_100g", "carbs_100g", "source_kind"):
+        assert fixed[key] == made[key], key
+    assert fixed["recomputed"] is None
+    history = client.get(f"/foods/{made['id']}/changes").json()
+    (before, after) = history[-1]["changes"]["packages"]
+    assert after[0]["units"] == 12

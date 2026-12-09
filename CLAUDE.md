@@ -46,6 +46,8 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   `PATCH /foods/{id}`. Es el «mal tecleado» puro: sus cifras no fueron ciertas ningún
   día. Confirmado o corregido una vez, deja de ser provisional y congela como los demás.
   Los dos caminos comparten `app/recompute.py`.
+  Precisado el 2026-12-09 (#417): corregir **sólo los formatos** (`packages`,
+  `package_basis`) no es corregir cifras: no rehace nada ni revisa el provisional.
 - **Toda la aritmética nutricional vive en `backend/app/nutrition.py`.** No la dupliques
   y no la muevas al router.
 - **`POST /foods` es la única puerta para tus alimentos** (`user_id` no nulo). Ni un

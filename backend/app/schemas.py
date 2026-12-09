@@ -3,7 +3,7 @@ from datetime import date as Date
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, computed_field, Field, field_validator, model_validator
 
 from .auth import BCRYPT_MAX_BYTES
 
@@ -453,6 +453,7 @@ class FoodChangeOut(BaseModel):
 PackageSource = Literal["off", "label", "brand", "supermarket"]
 PackageBasis = Literal["net", "drained"]
 PACKAGE_MAX = 25_000  # el tope de `openfoodfacts.PACKAGE_MAX_GRAMS`
+UNITS_SLACK = 1.05  # lo que la suma de unidades declaradas puede pasar del neto
 
 
 class PackageIn(BaseModel):
@@ -470,6 +471,11 @@ class PackageIn(BaseModel):
     units: int | None = Field(default=None, ge=1, le=100)
     source: PackageSource | None = None
     confirmed: bool | None = None
+    # El peso de una unidad **declarado** (#417): «12 bolitas de 28 g». No el
+    # medio que sale de dividir el envase, que se calcula (`avg_unit_grams`).
+    unit_grams: float | None = Field(default=None, gt=0, le=5000)
+    # Dónde se leyó: la URL de la ficha, «etiqueta de la bolsa».
+    reference: str | None = Field(default=None, min_length=1, max_length=300)
 
     @model_validator(mode="after")
     def _says_something(self) -> "PackageIn":
@@ -483,7 +489,48 @@ class PackageIn(BaseModel):
             and self.drained_grams > self.net_quantity
         ):
             raise ValueError("the drained weight cannot be above the net weight")
+        if self.unit_grams is not None and self.net_unit == "g":
+            # Unidades que no caben en el envase: un 5 % de holgura para el
+            # redondeo de la etiqueta («12 × 31 g» en una bolsa de 360 g).
+            if self.unit_grams * (self.units or 1) > self.net_quantity * UNITS_SLACK:
+                raise ValueError(
+                    "the units do not fit in the package: unit_grams × units is above "
+                    "the net weight"
+                )
         return self
+
+
+class PackageChange(BaseModel):
+    """Un formato que se añade (sin `id`) o se actualiza (con el `id` que dio
+    `search_foods`) desde el chat (#417). Sólo cambia lo que se dice: lo que se
+    omite conserva lo que tenía; `null` explícito lo borra. Como queda se valida
+    con las reglas de `PackageIn`."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    id: int | None = None
+    label: str | None = Field(default=None, max_length=40)
+    net_quantity: float | None = Field(default=None, gt=0, le=PACKAGE_MAX)
+    net_unit: Literal["g", "ml"] | None = None
+    drained_grams: float | None = Field(default=None, gt=0, le=PACKAGE_MAX)
+    units: int | None = Field(default=None, ge=1, le=100)
+    unit_grams: float | None = Field(default=None, gt=0, le=5000)
+    source: PackageSource | None = None
+    confirmed: bool | None = None
+    reference: str | None = Field(default=None, min_length=1, max_length=300)
+
+
+class PackageEdit(BaseModel):
+    """Cómo cambian los formatos de un alimento sin rehacerlos todos (#417).
+
+    `changes` añade o actualiza (por `id`, o el que ya tiene ese mismo neto);
+    `remove` quita por `id`, y sólo así se quita uno; `replace` dice
+    explícitamente que `changes` es la lista entera. Nada de esto toca los
+    nutrientes ni lo apuntado: el diario guarda gramos, no formatos."""
+
+    changes: list[PackageChange] = Field(default_factory=list, max_length=8)
+    remove: list[int] = Field(default_factory=list, max_length=8)
+    replace: bool = False
 
 
 class PackageOut(BaseModel):
@@ -499,6 +546,18 @@ class PackageOut(BaseModel):
     units: int | None = None
     source: str | None = None
     confirmed: bool | None = None
+    # Declarado por la etiqueta o la ficha (#417); `null`: nadie lo declaró.
+    unit_grams: float | None = None
+    reference: str | None = None
+
+    @computed_field
+    @property
+    def avg_unit_grams(self) -> float | None:
+        """El peso **medio** de una unidad: el neto en gramos entre las unidades.
+        Calculado, no declarado: `unit_grams` es el que dice la etiqueta."""
+        if self.units and self.net_unit == "g" and self.net_quantity:
+            return round(self.net_quantity / self.units, 2)
+        return None
 
 
 class PortionIn(BaseModel):
