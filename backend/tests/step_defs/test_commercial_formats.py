@@ -127,6 +127,7 @@ def when_preview_package(chat, count, measure, name):
 @when(P('the chat previews {pieces:g} pieces of "{name:Q}"'))
 def when_preview_pieces(chat, pieces, name):
     item = {"food_id": chat.foods[name]["id"], "pieces": pieces}
+    chat.previewed_item = item
     chat.call("preview_food", items=[item])
     chat.preview = chat.content()
 

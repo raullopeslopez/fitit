@@ -121,8 +121,73 @@ en gramos (un volumen no cuenta).
   pero toca la resolución de #409 entera. No se hizo.
 - `package_basis` no lo rellena nadie automáticamente: OFF no dice si sus cifras van por
   escurrido. Con escurrido conocido y sin base, «medio bote» queda pendiente hasta que
-  alguien lo diga en la app (`PATCH /foods/{id}`); el chat no puede (`correct_food` es de
-  #412).
+  alguien lo diga: en la app (`PATCH /foods/{id}`) o, desde #417, el chat con
+  `correct_food(package_basis=…)` (§8).
 - El import del catálogo (`scripts/import_off.py`) no escribe filas de formato: sus
   envases siguen como `package_grams` de unidad desconocida.
 - Sin densidades: «media lata de 330 ml» no se pesa.
+
+## 8. El chat enriquece los formatos de un alimento que ya tienes (#417)
+
+Decidido el 2026-12-09. Caso: un alimento tuyo con `packages: []` y «un tercio de bolsa»
+que vuelve `pending_package` / `no_format`. El chat encuentra el formato en la etiqueta o
+en la ficha, pero no podía guardarlo sin la app, y darlo de alta otra vez duplicaba el
+alimento.
+
+**Por la misma puerta.** `correct_food` (MCP) pasa por `fix_food`, como `PATCH /foods/{id}`;
+las reglas de cada formato son las de `PackageIn`. No hay otra ruta de cálculo: lo que
+se guarda lo lee `app/packages.py` igual para `search_foods`, `preview_food` y `log_food`.
+
+**Semántica (`correct_food`).**
+
+| Parámetro | Qué hace |
+|---|---|
+| `packages` con `id` | Actualiza ese formato: cambian sólo los campos que se dan (`null` explícito borra uno). Conserva su `id`. |
+| `packages` sin `id` | Si ya hay un formato con el mismo neto, lo actualiza (así repetirlo no lo duplica); si hay varios con ese neto y la etiqueta no lo decide, **se rechaza pidiendo el `id`**; si no hay ninguno, lo añade. Uno nuevo necesita `source`. |
+| `remove_package_ids` | Quita esos formatos. Es la única forma de quitar uno. |
+| `replace_packages: true` | `packages` (sin `id`) pasa a ser la lista entera. Explícito; con `id` o con `remove_package_ids` se rechaza. |
+| `package_basis` | `net` / `drained`. `drained` pide algún formato con peso escurrido. |
+| Nada de lo anterior | Los formatos no cambian. |
+
+El envase de antes (`package_grams` sin filas) se conserva como un formato más al tocar
+los formatos, para que añadir uno no lo borre por omisión. La respuesta (`CorrectedFood`)
+trae `before.packages` y `food.packages`, con sus `id` y `package_basis`.
+
+**Peso por unidad.** Dos cosas distintas, y se dicen aparte:
+
+- `unit_grams` (columna nueva): el peso de una unidad **declarado** por la etiqueta o la
+  ficha («12 bolitas de 28 g»). Si las cifras van por neto (o nadie dijo la base y no hay
+  escurrido), «dos unidades» lo usa.
+- `avg_unit_grams` (calculado, no se guarda): el neto en gramos entre `units`.
+
+La línea por unidades dice cuál usó (`package.unit_grams`, `package.unit_grams_declared`).
+Un recuento hecho mirando una foto no es `units`: las instrucciones del MCP (regla 17) lo
+prohíben, y `confirmed: true` sólo va con el «vale» del usuario. `unit_grams × units` no
+puede pasar del neto en más de un 5 % (422 / rechazo).
+
+**Referencia.** `reference` (columna nueva, hasta 300 caracteres): dónde se leyó el
+formato (URL de la ficha, «etiqueta de la bolsa»), para poder comprobarlo. `source` sigue
+siendo la clase de fuente (`off`, `label`, `brand`, `supermarket`).
+
+**Lo que no se mueve.** Un cambio sólo de formatos (`packages`, `package_basis`) no toca
+las cifras ni `source_kind`, **no revisa** un provisional (sigue `needs_review`) y **no
+rehace** ninguna entrada, tampoco de un provisional: la regla de recomputación de
+provisionales (CLAUDE.md, «`log_entries` congela») es para cifras mal tecleadas, y un
+formato no cambia cifras. El diario guarda gramos, nunca un formato.
+
+**Autorización, idempotencia, trazabilidad.** Sólo alimentos tuyos: el catálogo compartido
+se rechaza. Cada llamada va por `request_id` (`_once`): repetirla devuelve lo mismo sin
+volver a escribir. El historial (`food_changes`) apunta ahora `packages` (sin `id`) y
+`package_basis` en cada cambio, con canal `chat` y la operación MCP.
+
+**REST.** `PackageIn`/`PackageOut` ganan `unit_grams` y `reference`; `PackageOut`, además,
+`avg_unit_grams`. `PATCH /foods/{id}` sigue sustituyendo la lista entera (la hoja de la app
+manda todas), y un PATCH sólo de formatos tampoco revisa el alimento. Migración
+`e5b9d3a7c418` (sobre `c2f5a8e1d374`).
+
+**Tests.** `tests/features/formats_from_chat.feature` (MCP + REST, sintéticos),
+`tests/unit/test_packages.py` y `tests/test_food_packages.py`.
+
+**Pendiente, a mano.** Comprobar en ChatGPT, tras «Refresh» del conector, que el esquema
+nuevo de `correct_food` aparece; probarlo contra `fitit_dev` con los sintéticos, nunca con
+consumos ficticios en producción.

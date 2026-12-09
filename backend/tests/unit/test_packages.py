@@ -12,8 +12,13 @@ from app import packages
 from app.packages import Pending, Resolved
 
 
-def fmt(id=1, *, net=None, unit="g", drained=None, units=None, source=None, confirmed=None, label=None):
+def fmt(
+    id=1, *, net=None, unit="g", drained=None, units=None, source=None, confirmed=None,
+    label=None, each=None,
+):
     return SimpleNamespace(
+        unit_grams=each,
+        reference=None,
         id=id,
         label=label,
         net_quantity=net,
@@ -177,3 +182,30 @@ def test_package_words(word):
 @pytest.mark.parametrize("word", ["plato", "cuenco", "unidad", "cucharada"])
 def test_house_measures_are_not_packages(word):
     assert not packages.is_package_word(word)
+
+
+# --- Peso declarado de una unidad (#417) ---------------------------------------------
+
+
+def test_two_units_of_a_360_g_bag_of_12_are_60_g_on_average():
+    got = packages.by_units(food(fmt(net=360, units=12, source="label")), 2)
+    assert (got.grams, got.unit_grams, got.unit_grams_declared) == (60, 30, False)
+
+
+def test_a_declared_unit_weight_wins_over_the_average():
+    got = packages.by_units(food(fmt(net=360, units=12, each=28, source="label")), 2)
+    assert (got.grams, got.unit_grams, got.unit_grams_declared) == (56, 28, True)
+    assert got.count == pytest.approx(2 / 12, abs=1e-4)
+
+
+def test_a_declared_unit_weight_without_a_count_still_weighs_units():
+    got = packages.by_units(food(fmt(net=360, each=30, source="label")), 3)
+    assert (got.grams, got.count, got.unit_grams_declared) == (90, None, True)
+
+
+def test_a_declared_unit_weight_is_not_used_against_drained_figures():
+    # Las cifras van por escurrido: el peso de la unidad tal cual se vende no vale.
+    got = packages.by_units(
+        food(fmt(net=400, drained=240, units=4, each=100, source="label"), basis="drained"), 1
+    )
+    assert (got.grams, got.unit_grams_declared) == (60, False)

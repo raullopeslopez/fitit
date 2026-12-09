@@ -412,6 +412,13 @@ class FoodPackage(Base):
     # Lo confirmaste tú. NULL: no se sabe. Con fuente o confirmado, lo que se
     # apunte con él es una cantidad cierta; sin ninguna de las dos, no se sabe.
     confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # El peso de una unidad tal como lo **declara** la etiqueta o la ficha (#417).
+    # No es el medio de dividir el envase entre `units`: ese se calcula y no se
+    # guarda. NULL: nadie lo declaró.
+    unit_grams: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Dónde se leyó el formato, para poder comprobarlo: la URL de la ficha,
+    # «etiqueta de la bolsa». NULL: nadie lo dijo.
+    reference: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     food: Mapped["Food"] = relationship(back_populates="packages")
 

@@ -60,7 +60,7 @@ from .mcp_food import (
 )
 from .models import ExternalIdentity, McpGrant
 from .nutrition import food_log_date
-from .schemas import MealSlot
+from .schemas import MealSlot, PackageChange
 
 REQUIRED_SCOPES = ["openid"]
 
@@ -107,6 +107,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 14. When the user says a food's figures are wrong, show them the old → new figures per 100 g and the source of the new ones (the barcode, the label or the brand's or supermarket's website, as in rule 7), wait for their OK, then fix it with correct_food. Never create another food instead of correcting it.
 15. Cooking and added fat: you interpret the technique, Fitit does the numbers. Oil said in millilitres goes as `ml` (Fitit converts it only with a documented density); a spray goes as the measure "pulsación", the user's calibration (set it with correct_measure when they say how many grams one is). Fat used for other items of the same call goes on its own item with `fat_for` (their positions) and `fat_scope`: "cooking" for the pan (Fitit logs it as an estimate, never as all absorbed), "eaten" when all of it ended on the plate. A food with `fat_in_profile: true` (search_foods) already includes its frying fat: add no oil for it, unless the user added more on top, and then only that, with `fat_scope: "extra"`; say so when you announce it. Oil for a dish for several goes with `split_servings`. When the user weighed something raw or cooked, pass `weighed`; Fitit never converts between the two, and a line that does not match comes back to fix.
 16. Each food says where its figures come from in `provenance`. Only `official: true` (the CIQUAL composition table) is an official reference: say Open Food Facts, a label, a website, the user's own figures or a provisional food as what they are, never as official data.
+17. When a package line comes back `pending_package` because the user's own food has no package ("un tercio de bolsa" of a food with `packages: []`), find the package where rule 7 finds figures: the barcode first (find_barcode), then the label (you may ask for its photo), then the brand's or the supermarket's page. Show the user the packages before → after (net weight, drained weight if any, how many units and the weight of one unit only if the label declares it) and where you read them, wait for their OK, then save it with correct_food `packages` on that same food, with its `source`, its `reference` and `confirmed: true`; never create another food for it. Its figures do not change. `units` is what the package says it holds, never a count from a photo; if you do not know the package, do not invent one: log the line in grams, with `estimated: true` if you estimate them. Formats you leave out stay; remove one only by its id and only if the user says so.
 """
 
 Day = Annotated[
@@ -800,6 +801,38 @@ def _register_correction_tools(
                 'source says ("100ml" for most drinks). Leave out if unsure.'
             ),
         ] = None,
+        packages: Annotated[
+            list[PackageChange] | None,
+            Field(
+                max_length=8,
+                description="Packages to add or update, as read on the label or the "
+                "product page. With `id` (from search_foods) only the fields you give "
+                "change; without `id` it updates the format with the same net_quantity, "
+                "or adds a new one, which needs `source` and should carry `reference` "
+                "(the URL or \"etiqueta de la bolsa\"). `units` is how many the package "
+                "says it holds, never a count from a photo; `unit_grams` only if the "
+                "label declares the weight of one unit. `confirmed: true` only after the "
+                "user's OK. Formats you leave out stay as they are.",
+            ),
+        ] = None,
+        remove_package_ids: Annotated[
+            list[int] | None,
+            Field(max_length=8, description="Ids of formats to remove, only if the user said so."),
+        ] = None,
+        replace_packages: Annotated[
+            bool,
+            Field(
+                description="true: `packages` (without ids) becomes the whole list and every "
+                "other format goes. Only when the user says the old ones are wrong."
+            ),
+        ] = False,
+        package_basis: Annotated[
+            Literal["net", "drained"] | None,
+            Field(
+                description='What weight the figures per 100 g refer to: "net" (the contents '
+                'as sold) or "drained" (needs a drained_grams). Only if the label says it.'
+            ),
+        ] = None,
     ) -> CorrectedFood:
         """Correct one of the user's own foods: its name, brand, identity (variant, state, retailer, manufacturer), barcode or figures.
 
@@ -812,6 +845,13 @@ def _register_correction_tools(
         and wait for their OK first. Returns the food before and after: if it
         was provisional, every entry logged with it is redone
         (`redone_entries`); otherwise the diary keeps the figures it had.
+
+        Packages (how it is sold) are corrected here too, on the same food:
+        add or update with `packages`, remove with `remove_package_ids`,
+        replace all with `replace_packages`. A change of packages alone never
+        touches the figures, never marks a provisional food as reviewed and
+        redoes no entry; the diary keeps its grams. Show the user the packages
+        before → after and where you read them, and wait for their OK.
         """
         fix = FoodFix(
             name=name,
@@ -829,6 +869,10 @@ def _register_correction_tools(
             retailer=retailer,
             manufacturer=manufacturer,
             per=per,
+            packages=packages,
+            remove_package_ids=remove_package_ids,
+            replace_packages=replace_packages,
+            package_basis=package_basis,
         )
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)

@@ -81,6 +81,7 @@ from . import food_search
 from . import packages as formats
 from .product_identity import brand_terms, may_stand_for, requested_state, same_identity
 from .routers.foods import (
+    BadPackages,
     ImpossibleFigures,
     SameProduct,
     add_food,
@@ -98,6 +99,8 @@ from .schemas import (
     NutrientBasis,
     NutrientProvenance,
     PackageBasis,
+    PackageChange,
+    PackageEdit,
     PackageIn,
     PackageOut,
     PortionIn,
@@ -222,10 +225,14 @@ class PackageUse(BaseModel):
     confirmó. `by_units`: se contó en unidades del pack («un yogur»)."""
 
     format: PackageOut
-    count: float
-    grams_per_package: float
+    count: float | None
+    grams_per_package: float | None
     basis: Literal["net", "drained"]
     by_units: bool = False
+    # Por unidades: lo que pesa una y si lo declara la etiqueta (`true`) o es el
+    # medio del envase entre sus unidades (`false`) (#417).
+    unit_grams: float | None = None
+    unit_grams_declared: bool | None = None
 
 
 class PackageOption(PackageOut):
@@ -1317,6 +1324,8 @@ def _from_package(got) -> dict:
             grams_per_package=got.grams_per_package,
             basis=got.basis,
             by_units=got.by_units,
+            unit_grams=got.unit_grams,
+            unit_grams_declared=got.unit_grams_declared,
         ),
     }
 
@@ -1333,7 +1342,8 @@ def _option_out(option) -> PackageOption:
 # como medida: o elige un formato, o da los gramos (con `estimated` si los estima).
 _PENDING_HINTS = {
     formats.NO_FORMAT: "Fitit does not know the package of {food}: log it in grams "
-    "(estimated: true if you estimate them), or give its package with create_food or the app",
+    "(estimated: true if you estimate them), or, if it is the user's food, find its package "
+    "on the label or the product page and save it with correct_food packages",
     formats.UNKNOWN_FORMAT: "that package_id is not a package of {food}: pick one from packages",
     formats.FORMATS_DIFFER: "{food} is sold in packages that weigh differently: ask which one "
     "and log again with its package_id",
@@ -1905,6 +1915,9 @@ class FoodCard(BaseModel):
     source_kind: str | None
     identity: ProductIdentity | None = None
     provenance: NutrientProvenance | None = None
+    # Cómo se vende (#417): sus formatos, con `id`, y a qué peso van las cifras.
+    packages: list[PackageOut] = Field(default_factory=list)
+    package_basis: PackageBasis | None = None
 
 
 class CorrectedFood(BaseModel):
@@ -1938,6 +1951,13 @@ class FoodFix(BaseModel):
     variant: str | None = Field(default=None, min_length=1, max_length=120)
     state: FoodState | None = None
     per: NutrientBasis | None = None
+    # Los formatos (#417): se añaden o actualizan (`packages`, por `id`), se
+    # quitan sólo por `id` (`remove_package_ids`) y se sustituyen sólo con
+    # `replace_packages`. Omitidos, no cambian.
+    packages: list[PackageChange] | None = Field(default=None, max_length=8)
+    remove_package_ids: list[int] | None = Field(default=None, max_length=8)
+    replace_packages: bool = False
+    package_basis: PackageBasis | None = None
 
     def figures(self) -> dict:
         return {k: getattr(self, k) for k in FIGURES if getattr(self, k) is not None}
@@ -1955,7 +1975,45 @@ def _card(food: Food) -> FoodCard:
         source_kind=food.source_kind,
         identity=identity_out(food),
         provenance=provenance_out(food),
+        packages=packages_out(food),
+        package_basis=food.package_basis,
     )
+
+
+def _package_edit(fix: FoodFix) -> PackageEdit | None:
+    """Lo que el chat pide de los formatos, o `None` si no dice nada de ellos.
+    Un formato nuevo lleva su fuente: Fitit no se inventa envases (#417)."""
+    if (
+        fix.packages is None
+        and not fix.remove_package_ids
+        and not fix.replace_packages
+        and fix.package_basis is None
+    ):
+        return None
+    for change in fix.packages or []:
+        if (change.id is None or fix.replace_packages) and change.source is None:
+            raise McpRefused(
+                "a new package needs its source: \"label\", \"brand\", \"supermarket\" or "
+                "\"off\", and where you read it in reference. Never a package you guessed"
+            )
+    return PackageEdit(
+        changes=fix.packages or [],
+        remove=fix.remove_package_ids or [],
+        replace=fix.replace_packages,
+    )
+
+
+def _patch_of(fix: FoodFix) -> dict:
+    """Los campos de `FoodPatch` que pide el chat: lo que dijo, nada más."""
+    identity = {"name", "brand", "manufacturer", "retailer", "variant", "state"}
+    changes = {k: v for k, v in fix.model_dump(include=identity).items() if v}
+    if fix.barcode is not None:
+        changes["barcode"] = _barcode(fix.barcode)
+    if fix.per is not None:
+        changes["nutrient_basis"] = fix.per
+    if fix.package_basis is not None:
+        changes["package_basis"] = fix.package_basis
+    return changes | fix.figures()
 
 
 async def correct_food(
@@ -1972,17 +2030,12 @@ async def correct_food(
     alta: kcal que cuadran con los macros —los que cambian junto con los que
     ya tenía— y nunca un agregador de calorías. El nombre, la marca o el
     código solos no piden fuente: no son cifras."""
-    identity = {"name", "brand", "manufacturer", "retailer", "variant", "state"}
-    changes = {k: v for k, v in fix.model_dump(include=identity).items() if v}
-    if fix.barcode is not None:
-        changes["barcode"] = _barcode(fix.barcode)
-    if fix.per is not None:
-        changes["nutrient_basis"] = fix.per
-    changes |= fix.figures()
-    if not changes:
+    changes = _patch_of(fix)
+    edit = _package_edit(fix)
+    if not changes and edit is None:
         raise McpRefused(
             "say what to correct: name, brand, manufacturer, retailer, variant, state, "
-            "barcode, per or the figures per 100 g"
+            "barcode, per, the figures per 100 g or the packages"
         )
 
     async def work(operation: McpOperation) -> CorrectedFood:
@@ -1999,7 +2052,10 @@ async def correct_food(
                 source_note=fix.source if has_figures else None,
                 source_kind=fix.source_kind if has_figures else None,
                 mcp_operation_id=operation.id,
+                package_edit=edit,
             )
+        except BadPackages as bad:
+            raise McpRefused(str(bad)) from None
         except ImpossibleFigures as impossible:
             raise McpRefused(
                 f"protein, fat, carbs and fibre add up to {impossible.grams:g} g: they do not "
