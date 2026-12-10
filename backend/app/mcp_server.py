@@ -207,6 +207,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
 
     caller = Caller(issuer)
     _register_tools(server, sessionmaker, caller)
+    _register_activity_tools(server, sessionmaker, caller)
     _register_barcode_tools(server, sessionmaker, caller)
     _register_days_tools(server, sessionmaker, caller)
 
@@ -607,76 +608,6 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
 
     @server.tool(
         annotations=ToolAnnotations(
-            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
-        )
-    )
-    async def log_activity(
-        request_id: RequestId,
-        sessions: Annotated[
-            list[mcp_activity.LogSessionIn],
-            Field(min_length=1, max_length=10, description="One per session the user told."),
-        ],
-    ) -> mcp_activity.LogActivityResult:
-        """Log physical activity the user did, told in summary: «ayer 15 min de pierna,
-        15 andando a 5-5,5 y 15 corriendo» is ONE session with three blocks.
-
-        Log only what they said: never invent sets, reps, loads, exact times, speeds or
-        distances, and never send kcal (Fitit estimates energy itself). A rough duration
-        goes as [min, max] or with duration_exact: false. Only done activity, up to today:
-        a planned session is not logged. All sessions of a call are logged or none.
-
-        If the day already has a workout, nothing is logged and Fitit lists it: ask the
-        user whether it is the same session (then log it with that workout_id) or another
-        (confirm_new_session: true). Never decide that by yourself.
-        """
-        async with sessionmaker() as session:
-            user_id, client_id = await caller.writer(session)
-            return await mcp_activity.log(
-                session,
-                user_id,
-                client_id,
-                request_id,
-                sessions,
-                today=activity_date(now_in_diary()),
-            )
-
-    @server.tool(
-        annotations=ToolAnnotations(
-            readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
-        )
-    )
-    async def correct_activity(
-        request_id: RequestId,
-        workout_id: Annotated[int, Field(description="The session, as log_activity returned it.")],
-        blocks: Annotated[
-            list[ActivityBlockIn] | None,
-            Field(
-                min_length=1,
-                max_length=20,
-                description="All the session's blocks as they should be: they replace the "
-                "ones it has.",
-            ),
-        ] = None,
-        retire: Annotated[
-            bool,
-            Field(description="true to take back what was logged as activity, instead of blocks."),
-        ] = False,
-    ) -> mcp_activity.CorrectActivityResult:
-        """Correct or take back a session's activity blocks, when the user says it was
-        different or did not happen. Give either `blocks` or `retire: true`.
-
-        Only blocks change: sets logged in the app are never touched. Taking back a
-        session with no sets removes it; with sets, only its blocks go. The before and
-        after are kept. Tell the user what changed.
-        """
-        async with sessionmaker() as session:
-            user_id, client_id = await caller.writer(session)
-            return await mcp_activity.correct(
-                session, user_id, client_id, request_id, workout_id, blocks, retire
-            )
-
-    @server.tool(
-        annotations=ToolAnnotations(
             readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
         )
     )
@@ -760,6 +691,82 @@ def route_mcp(site, mcp_app):
             await site(scope, receive, send)
 
     return app
+
+
+def _register_activity_tools(
+    server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller
+) -> None:
+    """Actividad resumida (#429, docs/actividad.md §5)."""
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def log_activity(
+        request_id: RequestId,
+        sessions: Annotated[
+            list[mcp_activity.LogSessionIn],
+            Field(min_length=1, max_length=10, description="One per session the user told."),
+        ],
+    ) -> mcp_activity.LogActivityResult:
+        """Log physical activity the user did, told in summary: «ayer 15 min de pierna,
+        15 andando a 5-5,5 y 15 corriendo» is ONE session with three blocks.
+
+        Log only what they said: never invent sets, reps, loads, exact times, speeds or
+        distances, and never send kcal (Fitit estimates energy itself). A rough duration
+        goes as [min, max] or with duration_exact: false. Only done activity, up to today:
+        a planned session is not logged. All sessions of a call are logged or none.
+
+        If the day already has a workout, nothing is logged and Fitit lists it: ask the
+        user whether it is the same session (then log it with that workout_id) or another
+        (confirm_new_session: true). Never decide that by yourself.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_activity.log(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                sessions,
+                today=activity_date(now_in_diary()),
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def correct_activity(
+        request_id: RequestId,
+        workout_id: Annotated[int, Field(description="The session, as log_activity returned it.")],
+        blocks: Annotated[
+            list[ActivityBlockIn] | None,
+            Field(
+                min_length=1,
+                max_length=20,
+                description="All the session's blocks as they should be: they replace the "
+                "ones it has.",
+            ),
+        ] = None,
+        retire: Annotated[
+            bool,
+            Field(description="true to take back what was logged as activity, instead of blocks."),
+        ] = False,
+    ) -> mcp_activity.CorrectActivityResult:
+        """Correct or take back a session's activity blocks, when the user says it was
+        different or did not happen. Give either `blocks` or `retire: true`.
+
+        Only blocks change: sets logged in the app are never touched. Taking back a
+        session with no sets removes it; with sets, only its blocks go. The before and
+        after are kept. Tell the user what changed.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_activity.correct(
+                session, user_id, client_id, request_id, workout_id, blocks, retire
+            )
 
 
 def _register_barcode_tools(
