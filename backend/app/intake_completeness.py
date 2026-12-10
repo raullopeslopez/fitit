@@ -79,6 +79,37 @@ def intake_completeness(
     - `unknown_kcal`: entradas con kcal desconocidas (`unknown.kcal`).
     - `day_finished`: el día alimentario ya terminó.
     """
+    _check(meals_logged, plan_meals, plan_said, plan_unknown, unknown_kcal)
+
+    integrity = unknown_kcal == 0
+    completeness = _completeness(
+        meals_logged=meals_logged,
+        plan_meals=plan_meals,
+        plan_said=plan_said,
+        plan_unknown=plan_unknown,
+        week_answered_no=week_answered_no,
+    )
+    exhaustive = completeness != "unknown"
+    reasons = _reasons(
+        day_finished=day_finished,
+        integrity=integrity,
+        meals_logged=meals_logged,
+        week_answered_no=week_answered_no,
+        plan_unknown=plan_unknown,
+        exhaustive=exhaustive,
+    )
+
+    return IntakeCompleteness(
+        integrity=integrity,
+        exhaustive=exhaustive,
+        finished=day_finished,
+        completeness=completeness,
+        closed_for_balance=not reasons,
+        reasons=reasons,
+    )
+
+
+def _check(meals_logged: int, plan_meals: int, plan_said: int, plan_unknown: int, unknown_kcal: int) -> None:
     if min(meals_logged, plan_meals, plan_said, plan_unknown, unknown_kcal) < 0:
         raise ValueError("los recuentos no pueden ser negativos")
     if plan_said > plan_meals:
@@ -86,20 +117,31 @@ def intake_completeness(
     if plan_unknown > plan_said:
         raise ValueError("un «no sé» es una comida dicha: no puede haber más que dichas")
 
-    integrity = unknown_kcal == 0
-    todo_dicho = plan_meals > 0 and plan_said == plan_meals and plan_unknown == 0
 
-    completeness: Completeness
+def _completeness(
+    *, meals_logged: int, plan_meals: int, plan_said: int, plan_unknown: int, week_answered_no: bool
+) -> Completeness:
+    """Política B: semana «No» o un «no sé» → desconocida; plan todo dicho →
+    declarada; si no, ≥ `COMIDAS_MINIMAS` comidas → inferida."""
     if week_answered_no or plan_unknown > 0:
-        completeness = "unknown"
-    elif todo_dicho:
-        completeness = "declared"
-    elif meals_logged >= COMIDAS_MINIMAS:
-        completeness = "inferred_from_meals"
-    else:
-        completeness = "unknown"
-    exhaustive = completeness != "unknown"
+        return "unknown"
+    if plan_meals > 0 and plan_said == plan_meals:
+        return "declared"
+    if meals_logged >= COMIDAS_MINIMAS:
+        return "inferred_from_meals"
+    return "unknown"
 
+
+def _reasons(
+    *,
+    day_finished: bool,
+    integrity: bool,
+    meals_logged: int,
+    week_answered_no: bool,
+    plan_unknown: int,
+    exhaustive: bool,
+) -> tuple[str, ...]:
+    """Por qué no cierra, en el orden estable de `IntakeCompleteness.reasons`."""
     reasons: list[str] = []
     if not day_finished:
         reasons.append("day_open")
@@ -113,12 +155,4 @@ def intake_completeness(
         reasons.append("plan_meal_unknown")
     elif not exhaustive and meals_logged > 0:
         reasons.append("too_few_meals")
-
-    return IntakeCompleteness(
-        integrity=integrity,
-        exhaustive=exhaustive,
-        finished=day_finished,
-        completeness=completeness,
-        closed_for_balance=not reasons,
-        reasons=tuple(reasons),
-    )
+    return tuple(reasons)
