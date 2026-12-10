@@ -124,3 +124,42 @@ que la épica prohíbe, y obligaría a conciliar dos listas de sesiones del mism
   campo nuevo, y un `Workout` sin series ya existe hoy (sesión recién abierta).
 - `ACTIVITY_CONTRACT` sube de versión cuando cambie el significado de un campo, no al
   añadir uno opcional.
+
+## 7. Gasto activo (#431)
+
+Motor puro en `backend/app/energy.py` (`ENERGY_METHOD = "energy/1"`), lectura en
+`backend/app/energy_read.py`. Todo **neto sobre reposo** y **en rango**; ninguna cifra
+de kcal viene del chat.
+
+| Qué | Cómo | Fuente |
+|---|---|---|
+| Andar / correr | VO2 neto = 0,1·v + 1,8·v·pendiente (andar), 0,2·v + 0,9·v·pendiente (correr), v en m/min; × kg × 5 kcal/L | Ecuaciones metabólicas ACSM (andar validada 3–6 km/h, correr > 8 km/h; fuera, extrapolada) |
+| Velocidad no dicha | andar 4–6 km/h, correr 7–11 km/h, o distancia ÷ tiempo si hay distancia | supuesto declarado (`speed_assumed`, `speed_from_distance`) |
+| Pendiente no dicha | llano (`flat_assumed`) | supuesto declarado |
+| Fuerza | (MET − 1) × kg × h; MET 3,0–3,5 suave, 3,5–5,0 moderada, 5,0–6,0 alta, 3,0–6,0 sin decir | Compendium of Physical Activities 2024 (02054, 02056, 02052, 02050) |
+| Cardio genérico | igual; MET 3,5–5,0 / 5,0–6,8 / 6,8–9,0, 3,5–9,0 sin decir | Compendium 2024 (bici estática, elíptica) |
+| Pasos | 0,0005 kcal por paso y kg | `targets.KCAL_PASO_KG`, la misma que la propuesta |
+| Peso | el de `weight_on()`: última pesada ≤ día, ≤ 30 días; sin él, todo nulo | §4 |
+
+**Pasos frente a bloques.** Lo que el móvil ya contó de un bloque se estima con su
+cadencia (andar 100–130 pasos/min, correr 150–180). `in_step_count = true`: el bloque
+sólo añade lo que su ecuación supera a esos pasos (andar a 5 km/h no añade nada: ACSM
+da menos que la constante de pasos). `false`: entero. Sin saberlo: rango entre las
+dos cosas, nunca la suma de ambas.
+
+**Cobertura del día.** `complete` sólo si el día terminó, hay pasos y todas las
+sesiones tienen duración; si no, `partial` (la cifra es un suelo) con sus `gaps`; sin
+peso, `none` y cifra nula.
+
+**Gasto del día** (`daily_expenditure`, lo usa #432). Nunca gasto medio + todo lo del
+día: el medio ya contiene la actividad de siempre.
+1. Medio (medido o fórmula) + (actividad del día − actividad habitual), si hay al menos
+   14 días completos en las 4 semanas anteriores (`active_baseline`).
+2. Si no, basal × 1,2 + actividad del día (el camino de la fórmula con pasos).
+3. Si no, o si el día no es completo, desconocido.
+
+**Desviaciones respecto a `targets`, a propósito y sin tocarlo.** La propuesta de
+objetivo sigue igual (compatibilidad): una sesión sin duración le cuesta 45 min y la
+fuerza vale 4 MET netos fijos. El motor nuevo no supone los 45 min (sin duración es
+desconocido) y da la fuerza en rango 2–5 MET netos, que contiene aquel 4. Unificarlos
+cambiaría objetivos propuestos y es una decisión aparte.
