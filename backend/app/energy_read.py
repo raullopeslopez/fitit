@@ -52,6 +52,7 @@ class DayEnergy(BaseModel):
     weight_on: date | None
     # Gasto activo neto sobre reposo [mín, máx]; null sin peso.
     active_kcal: tuple[int, int] | None
+    steps: int | None
     steps_kcal: int | None
     sessions: list[SessionEnergy]
     # complete · partial (es un suelo: falta algo) · none.
@@ -119,6 +120,7 @@ async def read_energy(
                 weight_kg=kg,
                 weight_on=measured,
                 active_kcal=_kcal(active.estimate),
+                steps=day.steps,
                 steps_kcal=None if steps is None else round(steps.low),
                 sessions=sessions,
                 coverage=active.coverage,

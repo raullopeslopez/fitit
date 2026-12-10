@@ -77,6 +77,7 @@ from .routers.food_log import (
     remove_entry,
 )
 from .routers.targets import read_target
+from .energy_balance import EnergyBalance, FoodDay, balance_days
 from . import food_search
 from . import packages as formats
 from .product_identity import brand_terms, may_stand_for, requested_state, same_identity
@@ -286,6 +287,9 @@ class DayOut(BaseModel):
     unknown: dict[str, int]
     target_kcal: float | None
     remaining_kcal: float | None
+    # Actividad, gasto y balance del día (#432). Sólo en get_day/get_days; null
+    # donde no se pide (al apuntar).
+    energy: EnergyBalance | None = None
 
 
 class DaysOut(BaseModel):
@@ -695,6 +699,25 @@ async def read_days(
         )
     days = [await read_day(session, user_id, first + timedelta(days=i)) for i in range(span)]
     return DaysOut(days=days)
+
+
+async def with_energy(
+    session: AsyncSession, user_id: int, days: list[DayOut], *, food_today: date, civil_today: date
+) -> list[DayOut]:
+    """Los días con su balance (`energy_balance`), una lectura para todos."""
+    foods = [
+        FoodDay(
+            date=d.date,
+            intake_kcal=d.totals.get("kcal"),
+            unknown_kcal=d.unknown.get("kcal", 0),
+            meals=len({e.meal for e in d.entries if e.meal}),
+            target_kcal=d.target_kcal,
+            finished=d.date < food_today,
+        )
+        for d in days
+    ]
+    balances = await balance_days(session, user_id, foods, today=civil_today)
+    return [d.model_copy(update={"energy": balances[d.date]}) for d in days]
 
 
 async def find_foods(

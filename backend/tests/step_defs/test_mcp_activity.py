@@ -17,6 +17,8 @@ from app.auth import hash_password
 from app.models import (
     ActivityBlock,
     ActivityChange,
+    BodyWeight,
+    DailyTarget,
     Day,
     ExternalIdentity,
     McpOperation,
@@ -615,3 +617,155 @@ def then_nothing_written(chat):
 def then_get_activity_read_only(chat):
     tools = {t["name"]: t["annotations"] for t in chat.result["tools"]}
     assert tools["get_activity"]["readOnlyHint"] is True
+
+
+# --- Energy balance -------------------------------------------------------------------
+
+
+@given(P("my kcal target is {kcal:d}"))
+def given_target(chat, kcal):
+    async def put(session):
+        (await session.get(User, chat.user_id)).objetivo_kcal = kcal
+
+    chat.db(put)
+
+
+@given(P("my profile is male, {cm:d} cm, born in {year:d}"))
+def given_profile(chat, cm, year):
+    r = chat.web.patch("/api/targets", json={"sex": "male", "height_cm": cm, "birth_year": year})
+    assert r.status_code == 200, r.text
+
+
+@given(P("I weighed {kg:d} kg yesterday"))
+def given_weight(chat, kg):
+    async def add(session):
+        session.add(BodyWeight(user_id=chat.user_id, measured_on=day_of("yesterday"), kg=kg))
+
+    chat.db(add)
+
+
+MEALS = {"breakfast": "desayuno", "lunch": "comida", "dinner": "cena"}
+
+
+def eat(chat, total, meals):
+    if "Pan" not in chat.foods:
+        chat.create_food("Pan", 100)
+    day = day_of("yesterday")
+    hours = {"desayuno": 9, "comida": 14, "cena": 21}
+    for n, slot in enumerate(meals):
+        grams = total // len(meals) + (total % len(meals) if n == 0 else 0)
+        moment = datetime(day.year, day.month, day.day, hours[slot], tzinfo=DIARY_TIMEZONE)
+        chat.log_in_app("Pan", grams, slot=slot, logged_at=moment.isoformat())
+
+
+@given(P("yesterday I ate {kcal:d} kcal over breakfast, lunch and dinner"))
+def given_ate_three(chat, kcal):
+    eat(chat, kcal, ["desayuno", "comida", "cena"])
+
+
+@given(P("yesterday I ate {kcal:d} kcal over breakfast and lunch"))
+def given_ate_two(chat, kcal):
+    eat(chat, kcal, ["desayuno", "comida"])
+
+
+@when(P("the chat reads {word}'s food day"))
+def when_read_food_day(chat, word):
+    chat.operations_before = operations(chat)
+    chat.call("get_day", day=day_of(word).isoformat())
+    chat.single = chat.content()
+
+
+@when("the chat reads the food days from yesterday to today")
+def when_read_food_days(chat):
+    chat.call("get_days", from_day=day_of("yesterday").isoformat())
+
+
+def energy(chat):
+    return chat.content()["energy"]
+
+
+@then(P("the energy says {kcal:d} kcal over the target"))
+def then_over_target(chat, kcal):
+    e = chat.single["energy"]
+    assert e["target_difference_kcal"] == kcal
+    assert e["intake_kcal"] == 2500
+
+
+@then("the balance is unknown, because the expenditure is unknown")
+def then_unknown_expenditure(chat):
+    e = energy(chat)
+    assert e["balance_kcal"] is None and e["expenditure_kcal"] is None
+    assert "expenditure_unknown" in e["warnings"]
+    assert "weight_missing" in e["warnings"]
+
+
+@then(P("my kcal target is still {kcal:d}"))
+def then_target_still(chat, kcal):
+    assert chat.content()["target_kcal"] == kcal
+    assert operations(chat) == chat.operations_before
+
+    async def read(session):
+        return await session.scalar(select(func.count()).select_from(DailyTarget))
+
+    assert chat.db(read) == 0
+
+
+def basal():
+    age = day_of("yesterday").year - 1990
+    return (10 * 80 + 6.25 * 180 - 5 * age + 5) * 1.2
+
+
+def r10(x):
+    return int(round(x / 10.0)) * 10
+
+
+@then(P("the expenditure is my sedentary basal plus {steps_kcal:d} kcal of steps, as a basal estimate"))
+def then_expenditure(chat, steps_kcal):
+    e = energy(chat)
+    assert e["expenditure_method"] == "basal_plus_active"
+    assert e["active_kcal"] == [steps_kcal, steps_kcal]
+    assert e["active_coverage"] == "complete"
+    assert e["sessions"] == 0 and e["steps"] == 8000
+    expected = r10(basal() + steps_kcal)
+    assert e["expenditure_kcal"] == [expected, expected]
+    assert "no_comparable_baseline" in e["warnings"]
+
+
+@then("the balance is what I ate minus that expenditure")
+def then_balance(chat):
+    e = energy(chat)
+    assert e["balance_sign"] == "intake_minus_expenditure"
+    low, high = e["expenditure_kcal"]
+    assert e["balance_kcal"] == [r10(2500 - high), r10(2500 - low)]
+
+
+@then("the balance is unknown, because the day is not over")
+def then_not_over(chat):
+    e = energy(chat)
+    assert e["balance_kcal"] is None
+    assert "food_day_not_finished" in e["warnings"]
+    assert "day_not_finished" in e["warnings"]
+
+
+@then("the balance is unknown, because the intake may be incomplete")
+def then_intake_incomplete(chat):
+    e = energy(chat)
+    assert e["balance_kcal"] is None
+    assert e["expenditure_kcal"] is not None
+    assert "intake_maybe_incomplete" in e["warnings"]
+
+
+@then("yesterday's energy is the same in both")
+def then_same_energy(chat):
+    many = {d["date"]: d for d in chat.content()["days"]}
+    assert many[day_of("yesterday").isoformat()]["energy"] == chat.single["energy"]
+
+
+@then("the app reads the same energy for yesterday")
+def then_app_same(chat):
+    yesterday = day_of("yesterday").isoformat()
+    resp = chat.web.get("/api/energy", params={"from": yesterday, "to": yesterday})
+    assert resp.status_code == 200, resp.text
+    (day,) = resp.json()
+    assert day["date"] == yesterday
+    assert day["energy"] == chat.single["energy"]

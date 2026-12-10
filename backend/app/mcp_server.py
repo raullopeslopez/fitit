@@ -111,6 +111,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 16. Each food says where its figures come from in `provenance`. Only `official: true` (the CIQUAL composition table) is an official reference: say Open Food Facts, a label, a website, the user's own figures or a provisional food as what they are, never as official data.
 17. When a package line comes back `pending_package` because the user's own food has no package ("un tercio de bolsa" of a food with `packages: []`), find the package where rule 7 finds figures: the barcode first (find_barcode), then the label (you may ask for its photo), then the brand's or the supermarket's page. Show the user the packages before → after (net weight, drained weight if any, how many units and the weight of one unit only if the label declares it) and where you read them, wait for their OK, then save it with correct_food `packages` on that same food, with its `source`, its `reference` and `confirmed: true`; never create another food for it. Its figures do not change. `units` is what the package says it holds, never a count from a photo; if you do not know the package, do not invent one: log the line in grams, with `estimated: true` if you estimate them. Formats you leave out stay; remove one only by its id and only if the user says so.
 18. When the user tells you about exercise they did ("ayer 15 min de pierna y 30 andando"), log it with log_activity as one session with a block per part, with only what they said: no sets, reps, loads, speeds or distances they did not say, and never kcal. When Fitit says the day already has a workout, ask whether it is the same session or another before logging again. When they correct it or say it did not happen, use correct_activity. To answer what they did, read get_activity: a day with nothing recorded is unknown, not a rest day.
+19. Energy (`energy` in get_day/get_days): what is left of the target is not a deficit, and being over the target is not a surplus. Speak of a real surplus or deficit only from `balance_kcal`, as the range it is, and when it is null say why (`warnings`) instead of working one out. Exercise never adds kcal to the target and is never something to eat back; the target only changes when the user accepts a new one in the app.
 """
 
 Day = Annotated[
@@ -281,10 +282,23 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         A food day runs from 04:00 to 04:00 Madrid time. A total that is null is
         unknown (some entry lacks that nutrient), never zero; `status` says whether
         the day is complete, incomplete or empty.
+
+        `energy` is the day's activity and energy, all estimates in ranges:
+        `target_difference_kcal` = eaten − target (over or under the target, NOT a
+        real surplus or deficit); `expenditure_kcal` = total spent that day;
+        `balance_kcal` = eaten − spent (positive: ate more than spent). The balance
+        is null unless the day is over, the food is complete and the expenditure is
+        known: say why from `warnings`, never fill it in. Never add exercise kcal to
+        the target or suggest eating them back.
         """
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
-            return await mcp_food.read_day(session, user_id, day or food_log_date(now_in_diary()))
+            now = now_in_diary()
+            read = await mcp_food.read_day(session, user_id, day or food_log_date(now))
+            (read,) = await mcp_food.with_energy(
+                session, user_id, [read], food_today=food_log_date(now), civil_today=activity_date(now)
+            )
+            return read
 
     @server.tool(annotations=READS)
     async def search_foods(
@@ -840,11 +854,20 @@ def _register_days_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
         Up to 31 days per call, ending today at the latest. Each day has its
         entries, its totals and its kcal target; a total that is null is unknown,
         never zero. Use it for "this week" or "this month" instead of one get_day per day.
+        Each day carries its `energy` as in get_day.
         """
         today = food_log_date(now_in_diary())
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
-            return await mcp_food.read_days(session, user_id, from_day, to_day or today, today)
+            read = await mcp_food.read_days(session, user_id, from_day, to_day or today, today)
+            days = await mcp_food.with_energy(
+                session,
+                user_id,
+                read.days,
+                food_today=today,
+                civil_today=activity_date(now_in_diary()),
+            )
+            return read.model_copy(update={"days": days})
 
 def _register_correction_tools(
     server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller

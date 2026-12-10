@@ -163,3 +163,28 @@ objetivo sigue igual (compatibilidad): una sesión sin duración le cuesta 45 mi
 fuerza vale 4 MET netos fijos. El motor nuevo no supone los 45 min (sin duración es
 desconocido) y da la fuerza en rango 2–5 MET netos, que contiene aquel 4. Unificarlos
 cambiaría objetivos propuestos y es una decisión aparte.
+
+## 8. Balance del día (#432)
+
+`get_day`/`get_days` (MCP) llevan un campo nuevo `energy` en cada día, y
+`GET /api/energy?from=&to=` lo da a la app; el mismo cálculo, `app/energy_balance.py`.
+Sólo lee: no congela ni cambia el objetivo. Una lectura de actividad por llamada, sea
+un día o 31.
+
+| Campo | Qué es | Cuándo es `null` |
+|---|---|---|
+| `intake_kcal` | lo comido ese día alimentario | sin entradas |
+| `target_difference_kcal` | comido − objetivo aceptado. **No es superávit**: el objetivo ya lleva el ritmo | sin objetivo o con kcal desconocidas |
+| `active_kcal`, `active_coverage` | gasto activo neto (§7) y su cobertura | sin peso a fecha |
+| `mean_expenditure_kcal`, `…_source` | el gasto medio de la propuesta (`targets.gasto_medio`, el de hoy) | sin datos ni perfil |
+| `expenditure_kcal`, `expenditure_method` | gasto total de ese día (`daily_expenditure`) | día de actividad incompleto, o sin medio comparable ni basal |
+| `balance_kcal` | comido − gasto del día. **Positivo: comiste más de lo que gastaste** | día sin terminar, comida con kcal desconocidas o con menos de 3 comidas, o gasto desconocido |
+| `warnings` | por qué falta lo que falta | — |
+
+Las estimaciones van en rango y redondeadas a 10 kcal. El gasto medio de referencia es
+el de hoy, también para días pasados: es una aproximación, la misma ventana de 28 días
+que usa la propuesta. Día alimentario D con día civil D (§4).
+
+El chat (regla 19 de sus instrucciones) no llama superávit a pasarse del objetivo, no
+suma el entreno al objetivo ni propone «comérselo», y cuando el balance es `null` dice
+por qué en vez de calcular uno.

@@ -40,6 +40,7 @@ from ..schemas import (
 )
 from ..session_length import session_length
 from ..targets import (
+    Gasto,
     gasto_medido,
     dia_completo,
     gasto_por_formula,
@@ -308,24 +309,34 @@ async def update_profile(
     return TargetProfileOut.model_validate(user)
 
 
+async def gasto_medio(session: AsyncSession, user: User, kg: float | None) -> Gasto:
+    """Tu gasto medio de hoy: medido si hay con qué, si no por fórmula.
+
+    Es el de la propuesta, y también el que usa el balance del día (#432) como
+    punto de partida: los dos tienen que decir el mismo número.
+    """
+    gasto = await _medido(session, user.id)
+    if gasto is not None:
+        return gasto
+    edad = date.today().year - user.birth_year if user.birth_year else None
+    return gasto_por_formula(
+        sex=user.sex,
+        kg=kg,
+        cm=user.height_cm,
+        age=edad,
+        dias_entreno=await _dias_entreno(session, user.id),
+        pasos_por_dia=await _pasos(session, user.id),
+        entreno_kcal_dia=await _entreno_kcal_dia(session, user.id, kg),
+    )
+
+
 async def _proponer(session: AsyncSession, user_id: int) -> TargetProposalOut:
     """Lo que tocaría comer y de dónde sale. No escribe nada; lo comparten
     `GET /proposal` y la revisión semanal, para que digan siempre lo mismo."""
     user = await _user(session, user_id)
 
     kg = await _peso(session, user_id)
-    gasto = await _medido(session, user_id)
-    if gasto is None:
-        edad = date.today().year - user.birth_year if user.birth_year else None
-        gasto = gasto_por_formula(
-            sex=user.sex,
-            kg=kg,
-            cm=user.height_cm,
-            age=edad,
-            dias_entreno=await _dias_entreno(session, user_id),
-            pasos_por_dia=await _pasos(session, user_id),
-            entreno_kcal_dia=await _entreno_kcal_dia(session, user_id, kg),
-        )
+    gasto = await gasto_medio(session, user, kg)
 
     hoy = date.today()
     el_plan = plan(
