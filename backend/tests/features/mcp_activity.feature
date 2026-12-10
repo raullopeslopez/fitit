@@ -139,3 +139,60 @@ Feature: Activity told to the chat (MCP)
   Scenario: Every activity tool says whether it reads or writes
     When the chat lists the tools
     Then log_activity is marked as writing and correct_activity as destructive
+
+  # --- Reading ------------------------------------------------------------------
+
+  Scenario: A mixed session reads back as one session of 45 minutes
+    Given writing is granted to client "claude"
+    And the chat logged yesterday's mixed session
+    When the chat reads yesterday's activity
+    Then yesterday has 1 session lasting 45 min, timed by its blocks
+    And its blocks keep their speeds: walk 5-5.5 km/h and run 6.5-8.5 km/h
+
+  Scenario: Blocks joined to a workout with sets count once, by the blocks
+    Given writing is granted to client "claude"
+    And yesterday I logged a workout "Pierna" with 3 sets 20 minutes apart in the app
+    And the chat logged yesterday's session of 15 min of strength into "Pierna"
+    When the chat reads yesterday's activity
+    Then yesterday has 1 session lasting 15 min, timed by its blocks
+    And that session has 3 sets
+    And yesterday's activity adds up to 15 min
+
+  Scenario: A workout with only sets is timed by its sets
+    Given yesterday I logged a workout "Pierna" with 3 sets 20 minutes apart in the app
+    When the chat reads yesterday's activity
+    Then yesterday has 1 session lasting 40 min, timed by its sets
+
+  Scenario: Synced steps come with the day, as the phone counted them
+    Given the phone synced 8000 steps for yesterday
+    When the chat reads yesterday's activity
+    Then yesterday's steps are 8000, synced
+
+  Scenario: A day with nothing recorded is unknown, not a rest day
+    When the chat reads yesterday's activity
+    Then yesterday's steps are unknown
+    And yesterday has no sessions recorded, which does not mean rest
+    And yesterday's activity adds up to nothing known
+
+  Scenario: Today is still going
+    Given the phone synced 3000 steps for today
+    When the chat reads today's activity
+    Then today is marked as not finished
+    And today's steps are 3000, still counting
+
+  Scenario: A range reads oldest first, and is limited
+    Given the phone synced 8000 steps for yesterday
+    When the chat reads the activity of the last 3 days
+    Then it gets 3 days, oldest first, ending today
+    When the chat reads the activity of the last 40 days
+    Then the chat is told it can read at most 31 days at once
+
+  Scenario: Reading activity needs only reading, and writes nothing
+    Given another user has a workout yesterday
+    When the chat reads yesterday's activity
+    Then yesterday has no sessions recorded, which does not mean rest
+    And nothing was written for the chat
+
+  Scenario: Reading activity is marked read-only
+    When the chat lists the tools
+    Then get_activity is marked read-only

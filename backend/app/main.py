@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from .auth import get_current_user
 from .config import settings
 from .routers import (
+    activity,
     auth,
     body_weight,
     cuidados,
@@ -127,6 +128,7 @@ app.include_router(foods.router, dependencies=[Depends(get_current_user)])
 app.include_router(food_log.router, dependencies=[Depends(get_current_user)])
 app.include_router(body_weight.router, dependencies=[Depends(get_current_user)])
 app.include_router(steps.router, dependencies=[Depends(get_current_user)])
+app.include_router(activity.router, dependencies=[Depends(get_current_user)])
 app.include_router(dishes.router, dependencies=[Depends(get_current_user)])
 app.include_router(targets.router, dependencies=[Depends(get_current_user)])
 app.include_router(rules.router, dependencies=[Depends(get_current_user)])
