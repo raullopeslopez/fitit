@@ -1,4 +1,4 @@
-import { cloneElement, useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { cloneElement, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { BandaEntreno, useEntrenoDeHoy } from './HoyEntreno.jsx'
 import Rueda from './Rueda.jsx'
@@ -26,7 +26,7 @@ import {
   weighLeftoverBone,
 } from './api.js'
 import ObjetivoLinea from './ObjetivoLinea.jsx'
-import { PlanEnComida, lunesDe, planDelDia } from './Plan.jsx'
+import { PlanEnComida, lunesDe, nombrePlato, planDelDia } from './Plan.jsx'
 import SinDecir, { notaSinDecir } from './SinDecir.jsx'
 import { fueraDelPlan } from './Plan.jsx'
 import { Ahora, DiaCerrado, HUECOS_HOY, PuntosCuidados, SinPlan, dicha } from './HoyComida.jsx'
@@ -316,7 +316,9 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
   const hechas = conPlan.filter((slot) => dicha(planHoy[slot], railDe(slot)))
   const siguiente = isToday && day ? (conPlan.find((slot) => !hechas.includes(slot)) ?? null) : null
   const cerrado = isToday && day && hayPlan && hechas.length === conPlan.length
-  const manana = planDelDia(plan, shiftDay(dayIso, 1))[HUECOS_HOY[0]]?.dish_name ?? null
+  // Un hueco de cocina no es con qué se empieza: sin plato, la frase se calla.
+  const primera = planDelDia(plan, shiftDay(dayIso, 1))[HUECOS_HOY[0]]
+  const manana = primera && !primera.cooking ? primera.dish_name : null
 
   return (
     <div className="comida">
@@ -435,7 +437,7 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
                     />
                   ) : null
                 }
-                previsto={rail.key && planHoy[rail.key] ? planHoy[rail.key].dish_name : null}
+                previsto={rail.key && planHoy[rail.key] ? nombrePlato(planHoy[rail.key]) : null}
                 hecha={Boolean(rail.key && ['done', 'out'].includes(planHoy[rail.key]?.status))}
                 planComido={
                   rail.key && planHoy[rail.key] ? (
@@ -518,7 +520,7 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
           }
           block={labelBlock}
           onBlocked={setLabelBlock}
-          previsto={isToday && adding.slot ? (planHoy[adding.slot]?.dish_name ?? null) : null}
+          previsto={isToday && adding.slot && planHoy[adding.slot] ? nombrePlato(planHoy[adding.slot]) : null}
           queryInicial={adding.q ?? ''}
           onFrase={
             voiceOn
@@ -1490,6 +1492,7 @@ function AddFood({
   }, [slot, isToday])
   const [query, setQuery] = useState(queryInicial)
   const [results, setResults] = useState([])
+  const gemelos = useMemo(() => gemelosDe(results), [results])
   // Si la búsqueda que corresponde a lo que hay escrito ya ha contestado. Sin
   // esto, los ~180 ms de rebote más lo que tarde la red se pintan iguales que
   // «no hay nada»: lista vacía y una oferta de crear el alimento debajo, que
@@ -1963,6 +1966,14 @@ function AddFood({
                       <span className="food-result-meta">
                         {food.brand ? `${food.brand} · ` : ''}
                         {origen(food)}
+                        {gemelos.has(food.id) && (
+                          <>
+                            {' · '}
+                            <span className="food-result-kcal">
+                              {formatMacro(food.kcal_100g)} kcal
+                            </span>
+                          </>
+                        )}
                       </span>
                     </span>
                     <span className="food-result-protein">
@@ -2240,6 +2251,8 @@ function fromScan(found, code) {
     fat_100g: n.fat ?? null,
     carbs_100g: n.carbs ?? null,
     fiber_100g: n.fiber ?? null,
+    // De dónde salen las cifras: las puso Open Food Facts, no tú.
+    source_kind: 'off',
   }
 }
 
@@ -2338,6 +2351,17 @@ function Escalada({ reason, slot, busy, onShoot, onType, onCancel }) {
 // «tu comida» —una receta guardada— todavía no existe: no hay tabla ni endpoint
 // que la sostenga, así que no se nombra. Inventar la etiqueta antes que el dato
 // sería prometer en pantalla algo que no se puede cumplir.
+// Los resultados que comparten nombre y marca con otro de la lista. Son
+// productos distintos —el catálogo trae recetas diferentes con el mismo nombre,
+// 179 contra 134 kcal— y en la fila eran idénticos: sus kcal por 100 g los
+// separan siempre. Sólo se dicen cuando hacen falta (2026-12-06).
+export function gemelosDe(foods) {
+  const clave = (f) => `${f.name.trim().toLowerCase()}\u0000${(f.brand ?? '').trim().toLowerCase()}`
+  const cuantos = new Map()
+  for (const f of foods) cuantos.set(clave(f), (cuantos.get(clave(f)) ?? 0) + 1)
+  return new Set(foods.filter((f) => cuantos.get(clave(f)) > 1).map((f) => f.id))
+}
+
 function origen(food) {
   return food.is_mine ? 'tuyo' : 'base pública'
 }
@@ -3520,6 +3544,8 @@ function NewFood({ name: initialName, label = null, scan = null, barcode = null,
   const [brand, setBrand] = useState(label?.brand ?? scan?.brand ?? '')
   const [values, setValues] = useState(() => fromNutrients(label?.nutrients ?? scan?.nutrients))
   const [busy, setBusy] = useState(false)
+  // Lo que el servidor contestó al no guardar: «ya tienes ese producto…» (409).
+  const [failed, setFailed] = useState(null)
   // El hueso típico del nombre, según la tabla del servidor. Mientras no
   // toques «Lleva hueso» ni el %, lo siguen: `on`/`pct` a `null` es «lo que diga
   // la tabla». La respuesta a la pregunta nunca viene puesta.
@@ -3596,23 +3622,38 @@ function NewFood({ name: initialName, label = null, scan = null, barcode = null,
           refuse_pct: bone.basis === 'edible' && pct !== boneRef ? pct : null,
         }
       : { kcal_basis: null, refuse_pct: boneRef != null ? 0 : null }
-    const food = await createFood({
-      ...boneFields,
-      name: name.trim(),
-      // En blanco es `null`, no cadena vacía: no tiene marca, que es distinto
-      // de tener una marca que se llama «».
-      brand: brand.trim() || null,
-      // El código que trajo la foto. Sin guardarlo, fotografiar el mismo yogur
-      // mañana vuelve a preguntar por algo que ya tienes — y llega hasta aquí
-      // aunque la escalada haya acabado en un formulario en blanco, porque el
-      // código se leyó igual.
-      barcode,
-      kcal_100g: number(values.kcal),
-      protein_100g: number(values.protein),
-      fat_100g: number(values.fat),
-      carbs_100g: number(values.carbs),
-      fiber_100g: number(values.fiber),
-    })
+    setFailed(null)
+    let food
+    try {
+      food = await createFood({
+        ...boneFields,
+        name: name.trim(),
+        // En blanco es `null`, no cadena vacía: no tiene marca, que es distinto
+        // de tener una marca que se llama «».
+        brand: brand.trim() || null,
+        // El código que trajo la foto. Sin guardarlo, fotografiar el mismo yogur
+        // mañana vuelve a preguntar por algo que ya tienes — y llega hasta aquí
+        // aunque la escalada haya acabado en un formulario en blanco, porque el
+        // código se leyó igual.
+        barcode,
+        kcal_100g: number(values.kcal),
+        protein_100g: number(values.protein),
+        fat_100g: number(values.fat),
+        carbs_100g: number(values.carbs),
+        fiber_100g: number(values.fiber),
+        // Revisado en «Revisa la lectura»: las cifras salen de la etiqueta, aunque
+        // hayas corregido alguna (era el modelo leyendo mal, no otra fuente).
+        // Tecleado en blanco no dice nada: `null` es «nadie lo ha dicho».
+        ...(leido ? { source_kind: 'label' } : {}),
+      })
+    } catch (err) {
+      // Sin esto el formulario se quedaba en «ocupado» para siempre. El 409 de
+      // un producto que ya tienes dice cuál es; lo demás, que no se guardó.
+      const said = typeof err?.detail === 'string' ? err.detail : err?.detail?.message
+      setFailed(said ? said[0].toUpperCase() + said.slice(1) : 'No se ha podido guardar el alimento.')
+      setBusy(false)
+      return
+    }
     onCreated(food)
   }
 
@@ -3704,6 +3745,12 @@ function NewFood({ name: initialName, label = null, scan = null, barcode = null,
         <p className="hint">Lo que dejes en blanco queda como desconocido, no como cero.</p>
 
         {label?.rows?.length > 0 && <Transcripcion rows={label.rows} />}
+
+        {failed && (
+          <p className="food-label-warn" role="alert">
+            {failed}
+          </p>
+        )}
 
         <button type="submit" className="primary btn-full" disabled={busy || boneBlocked}>
           {leido ? 'Dar de alta y continuar' : 'Guardar alimento'}

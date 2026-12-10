@@ -326,6 +326,41 @@ def kcal_disagreement(
     return (kcal, round(computed, 1))
 
 
+# Lo que cabe en 100 g, con el redondeo de una etiqueta: cada cifra se imprime
+# redondeada a la décima o al gramo, y cuatro redondeos al alza suman casi 2 g.
+_MAX_GRAMS_IN_100G = 102.0
+
+
+def grams_beyond_100(
+    protein: float | None = None,
+    fat: float | None = None,
+    carbs: float | None = None,
+    fiber: float | None = None,
+    *,
+    carb_convention: str = "available",
+    basis: str | None = None,
+) -> float | None:
+    """Cuántos gramos dicen las cifras que hay en 100 g, si no caben; `None` si caben.
+
+    Es la otra comprobación de coherencia (#412), junto a `kcal_disagreement`:
+    aquella es una sospecha (un poliol, un redondeo raro) y ésta es imposible.
+    Proteína, grasa, hidratos y fibra son partes del mismo peso: no pueden
+    sumar más que el peso. Un desconocido no suma —no es cero, pero tampoco
+    puede hacer imposible lo que se sabe—. En `by_difference` la fibra ya está
+    dentro de los hidratos y no se cuenta dos veces. Por 100 ml no se decide:
+    un sirope pesa más que su volumen.
+    """
+    if basis == "100ml":
+        return None
+    parts = [protein, fat, carbs]
+    if carb_convention != "by_difference":
+        parts.append(fiber)
+    total = sum(v for v in parts if v is not None)
+    if total <= _MAX_GRAMS_IN_100G:
+        return None
+    return round(total, 1)
+
+
 # --- El ajuste de gramos ------------------------------------------------------
 #
 # Paso 3 del generador (§39 del brainstorming): **el ajuste vive en el día, no
@@ -700,11 +735,12 @@ def reparto_macros(*, kcal: float | None, kg: float | None) -> dict[str, int] | 
 
 # --- Medidas caseras (docs/medidas-caseras.md) ---------------------------------
 #
-# Gramos de cada medida, **iguales para todo alimento**. Una cucharada es
-# volumen y lo que pesa depende de la densidad (aceite 13,5 g, harina 8 g), así
-# que esto es aproximado a sabiendas: se eligió sencillo, y el diario guarda la
-# medida junto a los gramos para que se vea que no salió de una báscula.
-# Ésta es la única copia: el parser de recetas y la API leen de aquí.
+# Mililitros de cada medida. Una cucharada es volumen: con la densidad
+# documentada del alimento (`cooking.density_of`, hoy los aceites) pesa sus ml
+# por ella —una de aceite, 13,65 g—; sin densidad, los ml se toman como gramos,
+# aproximado a sabiendas (decidido el 2026-12-08, docs/medidas-caseras.md §2).
+# El diario guarda la medida junto a los gramos para que se vea que no salió de
+# una báscula. Ésta es la única copia: el parser de recetas y la API leen de aquí.
 MEDIDAS = {"cdta": 5.0, "cda": 15.0, "taza": 240.0, "vaso": 200.0}
 
 # En una receta, por encima de esto la cuchara deja de ayudar: nadie echa
@@ -714,8 +750,11 @@ MEDIDA_RECETA_MAX_G = 60.0
 MEDIDA_CDTA_HASTA_G = 10.0
 
 
-def gramos_de_medida(measure: str, count: float) -> float:
-    return round(MEDIDAS[measure] * count, 2)
+def gramos_de_medida(measure: str, count: float, densidad: "Densidad | None" = None) -> float:
+    """Los gramos de `count` medidas: sus ml por la densidad documentada, si el
+    alimento la tiene; si no, los ml como gramos (la tabla de siempre)."""
+    g_ml = densidad.g_ml if densidad is not None else 1.0
+    return round(MEDIDAS[measure] * g_ml * count, 2)
 
 
 @dataclass(frozen=True)
@@ -741,3 +780,45 @@ def medida_casera(grams: float | None) -> MedidaCasera | None:
     if count == 0:
         return None
     return MedidaCasera(measure, int(count) if count.is_integer() else count)
+
+
+# --- Volumen y grasa añadida (#414, docs/cocina.md) ----------------------------
+#
+# Un volumen sólo pasa a gramos con una densidad que tenga fuente. Sin ella no se
+# toma como agua (1 g/ml): no se sabe, y `gramos_de_volumen` devuelve `None`. Las
+# medidas de cocina (`MEDIDAS`) usan la misma densidad cuando la hay
+# (`gramos_de_medida`); sin ella, siguen pesando sus ml como gramos.
+
+
+@dataclass(frozen=True)
+class Densidad:
+    g_ml: float
+    fuente: str
+
+
+# Aceites vegetales de cocinar. FAO/INFOODS Density Database v2.0 (2012):
+# aceite de oliva 0,91 g/ml a 20 °C; los de semillas (girasol, maíz, soja) dan
+# 0,91–0,92, así que una sola cifra se equivoca en menos de un 1 %. Es la misma
+# del fixture sintético de #415 (`ACEITE_DENSIDAD_G_ML`).
+DENSIDAD_ACEITE = Densidad(
+    g_ml=0.91,
+    fuente="FAO/INFOODS Density Database v2.0 (2012): aceite de oliva, 0,91 g/ml a 20 °C",
+)
+
+
+def gramos_de_volumen(ml: float, densidad: Densidad | None) -> float | None:
+    """Los gramos de `ml` mililitros con su densidad documentada; `None` sin ella."""
+    if densidad is None:
+        return None
+    return round(ml * densidad.g_ml, _MACRO_PLACES)
+
+
+def gramos_repartidos(grams: float, raciones: float, comidas: float = 1) -> float:
+    """La parte de `grams` que te comes cuando se repartió entre `raciones` y
+    comiste `comidas` de ellas: 10 ml de aceite para dos, uno para ti, es la
+    mitad. A partes iguales, como lo dijo quien comió: nada se supone."""
+    if raciones <= 0 or comidas <= 0:
+        raise ValueError("servings must be greater than zero")
+    if comidas > raciones:
+        raise ValueError("cannot eat more servings than the amount was split into")
+    return round(grams * comidas / raciones, _MACRO_PLACES)

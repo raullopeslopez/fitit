@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fitit · Autorización de prueba</title>
-<h1>Fitit · Autorización de prueba</h1>
+<title>Fitit · Conectar un chat</title>
+<h1>Fitit · Conectar un chat</h1>
 <p id="info" role="status">Cargando la solicitud…</p>
-<form id="login" hidden><label>Correo de prueba <input name="email" type="email" required></label>
+<form id="login" hidden><label>Correo <input name="email" type="email" required></label>
 <label>Contraseña <input name="password" type="password" required></label><button>Entrar</button></form>
 <div id="consent" hidden><p>Si autorizas, este chat podrá leer tu diario de comidas de Fitit cuando le des permiso en Fitit. Sólo podrá apuntar comidas si le das permiso de escritura, y sólo podrá deshacer lo que apunte él.</p>
 <button id="yes">Autorizar</button> <button id="no">Denegar</button></div>
@@ -36,7 +36,7 @@ try {
     const session = await call('/get-session');
     if (session?.user) await resume('/oauth2/continue', {selected:true});
     else {
-      info.textContent = 'Accede con tu cuenta del sandbox.';
+      info.textContent = 'Entra con el correo y la contraseña de tu cuenta para chats.';
       login.hidden = false;
       login.onsubmit = event => {
         event.preventDefault();
@@ -46,7 +46,7 @@ try {
   } else {
     const client = await call('/oauth2/public-client?client_id=' + encodeURIComponent(params.get('client_id')));
     const destination = new URL(params.get('redirect_uri'));
-    if (destination.protocol !== 'https:') throw Error('Esta prueba requiere un retorno HTTPS.');
+    if (destination.protocol !== 'https:') throw Error('La conexión necesita un retorno HTTPS.');
     info.textContent = [
       'Cliente: ' + client.client_name,
       client.client_uri && 'Sitio: ' + new URL(client.client_uri).host,

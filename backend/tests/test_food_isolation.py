@@ -154,3 +154,22 @@ def test_bobs_repertoire_is_not_alices(alice_and_bob):
 
     assert [r["name"] for r in client.get("/foods/frequent", headers=alice).json()] == ["Bacalao"]
     assert client.get("/foods/frequent", headers=bob).json() == []
+
+
+def test_bob_cannot_read_the_history_of_alices_food(alice_and_bob):
+    # El historial (#412) dice qué cifras tuvo un alimento y de dónde salieron:
+    # es tan de Alicia como el alimento. Para Bob no existe (404), como al leerlo.
+    client, alice, bob = alice_and_bob
+    food = client.post("/foods", json={"name": "Pan", "kcal_100g": 250}, headers=alice).json()
+    client.patch(f"/foods/{food['id']}", json={"kcal_100g": 260}, headers=alice)
+    assert len(client.get(f"/foods/{food['id']}/changes", headers=alice).json()) == 2
+    assert client.get(f"/foods/{food['id']}/changes", headers=bob).status_code == 404
+
+
+def test_bobs_correction_never_reaches_alices_food_or_its_history(alice_and_bob):
+    client, alice, bob = alice_and_bob
+    food = client.post("/foods", json={"name": "Pan", "kcal_100g": 250}, headers=alice).json()
+    client.patch(f"/foods/{food['id']}", json={"kcal_100g": 1}, headers=bob)
+    assert client.get(f"/foods/{food['id']}", headers=alice).json()["kcal_100g"] == 250
+    (created,) = client.get(f"/foods/{food['id']}/changes", headers=alice).json()
+    assert created["action"] == "create"

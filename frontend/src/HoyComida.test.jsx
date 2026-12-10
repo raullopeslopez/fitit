@@ -28,3 +28,16 @@ describe('«Comido» en lo que toca ahora', () => {
     expect(screen.getByRole('button', { name: 'Comido' })).toHaveClass('is-segundo')
   })
 })
+
+// Un hueco de cocina (fase 3b de la consulta) no tiene plato que dar por
+// comido: se rellena desde Semana o el chat, o se dice qué se comió.
+describe('un hueco de cocina en lo que toca ahora', () => {
+  const HUECO = { ...ENTRADA, slot: 'cena', dish_id: null, dish_name: '', grams: [], items: [], kcal: 580, cooking: true }
+
+  it('se nombra así y no ofrece «Comido», sólo «Otra cosa»', () => {
+    render(<Ahora entrada={HUECO} hechas={[]} platos={[]} onChanged={() => {}} />)
+    expect(screen.getByRole('heading', { name: 'Hueco de cocina' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Comido' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Otra cosa' })).toBeInTheDocument()
+  })
+})

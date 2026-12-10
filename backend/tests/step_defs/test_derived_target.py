@@ -130,7 +130,9 @@ def _pesar_extremos(client, al_principio, al_final):
 def _comer(client, kcal_dia, *, dias, desde=1):
     """Un alimento de 100 kcal/100 g, registrado cada día desde hace `desde`
     días hacia atrás. Por defecto empieza ayer: hoy es un día sin terminar."""
-    food = client.post("/foods", json={"name": "Comida de prueba", "kcal_100g": 100}).json()
+    resp = client.post("/foods", json={"name": "Comida de prueba", "kcal_100g": 100})
+    # La segunda vez ya lo tienes: el mismo producto no se da de alta dos veces.
+    food = resp.json() if resp.status_code == 201 else resp.json()["detail"]["food"]
     for atras in range(desde, desde + dias):
         momento = datetime.now(UTC).replace(hour=12) - timedelta(days=atras)
         # Las cuatro comidas: con menos de tres apuntadas el día no cuenta.

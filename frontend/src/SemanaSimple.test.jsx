@@ -82,6 +82,32 @@ describe('Esta semana', () => {
     expect(within(dia).getByRole('button', { name: 'Cambiar Wrap de pollo' })).toBeInTheDocument()
   })
 
+  // Fase 3b de la consulta: una comida del plan sin plato guarda su parte del
+  // día. Se toca como cualquier otra para ponerle uno.
+  it('un hueco de cocina se nombra así, con sus kcal, y se toca para elegirle plato', async () => {
+    api.getPlan.mockImplementation(async (week) => {
+      if (week !== ESTA) return null
+      const plan = planEsta()
+      plan.entries = plan.entries.map((e) =>
+        e.log_date === HOY && e.slot === 'cena'
+          ? { ...e, dish_id: null, dish_name: '', grams: [], kcal: 580, cooking: true }
+          : e,
+      )
+      return plan
+    })
+    api.listDishes.mockResolvedValue([{ id: 9, name: 'Ramen', kind: 'casa', slots: ['cena'], per_serving: { kcal: 610 } }])
+    render(<PlanPantalla hoy={HOY} />)
+    const dia = await screen.findByRole('region', { name: 'Sábado' })
+    const hueco = within(dia).getByRole('button', { name: 'Cambiar Hueco de cocina' })
+    expect(hueco).toHaveTextContent('Hueco de cocina')
+    expect(hueco).toHaveTextContent('580 kcal')
+    await userEvent.click(hueco)
+    const hoja = await screen.findByRole('dialog')
+    expect(within(hoja).getByText('Ahora: Hueco de cocina')).toBeInTheDocument()
+    const tuyas = within(hoja).getByRole('list', { name: 'Tuyas' })
+    expect(within(tuyas).getByRole('button', { name: /Ramen/ })).toBeInTheDocument()
+  })
+
   it('tocar otro día lo elige', async () => {
     render(<PlanPantalla hoy={HOY} />)
     await userEvent.click(await screen.findByRole('button', { name: /^Domingo 11/ }))

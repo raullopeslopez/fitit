@@ -216,14 +216,16 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
       }
     }
     // Se guarda desde «La que viene», que ya tiene su lista de la compra justo
-    // debajo: el aviso sólo dice qué semanas siguen la pauta.
+    // debajo: el aviso sólo dice qué semanas lo siguen. Lo que se guarda se
+    // llama plan, como en el chat (docs/mcp-diseno.md §9); «pauta» queda para
+    // el PDF que trae el nutricionista.
     setLectura(null)
     setAviso({
       texto: rehacerEsta
         ? hechas.has(viene)
-          ? 'Pauta guardada. Esta semana y la que viene ya siguen el plan.'
-          : 'Pauta guardada. Tu semana ya sigue el plan.'
-        : 'Pauta guardada. Esta semana ya tiene comidas confirmadas: el plan se aplica desde la que viene.',
+          ? 'Plan guardado. Esta semana y la que viene ya lo siguen.'
+          : 'Plan guardado. Tu semana ya lo sigue.'
+        : 'Plan guardado. Esta semana ya tiene comidas confirmadas: se aplica desde la que viene.',
     })
     await Promise.all([cargar(), cargarPlatos()])
   }

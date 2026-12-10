@@ -5,12 +5,25 @@ importing the other (the diary needs to describe a food; the catalogue never
 needs to know about the diary).
 """
 
+from dataclasses import asdict
 from datetime import UTC
 
 from .models import Food, LogEntry, visible_portions
 from .food_groups import familia
+from .food_provenance import Provenance, provenance_of
+from .nutrition import kcal_disagreement
+from .packages import formats_of
+from .product_identity import identity_of
 from .refuse import hueso_de
-from .schemas import FoodOut, LogEntryOut, PortionOut
+from .schemas import (
+    FoodOut,
+    KcalMismatch,
+    LogEntryOut,
+    NutrientProvenance,
+    PackageOut,
+    PortionOut,
+    ProductIdentity,
+)
 
 
 def to_food_out(food: Food, user_id: int) -> FoodOut:
@@ -30,13 +43,47 @@ def to_food_out(food: Food, user_id: int) -> FoodOut:
         familia=familia(food.subgroup_code),
         barcode=food.barcode,
         portions=[PortionOut.model_validate(p) for p in visible_portions(food, user_id)],
+        package_grams=food.package_grams,
+        packages=packages_out(food),
+        package_basis=food.package_basis,
         is_mine=food.user_id == user_id,
         refuse_pct=hueso.refuse_pct if hueso else None,
         refuse_source=hueso.origen if hueso else None,
         kcal_basis=hueso.basis if hueso else None,
         needs_review=food.needs_review,
         source_note=food.source_note,
+        source_kind=food.source_kind,
+        identity=identity_out(food),
+        provenance=provenance_out(food),
+        mismatch=mismatch_of(food),
     )
+
+
+def provenance_out(food_or_provenance: Food | Provenance) -> NutrientProvenance:
+    """De dónde salen las cifras (`food_provenance.provenance_of`), como la ven
+    la app y el chat: la misma para los dos."""
+    prov = (
+        food_or_provenance
+        if isinstance(food_or_provenance, Provenance)
+        else provenance_of(food_or_provenance)
+    )
+    return NutrientProvenance(**asdict(prov))
+
+
+def mismatch_of(food: Food) -> KcalMismatch | None:
+    off_by = kcal_disagreement(
+        food.kcal_100g, food.protein_100g, food.fat_100g, food.carbs_100g, food.fiber_100g
+    )
+    return KcalMismatch(declared=off_by[0], computed=off_by[1]) if off_by else None
+def packages_out(food: Food) -> list[PackageOut]:
+    """Los formatos (`packages.formats_of`), como los ven la app y el chat."""
+    return [PackageOut(**asdict(f)) for f in formats_of(food)]
+
+
+def identity_out(food: Food) -> ProductIdentity:
+    """La ficha de identidad (`product_identity.identity_of`) como la ven la app
+    y el chat: la misma para los dos."""
+    return ProductIdentity(**asdict(identity_of(food)))
 
 
 def to_entry_out(entry: LogEntry) -> LogEntryOut:
@@ -62,5 +109,9 @@ def to_entry_out(entry: LogEntry) -> LogEntryOut:
         entry_source=entry.entry_source,
         measure=entry.measure,
         measure_count=entry.measure_count,
+        quantity_source=entry.quantity_source,
+        quantity_estimated=entry.quantity_estimated,
+        weight_basis=entry.weight_basis,
+        volume_ml=entry.volume_ml,
         dish_id=entry.dish_id,
     )

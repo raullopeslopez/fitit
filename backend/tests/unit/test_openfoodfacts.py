@@ -133,3 +133,157 @@ def test_a_real_barcode_is_recognised(code):
 @pytest.mark.parametrize("code", ["", "841012", "pollo", "8410-12875", "841012875012123"])
 def test_something_that_is_not_a_barcode_is_not(code):
     assert not looks_like_a_barcode(code)
+
+
+def _serve(status_code, body):
+    """`fetch` contra un OFF de mentira: la misma llamada, sin red."""
+    import httpx
+
+    real = httpx.AsyncClient
+
+    def client(**kwargs):
+        transport = httpx.MockTransport(lambda request: httpx.Response(status_code, json=body))
+        return real(transport=transport, **kwargs)
+
+    return client
+
+
+def test_a_code_off_does_not_know_answers_404_and_is_unknown_not_offline(monkeypatch):
+    # OFF contesta a un código que no tiene con un 404 *y* su cuerpo de siempre
+    # (status 0). Tratarlo como un fallo de red decía «sin conexión» de un
+    # producto que simplemente no existe — visto el 2026-12-06 contra OFF real.
+    import asyncio
+
+    import httpx
+
+    from app.openfoodfacts import fetch
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", _serve(404, {"status": 0, "status_verbose": "product not found"})
+    )
+    payload = asyncio.run(fetch("8480000999999"))
+    with pytest.raises(NotFound):
+        read_product("8480000999999", payload)
+
+
+def test_a_server_error_is_still_unreachable(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    from app.openfoodfacts import Unreachable, fetch
+
+    monkeypatch.setattr(httpx, "AsyncClient", _serve(503, {}))
+    with pytest.raises(Unreachable):
+        asyncio.run(fetch("8480000999999"))
+
+
+# --- El envase: `quantity`, sólo si son gramos sin duda ------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "gramos"),
+    [
+        ("500 g", 500.0),
+        ("125g", 125.0),
+        ("500 gr", 500.0),
+        ("250 gramos", 250.0),
+        ("1 kg", 1000.0),
+        ("0,5 kg", 500.0),
+        ("1.5 kg", 1500.0),
+        ("4 x 125 g", 500.0),
+        ("4 × 125 g", 500.0),
+        ("4x125g", 500.0),
+        # El neto es lo que se compra; el escurrido viene detrás.
+        ("420 g (peso neto escurrido 250 g)", 420.0),
+        ("500 g ℮", 500.0),
+    ],
+)
+def test_el_envase_en_gramos_se_lee(texto, gramos):
+    from app.openfoodfacts import package_grams
+
+    assert package_grams(texto) == gramos
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        # Un volumen no se pasa a gramos: haría falta una densidad.
+        "1 L",
+        "330 ml",
+        "75 cl",
+        "6 x 1 L",
+        # Con gramos y mililitros a la vez no se sabe cuál manda.
+        "250 ml (255 g)",
+        # Lo que no es una masa, o no se entiende.
+        "500 mg",
+        "16 oz",
+        "6 huevos",
+        "1 unidad",
+        "FALTA INFORMACIÓN.",
+        "0 g",
+        # Más que cualquier envase que se lleve a casa: ficha mal rellenada.
+        "50000 kg",
+        "",
+        None,
+    ],
+)
+def test_lo_que_no_son_gramos_sin_duda_se_queda_en_nada(texto):
+    from app.openfoodfacts import package_grams
+
+    assert package_grams(texto) is None
+
+
+def test_la_ficha_trae_su_envase():
+    assert read_product(EAN, ficha()).package_grams == 500.0
+
+
+def test_una_ficha_sin_quantity_no_tiene_envase():
+    payload = ficha()
+    del payload["product"]["quantity"]
+    assert read_product(EAN, payload).package_grams is None
+
+
+# --- Formatos comerciales (#413): escurrido y unidades ----------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "escurrido"),
+    [
+        ("420 g (peso neto escurrido 250 g)", 250.0),
+        ("400 g (peso escurrido 240 g)", 240.0),
+        ("400 g, escurrido: 240 g", 240.0),
+        ("Peso escurrido 240 g, peso neto 400 g", 240.0),
+        ("400 g (240 g escurrido)", 240.0),
+        ("400 g", None),
+        ("4 x 125 g", None),
+        ("1 L", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_el_peso_escurrido_se_lee_cuando_lo_dice(texto, escurrido):
+    from app.openfoodfacts import drained_grams
+
+    assert drained_grams(texto) == escurrido
+
+
+def test_el_neto_no_es_el_escurrido_aunque_vaya_delante():
+    from app.openfoodfacts import package_grams
+
+    assert package_grams("Peso escurrido 240 g, peso neto 400 g") == 400.0
+
+
+@pytest.mark.parametrize(
+    ("texto", "unidades"),
+    [("4 x 125 g", 4), ("6 × 1 L", None), ("500 g", None), ("1 x 500 g", None), (None, None)],
+)
+def test_las_unidades_de_un_pack(texto, unidades):
+    from app.openfoodfacts import package_units
+
+    assert package_units(texto) == unidades
+
+
+def test_la_ficha_trae_escurrido_y_unidades():
+    read = read_product(EAN, ficha(quantity="3 x 80 g (escurrido 156 g)"))
+    assert (read.package_grams, read.drained_grams, read.package_units) == (240.0, 156.0, 3)

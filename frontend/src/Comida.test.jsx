@@ -654,6 +654,33 @@ describe('Comida', () => {
       // Un macro que no has escrito se manda como null, no como 0: nadie lo ha
       // medido, y un 0 diría que lo midió y no hay.
       expect(api.createFood.mock.calls[0][0].protein_100g).toBe(null)
+      // Tecleado a mano no dice de dónde salen las cifras (`source_kind`).
+      expect(api.createFood.mock.calls[0][0]).not.toHaveProperty('source_kind')
+    })
+
+    // 2026-12-08: el alta de la app rechaza un producto que ya tienes (409).
+    // El formulario no se queda colgado: dice cuál es y deja volver a intentarlo.
+    it('si ya tienes ese producto, lo dice y deja corregir', async () => {
+      api.searchFoods.mockResolvedValue([])
+      api.createFood.mockRejectedValue(
+        Object.assign(new Error('request failed: 409'), {
+          status: 409,
+          detail: {
+            message:
+              'ya tienes ese producto: «Yogur griego» (Hacendado), alimento 12. Mismo nombre, marca, variante y estado',
+            food: { id: 12, name: 'Yogur griego', brand: 'Hacendado' },
+          },
+        }),
+      )
+      render(<Comida abiertas />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Añadir a desayuno' }))
+      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'yogur griego')
+      await userEvent.click(await screen.findByRole('button', { name: 'Crear «yogur griego»' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Ya tienes ese producto: «Yogur griego» (Hacendado), alimento 12.',
+      )
+      expect(screen.getByRole('button', { name: 'Guardar alimento' })).toBeEnabled()
     })
 
     it('guarda la marca del alimento', async () => {
@@ -842,6 +869,8 @@ describe('Comida', () => {
               barcode: '8410128750121',
               kcal_100g: 61,
               fiber_100g: 0.3,
+              // 2026-12-06: y dice que las cifras las puso Open Food Facts.
+              source_kind: 'off',
             }),
           ),
         )
@@ -1006,6 +1035,38 @@ describe('Comida', () => {
       it('dice de qué columna salieron los números', async () => {
         await fotografiar(LEIDO)
         expect(await screen.findByText('Leído de «por 100 g»')).toBeInTheDocument()
+      })
+
+      // 2026-12-06: el alta desde «Revisa la lectura» dice que sus cifras salen
+      // de la etiqueta (`source_kind`). Sólo dato: en pantalla no cambia nada.
+      it('lo que se da de alta desde la lectura dice que sus cifras son de la etiqueta', async () => {
+        api.createFood.mockResolvedValue({ ...PAN, id: 61, name: 'Yogur natural' })
+        api.logFood.mockResolvedValue(entry())
+        await fotografiar(LEIDO)
+        await userEvent.click(await screen.findByRole('button', { name: 'Dar de alta y continuar' }))
+        await waitFor(() =>
+          expect(api.createFood).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'Yogur natural', source_kind: 'label' }),
+          ),
+        )
+      })
+
+      it('una lectura que no propuso nada no dice que las cifras sean de la etiqueta', async () => {
+        api.createFood.mockResolvedValue({ ...PAN, id: 62 })
+        await fotografiar({
+          ...LEIDO,
+          name: null,
+          brand: null,
+          column_header: null,
+          nutrients: { kcal: null, protein: null, fat: null, carbs: null, fiber: null },
+          refusal: 'column',
+          refused_column: 'por ración (125 g)',
+        })
+        await userEvent.type(await screen.findByLabelText('Nombre'), 'Yogur')
+        await userEvent.type(screen.getByLabelText('Kcal por 100 g'), '61')
+        await userEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }))
+        await waitFor(() => expect(api.createFood).toHaveBeenCalled())
+        expect(api.createFood.mock.calls[0][0]).not.toHaveProperty('source_kind')
       })
 
       it('deja en blanco lo que descartó, y dice cuál', async () => {
@@ -1527,6 +1588,51 @@ describe('Comida', () => {
       // el súper antes que por su nombre comercial.
       expect(metas[0]).toBe('La Esquina · tuyo')
       expect(metas[1]).toBe('base pública')
+    })
+
+    describe('dos productos con el mismo nombre y marca', () => {
+      // 2026-12-06: el catálogo trae recetas distintas con el mismo nombre
+      // (179 contra 134 kcal). Idénticas en la fila, no había forma de elegir;
+      // las kcal por 100 g las separan siempre, y sólo se dicen cuando hacen falta.
+      const A = { ...CIQUAL, id: 910, name: 'Pollo con almendras', brand: 'Hacendado', kcal_100g: 179 }
+      const B = { ...CIQUAL, id: 911, name: 'Pollo con almendras', brand: 'Hacendado', kcal_100g: 134 }
+
+      async function buscarPollo() {
+        render(<Comida abiertas />)
+        await userEvent.click(await screen.findByRole('button', { name: 'Añadir a desayuno' }))
+        await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pollo')
+        await screen.findAllByText('Pollo con almendras')
+      }
+
+      it('llevan sus kcal en la línea de procedencia', async () => {
+        api.searchFoods.mockResolvedValue([A, B])
+        await buscarPollo()
+        const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
+        expect(metas.slice(0, 2)).toEqual([
+          'Hacendado · base pública · 179 kcal',
+          'Hacendado · base pública · 134 kcal',
+        ])
+      })
+
+      it('unas kcal desconocidas se dicen con raya, no con cero', async () => {
+        api.searchFoods.mockResolvedValue([A, { ...B, kcal_100g: null }])
+        await buscarPollo()
+        const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
+        expect(metas[1]).toBe('Hacendado · base pública · — kcal')
+      })
+
+      it('el mismo nombre de otra marca no es un gemelo', async () => {
+        api.searchFoods.mockResolvedValue([A, { ...B, brand: 'Eroski' }])
+        await buscarPollo()
+        const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
+        expect(metas.slice(0, 2)).toEqual(['Hacendado · base pública', 'Eroski · base pública'])
+      })
+    })
+
+    it('un nombre que no se repite no lleva kcal', async () => {
+      api.searchFoods.mockResolvedValue([MIO, CIQUAL])
+      await buscar()
+      expect(document.querySelector('.food-result-kcal')).toBeNull()
     })
 
     it('cada resultado lleva su proteína, que es lo que la pantalla persigue', async () => {

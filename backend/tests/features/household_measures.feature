@@ -1,17 +1,33 @@
 Feature: Household measures instead of grams
-  Cooking and logging with spoons, without a scale. A measure weighs the same
-  whatever the food: a cucharadita is 5 g, a cucharada 15 g, a taza 240 g and a
-  vaso 200 g. That is approximate on purpose (docs/medidas-caseras.md), so the
-  diary keeps both the measure and the grams it stood for.
+  Cooking and logging with spoons, without a scale. A measure is a volume: a
+  cucharadita is 5 ml, a cucharada 15 ml, a taza 240 ml and a vaso 200 ml. A food
+  with a documented density (cooking oils, 0.91 g/ml) weighs those millilitres by
+  it; any other food takes them as grams, approximate on purpose
+  (docs/medidas-caseras.md). The diary keeps both the measure and the grams it
+  stood for, and what was logged before keeps its grams.
 
   # --- Logging with a measure -------------------------------------------------
 
-  Scenario: Two cucharadas of oil are logged as 30 g, and the measure is kept
+  Scenario: Two cucharadas of oil are weighed by its density, and the measure is kept
     Given a food "Aceite de oliva" with 900 kcal per 100 g
     When I log 2 "cda" of "Aceite de oliva"
-    Then the entry weighs 30 g
+    Then the entry weighs 27.3 g
     And the entry's measure is 2 "cda"
-    And the entry has 270 kcal
+    And the entry has 245.7 kcal
+
+  # 2026-12-08: decidido por el usuario. El aceite tiene densidad documentada
+  # (FAO/INFOODS, 0,91 g/ml): una cucharada son 15 ml, 13,65 g.
+  Scenario Outline: Each measure of oil weighs its millilitres times the oil's density
+    Given a food "Aceite de girasol" with 900 kcal per 100 g
+    When I log 1 "<measure>" of "Aceite de girasol"
+    Then the entry weighs <grams> g
+
+    Examples:
+      | measure | grams |
+      | cdta    | 4.55  |
+      | cda     | 13.65 |
+      | taza    | 218.4 |
+      | vaso    | 182   |
 
   Scenario: Half a taza is a measure too
     Given a food "Arroz" with 350 kcal per 100 g
@@ -19,7 +35,7 @@ Feature: Household measures instead of grams
     Then the entry weighs 120 g
     And the entry's measure is 0.5 "taza"
 
-  Scenario Outline: Each measure weighs the same whatever the food
+  Scenario Outline: A food without a documented density takes the millilitres as grams
     Given a food "Harina" with 350 kcal per 100 g
     When I log 1 "<measure>" of "Harina"
     Then the entry weighs <grams> g
@@ -71,7 +87,7 @@ Feature: Household measures instead of grams
     Given a food "Aceite de oliva" with 900 kcal per 100 g
     And I have logged 2 "cda" of "Aceite de oliva" three times
     When I ask for my frequent foods
-    Then "Aceite de oliva" is offered as 2 cda, 30 g
+    Then "Aceite de oliva" is offered as 2 cda, 27.3 g
 
   # --- Recipes ----------------------------------------------------------------
 

@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 
 from app.openfoodfacts import NotFound, Unusable, looks_like_a_barcode, read_product
+from app.openfoodfacts import package_grams as off_package_grams
 
 # Cuánto pueden separarse las kcal declaradas de las que salen de las macros
 # (4 por gramo de proteína e hidrato, 9 por gramo de grasa) antes de dar la
@@ -64,27 +65,15 @@ def serving_portion(texto: str | None) -> tuple[str, float] | None:
     return etiqueta, peso
 
 
-# «500 g», «1 kg», «4 x 125 g», «330 ml». Los mililitros cuentan como gramos,
-# igual que las cifras «por 100 ml» que la app ya acepta: en lo que se bebe la
-# diferencia es de un 3 %, y para contar envases sobra.
-_CANTIDAD = re.compile(
-    r"(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|g|l|ml|cl)\b", re.IGNORECASE
-)
-_FACTOR = {"kg": 1000, "g": 1, "l": 1000, "ml": 1, "cl": 10}
-
-
 def package_grams(texto: str | None) -> float | None:
     """Cuántos gramos trae el envase, o `None` si el texto no lo dice.
 
-    Un pack cuenta entero —«4 x 125 g» son 500—: es lo que se coge del lineal.
+    El lector es el de `app/openfoodfacts.py`, con otra política: aquí los
+    mililitros cuentan como gramos, igual que las cifras «por 100 ml» que la
+    app ya acepta — en lo que se bebe la diferencia es de un 3 %, y para contar
+    envases sobra. El chat (`create_food`) no lo hace: allí sólo valen gramos.
     """
-    m = _CANTIDAD.search(str(texto or ""))
-    if not m:
-        return None
-    unidades = int(m.group(1)) if m.group(1) else 1
-    cantidad = float(m.group(2).replace(",", ".")) * _FACTOR[m.group(3).lower()]
-    total = unidades * cantidad
-    return round(total, 1) if total > 0 else None
+    return off_package_grams(texto, volume_as_grams=True)
 
 
 def product_to_food(product: dict) -> dict | None:

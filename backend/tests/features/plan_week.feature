@@ -192,6 +192,31 @@ Feature: The week, generated
     And the model was told there was oil or sauce
     And the diary of today is empty
 
+  # Decidido el 2026-12-08: un frito ya trae en sus cifras la grasa de freírlo
+  # (#414). El prompt lo dice, pero quien lo hace cumplir es Fitit: el modelo
+  # sólo interpreta. La línea de aceite que sobra se quita, y se dice.
+  Scenario: A fried dish eaten out gets no extra oil line
+    Given the foods "Calamares fritos" and "Aceite de oliva"
+    And the model reads "calamares a la romana" as "200 g calamares fritos" and "15 g aceite de oliva"
+    When I estimate "calamares a la romana" with oil or sauce
+    Then the estimate has no line "15 g aceite de oliva"
+    And the estimate says it left out "15 g aceite de oliva"
+    And the estimate keeps the line "200 g calamares fritos"
+
+  Scenario: Oil for a grilled dish next to a fried one stays
+    Given the foods "Patatas fritas" and "Aceite de oliva"
+    And the model reads "pollo con patatas" as lines "150 g pechuga de pollo a la plancha", "200 g patatas fritas" and "10 g aceite de oliva"
+    When I estimate "pollo con patatas" with oil or sauce
+    Then the estimate keeps the line "10 g aceite de oliva"
+    And the estimate left nothing out
+
+  Scenario: Oil for a dish that is not fried stays
+    Given the foods "Lentejas" and "Aceite de oliva"
+    And the model reads "menú del día de lentejas" as "250 g lentejas" and "15 g aceite de oliva"
+    When I estimate "menú del día de lentejas" with oil or sauce
+    Then the estimate keeps the line "15 g aceite de oliva"
+    And the estimate left nothing out
+
   Scenario: Saying I ate out writes the lines as estimated on that meal
     Given a repertoire of 12 dishes
     And the foods "Lentejas" and "Aceite de oliva"

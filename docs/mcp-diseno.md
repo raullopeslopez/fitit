@@ -42,10 +42,11 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 
 | Dominio | Leer | Hacer |
 |---|---|---|
-| Comida | `get_day(fecha)`, `search_foods(texto)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food` (§8) |
+| Comida | `get_day(fecha)`, `get_days(desde, hasta)` (hasta 31 días), `search_foods(texto, marca)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food`, `correct_food`, `correct_measure` (§8) |
 | Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
+| Actividad | `get_activity(desde, hasta)` (hasta 31 días) | `log_activity`, `correct_activity`: sesiones contadas en resumen, en bloques y sin series; `log_sets`, `correct_sets`: series con ejercicio, carga y repeticiones (`docs/actividad.md` §5). `get_day`/`get_days` traen además `energy`: gasto y balance del día (§8 de ese doc) |
 | Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
-| Planificar | `get_plan(semana)`, `get_pantry()` | `draft_plan(...)`: queda en borrador y se confirma en la app |
+| Planificar | `get_profile()`, `preview_plan(...)`, `get_shopping_list(semana)` (§9) | `save_notes(...)`, `save_plan(...)`: se acepta en el chat, no en la app (§9) |
 | Contexto | `get_profile()`: objetivos y reglas | — |
 | Mejora | — | `report_feedback(...)`, ver §5 |
 
@@ -198,6 +199,15 @@ chat (a menudo por voz, en el móvil) y contar lo comido de un tirón: «esta ma
 con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar es el
 único gesto; el chat **anuncia lo que va a apuntar** y lo apunta.
 
+Contratos de P0 (épica #408) que este apartado usa; la validación conjunta está en
+`docs/p0-validacion.md` (#415):
+
+- `docs/identidad-producto.md` (#409): qué producto es un alimento, búsqueda y EAN.
+- `docs/trazabilidad-catalogo.md` (#412): de dónde salen las cifras y cómo se corrigen.
+- `docs/formatos-comerciales.md` (#413): «medio bote», «una lata», neto y escurrido.
+- `docs/cantidades.md` (#411): de dónde sale una cantidad y si es estimación.
+- `docs/cocina.md` (#414): aceite por volumen, pulverizador, grasa con alcance, crudo/cocinado.
+
 - **Anuncia y hace; espera sólo si hay algo que decidir.** Antes de escribir, el chat
   llama a `preview_food` (sólo lee) y dice qué va a apuntar con las cifras de Fitit y la
   marca de cada producto. Luego llama a `log_food` con los `food_id` y gramos de esa
@@ -217,6 +227,10 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   por otro: vuelve `missing` con los que sí hay y su marca. Una cadena se traduce a su
   marca blanca (Mercadona → Hacendado). Sin marca, la voz decide (costumbres, lo tuyo) y,
   si duda, gana uno claro de tu súper (Hacendado, Eroski). La voz de la app no cambia.
+  Precisado el 2026-12-08 (#409): ese desempate sólo elige entre lo que puede ser lo
+  pedido, así que un fiambre no gana solo a «pollo»; si no queda uno claro, vuelve
+  `ambiguous` con candidatos y su identidad. La búsqueda es la misma que la de la app y
+  dice cómo casó cada resultado (`match`). Contrato completo: `docs/identidad-producto.md`.
 
 - **Una cantidad estimada se marca, no se pregunta.** Si no dices cuánto y Fitit no tiene
   tu cantidad de siempre, el chat estima una ración y la pasa con `estimated: true`; la
@@ -251,9 +265,224 @@ con leche y dos tostadas, a mediodía lentejas y un yogur de Mercadona». Hablar
   pone el chat (no Fitit consultando Open Food Facts), se apunta antes de revisar, y la
   pantalla de revisión va en el PR siguiente.
 
+- **Se confirma en el chat, antes de darlo de alta.** Decidido el 2026-12-05, más tarde
+  y por encima del punto siguiente: la revisión en la app no la hacía nadie, porque la
+  app no se abre. El chat enseña nombre, marca, cifras por 100 g, el peso de la unidad y
+  la fuente, y espera tu «vale» o tu corrección; con él llama a `create_food` con
+  `user_confirmed` y el alimento entra revisado. Cuesta un turno más, sólo la primera vez
+  que aparece un alimento. Sin «vale» (no hubo a quién preguntar) entra provisional, y
+  vale lo de abajo.
 - **Se revisa en la fila del diario.** Decidido el 2026-12-05. La fila de un provisional
   dice «· provisional»; su hoja enseña las cifras por 100 g y la fuente, con «Confirmar
   cifras» (tocar la fila y confirmar: 2 toques) y «Corregir alimento». Sin pantalla nueva
   ni lista aparte. Corregirlo rehace **todas** sus entradas, de cualquier día, porque sus
   cifras no fueron ciertas ninguno; revisado, vuelve a congelar (`CLAUDE.md`,
   «`log_entries` congela»).
+
+- **Nadie pesa: medidas de casa.** Decidido el 2026-12-05. Por voz se dicen cosas que
+  se cuentan, y el chat no pide pesar ni hacer fotos. `log_food` acepta `measure` y
+  `count` («dos cucharadas», «medio plato»). Las de cocina (cucharada, cucharadita, vaso,
+  taza) tienen su tamaño estándar. Una de casa («plato», «cuenco», «cucharón») la estima
+  el chat la primera vez (`measure_grams`), entra como estimada y queda como ración tuya
+  de ese alimento; las siguientes pesan lo mismo y **siguen siendo estimación** hasta que
+  la confirmas o la recalibras (rediscutido el 2026-12-08, #411: repetir una cifra que
+  nadie midió no la hace cierta; `docs/cantidades.md`). Lo que hace
+  fiable el registro es que la medida no cambie, no que sea exacta: la tendencia del peso
+  corrige el resto. Pesar el plato una vez en la app (tu ración) la fija para siempre.
+  Comiendo fuera, el chat estima la ración de restaurante, aceite incluido, sin preguntar.
+- **Corregir una medida, no una ingesta.** Decidido el 2026-12-08 (#410). Una medida
+  aprendida sólo cambia por una acción explícita: «mi cuenco es de 350 g» la corrige con
+  `correct_measure(food_id, measure, grams)`, y `forget: true` la olvida (vuelve a valer la
+  del alimento si la tiene; si no, el chat la estima otra vez con `measure_grams`). Una vez
+  distinta («hoy el cuenco iba más lleno, unos 300 g») no es una corrección: se apunta en
+  gramos y la medida no se toca; un `measure_grams` con la medida ya guardada se ignora,
+  y desde el 2026-12-08 (decisión del usuario) la línea lo dice: si difiere de la tuya,
+  `ignored_measure_grams` trae lo que mandó el chat y `measure_note` le dice que use
+  `correct_measure` si tu medida cambió o gramos si fue una vez.
+  En la app, guardar la ración (`POST /foods/{id}/portions`, también al pesarla una vez) es
+  la misma corrección explícita, y `DELETE /foods/{id}/portions/{portion_id}` la olvida
+  (sólo las tuyas: `PortionOut.mine`). Las dos puertas escriben por `app/my_measures.py`.
+  Nada de esto mueve lo ya apuntado: las entradas guardan sus gramos y no apuntan a
+  `portions`.
+- **De dónde salen las cifras.** Decidido el 2026-12-08 (#412). `search_foods`,
+  `find_barcode`, `preview_food`, `create_food` y `correct_food` devuelven
+  `provenance` (origen, referencia, por 100 g o 100 ml, revisión y su fecha) y sólo
+  CIQUAL es `official`: el chat no presenta como oficial lo que viene de Open Food
+  Facts, una etiqueta, una web o del usuario. `correct_food` corrige también la
+  identidad (variante, estado, súper, fabricante) y la base (`per`), por la misma
+  `fix_food` que la app, y cada alta, corrección o confirmación queda en el historial
+  del alimento. Contrato: `docs/trazabilidad-catalogo.md`.
+- **Lo mismo que ayer.** «Lo mismo que ayer en la cena», «el desayuno de siempre»: el
+  chat lee ese día con `get_day` (para «el de siempre», el último día que tuvo esa
+  comida) y apunta sus entradas otra vez por `food_id` y gramos, en una llamada. No hay
+  herramienta nueva: sólo que cada entrada de `get_day` dice de qué alimento es.
+- **El peso, en una frase.** «Hoy 98,6»: `log_weight` guarda la pesada del día como la
+  app (una por día; la segunda la corrige; hasta 7 días atrás) y devuelve la tendencia
+  (`app/weight.py`), que es lo que el chat contesta, no el número suelto. Es lo que
+  hace fiable un registro a ojo, así que pesarse no puede costar abrir la app.
+- **Quitar la franja.** `edit_entry` con `clear_meal_slot` deja una entrada sin comida
+  asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
+  en la primera nota de producción.
+
+## 9. La primera consulta y el plan
+
+Decidido el 2026-12-06. Spec: `backend/tests/features/mcp_consultation.feature`.
+
+**Por qué.** El plan de la app está construido entero y no se usó: de 140 comidas
+planificadas en cinco semanas se contestaron 2, y no hay plan desde octubre. Los 17
+platos que generó Groq no se han apuntado ni una vez. No falló la idea de un plan —la
+rutina es lo que sostiene la adherencia y lo que evita los deslices de improvisar—,
+falló que el plan dejaba todo el trabajo al usuario: montar platos, generar la semana,
+abrir la app para confirmar cada comida. Lo que sí revivió el registro fue hablar: cero
+días apuntados en noviembre, y vuelta en cuanto existió el chat.
+
+El modelo es un nutricionista: una primera consulta en la que pregunta, una ficha con
+lo que aprende, un plan, una charla corta cada día y una revisión cada semana. Esta
+sección es la consulta y el plan; la charla diaria y la revisión del domingo van en
+sus propios specs. El chat que piensa lo paga el usuario en su suscripción: Fitit no
+llama a ningún modelo para esto.
+
+**Nombre.** En el chat esto se llama **plan** (decidido el 2026-12-06; se escribió como
+«pauta»): qué plato va en cada comida de cada día, igual todas las semanas hasta que
+haya otro. En la base sigue siendo `Pauta`, y lo que la app llama plan —la semana con
+sus gramos, `plans`— sale de él. La importación del PDF del nutricionista sigue
+hablando de pauta, porque eso es lo que trae el PDF.
+
+**Herramientas nuevas** (14 en total):
+
+| Herramienta | Qué hace |
+|---|---|
+| `get_profile` (lee) | Objetivos, días en que entrenas, lo que sueles comer en cada comida, tus platos, el plan vigente y la ficha |
+| `save_notes` (escribe) | Guarda la ficha entera, sustituyendo la anterior |
+| `preview_plan` (lee) | El plan propuesto con las cantidades de Fitit, día a día, sin guardar nada |
+| `save_plan` (escribe) | Guarda los platos nuevos y el plan, con el «vale» del usuario |
+| `plan_dish` (escribe) | Pone un plato en una comida que aún no ha pasado: rellena un hueco de cocina o cambia el plato de mañana |
+| `get_shopping_list` (lee) | La lista de la compra de la app para una semana planificada (sin semana: la que viene si tiene plan, si no la actual), con marca, gramos, envases y pasillo. Sin plan lo dice. Mandarla a Taski sigue siendo de la app (2026-12-06) |
+
+**Decisiones:**
+
+- **El plan es un menú fijo por día y comida, no una lista de opciones.** Es el
+  modelo que ya existe (`Pauta`, el del PDF), y es lo que pide la rutina: no hay que
+  decidir nada en cada comida. Además, «hoy todo según el plan» tiene que tener un
+  solo significado para la charla de la noche. Cambiar un plato un día concreto es de
+  esa charla, no del plan.
+- **Lo que comes de verdad es la materia prima.** `get_profile` da, por comida, lo que
+  más se repite en tu diario de las últimas 8 semanas, con su cantidad habitual y en
+  cuántos días se basa. Sin diario lo dice, no lo adivina. Una costumbre de
+  entrenamiento es un día de la semana entrenado al menos dos de las últimas cuatro.
+- **El modelo dice qué; Fitit dice cuánto.** Los platos llevan proporciones y el
+  ajustador pone los gramos contra tu objetivo, como en una pauta del PDF. Los
+  ingredientes de un plato nuevo se dicen por su nombre y Fitit los casa como en
+  `log_food`; lo que no casa vuelve como `ambiguous` o `missing` y ese plato no suma.
+  Más hidrato el día de entreno no se escribe: el plan ya lo mueve tras el primer set.
+- **El «vale» se da en el chat, y sin él no hay plan.** Es el mismo motivo que movió
+  la revisión de los alimentos al chat (§8): la app no se abre. A diferencia de un
+  alimento no hay plan provisional, porque un plan que nadie aceptó no se sigue.
+  Guardar exige `user_confirmed` y cada ingrediente por el `food_id` que dio la vista
+  previa, así lo anunciado y lo guardado no pueden diferir. Es todo o nada.
+- **Empieza mañana.** Lo pasado no se replanifica y hoy ya ha empezado. Guardada en
+  domingo, es la semana siguiente entera. Si esta semana no tenía plan, los días hasta
+  hoy se quedan sin él, en vez de ganar un plan que no existía cuando se vivieron.
+- **El plan dice las cuatro comidas de cada día**: un plato o un hueco de cocina.
+  Con el PDF, lo que la pauta del PDF calla lo elige el generador; desde el chat eso traería
+  platos de los que nadie habló, que es justo lo que no se usó. Un hueco lleva un
+  plato: dos en el mismo se rechazan diciendo cuál, en vez de quedarse con el primero
+  en silencio como hace el PDF.
+- **La rutina es el esqueleto y la cocina tiene sus huecos.** Para quien cocina por
+  gusto, la variedad no se improvisa: se reserva. Un **hueco de cocina** es una comida
+  del plan sin plato que guarda su parte del día. Se rellena después, hablando
+  («el sábado quiero hacer ramen»), con `plan_dish`. Por defecto el chat propone dos:
+  la cena del sábado y la comida del domingo. La idea la pone el usuario: el modelo
+  propone platos correctos pero sorprende poco (dieta-planificada.md §39).
+- **Un plato puede ser intocable** (`fixed`). Lo que se cocina por gusto es lo que es:
+  el ajustador no le baja los fideos al ramen, y el día lo cuadran las otras comidas,
+  que sí escalan. Es la decisión 21 del §39, que ya estaba construida: es `is_block`
+  de los platos, y el generador ya le dejaba los gramos y hacía que el resto del día
+  compensara. El chat sólo la usa (`fixed` en un plato nuevo, `fixed` en cada comida
+  de la respuesta). Si ni cediendo las otras comidas hasta la
+  mitad cabe, no se recorta a escondidas ni se prohíbe (un cocido de domingo es
+  legítimo): la vista previa dice cuánto se pasa ese día y el «vale» es del usuario.
+- **`plan_dish` cambia el plan, no el diario**, y sólo lo que no ha pasado ni se ha
+  dicho. Es «Otros platos» del plan (`PUT /plans/entries/{id}/dish`). Anuncia y hace,
+  como `edit_entry`: devuelve el día antes y después y se deshace poniendo otro plato.
+- **La ficha** es texto libre de hasta 2000 caracteres: horarios, lo que no comes,
+  dónde fallas. Vive en Fitit para que cualquier chat, o una tarea programada, te
+  conozca sin volver a preguntar. Se manda entera cada vez (no crece sin fin), lo que
+  sobra se rechaza y no se recorta, y Fitit no calcula con ella.
+- **Sigue en la app** (§4 no cambia): los objetivos y las reglas. La consulta los lee.
+  Quitar una comida del día («no meriendo») tampoco entra: el plan reparte el día en
+  cuatro y cambiar eso es otra decisión.
+
+**Decidido al implementar la vista previa y el guardado (2026-12-06):**
+
+- **La vista previa es el guardado deshecho.** `preview_plan` da de alta los platos y
+  el plan, propone la semana con el mismo generador que `POST /plans`
+  (`proponer_semana`, `routers/plans.py`) y deshace la transacción al acabar. Así lo
+  que se enseña es lo que se guardaría, sin una segunda cuenta que se pueda separar.
+- **Enseña la semana entera del día en que empieza**, de lunes a domingo, y marca
+  `planned` en los días que guardar planifica. Una consulta del sábado vería si no un
+  solo día, y el plan es de siete.
+- **Un plato a medio casar guarda su parte del día.** Mientras un ingrediente no casa,
+  esa comida no suma (`counted: false`) y el resto del día se ajusta como si su parte ya
+  estuviera comida: una comida reservada, que es la misma pieza que usará el hueco de
+  cocina. El total del día deja fuera lo que no cuenta, a propósito.
+- **Guardar planifica de mañana al domingo** (`planificar_desde`): lo anterior a mañana
+  y lo ya contestado (hecho, cambiado, saltado) se quedan; lo demás se sustituye. Sin
+  plan esa semana, se crea sólo con los días desde mañana. Un plan ya generado de una
+  semana posterior no se toca: se rehace al abrirlo o en la revisión del domingo.
+- **El día que se pasa lo dice la vista previa** (`off_target_kcal`): cuánto se aleja
+  del objetivo cuando es más de un 2 %, en positivo si se pasa. Un 2 % es menos de lo
+  que mueven el redondeo de los gramos y una ración a ojo.
+- **`plan_dish` pone la receta** en una comida normal: una ración, como «Cambiar» en
+  Semana, con la misma función (`poner_plato`), y la comida queda por confirmar. En un
+  hueco de cocina, no: ver abajo.
+- **Un plato nuevo se da de alta como los del PDF** (`_plato_de`), con las comidas en
+  que el plan lo pone como sus `slots`. Un nombre que ya tienes es ese plato, con su
+  receta; un sitio donde comes fuera no entra en un plan.
+
+**Decidido al implementar los huecos de cocina (2026-12-06, fase 3b):**
+
+- **Un hueco de cocina es una comida sin plato**: `dish_id` NULL en la pauta y en el
+  plan (migración `e8b3f1a6d274`). En el plan congela su parte del día en
+  `reserved_json`, como un plato congela sus gramos: el día suma con ella, la compra no
+  la cuenta y el generador la trata como una comida reservada. La pauta del PDF sigue
+  sin escribir casillas vacías: lo que calla lo elige el generador.
+- **Rellenarlo** es lo mismo desde la app («Cambiar la comida» en Semana) que desde el
+  chat (`plan_dish`): `poner_plato` → `_llenar_hueco`. Un plato que escala se ajusta a
+  la parte del hueco, con la holgura de un plato de pauta (×0,5–×2, también lo que no
+  tiene banda), y el resto del día no se mueve. Uno intocable entra con su receta y las
+  demás comidas sin decir de ese día le hacen sitio, con el mismo reajuste que una
+  comida fuera (`_reservar_fuera`). Si el que había era intocable, cambiarlo reajusta
+  también, para que las demás vuelvan a lo suyo. Los otros días no se mueven nunca.
+  La parte guardada se queda en la fila aunque ya tenga plato: el hueco lo sigue siendo
+  si se cambia de plato.
+- **`plan_dish` acepta un plato nuevo** (`dish`), casado por nombre como en
+  `preview_plan`. Con un ingrediente sin casar no se planifica ni se da de alta nada, y
+  el rechazo dice los candidatos con su `food_id`.
+- **Un hueco sin plato no se confirma** (422, «un hueco de cocina se confirma con su
+  plato»): no hay nada que apuntar. La app lo llama «Hueco de cocina», con sus kcal, y
+  no enseña «Lo comí» ni «Comido»; sí «Lo cambié», «Fuera», «Me lo salté», «No sé» y,
+  en Hoy, «Otra cosa». `get_profile` enseña los huecos del plan vigente (`cooking`).
+- **Queda como está:** rellenar con un intocable reajusta las demás comidas desde la
+  receta, así que un día al que el entreno ya le movió el hidrato lo pierde, igual que
+  al reservar una comida fuera.
+
+**Toques.** Hoy, tener un plan es montar platos (o importar un PDF), generar la semana y
+confirmar cada comida en la app. Con la consulta, 0 toques: una conversación de unos
+15 minutos una vez y un «vale». Rellenar un hueco de cocina es una frase.
+
+**Queda fuera, para los specs siguientes:**
+
+- **La charla de la noche:** `get_day` con lo planificado del día, y apuntar «según el
+  plan» con los gramos que el plan congeló.
+- **La revisión del domingo:** balance de la semana, ajustar el plan y planificar la
+  semana siguiente. Hasta que exista, sólo la primera semana de un plan queda
+  planificada por el chat.
+- **Comprobar que la tarea programada del chat** puede usar el conector sola. De eso
+  depende que la charla y la revisión las empiece el chat.
+- **Lo que rodea a la cocina:** que el viernes el chat pregunte «¿qué cocinas
+  mañana?»; guardar como plato lo que te salió bien («esto me ha salido buenísimo»);
+  una propuesta semanal marcada como «prueba algo distinto» en la revisión (decisión
+  22 del §39); leer la receta de un enlace sin que el modelo invente los ingredientes,
+  como ya hace `dish_from_idea`; y que la olla del domingo cubra comidas de la semana
+  (tandas).

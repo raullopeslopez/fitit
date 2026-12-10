@@ -139,12 +139,28 @@ def test_without_a_token_it_points_to_the_resource_metadata(client):
 def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
     tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
     assert sorted(t["name"] for t in tools) == [
+        "correct_activity",
+        "correct_food",
+        "correct_measure",
+        "correct_sets",
         "create_food",
         "edit_entry",
+        "find_barcode",
+        "get_activity",
         "get_day",
+        "get_days",
+        "get_profile",
+        "get_shopping_list",
+        "log_activity",
         "log_food",
+        "log_sets",
+        "log_weight",
+        "plan_dish",
         "preview_food",
+        "preview_plan",
         "report_feedback",
+        "save_notes",
+        "save_plan",
         "search_foods",
         "undo_entries",
     ]
@@ -156,14 +172,18 @@ def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
     "overrides",
     [
         {"aud": "https://another.test/mcp"},
-        {"exp": int(time.time()) - 5},
+        # La caducidad se calcula dentro del test, con su reloj (a mediodía,
+        # ver conftest): calculada al recoger los tests, con la hora real, por la
+        # tarde el token aún no habría caducado en el reloj del test.
+        {"exp": lambda: int(time.time()) - 5},
         {"iss": ISSUER + "-other"},
         {"sub": ""},
     ],
     ids=["foreign-audience", "expired", "foreign-issuer", "empty-subject"],
 )
 def test_it_rejects_tokens_not_meant_for_it(client, signing_key, overrides):
-    assert rpc(client, issue(signing_key, **overrides)).status_code == 401
+    claims = {k: v() if callable(v) else v for k, v in overrides.items()}
+    assert rpc(client, issue(signing_key, **claims)).status_code == 401
 
 
 def test_it_rejects_opaque_and_foreign_signed_tokens(client):

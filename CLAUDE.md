@@ -46,6 +46,8 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   `PATCH /foods/{id}`. Es el «mal tecleado» puro: sus cifras no fueron ciertas ningún
   día. Confirmado o corregido una vez, deja de ser provisional y congela como los demás.
   Los dos caminos comparten `app/recompute.py`.
+  Precisado el 2026-12-09 (#417): corregir **sólo los formatos** (`packages`,
+  `package_basis`) no es corregir cifras: no rehace nada ni revisa el provisional.
 - **Toda la aritmética nutricional vive en `backend/app/nutrition.py`.** No la dupliques
   y no la muevas al router.
 - **`POST /foods` es la única puerta para tus alimentos** (`user_id` no nulo). Ni un
@@ -72,6 +74,19 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   obligatoria. Es dato interpretado, así que la revisión no desaparece: se mueve de antes
   a después. Entra como `source = 'chat'` con `needs_review`, se puede apuntar ya y queda
   marcado hasta que lo confirmas o lo corriges en la app (`docs/mcp-diseno.md` §8).
+  Rediscutido el 2026-12-05: la revisión en la app no la hacía nadie, así que vuelve a ir
+  **antes**, en el chat. Enseña las cifras y su fuente y espera tu «vale»; con él
+  (`user_confirmed`) el alimento entra revisado y congela como cualquier otro. Sin él
+  sigue entrando provisional.
+  Precisado el 2026-12-06: valen más las cifras del producto que las que el chat encuentra
+  por la web. Con código de barras (`find_barcode`, `create_food(barcode=…)`) las cifras
+  las pone Open Food Facts, no el chat, y entra revisado sin pedir el «vale»: es la misma
+  excepción del dato identificado que el escáner. Si OFF no lo tiene, la etiqueta (el chat
+  puede pedir su foto) y el código se guarda igual; después, la web de la marca o del
+  súper. Nunca agregadores de calorías: `create_food` los rechaza por su dominio. Cada
+  alimento guarda además **qué clase** de fuente fue (`foods.source_kind`: `off`, `label`,
+  `brand`, `supermarket`; nulo si nadie lo dijo), para que la app pueda distinguir lo que
+  viene del producto.
 - **Los alimentos van en la misma BD que los entrenos.** No propongas separarlos; poder
   cruzarlos es el motivo del proyecto.
 - **Un alimento no se borra: se corrige.** No hay `DELETE /foods/{id}` ni control que lo

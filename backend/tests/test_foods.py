@@ -53,7 +53,16 @@ def test_portions_come_back_with_the_food(client):
         portions=[{"label": "rebanada", "grams": 30, "is_default": True}],
     )
     assert food["portions"] == [
-        {"id": food["portions"][0]["id"], "label": "rebanada", "grams": 30, "is_default": True}
+        {
+            "id": food["portions"][0]["id"],
+            "label": "rebanada",
+            "grams": 30,
+            "is_default": True,
+            # Del alimento, no tuya: no se olvida, se corrige con el alimento.
+            "mine": False,
+            # Nadie apuntó de dónde salió su peso (#411): no se sabe, no «cierto».
+            "estimated": None,
+        }
     ]
 
 

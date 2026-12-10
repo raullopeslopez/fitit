@@ -98,6 +98,14 @@ function kcalDeFila(entrada) {
     : `${formatMacro(entrada.kcal)} kcal`
 }
 
+// Un hueco de cocina (fase 3b de la consulta, docs/mcp-diseno.md §9): una
+// comida del plan sin plato, que guarda su parte del día hasta que el chat o
+// «Cambiar» le ponen uno. Se nombra así en todas partes, y sin plato no hay
+// nada que dar por comido.
+export function nombrePlato(entrada) {
+  return entrada.cooking ? 'Hueco de cocina' : entrada.dish_name
+}
+
 // Los cuatro huecos, en el orden en que se comen. El mismo orden del backend;
 // aquí está para que la lista no dependa de cómo vinieran las filas.
 const HUECOS = ['desayuno', 'comida', 'cena', 'snack']
@@ -274,11 +282,11 @@ export function Fila({ entrada, onAbrir = null, siguiente = false }) {
         <button
           type="button"
           className="plan-plato-btn"
-          aria-label={`Cambiar ${entrada.dish_name}`}
+          aria-label={`Cambiar ${nombrePlato(entrada)}`}
           onClick={() => onAbrir(entrada)}
         >
           <span className="plan-plato">
-            {entrada.dish_name}
+            {nombrePlato(entrada)}
             <Ingredientes items={entrada.items} />
           </span>
           {entrada.kcal != null && <span className="plan-kcal">{kcalDeFila(entrada)}</span>}
@@ -287,7 +295,7 @@ export function Fila({ entrada, onAbrir = null, siguiente = false }) {
       ) : (
         <>
           <span className="plan-plato">
-            {entrada.dish_name}
+            {nombrePlato(entrada)}
             <Ingredientes items={entrada.items} />
           </span>
           {entrada.kcal != null && <span className="plan-kcal">{kcalDeFila(entrada)}</span>}
@@ -387,7 +395,7 @@ export function PlanEnComida({
   }
 
   if (compacto) {
-    if (futuro) return null
+    if (futuro || (entrada.cooking && !saltado)) return null
     if (saltado) {
       return (
         <span className="hoy-estado">
@@ -414,7 +422,7 @@ export function PlanEnComida({
     <div className={`plan-en-comida${saltado ? ' is-skipped' : ''}`}>
       <span className="card-eyebrow">{etiqueta}</span>
       <p className="plan-en-comida-top">
-        <span className="plan-en-comida-nombre">{entrada.dish_name}</span>
+        <span className="plan-en-comida-nombre">{nombrePlato(entrada)}</span>
         {saltado ? (
           <span className="plan-estado">
             {{ swapped: 'Cambiado', unknown: 'No sé' }[entrada.status] ?? 'Saltado'}
@@ -467,9 +475,11 @@ export function PlanEnComida({
           {olla ? (
             <DeLaOlla olla={olla} servings={plato.servings} busy={busy} onParte={deLaOlla} />
           ) : (
-            <button type="button" className="primary plan-comer" disabled={busy} onClick={() => marcar('done')}>
-              Lo comí
-            </button>
+            !entrada.cooking && (
+              <button type="button" className="primary plan-comer" disabled={busy} onClick={() => marcar('done')}>
+                Lo comí
+              </button>
+            )
           )}
           {/* Cambiar es de primera clase, no borrar y volver a añadir: cambiar
               no es incumplir. */}
@@ -676,7 +686,7 @@ export function CambiarPlato({
   return (
     <Sheet open title={`Cambiar ${CON_ARTICULO[slot] ?? slot}`} onClose={onClose}>
       <p className="card-eyebrow">{`${dia} · ${NOMBRE[slot] ?? slot}`}</p>
-      <p className="cambiar-ahora">{`Ahora: ${entrada.dish_name}`}</p>
+      <p className="cambiar-ahora">{`Ahora: ${nombrePlato(entrada)}`}</p>
 
       <h3 className="cambiar-seccion" id="cambiar-tuyas">
         Tuyas

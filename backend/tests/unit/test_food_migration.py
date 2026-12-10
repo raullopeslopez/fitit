@@ -67,9 +67,37 @@ COLUMN_MIGRATIONS = (
     # Añade `foods.needs_review`, `source_note` y `mcp_operation_id`: los
     # alimentos que da de alta un chat, provisionales y con su fuente.
     "c5e1a9d7f342_foods_from_a_chat.py",
+    # Añade `foods.source_kind`: qué clase de fuente dio las cifras.
+    "b9d2e6f1a487_food_source_kind.py",
+    # Añade de dónde sale una cantidad: `portions.provenance` y `confirmed`,
+    # `log_entries.quantity_source` y `quantity_estimated` (#411). Lo que
+    # rellena se comprueba en `test_quantity_migration.py`.
+    "664353ef9239_quantity_provenance.py",
+    # Añade la identidad de producto: `foods.manufacturer`, `retailer`,
+    # `retailer_folded`, `variant` y `state` (docs/identidad-producto.md).
+    "a6c3e8d1f925_food_product_identity.py",
+    # Añade `log_entries.weight_basis` (crudo/cocinado, como lo pesaste) y
+    # `volume_ml` (lo que dijiste en mililitros) (#414, docs/cocina.md).
+    "fd1089ffe2ad_entry_weight_basis_volume.py",
+    # Añade la trazabilidad de las cifras: `foods.nutrient_basis`, `verified_at`
+    # y `verified_by`, y crea `food_changes`, el historial (#412).
+    "b4d7e2a9c613_food_provenance_and_changes.py",
+    # Crea `food_packages` (los formatos comerciales) y añade
+    # `foods.package_basis` (#413, docs/formatos-comerciales.md).
+    "c2f5a8e1d374_food_packages.py",
+    # Añade a `food_packages` el peso declarado de una unidad (`unit_grams`) y
+    # dónde se leyó el formato (`reference`) (#417).
+    "e5b9d3a7c418_food_package_unit_and_reference.py",
 )
 
-FOOD_TABLES = ("foods", "food_aliases", "portions", "log_entries")
+FOOD_TABLES = (
+    "foods",
+    "food_aliases",
+    "portions",
+    "log_entries",
+    "food_changes",
+    "food_packages",
+)
 
 
 def _load_migration(filename):
@@ -127,3 +155,32 @@ def test_an_entry_keeps_its_name_when_its_food_is_deleted(migrated):
     assert columns["food_name_snapshot"].nullable is False
     (fk,) = columns["food_id"].foreign_keys
     assert fk.ondelete == "SET NULL"
+
+
+def test_a_food_from_before_provenance_is_left_unverified():
+    """#412: la migración no le da a nadie una verificación que no tuvo. Una
+    fila de antes sale con la base, la fecha y el verificador a `NULL`, que se
+    leen como «no se sabe» (`app/food_provenance.py`)."""
+    engine = create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY)"))
+        context = MigrationContext.configure(conn)
+        with Operations.context(context):
+            # La de #412, no la última de la lista: desde #413 hay otra detrás, y
+            # con `*before, last` la fila se sembraba ya con las columnas puestas.
+            last = "b4d7e2a9c613_food_provenance_and_changes.py"
+            for filename in COLUMN_MIGRATIONS[: COLUMN_MIGRATIONS.index(last)]:
+                _load_migration(filename).upgrade()
+            conn.execute(text("INSERT INTO users (id) VALUES (1)"))
+            conn.execute(
+                text(
+                    "INSERT INTO foods (user_id, name, name_folded, source, needs_review) "
+                    "VALUES (1, 'Croquetas', 'croquetas', 'chat', 0)"
+                )
+            )
+            _load_migration(last).upgrade()
+        row = conn.execute(
+            text("SELECT nutrient_basis, verified_at, verified_by FROM foods")
+        ).one()
+    engine.dispose()
+    assert tuple(row) == (None, None, None)

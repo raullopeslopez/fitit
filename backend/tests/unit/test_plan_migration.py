@@ -19,7 +19,7 @@ VERSIONS = Path(__file__).resolve().parents[2] / "alembic" / "versions"
 MIGRATION = "a9e4f27b0c15_add_plans.py"
 # Las que vinieron después a tocar estas tablas, en orden. Sin ellas el modelo
 # lleva columnas que la migración de origen no conoce.
-POSTERIORES = ("b3c7e19d4a62_plan_entry_carbs_shift.py",)
+POSTERIORES = ("b3c7e19d4a62_plan_entry_carbs_shift.py", "e8b3f1a6d274_cooking_slots.py")
 
 # Lo justo para que las columnas y las claves ajenas tengan dónde agarrarse.
 PREVIAS = (
@@ -27,6 +27,8 @@ PREVIAS = (
     "CREATE TABLE log_entries (id INTEGER PRIMARY KEY)",
     "CREATE TABLE dishes (id INTEGER PRIMARY KEY, name VARCHAR(160))",
     "CREATE TABLE dish_ingredients (id INTEGER PRIMARY KEY, grams FLOAT)",
+    # La de los huecos de cocina toca también la pauta.
+    "CREATE TABLE pauta_entries (id INTEGER PRIMARY KEY, dish_id INTEGER NOT NULL)",
 )
 
 
