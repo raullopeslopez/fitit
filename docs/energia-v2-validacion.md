@@ -47,8 +47,8 @@ Fecha: 2026-12-10. Producción ya sirve `afbe7b2` (Render, deploy
 
 | Id | Severidad | Qué | Cómo reproducir | Dueño |
 |---|---|---|---|---|
-| **F1** | Baja | Entre las 00:00 y las 04:00 de Madrid, `get_day(day=<día civil de hoy>)` acepta un día alimentario que **aún no ha empezado** y lo sirve con `scenario.day_status: "open"` y `no_entries`; `GET /api/energy` rechaza ese mismo día con 422. Rompe la paridad REST/MCP en esa ventana y el «día futuro: rechazo» de §6. La aceptación es anterior a la épica (`read_day` no valida el futuro); lo nuevo es la etiqueta `open`. Sin `day`, `get_day` usa el día alimentario y va bien, así que sólo pasa si el chat manda la fecha civil de madrugada | `tests/step_defs/test_energia_v2_qa_mcp.py::test_at_two_am_get_day_refuses_the_food_day_that_has_not_started` (xfail estricto) | #449 (`mcp_server.get_day`) |
-| R1 | Media-baja | El peso del gasto habitual es la tendencia de **todas** las pesadas, sin límite de antigüedad (D5 sólo lo expone). Una pesada de hace 400 días mueve la referencia mientras el motor de actividad, con su límite de 30 días, ya no la usa (`active_coverage: none`). Mitigado: `reference_weight.date` sale y la regla 19 pide decirla | `test_stale_weighing_is_exposed_with_its_date` | #447 (decisión de producto) |
+| **F1** | Baja · **arreglado** | Entre las 00:00 y las 04:00 de Madrid, `get_day(day=<día civil de hoy>)` acepta un día alimentario que **aún no ha empezado** y lo sirve con `scenario.day_status: "open"` y `no_entries`; `GET /api/energy` rechaza ese mismo día con 422. Rompe la paridad REST/MCP en esa ventana y el «día futuro: rechazo» de §6. La aceptación es anterior a la épica (`read_day` no valida el futuro); lo nuevo es la etiqueta `open`. Sin `day`, `get_day` usa el día alimentario y va bien, así que sólo pasa si el chat manda la fecha civil de madrugada | `tests/step_defs/test_energia_v2_qa_mcp.py::test_at_two_am_get_day_refuses_the_food_day_that_has_not_started` (pasa desde el arreglo) | #449 (`mcp_server.get_day`) |
+| R1 | Media-baja · **arreglado** | El peso del gasto habitual es la tendencia de **todas** las pesadas, sin límite de antigüedad (D5 sólo lo expone). Una pesada de hace 400 días mueve la referencia mientras el motor de actividad, con su límite de 30 días, ya no la usa (`active_coverage: none`). Mitigado: `reference_weight.date` sale y la regla 19 pide decirla | `test_stale_weighing_no_longer_moves_the_reference` | #447 (decisión de producto) |
 | R2 | Baja | La referencia de un día pasado es el gasto medio **de hoy** (§2.8, declarado) | — | #447 si se hace histórica |
 | R3 | Baja | `read_days` lee la comida día a día (~4 consultas por día; 31 días ≈ 125 en Neon). Anterior a la épica; sin medir en Neon (§4) | — | seguimiento |
 | R4 | Baja | `warnings` ya no trae `intake_maybe_incomplete` (sustituido por `too_few_meals`, `plan_meal_unknown`, `week_answered_no`, `no_entries`). Sólo lo lee el chat; la app no consume `/api/energy` | — | #449 (declarado en `actividad.md` §8) |
@@ -152,3 +152,14 @@ Nada se congela con estas cifras (el objetivo sólo cambia al aceptarlo en la ap
   campos de siempre, «te quedan» = −diferencia.
 - `backend/tests/step_defs/test_energia_v2_qa_mcp.py`: paridad `get_days`/REST en
   rango, día futuro rechazado por el chat, y F1 (xfail estricto).
+
+## Seguimiento (2026-12-10)
+
+- **F1 arreglado.** `get_day` rechaza un día alimentario posterior al de hoy con el
+  mismo error que `get_days` (`_food_day_up_to_today` en `mcp_server.py`). El test
+  deja de ser `xfail` y pasa.
+- **R1 arreglado** (decisión del 2026-12-10). El peso del gasto habitual sólo usa
+  pesadas de los últimos 30 días (`WEIGHT_MAX_AGE`), como el motor de actividad.
+  Sin ninguna, el peso es desconocido: la fórmula no tiene con qué y el escenario
+  sale `reference_unknown`. El gasto **medido** no cambia, porque ya se calcula con
+  las pesadas de su ventana de 28 días.

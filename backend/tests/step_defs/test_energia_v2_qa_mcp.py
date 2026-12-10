@@ -69,15 +69,8 @@ def test_get_day_for_a_civil_future_day_is_refused_not_a_crash(linked):
     assert c.result["isError"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "QA #450: entre las 00:00 y las 04:00 de Madrid get_day acepta el día civil "
-        "de hoy, que es un día alimentario que aún no ha empezado, y lo sirve como "
-        "day_status 'open'; GET /api/energy lo rechaza (422). Paridad REST/MCP rota "
-        "en esa ventana; el contrato (§6) pide rechazar el día futuro."
-    ),
-)
+# F1 (#450), arreglado el 2026-12-10: get_day rechaza un día alimentario que aún
+# no ha empezado, como get_days y GET /api/energy.
 def test_at_two_am_get_day_refuses_the_food_day_that_has_not_started(linked):
     c = linked
     night = food_log_date(datetime.now(DIARY_TIMEZONE)) - timedelta(days=5)

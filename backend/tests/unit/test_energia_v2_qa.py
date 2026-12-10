@@ -577,18 +577,21 @@ def test_no_reference_at_all(sm, me):
     assert got.scenario.target_remaining_kcal == 746
 
 
-def test_stale_weighing_is_exposed_with_its_date(sm, me):
-    """La política de peso del gasto habitual no tiene límite de antigüedad
-    (D5 sólo la expone). Una pesada de hace 400 días mueve la referencia y el
-    chat tiene que poder decir de cuándo es; el motor de actividad, con su
-    límite de 30 días, ya no la usa. Riesgo documentado, no fallo."""
+def test_stale_weighing_no_longer_moves_the_reference(sm, me):
+    """R1, decidido el 2026-12-10: el gasto habitual usa la misma política de
+    peso que el motor de actividad, pesadas de hasta 30 días. Una de hace 400
+    días ya no es peso: sin otra, no hay `reference_weight`, la fórmula no tiene
+    con qué y el escenario lo dice (`reference_unknown`), en vez de apoyarse en
+    un peso de hace un año."""
     today = date(2026, 12, 10)
     profile(sm, me)
     old = today - timedelta(days=400)
     weigh(sm, me, old)
     (got,) = balances(sm, me, [food(today - timedelta(days=1), 2000.0, 3)], today).values()
-    assert got.reference_weight.date == old
-    assert got.mean_expenditure_kcal is not None
+    assert got.reference_weight is None
+    assert got.mean_expenditure_kcal is None
+    assert got.scenario.kcal is None
+    assert "reference_unknown" in got.scenario.unknown_reasons
     assert got.active_kcal is None and got.active_coverage == "none"
 
 

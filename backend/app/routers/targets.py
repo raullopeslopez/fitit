@@ -29,7 +29,7 @@ from ..models import (
     WeeklyReview,
     Workout,
 )
-from ..activity import ACTIVITY_TIMEZONE, activity_date
+from ..activity import ACTIVITY_TIMEZONE, WEIGHT_MAX_AGE, activity_date
 from ..nutrition import food_log_date, reparto_macros
 from ..schemas import (
     GoalPlanOut,
@@ -164,11 +164,20 @@ async def _peso_usado(session: AsyncSession, user_id: int) -> PesoUsado | None:
 
     Con una sola pesada no hay tendencia — pero para una estimación vale más una
     pesada que ninguna, y lo que la usa ya se declara estimación. Dice además
-    cuál de las dos fue y de cuándo es (#447, D5); la política no cambia.
+    cuál de las dos fue y de cuándo es (#447, D5).
+
+    Sólo pesadas de los últimos `WEIGHT_MAX_AGE` (30 días), la misma política que
+    el motor de actividad (`weight_on`): una pesada de hace meses no es tu peso de
+    hoy. Sin ninguna, el peso es desconocido (R1 de #450, decidido el 2026-12-10).
     """
+    hoy = hoy_civil()
     filas = (
         await session.execute(
-            select(BodyWeight.measured_on, BodyWeight.kg).where(BodyWeight.user_id == user_id)
+            select(BodyWeight.measured_on, BodyWeight.kg).where(
+                BodyWeight.user_id == user_id,
+                BodyWeight.measured_on >= hoy - WEIGHT_MAX_AGE,
+                BodyWeight.measured_on <= hoy,
+            )
         )
     ).all()
     if not filas:

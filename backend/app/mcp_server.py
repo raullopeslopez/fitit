@@ -273,6 +273,19 @@ class Caller:
         )
 
 
+def _food_day_up_to_today(day: date | None, today: date) -> date:
+    """El día alimentario pedido, hoy si no se dice. F1 (#450): entre las 00:00 y
+    las 04:00 el día civil de hoy es un día alimentario que aún no ha empezado; se
+    rechaza como en get_days y en la app."""
+    day = day or today
+    if day > today:
+        raise mcp_food.McpRefused(
+            f"{day.isoformat()} has not come yet: the food day goes up to today "
+            f"({today.isoformat()}; it starts at 04:00 Madrid time)."
+        )
+    return day
+
+
 def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
     @server.tool(annotations=READS)
     async def get_day(
@@ -305,9 +318,11 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
             now = now_in_diary()
-            read = await mcp_food.read_day(session, user_id, day or food_log_date(now))
+            today = food_log_date(now)
+            day = _food_day_up_to_today(day, today)
+            read = await mcp_food.read_day(session, user_id, day)
             (read,) = await mcp_food.with_energy(
-                session, user_id, [read], food_today=food_log_date(now), civil_today=activity_date(now)
+                session, user_id, [read], food_today=today, civil_today=activity_date(now)
             )
             return read
 

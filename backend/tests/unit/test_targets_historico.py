@@ -378,3 +378,37 @@ def test_un_no_se_del_plan_saca_el_dia_aunque_tenga_cuatro_comidas(db_sessionmak
     # Sólo cuenta el día con el plan entero dicho; el del «no sé», a medias.
     assert kcal == [pytest.approx(2600)]
     assert a_medias == 1
+
+
+# R1 (#450): el gasto habitual usa la misma política de peso que el motor de
+# actividad (`WEIGHT_MAX_AGE`, 30 días). Decidido el 2026-12-10.
+
+
+def test_una_pesada_de_hace_mas_de_treinta_dias_no_da_peso(db_sessionmaker):
+    user_id = _usuario(db_sessionmaker)
+    _pesadas(db_sessionmaker, user_id, (31, 80))
+
+    gasto = _gasto_con_peso(db_sessionmaker, user_id)
+
+    assert (gasto.weight_kg, gasto.weight_basis, gasto.weight_date) == (None, None, None)
+
+
+def test_una_pesada_de_hace_treinta_dias_todavia_vale(db_sessionmaker):
+    user_id = _usuario(db_sessionmaker)
+    _pesadas(db_sessionmaker, user_id, (30, 80))
+
+    gasto = _gasto_con_peso(db_sessionmaker, user_id)
+
+    assert gasto.weight_kg == 80
+    assert gasto.weight_date == date.today() - timedelta(days=30)
+
+
+def test_la_tendencia_no_arrastra_pesadas_viejas(db_sessionmaker):
+    user_id = _usuario(db_sessionmaker)
+    _pesadas(db_sessionmaker, user_id, (60, 90), (40, 88), (2, 79))
+
+    gasto = _gasto_con_peso(db_sessionmaker, user_id)
+
+    # Sólo queda la de hace 2 días: es «la última», no una tendencia con las de 90 y 88.
+    assert gasto.weight_kg == 79
+    assert gasto.weight_basis == "last"
