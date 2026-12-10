@@ -16,6 +16,8 @@ Fuentes (docs/actividad.md §7):
   propio peso) a 6,0 (vigorosa). Cardio: 3,5 (bici muy suave) a 9,0 (elíptica
   vigorosa).
 - **Pasos: la constante de `targets.KCAL_PASO_KG`** (0,0005 kcal por paso y kg).
+  Lo que un bloque ya tiene en los pasos se descuenta de los pasos **registrados**
+  ese día, un solo presupuesto para todos sus bloques (`blocks_energy`, #446).
 
 Lo que se supone se dice en `assumptions`; nada se calla.
 """
@@ -89,7 +91,18 @@ def _met_net(mets: tuple[float, float], kg: float, minutes: tuple[int, int]) -> 
     )
 
 
-def _moving(block: Mapping, kg: float) -> Estimate:
+@dataclass(frozen=True)
+class _Gross:
+    """Un bloque antes de mirar los pasos: su gasto entero y cuántos pasos del
+    día podrían ser suyos. `steps_low` es lo que el móvil **seguro** contó de él
+    si lo llevaba (0 si no se sabe), `steps_high` lo que como mucho contó."""
+
+    estimate: Estimate
+    steps_low: float = 0.0
+    steps_high: float = 0.0
+
+
+def _moving(block: Mapping, kg: float) -> _Gross:
     kind = block["kind"]
     lo_min, hi_min = block["minutes"]
     assumptions: list[str] = []
@@ -111,24 +124,20 @@ def _moving(block: Mapping, kg: float) -> Estimate:
     low, high = per_min[0] * lo_min, per_min[1] * hi_min
     method = "acsm_walk" if kind == "walk" else "acsm_run"
 
-    # Lo que los pasos del día ya cuentan de este bloque.
-    steps = (CADENCE[kind][0] * lo_min, CADENCE[kind][1] * hi_min)
-    counted = (steps[0] * KCAL_PASO_KG * kg, steps[1] * KCAL_PASO_KG * kg)
-    extra = (max(0.0, low - counted[1]), max(0.0, high - counted[0]))
+    # Los pasos que su cadencia supone: lo que el móvil habrá contado del bloque.
+    cadence = (CADENCE[kind][0] * lo_min, CADENCE[kind][1] * hi_min)
     in_steps = block.get("in_step_count")
     if in_steps is True:
-        low, high = extra
         assumptions.append("already_in_steps")
-    elif in_steps is None:
-        low = extra[0]
+        return _Gross(Estimate(low, high, method, tuple(assumptions)), *cadence)
+    if in_steps is None:
+        # Puede que los contara o no: sólo baja el suelo.
         assumptions.append("step_overlap_unknown")
-    return Estimate(low, high, method, tuple(assumptions))
+        return _Gross(Estimate(low, high, method, tuple(assumptions)), 0.0, cadence[1])
+    return _Gross(Estimate(low, high, method, tuple(assumptions)))
 
 
-def block_energy(block: Mapping, kg: float | None) -> Estimate | None:
-    """El gasto neto de un bloque (`minutes`, `speed_kmh`… como `BlockOut`)."""
-    if kg is None:
-        return None
+def _gross(block: Mapping, kg: float) -> _Gross:
     if block["kind"] in ("walk", "run"):
         return _moving(block, kg)
     table, method = (
@@ -141,10 +150,61 @@ def block_energy(block: Mapping, kg: float | None) -> Estimate | None:
     assumptions = () if intensity else ("intensity_unknown",)
     if block["kind"] == "cardio" and block.get("in_step_count") is True:
         # Una elíptica con el móvil encima ya suma pasos, en cuántos no se sabe:
-        # el suelo baja a 0 en vez de contarlo dos veces.
-        assumptions += ("already_in_steps",)
-        low = 0.0
-    return Estimate(low, high, method, assumptions)
+        # como mucho los que valen su suelo (que baja a 0), ninguno seguro.
+        return _Gross(
+            Estimate(low, high, method, assumptions + ("already_in_steps",)),
+            0.0,
+            low / (KCAL_PASO_KG * kg),
+        )
+    return _Gross(Estimate(low, high, method, assumptions))
+
+
+def blocks_energy(blocks: list[Mapping], kg: float | None, steps: float | None) -> list[Estimate | None]:
+    """El gasto neto de **todos** los bloques de un día (de todas sus sesiones),
+    con los pasos que el día registró de verdad (#446).
+
+    Un bloque con el móvil encima resta lo que sus pasos ya cuentan, pero esos
+    pasos salen de un único presupuesto: los registrados ese día. Si los bloques
+    suponen más pasos de los que hubo (`steps_budget_capped`), cada uno se queda
+    con su parte, en proporción a lo que como mucho pudo contar; así nunca se
+    resta un paso que no existe ni el mismo paso dos veces. Con 0 pasos no se
+    resta nada. Sin fila de pasos (`None`) tampoco (`steps_unknown_not_deducted`):
+    no se sabe que existan, y el bloque entero ya es un suelo honesto de un día
+    que sale `partial` por `steps_missing` (sus pasos, cuando lleguen, serán al
+    menos lo que el móvil contó de él).
+    """
+    if kg is None:
+        return [None] * len(blocks)
+    parts = [_gross(b, kg) for b in blocks]
+    budget = 0.0 if steps is None else float(steps)
+    pool = sum(p.steps_high for p in parts)
+    ratio = 1.0 if budget >= pool else budget / pool
+    out = []
+    for p in parts:
+        e = p.estimate
+        if p.steps_high:
+            most = p.steps_high * ratio
+            least = min(p.steps_low, most)
+            e = Estimate(
+                max(0.0, e.low - most * KCAL_PASO_KG * kg),
+                max(0.0, e.high - least * KCAL_PASO_KG * kg),
+                e.method,
+                e.assumptions
+                + (
+                    ()
+                    if ratio == 1.0
+                    else ("steps_unknown_not_deducted",) if steps is None else ("steps_budget_capped",)
+                ),
+            )
+        out.append(e)
+    return out
+
+
+def block_energy(block: Mapping, kg: float | None) -> Estimate | None:
+    """El gasto neto de un bloque (`minutes`, `speed_kmh`… como `BlockOut`) visto
+    **solo**: supone que el móvil contó lo que dice su cadencia. El día no usa
+    esto, usa `blocks_energy`, que acota el descuento a los pasos registrados."""
+    return blocks_energy([block], kg, float("inf"))[0]
 
 
 def sets_session_energy(minutes: int | None, kg: float | None) -> Estimate | None:
