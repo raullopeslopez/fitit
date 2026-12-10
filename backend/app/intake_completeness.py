@@ -21,10 +21,8 @@ medido digan lo mismo del mismo día:
    comida sin decir, ningún «no sé»): igual que `_dias_medibles`, el plan es una
    puerta más y nunca quita días que las tres comidas ya daban.
 4. **Un «no sé» del plan es un hueco declarado**, y ninguna cantidad de comidas lo
-   tapa: no exhaustivo. Aquí se separa de `_dias_medibles`, que hoy deja contar
-   ese día si tiene ≥ 3 comidas. Lo fija el contrato (§3: «cuatro con un hueco
-   declarado no»; fixture `cuatro_con_hueco`). Si `_dias_medibles` debe alinearse,
-   es decisión de #447.
+   tapa: no exhaustivo (§3, fixture `cuatro_con_hueco`). `_dias_medibles` hace
+   lo mismo desde el 2026-12-10 (#447).
 
 Además, un día sin ninguna entrada no cierra: como en `_dias_medibles`, no hay
 suma que cerrar.
@@ -69,6 +67,7 @@ def intake_completeness(
     week_answered_no: bool,
     unknown_kcal: int,
     day_finished: bool,
+    has_entries: bool | None = None,
 ) -> IntakeCompleteness:
     """Un día alimentario, ya leído.
 
@@ -78,8 +77,13 @@ def intake_completeness(
     - `week_answered_no`: el día cae en una semana contestada «No».
     - `unknown_kcal`: entradas con kcal desconocidas (`unknown.kcal`).
     - `day_finished`: el día alimentario ya terminó.
+    - `has_entries`: si el día tiene alguna entrada. Una entrada sin comida
+      (`meal_slot` nulo) es una entrada aunque no sume a `meals_logged`; sin
+      decirlo, se deduce de `meals_logged`.
     """
     _check(meals_logged, plan_meals, plan_said, plan_unknown, unknown_kcal)
+    if has_entries is None:
+        has_entries = meals_logged > 0
 
     integrity = unknown_kcal == 0
     completeness = _completeness(
@@ -93,7 +97,7 @@ def intake_completeness(
     reasons = _reasons(
         day_finished=day_finished,
         integrity=integrity,
-        meals_logged=meals_logged,
+        has_entries=has_entries,
         week_answered_no=week_answered_no,
         plan_unknown=plan_unknown,
         exhaustive=exhaustive,
@@ -136,7 +140,7 @@ def _reasons(
     *,
     day_finished: bool,
     integrity: bool,
-    meals_logged: int,
+    has_entries: bool,
     week_answered_no: bool,
     plan_unknown: int,
     exhaustive: bool,
@@ -147,12 +151,12 @@ def _reasons(
         reasons.append("day_open")
     if not integrity:
         reasons.append("intake_has_unknown_kcal")
-    if meals_logged == 0:
+    if not has_entries:
         reasons.append("no_entries")
     if week_answered_no:
         reasons.append("week_answered_no")
     elif plan_unknown > 0:
         reasons.append("plan_meal_unknown")
-    elif not exhaustive and meals_logged > 0:
+    elif not exhaustive and has_entries:
         reasons.append("too_few_meals")
     return tuple(reasons)

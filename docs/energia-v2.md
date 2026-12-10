@@ -38,6 +38,7 @@ lo que vas a gastar hoy, ni el balance real, ni suma la actividad de hoy.
 Campo nuevo y opcional `scenario` dentro de cada `energy`. Nada de lo que ya existe
 cambia de nombre ni de significado, así que el método sigue en `energy/1` (la regla de
 `actividad.md` §6: se sube al cambiar un significado, no al añadir un campo).
+*Integrado (#449):* sale ya como `energy/2`, porque entró junto con #446 (§7.5).
 
 ```jsonc
 "scenario": {
@@ -58,7 +59,8 @@ Reglas:
 
 1. `kcal = intake − reference`, calculado con las cifras **sin redondear** y redondeado
    una sola vez a 10 kcal con el `_round10` existente (mitades a par, como ya hace el
-   balance). Ejemplo de la épica: 1823 − 2910 = −1087 → **−1090**.
+   balance). *Integrado (#449):* hay una sola implementación,
+   `energy_scenario.round10`, y el balance la importa. Ejemplo de la épica: 1823 − 2910 = −1087 → **−1090**.
 2. **Signo igual que `balance_kcal`:** positivo = por encima de tu gasto habitual.
 3. `target_remaining_kcal = objetivo − ingesta`, entero exacto. Es
    `−target_difference_kcal` con el signo que lee una persona («te quedan 746»). Sin
@@ -166,6 +168,15 @@ Choques previstos, resueltos:
 - #441 está cerrada: las series del chat ya no cronometran (`actividad.md` §5). #446 no
   toca `session_length` ni `activity_sets`.
 
+*Cómo quedó (#449):* `EnergyBalance` y `ReferenceWeight` viven en `energy_balance.py`,
+así que `schemas.py` no se tocó. Las pruebas de integración van en un archivo propio,
+`tests/features/energy_v2.feature` (+ steps), además del ajuste de `mcp_activity`.
+`_plan_dicho` y `_dias_sin_apuntar` no se movieron: `energy_balance` los importa de
+`routers/targets.py` (sólo lectura, una vez por rango). Subir a `energy/2` obligó a
+cambiar una línea en `tests/unit/test_energy.py` y `tests/test_energy_read.py` (de
+#446). `_dias_medibles` ya saca los días con «no sé» (#447), así que balance y gasto
+medido coinciden también ahí (la nota de `intake_completeness.py` quedó vieja).
+
 DAG: `#444 → {#445, #446, #447, #448} → #449 → #450`. #449 puede integrar sólo #445 (con
 D3 o su limitación) y publicar; #446–#448 entran después, cada uno en su PR de
 integración.
@@ -197,13 +208,20 @@ hace 30 y otra de hace 31 días, y un día futuro (rechazo, como hoy).
 
 1. **Escenario** como en §2: campo `scenario` dentro de `energy`, signo como
    `balance_kcal`, `null` con causa ante cualquier kcal desconocida (no un suelo),
-   `energy/1` sin subir.
+   `energy/1` sin subir. *Integrado como `energy/2`* (decisión 5).
 2. **Cierre: opción B** (§3). Exhaustivo = plan con todo dicho, o sin plan ≥ 3 comidas;
    nunca una semana respondida «No». `intake_completeness` lo declara.
 3. **Gate** (§4): #449 no publica el escenario hasta que D3 esté en `main`.
+   *Cumplido:* D3 entró con #447, y `reference_limitations` sale siempre `[]`.
 4. **Fase 1 en paralelo**: un agente por track, cada uno en su worktree y su rama
    (`claude/e2-1-escenario`, `claude/e2-2-pasos`, `claude/e2-3-historico`,
    `claude/e2-4-cierre`), desde el commit de este contrato.
+
+5. **`energy/2` al integrar #446** (decidido el 2026-12-10). Repartir los pasos reales
+   entre los bloques cambia las cifras de actividad, y `ENERGY_METHOD` sube cuando cambia
+   una ecuación. Lo sube el PR de integración de #446 (dueño: #449), no el track de
+   #446. El escenario de la decisión 1 no lo sube por sí solo: si #445 se publica
+   antes, sale aún como `energy/1`.
 
 Precisión de reparto para que #448 no espere a #447: `intake_completeness.py` es
 **puro**. Recibe lo ya leído (comidas apuntadas, comidas del plan, dichas y «no sé»,

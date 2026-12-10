@@ -156,7 +156,8 @@ que la épica prohíbe, y obligaría a conciliar dos listas de sesiones del mism
 
 ## 7. Gasto activo (#431)
 
-Motor puro en `backend/app/energy.py` (`ENERGY_METHOD = "energy/1"`), lectura en
+Motor puro en `backend/app/energy.py` (`ENERGY_METHOD = "energy/2"` desde #449: los
+pasos reales se reparten entre los bloques, #446; antes `energy/1`), lectura en
 `backend/app/energy_read.py`. Todo **neto sobre reposo** y **en rango**; ninguna cifra
 de kcal viene del chat.
 
@@ -207,13 +208,28 @@ un día o 31.
 | `active_kcal`, `active_coverage` | gasto activo neto (§7) y su cobertura | sin peso a fecha |
 | `mean_expenditure_kcal`, `…_source` | el gasto medio de la propuesta (`targets.gasto_medio`, el de hoy) | sin datos ni perfil |
 | `expenditure_kcal`, `expenditure_method` | gasto total de ese día (`daily_expenditure`) | día de actividad incompleto, o sin medio comparable ni basal |
-| `balance_kcal` | comido − gasto del día. **Positivo: comiste más de lo que gastaste** | día sin terminar, comida con kcal desconocidas o con menos de 3 comidas, o gasto desconocido |
+| `balance_kcal` | comido − gasto del día. **Positivo: comiste más de lo que gastaste** | día no cerrado para el balance (abajo) o gasto desconocido |
+| `intake_completeness` | ¿lo apuntado es todo? `declared` (plan con todo dicho) · `inferred_from_meals` (sin plan, ≥ 3 comidas) · `unknown` | nunca (siempre una de las tres) |
+| `scenario` | comido hasta ahora − gasto **habitual** (`energia-v2.md` §2): «si el día acabara ahora y gastaras lo de siempre». Con el día abierto también. Ni pronóstico ni balance; no suma la actividad de hoy. Lleva `target_remaining_kcal` («te quedan») | `scenario.kcal` nulo sin entradas, con alguna kcal desconocida o sin gasto medio; `unknown_reasons` dice cuál |
+| `reference_weight` | `kg`, `basis` (`trend`/`last`) y `date` del peso del gasto habitual (#447) | sin peso |
 | `warnings` | por qué falta lo que falta | — |
 
-Las estimaciones van en rango y redondeadas a 10 kcal. El gasto medio de referencia es
+**Cierre del día para el balance (política B, #448/#449).** El número de comidas ya no
+decide solo. Un día cierra si terminó, no tiene kcal desconocidas y es exhaustivo: el
+plan con todas sus comidas dichas, o sin eso ≥ 3 comidas; nunca una semana contestada
+«No» ni un día con una comida del plan en «no sé». Es la misma puerta que el gasto
+medido (`_dias_medibles`), leída con sus mismos lectores una vez por rango. Lo que falta
+va a `warnings`: `food_day_not_finished`, `intake_has_unknown_kcal`, `no_entries`,
+`week_answered_no`, `plan_meal_unknown`, `too_few_meals` (sustituyen a
+`intake_maybe_incomplete`), más los de actividad y gasto de siempre.
+
+Las estimaciones van en rango y redondeadas a 10 kcal (`energy_scenario.round10`, una
+sola implementación). El gasto medio de referencia es
 el de hoy, también para días pasados: es una aproximación, la misma ventana de 28 días
 que usa la propuesta. Día alimentario D con día civil D (§4).
 
 El chat (regla 19 de sus instrucciones) no llama superávit a pasarse del objetivo, no
 suma el entreno al objetivo ni propone «comérselo», y cuando el balance es `null` dice
-por qué en vez de calcular uno.
+por qué en vez de calcular uno. El escenario lo dice como condición, nunca le suma la
+actividad de hoy, dice de dónde sale el gasto habitual (medido o fórmula, y con qué
+peso) y, si es nulo, por qué. Pruebas: `tests/features/energy_v2.feature`.

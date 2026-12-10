@@ -71,3 +71,40 @@ ESCENARIO = {
     "sin_objetivo": SIN_OBJETIVO,
     "sin_referencia": SIN_REFERENCIA,
 }
+
+# --- #449: integración (cierre del día por política B, §3) ------------------------
+#
+# Los argumentos de `app.intake_completeness.intake_completeness` que la
+# integración lee de la base para cada día, y lo que `energy` debe decir.
+# `tests/features/energy_v2.feature` los monta con datos de verdad.
+
+# Día cerrado, 2 comidas, plan con las dos dichas: cierra y es «declared».
+DOS_COMIDAS_DICHAS = {
+    "kwargs": {
+        "meals_logged": 2,
+        "plan_meals": 2,
+        "plan_said": 2,
+        "plan_unknown": 0,
+        "week_answered_no": False,
+        "unknown_kcal": 0,
+        "day_finished": True,
+    },
+    "espera": {"intake_completeness": "declared", "closed": True, "reasons": ()},
+}
+
+# Día cerrado, 4 comidas, una del plan «no sé»: no cierra, ninguna cantidad lo tapa.
+CUATRO_CON_HUECO = {
+    "kwargs": {
+        **DOS_COMIDAS_DICHAS["kwargs"],
+        "meals_logged": 4,
+        "plan_meals": 4,
+        "plan_said": 4,
+        "plan_unknown": 1,
+    },
+    "espera": {"intake_completeness": "unknown", "closed": False, "reasons": ("plan_meal_unknown",)},
+}
+
+CIERRE = {
+    "dos_comidas_dichas": DOS_COMIDAS_DICHAS,
+    "cuatro_con_hueco": CUATRO_CON_HUECO,
+}

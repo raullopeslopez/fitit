@@ -76,4 +76,5 @@ max-complexity = 10
 # como parámetro es lo que pytest espera, y ruff lo lee como redefinición.
 "tests/step_defs/test_mcp_consultation.py" = ["F811"]
 "tests/step_defs/test_mcp_activity.py" = ["F811"]
+"tests/step_defs/test_energy_v2.py" = ["F811"]
 "tests/step_defs/test_mcp_sets.py" = ["F811"]

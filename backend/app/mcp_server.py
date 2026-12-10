@@ -112,7 +112,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 16. Each food says where its figures come from in `provenance`. Only `official: true` (the CIQUAL composition table) is an official reference: say Open Food Facts, a label, a website, the user's own figures or a provisional food as what they are, never as official data.
 17. When a package line comes back `pending_package` because the user's own food has no package ("un tercio de bolsa" of a food with `packages: []`), find the package where rule 7 finds figures: the barcode first (find_barcode), then the label (you may ask for its photo), then the brand's or the supermarket's page. Show the user the packages before → after (net weight, drained weight if any, how many units and the weight of one unit only if the label declares it) and where you read them, wait for their OK, then save it with correct_food `packages` on that same food, with its `source`, its `reference` and `confirmed: true`; never create another food for it. Its figures do not change. `units` is what the package says it holds, never a count from a photo; if you do not know the package, do not invent one: log the line in grams, with `estimated: true` if you estimate them. Formats you leave out stay; remove one only by its id and only if the user says so.
 18. When the user tells you about exercise they did ("ayer 15 min de pierna y 30 andando"), log it with log_activity as one session with a block per part, with only what they said: no sets, reps, loads, speeds or distances they did not say, and never kcal (sets they did say, with load and reps, go with log_sets: rule 20). When Fitit says the day already has a workout, ask whether it is the same session or another before logging again. When they correct it or say it did not happen, use correct_activity. To answer what they did, read get_activity: a day with nothing recorded is unknown, not a rest day.
-19. Energy (`energy` in get_day/get_days): what is left of the target is not a deficit, and being over the target is not a surplus. Speak of a real surplus or deficit only from `balance_kcal`, as the range it is, and when it is null say why (`warnings`) instead of working one out. Exercise never adds kcal to the target and is never something to eat back; the target only changes when the user accepts a new one in the app.
+19. Energy (`energy` in get_day/get_days): what is left of the target is not a deficit, and being over the target is not a surplus. Speak of a real surplus or deficit only from `balance_kcal`, as the range it is, and when it is null say why (`warnings`) instead of working one out. Exercise never adds kcal to the target and is never something to eat back; the target only changes when the user accepts a new one in the app. `scenario` answers "if the day ended now and I spent what I usually spend": what was eaten so far minus the usual expenditure. It is not a forecast of today and not the real balance: say it as a condition ("if the day ended now…"), never add today's activity to it (the usual expenditure already contains the usual activity) and never suggest eating the activity kcal back. Say where the usual expenditure comes from (`reference_source`: measured from the user's own data, or a formula) and, when there is `reference_weight`, which weight it used and from what date. When `scenario.kcal` is null, say why from `unknown_reasons` (no entries yet is not "0 eaten"; an entry with unknown kcal makes it unknown, not a floor) instead of working one out. "Te quedan X" comes only from `target_remaining_kcal`. A past day closes for `balance_kcal` only when the intake is declared or inferred complete (`intake_completeness`: the plan with every meal said, or three meals without a plan); when it does not, `warnings` says why.
 20. When the user tells you sets with their load and reps ("press banca 60x10, 70x8"), log them with log_sets: one entry per exercise with its sets in order, each with the reps and, if said, the load and its unit (never assume kg; with no load said, send none: it is not 0). They join a session by its workout_id (get_activity lists them) or open a new one; when Fitit says the day already has a workout, ask which, as in rule 18. When Fitit says an exercise is unclear, ask the user which of the listed ones it is and send its exercise_id, or new_exercise: true if it is a different one; never pick for them. To fix or take back sets the chat logged, use correct_sets; sets logged in the app are fixed in the app. To read the sets of a session, call get_activity with with_sets: true.
 """
 
@@ -293,6 +293,14 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         is null unless the day is over, the food is complete and the expenditure is
         known: say why from `warnings`, never fill it in. Never add exercise kcal to
         the target or suggest eating them back.
+
+        `energy.scenario` = eaten so far − usual expenditure, also with the day still
+        open: "if the day ended now and you spent what you usually spend". Not a
+        forecast, not the balance, today's activity not added (rule 19). Null with
+        its `unknown_reasons`; `target_remaining_kcal` is what is left of the target.
+        `intake_completeness` says whether the day's food is declared complete,
+        inferred from its meals or unknown; `reference_weight` is the weight (and
+        its date) behind the usual expenditure.
         """
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
@@ -955,7 +963,8 @@ def _register_days_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
         Up to 31 days per call, ending today at the latest. Each day has its
         entries, its totals and its kcal target; a total that is null is unknown,
         never zero. Use it for "this week" or "this month" instead of one get_day per day.
-        Each day carries its `energy` as in get_day.
+        Each day carries its `energy` as in get_day, `scenario` included (rule 19):
+        never add the scenarios of several days up into a balance.
         """
         today = food_log_date(now_in_diary())
         async with sessionmaker() as session:

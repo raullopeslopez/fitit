@@ -79,7 +79,7 @@ def test_the_mixed_session_of_the_epic(db_sessionmaker, me):
     # pasos 320 + fuerza 40–100 + andar 50–55 + correr 130–170
     assert day.active_kcal == (540, 645)
     assert day.coverage == "complete"
-    assert day.method == "energy/1"
+    assert day.method == "energy/2"
     (s,) = day.sessions
     assert s.kcal == (220, 325)
 

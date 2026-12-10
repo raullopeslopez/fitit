@@ -40,7 +40,7 @@ def approx(estimate, low, high):
 
 
 def test_the_method_is_versioned():
-    assert ENERGY_METHOD == "energy/1"
+    assert ENERGY_METHOD == "energy/2"
 
 
 def test_walking_uses_the_acsm_equation():
