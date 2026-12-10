@@ -103,3 +103,11 @@ Feature: Energy V2 in the food day: the scenario and when a day closes (#449)
     When the chat reads yesterday's food day
     Then the balance is unknown because "week_answered_no", and the intake completeness is "unknown"
     And the app reads the same energy for yesterday
+
+  # --- What the chat is told ------------------------------------------------------
+
+  Scenario: The chat is told the scenario is a condition, not a forecast
+    When the chat connects
+    Then Fitit tells it the scenario is not a forecast nor the balance
+    And never to add today's activity to it nor to eat the activity back
+    And to say why it is unknown, and where the usual expenditure comes from

@@ -329,3 +329,46 @@ def then_app_same(chat, word):
     (read,) = resp.json()
     assert read["date"] == day
     assert read["energy"] == chat.single["energy"]
+
+
+# --- Instrucciones -------------------------------------------------------------------
+
+
+@when("the chat connects")
+def when_connects(chat):
+    chat.result = chat.rpc(
+        "initialize",
+        {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"},
+        },
+    )
+
+
+def rule_19(chat):
+    instructions = chat.result["instructions"]
+    start = instructions.index("19. Energy")
+    return instructions[start : instructions.index("\n20. ", start)]
+
+
+@then("Fitit tells it the scenario is not a forecast nor the balance")
+def then_not_forecast(chat):
+    rule = rule_19(chat)
+    assert "`scenario`" in rule
+    assert "if the day ended now" in rule
+    assert "not a forecast" in rule and "not the real balance" in rule
+
+
+@then("never to add today's activity to it nor to eat the activity back")
+def then_no_activity_rule(chat):
+    rule = rule_19(chat)
+    assert "never add today's activity" in rule
+    assert "never suggest eating the activity kcal back" in rule
+
+
+@then("to say why it is unknown, and where the usual expenditure comes from")
+def then_say_why(chat):
+    rule = rule_19(chat)
+    for field in ("`unknown_reasons`", "`reference_source`", "`reference_weight`", "`target_remaining_kcal`"):
+        assert field in rule
