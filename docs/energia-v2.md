@@ -205,6 +205,12 @@ hace 30 y otra de hace 31 días, y un día futuro (rechazo, como hoy).
    (`claude/e2-1-escenario`, `claude/e2-2-pasos`, `claude/e2-3-historico`,
    `claude/e2-4-cierre`), desde el commit de este contrato.
 
+5. **`energy/2` al integrar #446** (decidido el 2026-12-10). Repartir los pasos reales
+   entre los bloques cambia las cifras de actividad, y `ENERGY_METHOD` sube cuando cambia
+   una ecuación. Lo sube el PR de integración de #446 (dueño: #449), no el track de
+   #446. El escenario de la decisión 1 no lo sube por sí solo: si #445 se publica
+   antes, sale aún como `energy/1`.
+
 Precisión de reparto para que #448 no espere a #447: `intake_completeness.py` es
 **puro**. Recibe lo ya leído (comidas apuntadas, comidas del plan, dichas y «no sé»,
 si la semana se respondió «No», kcal desconocidas, día terminado) y no importa nada de
