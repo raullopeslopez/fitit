@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Series de fuerza desde el chat (MCP, #441).** «Press banca 60x10, 70x8, 80x6» ya no se queda
+  en una nota: `log_sets` las apunta como series de la app (ejercicio, kilos y repeticiones), a
+  una sesión que ya tenías o a una nueva, detrás de las que hubiera y sin tocarlas. Libras se
+  guardan en kilos; sin carga dicha no hay peso, y una carga sin unidad se rechaza. Si el nombre se
+  parece a varios ejercicios tuyos y no es ninguno, el chat pregunta cuál. Las series del chat no
+  estiran la duración de la sesión. `get_activity` las lista con `with_sets`, `correct_sets`
+  corrige o quita sólo las que apuntó el chat, y `report_feedback` admite las herramientas de
+  actividad.
 - **Revisar en la app lo que trajo un chat.** En Comida, la fila de un alimento provisional dice
   «· provisional» junto a la cantidad. Al tocarla, encima de la cantidad: sus cifras por 100 g, la
   fuente, «Confirmar cifras» y «Corregir alimento». Confirmar le quita la marca en todos los días.

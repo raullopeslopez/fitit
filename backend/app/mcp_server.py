@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import mcp_activity, mcp_food, mcp_plan, openfoodfacts
 from .activity import ActivityBlockIn, activity_date
+from .activity_sets import CorrectionIn, ExerciseSetsIn, SetsResult
 from .activity_read import ActivityRange, ActivityReadRefused, read_activity
 from .mcp_food import (
     BarcodeFound,
@@ -110,8 +111,9 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 15. Cooking and added fat: you interpret the technique, Fitit does the numbers. Oil said in millilitres goes as `ml` (Fitit converts it only with a documented density); a spray goes as the measure "pulsación", the user's calibration (set it with correct_measure when they say how many grams one is). Fat used for other items of the same call goes on its own item with `fat_for` (their positions) and `fat_scope`: "cooking" for the pan (Fitit logs it as an estimate, never as all absorbed), "eaten" when all of it ended on the plate. A food with `fat_in_profile: true` (search_foods) already includes its frying fat: add no oil for it, unless the user added more on top, and then only that, with `fat_scope: "extra"`; say so when you announce it. Oil for a dish for several goes with `split_servings`. When the user weighed something raw or cooked, pass `weighed`; Fitit never converts between the two, and a line that does not match comes back to fix.
 16. Each food says where its figures come from in `provenance`. Only `official: true` (the CIQUAL composition table) is an official reference: say Open Food Facts, a label, a website, the user's own figures or a provisional food as what they are, never as official data.
 17. When a package line comes back `pending_package` because the user's own food has no package ("un tercio de bolsa" of a food with `packages: []`), find the package where rule 7 finds figures: the barcode first (find_barcode), then the label (you may ask for its photo), then the brand's or the supermarket's page. Show the user the packages before → after (net weight, drained weight if any, how many units and the weight of one unit only if the label declares it) and where you read them, wait for their OK, then save it with correct_food `packages` on that same food, with its `source`, its `reference` and `confirmed: true`; never create another food for it. Its figures do not change. `units` is what the package says it holds, never a count from a photo; if you do not know the package, do not invent one: log the line in grams, with `estimated: true` if you estimate them. Formats you leave out stay; remove one only by its id and only if the user says so.
-18. When the user tells you about exercise they did ("ayer 15 min de pierna y 30 andando"), log it with log_activity as one session with a block per part, with only what they said: no sets, reps, loads, speeds or distances they did not say, and never kcal. When Fitit says the day already has a workout, ask whether it is the same session or another before logging again. When they correct it or say it did not happen, use correct_activity. To answer what they did, read get_activity: a day with nothing recorded is unknown, not a rest day.
+18. When the user tells you about exercise they did ("ayer 15 min de pierna y 30 andando"), log it with log_activity as one session with a block per part, with only what they said: no sets, reps, loads, speeds or distances they did not say, and never kcal (sets they did say, with load and reps, go with log_sets: rule 20). When Fitit says the day already has a workout, ask whether it is the same session or another before logging again. When they correct it or say it did not happen, use correct_activity. To answer what they did, read get_activity: a day with nothing recorded is unknown, not a rest day.
 19. Energy (`energy` in get_day/get_days): what is left of the target is not a deficit, and being over the target is not a surplus. Speak of a real surplus or deficit only from `balance_kcal`, as the range it is, and when it is null say why (`warnings`) instead of working one out. Exercise never adds kcal to the target and is never something to eat back; the target only changes when the user accepts a new one in the app.
+20. When the user tells you sets with their load and reps ("press banca 60x10, 70x8"), log them with log_sets: one entry per exercise with its sets in order, each with the reps and, if said, the load and its unit (never assume kg; with no load said, send none: it is not 0). They join a session by its workout_id (get_activity lists them) or open a new one; when Fitit says the day already has a workout, ask which, as in rule 18. When Fitit says an exercise is unclear, ask the user which of the listed ones it is and send its exercise_id, or new_exercise: true if it is a different one; never pick for them. To fix or take back sets the chat logged, use correct_sets; sets logged in the app are fixed in the app. To read the sets of a session, call get_activity with with_sets: true.
 """
 
 Day = Annotated[
@@ -210,6 +212,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
     caller = Caller(issuer)
     _register_tools(server, sessionmaker, caller)
     _register_activity_tools(server, sessionmaker, caller)
+    _register_sets_tools(server, sessionmaker, caller)
     _register_barcode_tools(server, sessionmaker, caller)
     _register_days_tools(server, sessionmaker, caller)
 
@@ -720,6 +723,13 @@ def _register_activity_tools(
             date | None,
             Field(description="The last civil day (YYYY-MM-DD), today at most. Omit for today."),
         ] = None,
+        with_sets: Annotated[
+            bool,
+            Field(
+                description="true to list each session's sets (exercise, reps, kg, and "
+                "source 'chat' for the ones the chat logged), with their set_id."
+            ),
+        ] = False,
     ) -> ActivityRange:
         """Read the user's activity, oldest day first: sessions with their blocks and
         sets, how long each took, and the steps the phone synced. Up to 31 days.
@@ -733,7 +743,9 @@ def _register_activity_tools(
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
             try:
-                return await read_activity(session, user_id, from_day, to_day or today, today=today)
+                return await read_activity(
+                    session, user_id, from_day, to_day or today, today=today, with_sets=with_sets
+                )
             except ActivityReadRefused as refused:
                 raise McpRefused(str(refused)) from refused
 
@@ -805,6 +817,95 @@ def _register_activity_tools(
             user_id, client_id = await caller.writer(session)
             return await mcp_activity.correct(
                 session, user_id, client_id, request_id, workout_id, blocks, retire
+            )
+
+
+def _register_sets_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
+    """Series de fuerza estructuradas (#441, `activity_sets.py`)."""
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def log_sets(
+        request_id: RequestId,
+        exercises: Annotated[
+            list[ExerciseSetsIn],
+            Field(min_length=1, max_length=15, description="One per exercise, in order."),
+        ],
+        day: Annotated[
+            date | None,
+            Field(description="The civil day (YYYY-MM-DD) of a new session. Omit with workout_id."),
+        ] = None,
+        workout_id: Annotated[
+            int | None,
+            Field(description="The session the sets join (get_activity lists them)."),
+        ] = None,
+        confirm_new_session: Annotated[
+            bool,
+            Field(
+                description="Only when Fitit said the day already has a workout and the user "
+                "says this is another session."
+            ),
+        ] = False,
+        name: Annotated[
+            str | None,
+            Field(max_length=80, description="For a new session. Omit: Fitit names it."),
+        ] = None,
+    ) -> SetsResult:
+        """Log strength sets the user did, with their exercise, load and reps:
+        «press banca 60x10, 70x8 y 80x6» is one exercise with three sets.
+
+        They become sets of the app (history, records, progress), added after the
+        ones the session has, which are never touched. Log only what was said: no
+        load said is no load (not 0), and a load goes with the unit the user said.
+        Fitit resolves each exercise against the user's own; when it is unclear it
+        lists the candidates with their ids and logs nothing: ask the user. These sets
+        do not time the session: its duration stays what its blocks or app sets say.
+        All of a call is logged or none.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_activity.log_sets_tool(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                exercises,
+                day=day,
+                workout_id=workout_id,
+                confirm_new_session=confirm_new_session,
+                name=name,
+                today=activity_date(now_in_diary()),
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def correct_sets(
+        request_id: RequestId,
+        workout_id: Annotated[int, Field(description="The session the sets are in.")],
+        corrections: Annotated[
+            list[CorrectionIn],
+            Field(
+                min_length=1,
+                max_length=30,
+                description="Per set_id (from log_sets or get_activity with_sets): the set "
+                "as it should be, or remove: true.",
+            ),
+        ],
+    ) -> SetsResult:
+        """Correct or take back sets the chat logged, when the user says they were
+        different or did not happen. Sets logged in the app are refused: those are
+        corrected in the app. The before and after are kept. Tell the user what changed.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_activity.correct_sets_tool(
+                session, user_id, client_id, request_id, workout_id, corrections
             )
 
 
