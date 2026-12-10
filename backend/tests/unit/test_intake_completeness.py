@@ -138,3 +138,20 @@ def test_el_resultado_es_inmutable():
 def test_datos_imposibles_se_rechazan(kw):
     with pytest.raises(ValueError):
         _dia(**kw)
+
+
+def test_entradas_sin_comida_no_son_un_dia_vacio():
+    # `meal_slot` nulo: hay entradas, aunque no sumen comidas. No es «no_entries»,
+    # y sin plan que lo diga tampoco cierra: faltan comidas.
+    r = intake_completeness(
+        meals_logged=0,
+        plan_meals=0,
+        plan_said=0,
+        plan_unknown=0,
+        week_answered_no=False,
+        unknown_kcal=0,
+        day_finished=True,
+        has_entries=True,
+    )
+    assert r.reasons == ("too_few_meals",)
+    assert not r.closed_for_balance

@@ -191,6 +191,7 @@ def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context, closure: _Closure)
     intake = food.intake_kcal
     closed = intake_completeness(
         meals_logged=food.meals,
+        has_entries=food.has_entries,
         plan_meals=closure.plan_meals,
         plan_said=closure.plan_said,
         plan_unknown=closure.plan_unknown,
