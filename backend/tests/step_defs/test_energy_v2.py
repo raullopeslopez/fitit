@@ -16,7 +16,8 @@ from pytest_bdd import given, scenarios, then, when
 from app.activity import activity_date
 from app.models import BodyWeight, ExternalIdentity, Plan, PlanEntry, User, WeeklyReview
 from app.nutrition import food_log_date
-from tests.sinteticos_energia import ANTES_DE_CENAR
+from app.intake_completeness import intake_completeness
+from tests.sinteticos_energia import ANTES_DE_CENAR, CIERRE
 from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixtures
     DIARY_TIMEZONE,
     ISSUER,
@@ -171,14 +172,33 @@ def plan(chat, statuses):
     chat.db(add)
 
 
+def matches(fixture, statuses):
+    """El plan montado es el del fixture, y el fixture da lo que promete."""
+    kw = CIERRE[fixture]["kwargs"]
+    assert len(statuses) == kw["plan_meals"]
+    assert sum(s is not None for s in statuses.values()) == kw["plan_said"]
+    assert sum(s == "unknown" for s in statuses.values()) == kw["plan_unknown"]
+    got = intake_completeness(**kw)
+    want = CIERRE[fixture]["espera"]
+    assert (got.completeness, got.closed_for_balance, got.reasons) == (
+        want["intake_completeness"],
+        want["closed"],
+        want["reasons"],
+    )
+
+
 @given("yesterday's plan had breakfast and lunch, both said")
 def given_plan_said(chat):
-    plan(chat, {"desayuno": "done", "comida": "swapped"})
+    statuses = {"desayuno": "done", "comida": "swapped"}
+    matches("dos_comidas_dichas", statuses)
+    plan(chat, statuses)
 
 
 @given("yesterday's plan had four meals, one answered «no sé»")
 def given_plan_unknown(chat):
-    plan(chat, {"desayuno": "done", "comida": "done", "snack": "unknown", "cena": "done"})
+    statuses = {"desayuno": "done", "comida": "done", "snack": "unknown", "cena": "done"}
+    matches("cuatro_con_hueco", statuses)
+    plan(chat, statuses)
 
 
 @given("the weekly review covering yesterday was answered «No»")
