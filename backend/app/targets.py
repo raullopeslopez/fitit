@@ -69,6 +69,15 @@ class Gasto:
     # que cuestan al día tus sesiones. `None` cuando se usó la escalera.
     steps_per_day: int | None = None
     training_kcal_per_day: int | None = None
+    # El peso que acompaña a este gasto (#447, D5): el que entra en la fórmula,
+    # o en el medido el de ahora, que es con el que se lee la referencia. Cómo
+    # salió ('trend' = tendencia de las pesadas, 'last' = la última, sola) y la
+    # fecha de la pesada más reciente en la que se apoya. `None` si no hubo
+    # peso, o si quien llamó pasó uno que no sale de tus pesadas: no se le pone
+    # una base ni una fecha que no son suyas.
+    weight_kg: float | None = None
+    weight_basis: str | None = None
+    weight_date: date | None = None
 
 
 # Con pasos, la actividad deja de adivinarse: se parte del basal sedentario y se

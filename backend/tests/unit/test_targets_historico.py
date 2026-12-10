@@ -12,7 +12,13 @@ import time_machine
 
 from app.auth import hash_password
 from app.models import BodyWeight, LogEntry, User
-from app.routers.targets import VENTANA, _dias_medibles, gasto_medio, hoy_comida
+from app.routers.targets import (
+    VENTANA,
+    _dias_medibles,
+    _peso,
+    gasto_medio,
+    hoy_comida,
+)
 
 COMIDAS = ("desayuno", "comida", "cena", "snack")
 
@@ -163,3 +169,85 @@ def test_el_dia_en_curso_corta_a_las_cuatro_de_madrid(
 def test_hoy_es_el_dia_alimentario_de_madrid(ahora, esperado):
     with time_machine.travel(ahora, tick=False):
         assert hoy_comida() == esperado
+
+
+# ── D5: el gasto dice qué peso usó, cómo y de cuándo ──
+
+
+def _gasto_con_peso(sessionmaker, user_id):
+    async def _go(session):
+        user = await session.get(User, user_id)
+        return await gasto_medio(session, user, await _peso(session, user_id))
+
+    return _run(sessionmaker, _go)
+
+
+def _pesadas(sessionmaker, user_id, *pares):
+    hoy = date.today()
+    _sembrar(
+        sessionmaker,
+        [
+            BodyWeight(user_id=user_id, measured_on=hoy - timedelta(days=atras), kg=kg)
+            for atras, kg in pares
+        ],
+    )
+
+
+def test_con_una_sola_pesada_el_gasto_dice_que_uso_la_ultima(db_sessionmaker):
+    user_id = _usuario(db_sessionmaker)
+    _pesadas(db_sessionmaker, user_id, (3, 80))
+
+    gasto = _gasto_con_peso(db_sessionmaker, user_id)
+
+    assert gasto.source == "formula"
+    assert gasto.weight_kg == 80
+    assert gasto.weight_basis == "last"
+    assert gasto.weight_date == date.today() - timedelta(days=3)
+
+
+def test_con_varias_pesadas_el_gasto_dice_que_uso_la_tendencia(db_sessionmaker):
+    user_id = _usuario(db_sessionmaker)
+    _pesadas(db_sessionmaker, user_id, (5, 81), (2, 79))
+
+    gasto = _gasto_con_peso(db_sessionmaker, user_id)
+
+    assert gasto.weight_kg == 80
+    assert gasto.weight_basis == "trend"
+    # La fecha es la de la pesada más reciente en la que se apoya.
+    assert gasto.weight_date == date.today() - timedelta(days=2)
+
+
+def test_el_gasto_medido_tambien_dice_su_peso(db_sessionmaker):
+    hoy = date.today()
+    user_id = _usuario(db_sessionmaker)
+    _media_con_null(db_sessionmaker, user_id, hoy)
+
+    gasto = _gasto_con_peso(db_sessionmaker, user_id)
+
+    assert gasto.source == "measured"
+    assert gasto.weight_kg == 80
+    assert gasto.weight_basis == "trend"
+    assert gasto.weight_date == hoy
+
+
+def test_sin_pesadas_el_gasto_no_inventa_peso(db_sessionmaker):
+    user_id = _usuario(db_sessionmaker)
+
+    gasto = _gasto_con_peso(db_sessionmaker, user_id)
+
+    assert gasto.kcal is None
+    assert (gasto.weight_kg, gasto.weight_basis, gasto.weight_date) == (None, None, None)
+
+
+def test_un_peso_que_no_es_el_de_las_pesadas_no_se_atribuye_a_ellas(db_sessionmaker):
+    """`gasto_medio` recibe el peso de quien llama. Si no es el de `_peso`, no
+    se le pone una base ni una fecha que no son suyas."""
+    user_id = _usuario(db_sessionmaker)
+    _pesadas(db_sessionmaker, user_id, (3, 80))
+
+    async def _go(session):
+        user = await session.get(User, user_id)
+        return await gasto_medio(session, user, 90)
+
+    gasto = _run(db_sessionmaker, _go)
+    assert (gasto.weight_kg, gasto.weight_basis, gasto.weight_date) == (90, None, None)

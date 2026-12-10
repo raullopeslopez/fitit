@@ -7,6 +7,7 @@ Decisión 18: la app **propone** y tú aceptas. Un número que cambia solo no se
 obedece, se desconfía. Por eso `GET /targets/proposal` no escribe nada.
 """
 
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends
@@ -148,28 +149,42 @@ async def _entreno_kcal_dia(session: AsyncSession, user_id: int, kg: float | Non
     return kcal_entreno(kg=kg, horas=segundos / 3600) / VENTANA
 
 
-async def _peso(session: AsyncSession, user_id: int) -> float | None:
+@dataclass(frozen=True)
+class PesoUsado:
+    """Tu peso, cómo salió ('trend' | 'last') y la fecha de la pesada más
+    reciente en la que se apoya."""
+
+    kg: float
+    basis: str
+    measured_on: date
+
+
+async def _peso_usado(session: AsyncSession, user_id: int) -> PesoUsado | None:
     """Tu peso: la tendencia de tus pesadas, o la última si sólo hay una.
 
     Con una sola pesada no hay tendencia — pero para una estimación vale más una
-    pesada que ninguna, y lo que la usa ya se declara estimación.
+    pesada que ninguna, y lo que la usa ya se declara estimación. Dice además
+    cuál de las dos fue y de cuándo es (#447, D5); la política no cambia.
     """
     filas = (
         await session.execute(
             select(BodyWeight.measured_on, BodyWeight.kg).where(BodyWeight.user_id == user_id)
         )
     ).all()
-    kg = tendencia([(row[0], row[1]) for row in filas]).kg
-    if kg is None:
-        kg = (
-            await session.execute(
-                select(BodyWeight.kg)
-                .where(BodyWeight.user_id == user_id)
-                .order_by(BodyWeight.measured_on.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-    return kg
+    if not filas:
+        return None
+    t = tendencia([(row[0], row[1]) for row in filas])
+    if t.kg is not None:
+        return PesoUsado(kg=t.kg, basis="trend", measured_on=t.hasta)
+    # Una pesada por día y usuario: la más reciente es una sola.
+    dia, kg = max(filas, key=lambda row: row[0])
+    return PesoUsado(kg=kg, basis="last", measured_on=dia)
+
+
+async def _peso(session: AsyncSession, user_id: int) -> float | None:
+    """Tu peso, sin más: lo que leen la propuesta, aceptar y el balance."""
+    usado = await _peso_usado(session, user_id)
+    return usado.kg if usado else None
 
 
 async def _dias_sin_apuntar(session: AsyncSession, user_id: int, desde: date) -> set[date]:
@@ -344,19 +359,29 @@ async def gasto_medio(session: AsyncSession, user: User, kg: float | None) -> Ga
 
     Es el de la propuesta, y también el que usa el balance del día (#432) como
     punto de partida: los dos tienen que decir el mismo número.
+
+    Lleva además el peso que lo acompaña, cómo salió y de cuándo es (D5).
     """
     gasto = await _medido(session, user.id)
-    if gasto is not None:
+    if gasto is None:
+        edad = hoy_civil().year - user.birth_year if user.birth_year else None
+        gasto = gasto_por_formula(
+            sex=user.sex,
+            kg=kg,
+            cm=user.height_cm,
+            age=edad,
+            dias_entreno=await _dias_entreno(session, user.id),
+            pasos_por_dia=await _pasos(session, user.id),
+            entreno_kcal_dia=await _entreno_kcal_dia(session, user.id, kg),
+        )
+    if kg is None:
         return gasto
-    edad = hoy_civil().year - user.birth_year if user.birth_year else None
-    return gasto_por_formula(
-        sex=user.sex,
-        kg=kg,
-        cm=user.height_cm,
-        age=edad,
-        dias_entreno=await _dias_entreno(session, user.id),
-        pasos_por_dia=await _pasos(session, user.id),
-        entreno_kcal_dia=await _entreno_kcal_dia(session, user.id, kg),
+    usado = await _peso_usado(session, user.id)
+    if usado is None or usado.kg != kg:
+        # Un peso que no sale de tus pesadas: se dice cuál, pero no de dónde.
+        return replace(gasto, weight_kg=kg)
+    return replace(
+        gasto, weight_kg=usado.kg, weight_basis=usado.basis, weight_date=usado.measured_on
     )
 
 
