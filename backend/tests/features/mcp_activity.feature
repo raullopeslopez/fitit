@@ -196,3 +196,49 @@ Feature: Activity told to the chat (MCP)
   Scenario: Reading activity is marked read-only
     When the chat lists the tools
     Then get_activity is marked read-only
+
+  # --- Energy balance in the food day ---------------------------------------------
+
+  Scenario: Over the target with the expenditure unknown
+    Given my kcal target is 2200
+    And yesterday I ate 2500 kcal over breakfast, lunch and dinner
+    When the chat reads yesterday's food day
+    Then the energy says 300 kcal over the target
+    And the balance is unknown, because the expenditure is unknown
+    And my kcal target is still 2200
+
+  Scenario: With profile, weight and steps, the balance is estimated
+    Given my kcal target is 2200
+    And my profile is male, 180 cm, born in 1990
+    And I weighed 80 kg yesterday
+    And the phone synced 8000 steps for yesterday
+    And yesterday I ate 2500 kcal over breakfast, lunch and dinner
+    When the chat reads yesterday's food day
+    Then the expenditure is my sedentary basal plus 320 kcal of steps, as a basal estimate
+    And the balance is what I ate minus that expenditure
+    And the energy says 300 kcal over the target
+
+  Scenario: A day still going has no balance
+    Given my profile is male, 180 cm, born in 1990
+    And I weighed 80 kg yesterday
+    And the phone synced 3000 steps for today
+    When the chat reads today's food day
+    Then the balance is unknown, because the day is not over
+
+  Scenario: A day with two meals logged has no balance
+    Given my profile is male, 180 cm, born in 1990
+    And I weighed 80 kg yesterday
+    And the phone synced 8000 steps for yesterday
+    And yesterday I ate 1500 kcal over breakfast and lunch
+    When the chat reads yesterday's food day
+    Then the balance is unknown, because the intake may be incomplete
+
+  Scenario: Several days carry the same energy as one
+    Given my profile is male, 180 cm, born in 1990
+    And I weighed 80 kg yesterday
+    And the phone synced 8000 steps for yesterday
+    And yesterday I ate 2500 kcal over breakfast, lunch and dinner
+    When the chat reads yesterday's food day
+    And the chat reads the food days from yesterday to today
+    Then yesterday's energy is the same in both
+    And the app reads the same energy for yesterday
