@@ -94,8 +94,15 @@ que la épica prohíbe, y obligaría a conciliar dos listas de sesiones del mism
   Si el día ya tiene entrenos, no escribe nada y los lista (id, nombre, series,
   bloques); el chat pregunta y repite con `workout_id` (es la misma: los bloques se
   unen a ese entreno, que no puede tener ya bloques) o con `confirm_new_session`.
-- `get_activity(day | from/to)` — lectura, rango acotado. Sesiones con bloques y
-  series, pasos del móvil (sin fila = desconocido, nunca 0) y qué falta.
+- `get_activity(from_day, to_day?)` — lectura (#430), y `GET /api/activity?from=&to=`
+  para la app: el mismo servicio, `app/activity_read.py`. Hasta 31 días, nunca el
+  futuro, más antiguo primero. Por día: sesiones (bloques, número de series y sus
+  ejercicios, minutos y `timed_by`: `blocks` si los tiene, `sets` si sólo se infiere de
+  las series, null si no se sabe), minutos del día sumando sólo lo conocido y cuántas
+  sesiones no tienen duración, pasos con `steps_status` (`synced`, `counting` hoy,
+  `missing` sin fila = desconocido) y `activity_status` (`none_recorded` no es
+  descanso). `finished: false` para hoy. Sin kcal: eso es #431. Cuatro o cinco
+  consultas por llamada, las mismas para un día que para un mes.
 - `correct_activity(workout_id, blocks | retire, request_id)` — herramienta
   **aparte**, marcada destructiva, porque reescribe lo apuntado. Sólo toca bloques
   (nunca series) y sólo de sesiones del propio usuario (una ajena contesta «no

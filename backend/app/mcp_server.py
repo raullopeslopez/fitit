@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import mcp_activity, mcp_food, mcp_plan, openfoodfacts
 from .activity import ActivityBlockIn, activity_date
+from .activity_read import ActivityRange, ActivityReadRefused, read_activity
 from .mcp_food import (
     BarcodeFound,
     CorrectedFood,
@@ -109,7 +110,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 15. Cooking and added fat: you interpret the technique, Fitit does the numbers. Oil said in millilitres goes as `ml` (Fitit converts it only with a documented density); a spray goes as the measure "pulsación", the user's calibration (set it with correct_measure when they say how many grams one is). Fat used for other items of the same call goes on its own item with `fat_for` (their positions) and `fat_scope`: "cooking" for the pan (Fitit logs it as an estimate, never as all absorbed), "eaten" when all of it ended on the plate. A food with `fat_in_profile: true` (search_foods) already includes its frying fat: add no oil for it, unless the user added more on top, and then only that, with `fat_scope: "extra"`; say so when you announce it. Oil for a dish for several goes with `split_servings`. When the user weighed something raw or cooked, pass `weighed`; Fitit never converts between the two, and a line that does not match comes back to fix.
 16. Each food says where its figures come from in `provenance`. Only `official: true` (the CIQUAL composition table) is an official reference: say Open Food Facts, a label, a website, the user's own figures or a provisional food as what they are, never as official data.
 17. When a package line comes back `pending_package` because the user's own food has no package ("un tercio de bolsa" of a food with `packages: []`), find the package where rule 7 finds figures: the barcode first (find_barcode), then the label (you may ask for its photo), then the brand's or the supermarket's page. Show the user the packages before → after (net weight, drained weight if any, how many units and the weight of one unit only if the label declares it) and where you read them, wait for their OK, then save it with correct_food `packages` on that same food, with its `source`, its `reference` and `confirmed: true`; never create another food for it. Its figures do not change. `units` is what the package says it holds, never a count from a photo; if you do not know the package, do not invent one: log the line in grams, with `estimated: true` if you estimate them. Formats you leave out stay; remove one only by its id and only if the user says so.
-18. When the user tells you about exercise they did ("ayer 15 min de pierna y 30 andando"), log it with log_activity as one session with a block per part, with only what they said: no sets, reps, loads, speeds or distances they did not say, and never kcal. When Fitit says the day already has a workout, ask whether it is the same session or another before logging again. When they correct it or say it did not happen, use correct_activity.
+18. When the user tells you about exercise they did ("ayer 15 min de pierna y 30 andando"), log it with log_activity as one session with a block per part, with only what they said: no sets, reps, loads, speeds or distances they did not say, and never kcal. When Fitit says the day already has a workout, ask whether it is the same session or another before logging again. When they correct it or say it did not happen, use correct_activity. To answer what they did, read get_activity: a day with nothing recorded is unknown, not a rest day.
 """
 
 Day = Annotated[
@@ -697,6 +698,30 @@ def _register_activity_tools(
     server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller
 ) -> None:
     """Actividad resumida (#429, docs/actividad.md §5)."""
+
+    @server.tool(annotations=READS)
+    async def get_activity(
+        from_day: Annotated[date, Field(description="The first civil day (YYYY-MM-DD).")],
+        to_day: Annotated[
+            date | None,
+            Field(description="The last civil day (YYYY-MM-DD), today at most. Omit for today."),
+        ] = None,
+    ) -> ActivityRange:
+        """Read the user's activity, oldest day first: sessions with their blocks and
+        sets, how long each took, and the steps the phone synced. Up to 31 days.
+
+        Each session's time is counted once: by its blocks when it has them
+        (`timed_by: blocks`), else inferred from its sets. A day with no sessions is
+        `none_recorded`: unknown, never a confirmed rest day. Steps null are unknown,
+        never zero; today's steps are still `counting`. There are no kcal here.
+        """
+        today = activity_date(now_in_diary())
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            try:
+                return await read_activity(session, user_id, from_day, to_day or today, today=today)
+            except ActivityReadRefused as refused:
+                raise McpRefused(str(refused)) from refused
 
     @server.tool(
         annotations=ToolAnnotations(

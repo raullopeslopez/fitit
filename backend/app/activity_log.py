@@ -100,7 +100,7 @@ class SessionOut(BaseModel):
     total_minutes: tuple[int, int] | None
 
 
-def _block_out(b: ActivityBlock) -> BlockOut:
+def block_out(b: ActivityBlock) -> BlockOut:
     speed = None if b.speed_min_kmh is None else (b.speed_min_kmh, b.speed_max_kmh)
     return BlockOut(
         id=b.id,
@@ -120,7 +120,7 @@ def _block_out(b: ActivityBlock) -> BlockOut:
 def _snapshot(blocks: list[ActivityBlock]) -> str:
     """Los bloques tal como quedan, para `activity_changes`."""
     return json.dumps(
-        [_block_out(b).model_dump(exclude={"id"}) for b in blocks], ensure_ascii=False
+        [block_out(b).model_dump(exclude={"id"}) for b in blocks], ensure_ascii=False
     )
 
 
@@ -148,7 +148,7 @@ async def _session_out(session: AsyncSession, workout: Workout, status: str) -> 
         name=workout.name,
         source=workout.source,
         status=status,
-        blocks=[_block_out(b) for b in blocks],
+        blocks=[block_out(b) for b in blocks],
         sets=sets or 0,
         total_minutes=total,
     )

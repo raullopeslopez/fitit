@@ -19,6 +19,7 @@ from app.models import (
     ActivityChange,
     Day,
     ExternalIdentity,
+    McpOperation,
     Plan,
     PlanEntry,
     User,
@@ -471,3 +472,146 @@ def then_annotations(chat):
     assert tools["log_activity"]["destructiveHint"] is False
     assert tools["correct_activity"]["destructiveHint"] is True
     assert tools["correct_activity"]["idempotentHint"] is True
+
+
+# --- Reading --------------------------------------------------------------------------
+
+
+@given("the chat logged yesterday's mixed session")
+def given_mixed(chat):
+    log(chat, [session_of(day_of("yesterday"), MIXED)])
+    assert not chat.result["isError"], chat.result
+
+
+@given(P('yesterday I logged a workout "{name:Q}" with 3 sets 20 minutes apart in the app'))
+def given_timed_workout(chat, name):
+    day = day_of("yesterday")
+    resp = chat.web.post("/api/workouts", json={"name": name, "date": day.isoformat()})
+    assert resp.status_code == 201, resp.text
+    chat.workouts = getattr(chat, "workouts", {})
+    chat.workouts[name] = resp.json()["id"]
+    for minute in (0, 20, 40):
+        moment = datetime(day.year, day.month, day.day, 10, minute, tzinfo=DIARY_TIMEZONE)
+        r = chat.web.post(
+            f"/api/workouts/{resp.json()['id']}/sets",
+            json={
+                "exercise_name": "Sentadilla",
+                "reps": 8,
+                "weight": 60,
+                "performed_at": moment.isoformat(),
+            },
+        )
+        assert r.status_code == 201, r.text
+
+
+@given(P("the phone synced {steps:d} steps for {word}"))
+def given_steps(chat, steps, word):
+    r = chat.web.put("/api/steps", json={"days": [{"date": day_of(word).isoformat(), "steps": steps}]})
+    assert r.status_code == 200, r.text
+
+
+@when(P("the chat reads {word}'s activity"))
+def when_read_day(chat, word):
+    chat.operations_before = operations(chat)
+    chat.call("get_activity", from_day=day_of(word).isoformat())
+
+
+@when(P("the chat reads the activity of the last {n:d} days"))
+def when_read_range(chat, n):
+    chat.call("get_activity", from_day=(today() - timedelta(days=n - 1)).isoformat())
+
+
+def operations(chat):
+    async def read(session):
+        return await session.scalar(select(func.count()).select_from(McpOperation))
+
+    return chat.db(read)
+
+
+def read_day(chat, word):
+    days = chat.content()["days"]
+    return next(d for d in days if d["date"] == day_of(word).isoformat())
+
+
+@then(P("yesterday has 1 session lasting {minutes:d} min, timed by its {source}"))
+def then_session_timed(chat, minutes, source):
+    (s,) = read_day(chat, "yesterday")["sessions"]
+    assert s["minutes"] == [minutes, minutes]
+    assert s["timed_by"] == source
+
+
+@then("its blocks keep their speeds: walk 5-5.5 km/h and run 6.5-8.5 km/h")
+def then_speeds(chat):
+    (s,) = read_day(chat, "yesterday")["sessions"]
+    assert [(b["kind"], b["speed_kmh"]) for b in s["blocks"]] == [
+        ("strength", None),
+        ("walk", [5.0, 5.5]),
+        ("run", [6.5, 8.5]),
+    ]
+
+
+@then("that session has 3 sets")
+def then_three_sets(chat):
+    (s,) = read_day(chat, "yesterday")["sessions"]
+    assert s["sets"] == 3
+
+
+@then(P("yesterday's activity adds up to {minutes:d} min"))
+def then_adds_up(chat, minutes):
+    day = read_day(chat, "yesterday")
+    assert day["minutes"] == [minutes, minutes]
+    assert day["sessions_without_duration"] == 0
+
+
+@then("yesterday's activity adds up to nothing known")
+def then_adds_up_nothing(chat):
+    assert read_day(chat, "yesterday")["minutes"] is None
+
+
+@then(P("{word}'s steps are {steps:d}, {status}"))
+def then_steps(chat, word, steps, status):
+    day = read_day(chat, word)
+    assert day["steps"] == steps
+    assert day["steps_status"] == {"synced": "synced", "still counting": "counting"}[status]
+
+
+@then("yesterday's steps are unknown")
+def then_steps_unknown(chat):
+    day = read_day(chat, "yesterday")
+    assert day["steps"] is None
+    assert day["steps_status"] == "missing"
+
+
+@then("yesterday has no sessions recorded, which does not mean rest")
+def then_no_sessions(chat):
+    day = read_day(chat, "yesterday")
+    assert day["sessions"] == []
+    assert day["activity_status"] == "none_recorded"
+
+
+@then("today is marked as not finished")
+def then_not_finished(chat):
+    assert read_day(chat, "today")["finished"] is False
+
+
+@then("it gets 3 days, oldest first, ending today")
+def then_three_days(chat):
+    dates = [d["date"] for d in chat.content()["days"]]
+    assert dates == [(today() - timedelta(days=n)).isoformat() for n in (2, 1, 0)]
+
+
+@then("the chat is told it can read at most 31 days at once")
+def then_range_limit(chat):
+    assert "31 days" in chat.error()
+
+
+@then("nothing was written for the chat")
+def then_nothing_written(chat):
+    assert not chat.result["isError"], chat.result
+    assert operations(chat) == chat.operations_before
+
+
+@then("get_activity is marked read-only")
+def then_get_activity_read_only(chat):
+    tools = {t["name"]: t["annotations"] for t in chat.result["tools"]}
+    assert tools["get_activity"]["readOnlyHint"] is True
