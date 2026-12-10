@@ -1,8 +1,7 @@
 # Energy Engine V2: contrato, decisiones y reparto (#444)
 
 Épica #443. Continúa `docs/actividad.md` (#427–#433), que sigue valiendo: aquí sólo
-está lo que cambia o se añade. Este documento es la **Fase 0**: nadie escribe código de
-#445–#449 hasta que lo de §7 esté aprobado.
+está lo que cambia o se añade. Este documento es la **Fase 0**, aprobada el 2026-12-10 (§7).
 
 Auditoría sobre `main` en `d198d0b` (incluye #441, ya cerrada). No se ha tocado código
 ni datos reales.
@@ -194,17 +193,22 @@ Fechas: 03:59 y 04:00 en Madrid (el día alimentario cambia; el civil, no), las 
 noches de cambio de hora, el primer y el último día de la ventana de 28, una pesada de
 hace 30 y otra de hace 31 días, y un día futuro (rechazo, como hoy).
 
-## 7. Decisiones que necesitan tu visto bueno
+## 7. Decisiones (aprobadas el 2026-12-10)
 
-1. **Forma y nombre del escenario** (§2): campo `scenario` dentro de `energy`, signo
-   como `balance_kcal`, `null` con causa ante cualquier kcal desconocida (no un suelo),
-   y `energy/1` sin subir.
-2. **Política de cierre** (§3): A, **B (recomendada)** o C.
-3. **Gate** (§4): #449 espera al arreglo de D3 antes de publicar el escenario, en vez de
-   publicarlo con la limitación.
-4. **Ejecución**: los cuatro tracks de la Fase 1 en paralelo, un agente por track en su
-   worktree, o uno detrás de otro en esta sesión. En paralelo tarda menos y cuesta más
-   tokens: cada agente arranca en frío y vuelve a leer su parte del motor.
+1. **Escenario** como en §2: campo `scenario` dentro de `energy`, signo como
+   `balance_kcal`, `null` con causa ante cualquier kcal desconocida (no un suelo),
+   `energy/1` sin subir.
+2. **Cierre: opción B** (§3). Exhaustivo = plan con todo dicho, o sin plan ≥ 3 comidas;
+   nunca una semana respondida «No». `intake_completeness` lo declara.
+3. **Gate** (§4): #449 no publica el escenario hasta que D3 esté en `main`.
+4. **Fase 1 en paralelo**: un agente por track, cada uno en su worktree y su rama
+   (`claude/e2-1-escenario`, `claude/e2-2-pasos`, `claude/e2-3-historico`,
+   `claude/e2-4-cierre`), desde el commit de este contrato.
+
+Precisión de reparto para que #448 no espere a #447: `intake_completeness.py` es
+**puro**. Recibe lo ya leído (comidas apuntadas, comidas del plan, dichas y «no sé»,
+si la semana se respondió «No», kcal desconocidas, día terminado) y no importa nada de
+`routers/targets.py`. Leerlo de la base es trabajo de #449.
 
 Fuera, como pide la épica: estimar el gasto acumulado dentro del día, pronosticar el
 gasto de hoy, objetivo adaptativo, cálculo por LLM y UX nueva (salvo que #449 vea que
