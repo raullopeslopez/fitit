@@ -109,6 +109,10 @@ que la épica prohíbe, y obligaría a conciliar dos listas de sesiones del mism
   encontrada», igual que una que no existe); deja el antes y el después en
   `activity_changes`. Retirar una sesión sin series la borra (y el día, si se queda
   vacío); con series, sólo quita sus bloques.
+- Concurrencia (#433): toda escritura de actividad toma `pg_advisory_xact_lock(usuario,
+  día)` hasta el commit. Dos llamadas distintas a la vez sobre el mismo día se ponen en
+  fila: la segunda ve la sesión de la primera y pregunta; dos retiradas, una retira y la
+  otra se entera. Probado en `tests/pg`.
 - Permisos: lectura con grant `read`, escritura con `write` (`mcp_grants`).
 - Pasos manuales: **diferidos** (#429). No hay escritura de pasos desde el chat;
   `DailySteps` sigue siendo sólo de Health Connect. Si llegan, serán un total diario

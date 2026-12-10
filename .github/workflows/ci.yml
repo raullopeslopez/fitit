@@ -71,6 +71,12 @@ jobs:
       # comparten nada. Dos llamadas eran dos arranques de los workers.
       - name: Tests (unit + specs Gherkin / pytest-bdd)
         run: uv run python -m pytest -n auto
+      # Lo que SQLite no ve: claves foráneas, CHECK, migración de ida y vuelta y
+      # dos llamadas a la vez (tests/pg). Borra el esquema: va después de todo.
+      - name: Postgres integration (tests/pg)
+        env:
+          FITIT_PG_URL: postgresql+asyncpg://fitit:fitit@localhost:5432/fitit
+        run: uv run python -m pytest tests/pg -p no:xdist
 
   frontend:
     name: frontend (tests + build)
