@@ -201,9 +201,15 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
     """Las kcal de cada día de la ventana que cuenta, y cuántos días a medias se
     quedaron fuera.
 
-    Fuera, dos clases de día: los de una semana que contestaste «No» en la
-    revisión, y los que tienen menos de tres comidas apuntadas (`dia_completo`).
-    Hoy tampoco: todavía se está comiendo.
+    Fuera, tres clases de día: los de una semana que contestaste «No» en la
+    revisión, los que tienen menos de tres comidas apuntadas (`dia_completo`) y
+    los que tienen alguna entrada con kcal desconocidas. Hoy tampoco: todavía se
+    está comiendo.
+
+    Lo de las kcal desconocidas es `NULL` no es `0` (#447, D3): `SUM` se salta
+    los nulos, así que un día con una entrada sin medir sumaba como si esa
+    entrada fuera cero y hundía el gasto medido. No se sabe cuánto se comió ese
+    día, así que no mide: cuenta como un día a medias.
 
     Un día con plan y **todas sus comidas dichas** cuenta aunque tenga menos de
     tres apuntadas: saltarse la cena es un dato, no un hueco (registro sin
@@ -221,6 +227,7 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
                 LogEntry.log_date,
                 func.sum(LogEntry.kcal),
                 func.count(func.distinct(LogEntry.meal_slot)),
+                func.count(LogEntry.id) - func.count(LogEntry.kcal),
             )
             .where(
                 LogEntry.user_id == user_id,
@@ -232,8 +239,11 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
     ).all()
     kcal = []
     a_medias = 0
-    for dia, total, comidas in filas:
-        if total is None or dia in excluidos:
+    for dia, total, comidas, desconocidas in filas:
+        if dia in excluidos:
+            continue
+        if desconocidas:
+            a_medias += 1
             continue
         planificadas, dichas, no_se = plan.get(dia, (0, 0, 0))
         # «No sé» dice la comida pero no la sabe: ese día no es entero por el plan.
