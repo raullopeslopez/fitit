@@ -17,6 +17,8 @@ from app.models import (
     Day,
     Exercise,
     LogEntry,
+    Plan,
+    PlanEntry,
     SetEntry,
     User,
     Workout,
@@ -329,3 +331,50 @@ def test_una_sesion_con_series_y_bloques_cuenta_una_vez(db_sessionmaker):
     assert _entreno(db_sessionmaker, mixta) == pytest.approx(
         _entreno(db_sessionmaker, solo_series)
     )
+
+
+# ── Un «no sé» del plan saca el día del gasto medido (2026-12-10, #443/#448) ──
+
+
+def _plan(user_id, estados_por_dia):
+    primero = min(estados_por_dia)
+    plan = Plan(user_id=user_id, week_start=primero - timedelta(days=primero.weekday()), seed=1)
+    plan.entries = [
+        PlanEntry(log_date=dia, slot=slot, status=estado)
+        for dia, estados in estados_por_dia.items()
+        for slot, estado in zip(COMIDAS, estados, strict=True)
+    ]
+    return plan
+
+
+def test_un_no_se_del_plan_saca_el_dia_aunque_tenga_cuatro_comidas(db_sessionmaker):
+    """Fixture `cuatro_con_hueco`: cuatro comidas apuntadas, pero el plan dice
+    que de una no se sabe. El balance ya no lo da por cerrado; el gasto medido
+    tampoco puede contarlo como un día entero."""
+    hoy = hoy_comida()
+    user_id = _usuario(db_sessionmaker)
+    con_no_se = hoy - timedelta(days=2)
+    todo_dicho = hoy - timedelta(days=3)
+    _sembrar(
+        db_sessionmaker,
+        _dia_entero(user_id, con_no_se)
+        + _dia_entero(user_id, todo_dicho)
+        + [
+            _plan(
+                user_id,
+                {
+                    con_no_se: ["done", "done", "unknown", "done"],
+                    todo_dicho: ["done", "done", "out", "done"],
+                },
+            )
+        ],
+    )
+
+    kcal, a_medias = _run(
+        db_sessionmaker,
+        lambda s: _dias_medibles(s, user_id, hoy - timedelta(days=VENTANA)),
+    )
+
+    # Sólo cuenta el día con el plan entero dicho; el del «no sé», a medias.
+    assert kcal == [pytest.approx(2600)]
+    assert a_medias == 1

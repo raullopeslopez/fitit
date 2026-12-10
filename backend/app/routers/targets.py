@@ -245,8 +245,14 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
 
     Un día con plan y **todas sus comidas dichas** cuenta aunque tenga menos de
     tres apuntadas: saltarse la cena es un dato, no un hueco (registro sin
-    huecos, fase 1). Es una puerta más, no una regla nueva: ningún día que hoy
-    cuenta deja de contar.
+    huecos, fase 1).
+
+    Y al revés: un día con alguna comida del plan contestada «no sé» **no**
+    cuenta, aunque tenga tres o más apuntadas. Esa comida se comió y no se sabe
+    cuánto, así que el día no está entero; cuenta como a medias. Decidido el
+    2026-12-10 (#443, #448) para que el balance (`intake_completeness`) y el
+    gasto medido digan lo mismo del mismo día. Hasta entonces el plan sólo podía
+    meter días, nunca sacarlos.
     """
     hoy = hoy_comida()
     excluidos = await _dias_sin_apuntar(session, user_id, desde)
@@ -278,9 +284,10 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
             a_medias += 1
             continue
         planificadas, dichas, no_se = plan.get(dia, (0, 0, 0))
-        # «No sé» dice la comida pero no la sabe: ese día no es entero por el plan.
+        # «No sé» dice la comida pero no la sabe: ese día no es entero, ni por
+        # el plan ni por las comidas apuntadas (2026-12-10).
         todo_dicho = planificadas > 0 and dichas == planificadas and no_se == 0
-        if not dia_completo(comidas) and not todo_dicho:
+        if no_se or (not dia_completo(comidas) and not todo_dicho):
             a_medias += 1
             continue
         kcal.append(float(total))
