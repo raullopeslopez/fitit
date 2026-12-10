@@ -72,7 +72,10 @@ contar días a medias como días de comer poco.
 **Backend:** un día cuenta para el gasto si cumple la regla de las tres comidas
 **o** tiene todas sus comidas del plan dichas — una puerta más, nunca menos días:
 en prod (12 oct) sólo 1 de 56 comidas del plan estaba dicha, y reemplazar la
-regla habría dejado el gasto sin datos. `GET /targets/review` devuelve
+regla habría dejado el gasto sin datos. **Cambiado el 2026-12-10 (#443, #448):** un día con
+alguna comida del plan contestada «no sé» ya no cuenta, aunque tenga tres o más
+apuntadas; va con los días a medias. Así el gasto medido y el balance
+(`intake_completeness`) dicen lo mismo del mismo día. `GET /targets/review` devuelve
 `plan_meals` y `plan_meals_said`.
 
 **Hallazgo al construirla:** una comida del plan sólo se podía cerrar el mismo
