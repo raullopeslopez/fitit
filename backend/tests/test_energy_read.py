@@ -145,3 +145,52 @@ def test_the_baseline_only_counts_complete_days(db_sessionmaker, me):
 
     assert base.days == 20
     assert (round(base.estimate.low), round(base.estimate.high)) == (400, 400)
+
+
+# --- Pasos del día frente a bloques (#446, docs/energia-v2.md §6) ---------------
+
+CINTA = {"kind": "run", "minutes": 27, "speed_kmh": [8, 8], "incline_pct": 1, "in_step_count": True}
+
+
+def cinta(sm, user, n_steps):
+    weigh(sm, user, YESTERDAY, 80.0)
+    if n_steps is not None:
+        steps(sm, user, YESTERDAY, n_steps)
+    session_on(sm, user, YESTERDAY, [CINTA])
+    (day,) = energy(sm, user, YESTERDAY).days
+    return day
+
+
+def test_cinta_2127_deducts_only_the_steps_recorded(db_sessionmaker, me):
+    day = cinta(db_sessionmaker, me, 2127)
+    assert day.active_kcal == (301, 301)  # antes 192–224
+    assert day.steps_kcal == 85
+    assert day.sessions[0].kcal == (216, 216)
+    assert "steps_budget_capped" in day.assumptions
+    assert day.coverage == "complete"
+
+
+def test_cinta_with_zero_steps_counts_the_run_whole(db_sessionmaker, me):
+    day = cinta(db_sessionmaker, me, 0)
+    assert day.active_kcal == (301, 301)  # antes 107–139
+    assert day.coverage == "complete"
+
+
+def test_cinta_without_steps_is_a_partial_floor_with_the_run_whole(db_sessionmaker, me):
+    day = cinta(db_sessionmaker, me, None)
+    assert day.active_kcal == (301, 301)
+    assert day.coverage == "partial" and "steps_missing" in day.gaps
+    assert "steps_unknown_not_deducted" in day.assumptions
+
+
+def test_two_sessions_share_the_steps_of_the_day(db_sessionmaker, me):
+    weigh(db_sessionmaker, me, YESTERDAY, 80.0)
+    steps(db_sessionmaker, me, YESTERDAY, 4000)
+    paseo = {"kind": "walk", "minutes": 30, "speed_kmh": [5, 5], "in_step_count": True}
+    session_on(db_sessionmaker, me, YESTERDAY, [paseo])
+    session_on(db_sessionmaker, me, YESTERDAY, [paseo])
+    (day,) = energy(db_sessionmaker, me, YESTERDAY).days
+    assert len(day.sessions) == 2
+    assert [s.kcal for s in day.sessions] == [(20, 20), (20, 20)]
+    # 160 de pasos + 20 + 20: lo descontado son los 4.000 pasos, no 6.000–7.800.
+    assert day.active_kcal == (200, 200)

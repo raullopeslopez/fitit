@@ -24,7 +24,7 @@ from .activity_read import read_activity
 from .energy import (
     ENERGY_METHOD,
     Estimate,
-    block_energy,
+    blocks_energy,
     day_active,
     sets_session_energy,
     steps_energy,
@@ -89,9 +89,13 @@ async def read_energy(
         sessions = []
         estimates = []
         without = 0
+        # Todos los bloques del día a la vez: los pasos que ya cuentan salen de
+        # un mismo presupuesto, los registrados (#446).
+        blocks = [b.model_dump() for s in day.sessions if s.timed_by == "blocks" for b in s.blocks]
+        flat = iter(blocks_energy(blocks, kg, day.steps))
         for s in day.sessions:
             if s.timed_by == "blocks":
-                parts = [block_energy(b.model_dump(), kg) for b in s.blocks]
+                parts = [next(flat) for _ in s.blocks]
                 e = None if kg is None else sum(parts[1:], parts[0])
             else:
                 e = sets_session_energy(s.minutes[0] if s.minutes else None, kg)

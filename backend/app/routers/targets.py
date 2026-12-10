@@ -7,6 +7,7 @@ Decisión 18: la app **propone** y tú aceptas. Un número que cambia solo no se
 obedece, se desconfía. Por eso `GET /targets/proposal` no escribe nada.
 """
 
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends
@@ -28,7 +29,8 @@ from ..models import (
     WeeklyReview,
     Workout,
 )
-from ..nutrition import reparto_macros
+from ..activity import ACTIVITY_TIMEZONE, activity_date
+from ..nutrition import food_log_date, reparto_macros
 from ..schemas import (
     GoalPlanOut,
     TargetAcceptIn,
@@ -64,6 +66,22 @@ VENTANA = 28
 CADA = timedelta(days=7)
 
 
+def hoy_comida() -> date:
+    """El día alimentario de hoy: Madrid, con su corte de las 04:00 (#447, D4).
+
+    No `date.today()`, que en el servidor es UTC: entre las 00:00 y las 04:00
+    de Madrid daba ya el día siguiente y la ventana de 28 días se corría uno,
+    contando como terminado un día en el que todavía se estaba cenando.
+    """
+    return food_log_date(datetime.now(ACTIVITY_TIMEZONE))
+
+
+def hoy_civil() -> date:
+    """El día civil de Madrid, sin corte: el de los pasos, los entrenos y la
+    edad, que no son del diario de comida."""
+    return activity_date(datetime.now(ACTIVITY_TIMEZONE))
+
+
 async def _user(session: AsyncSession, user_id: int) -> User:
     return (await session.execute(select(User).where(User.id == user_id))).scalar_one()
 
@@ -71,7 +89,7 @@ async def _user(session: AsyncSession, user_id: int) -> User:
 async def _dias_entreno(session: AsyncSession, user_id: int) -> float:
     """Días de entreno por semana, de los últimos 28. Lo sabe la app: no hace
     falta preguntarle a nadie por su «nivel de actividad»."""
-    desde = date.today() - timedelta(days=VENTANA)
+    desde = hoy_civil() - timedelta(days=VENTANA)
     total = (
         await session.execute(
             select(func.count(Day.id)).where(Day.user_id == user_id, Day.date >= desde)
@@ -83,13 +101,13 @@ async def _dias_entreno(session: AsyncSession, user_id: int) -> float:
 async def _pasos(session: AsyncSession, user_id: int) -> list[int]:
     """Los pasos de cada día de la ventana que el móvil subió. Hoy no: todavía
     se está andando. Un día sin fila no es un cero, así que no entra."""
-    desde = date.today() - timedelta(days=VENTANA)
+    desde = hoy_civil() - timedelta(days=VENTANA)
     filas = (
         await session.execute(
             select(DailySteps.steps).where(
                 DailySteps.user_id == user_id,
                 DailySteps.date >= desde,
-                DailySteps.date < date.today(),
+                DailySteps.date < hoy_civil(),
             )
         )
     ).all()
@@ -109,13 +127,13 @@ async def _entreno_kcal_dia(session: AsyncSession, user_id: int, kg: float | Non
     """
     if kg is None:
         return 0.0
-    desde = date.today() - timedelta(days=VENTANA)
+    desde = hoy_civil() - timedelta(days=VENTANA)
     filas = (
         await session.execute(
             select(Workout.id, Day.date, SetEntry.created_at, SetEntry.source)
             .join(Day, Workout.day_id == Day.id)
             .join(SetEntry, SetEntry.workout_id == Workout.id)
-            .where(Day.user_id == user_id, Day.date >= desde, Day.date < date.today())
+            .where(Day.user_id == user_id, Day.date >= desde, Day.date < hoy_civil())
         )
     ).all()
     sesiones: dict[int, tuple[date, list]] = {}
@@ -131,28 +149,42 @@ async def _entreno_kcal_dia(session: AsyncSession, user_id: int, kg: float | Non
     return kcal_entreno(kg=kg, horas=segundos / 3600) / VENTANA
 
 
-async def _peso(session: AsyncSession, user_id: int) -> float | None:
+@dataclass(frozen=True)
+class PesoUsado:
+    """Tu peso, cómo salió ('trend' | 'last') y la fecha de la pesada más
+    reciente en la que se apoya."""
+
+    kg: float
+    basis: str
+    measured_on: date
+
+
+async def _peso_usado(session: AsyncSession, user_id: int) -> PesoUsado | None:
     """Tu peso: la tendencia de tus pesadas, o la última si sólo hay una.
 
     Con una sola pesada no hay tendencia — pero para una estimación vale más una
-    pesada que ninguna, y lo que la usa ya se declara estimación.
+    pesada que ninguna, y lo que la usa ya se declara estimación. Dice además
+    cuál de las dos fue y de cuándo es (#447, D5); la política no cambia.
     """
     filas = (
         await session.execute(
             select(BodyWeight.measured_on, BodyWeight.kg).where(BodyWeight.user_id == user_id)
         )
     ).all()
-    kg = tendencia([(row[0], row[1]) for row in filas]).kg
-    if kg is None:
-        kg = (
-            await session.execute(
-                select(BodyWeight.kg)
-                .where(BodyWeight.user_id == user_id)
-                .order_by(BodyWeight.measured_on.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-    return kg
+    if not filas:
+        return None
+    t = tendencia([(row[0], row[1]) for row in filas])
+    if t.kg is not None:
+        return PesoUsado(kg=t.kg, basis="trend", measured_on=t.hasta)
+    # Una pesada por día y usuario: la más reciente es una sola.
+    dia, kg = max(filas, key=lambda row: row[0])
+    return PesoUsado(kg=kg, basis="last", measured_on=dia)
+
+
+async def _peso(session: AsyncSession, user_id: int) -> float | None:
+    """Tu peso, sin más: lo que leen la propuesta, aceptar y el balance."""
+    usado = await _peso_usado(session, user_id)
+    return usado.kg if usado else None
 
 
 async def _dias_sin_apuntar(session: AsyncSession, user_id: int, desde: date) -> set[date]:
@@ -201,44 +233,61 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
     """Las kcal de cada día de la ventana que cuenta, y cuántos días a medias se
     quedaron fuera.
 
-    Fuera, dos clases de día: los de una semana que contestaste «No» en la
-    revisión, y los que tienen menos de tres comidas apuntadas (`dia_completo`).
-    Hoy tampoco: todavía se está comiendo.
+    Fuera, tres clases de día: los de una semana que contestaste «No» en la
+    revisión, los que tienen menos de tres comidas apuntadas (`dia_completo`) y
+    los que tienen alguna entrada con kcal desconocidas. Hoy tampoco: todavía se
+    está comiendo.
+
+    Lo de las kcal desconocidas es `NULL` no es `0` (#447, D3): `SUM` se salta
+    los nulos, así que un día con una entrada sin medir sumaba como si esa
+    entrada fuera cero y hundía el gasto medido. No se sabe cuánto se comió ese
+    día, así que no mide: cuenta como un día a medias.
 
     Un día con plan y **todas sus comidas dichas** cuenta aunque tenga menos de
     tres apuntadas: saltarse la cena es un dato, no un hueco (registro sin
-    huecos, fase 1). Es una puerta más, no una regla nueva: ningún día que hoy
-    cuenta deja de contar.
+    huecos, fase 1).
+
+    Y al revés: un día con alguna comida del plan contestada «no sé» **no**
+    cuenta, aunque tenga tres o más apuntadas. Esa comida se comió y no se sabe
+    cuánto, así que el día no está entero; cuenta como a medias. Decidido el
+    2026-12-10 (#443, #448) para que el balance (`intake_completeness`) y el
+    gasto medido digan lo mismo del mismo día. Hasta entonces el plan sólo podía
+    meter días, nunca sacarlos.
     """
+    hoy = hoy_comida()
     excluidos = await _dias_sin_apuntar(session, user_id, desde)
-    plan = await _plan_dicho(session, user_id, desde, date.today())
+    plan = await _plan_dicho(session, user_id, desde, hoy)
     filas = (
         await session.execute(
-            # `date.today()` es la fecha del servidor, no el día alimentario con
-            # su corte de las 04:00 — para excluir el día en curso basta, salvo
-            # un par de horas de madrugada.
+            # El día alimentario en curso (Madrid, corte a las 04:00) no entra:
+            # todavía se está comiendo.
             select(
                 LogEntry.log_date,
                 func.sum(LogEntry.kcal),
                 func.count(func.distinct(LogEntry.meal_slot)),
+                func.count(LogEntry.id) - func.count(LogEntry.kcal),
             )
             .where(
                 LogEntry.user_id == user_id,
                 LogEntry.log_date >= desde,
-                LogEntry.log_date < date.today(),
+                LogEntry.log_date < hoy,
             )
             .group_by(LogEntry.log_date)
         )
     ).all()
     kcal = []
     a_medias = 0
-    for dia, total, comidas in filas:
-        if total is None or dia in excluidos:
+    for dia, total, comidas, desconocidas in filas:
+        if dia in excluidos:
+            continue
+        if desconocidas:
+            a_medias += 1
             continue
         planificadas, dichas, no_se = plan.get(dia, (0, 0, 0))
-        # «No sé» dice la comida pero no la sabe: ese día no es entero por el plan.
+        # «No sé» dice la comida pero no la sabe: ese día no es entero, ni por
+        # el plan ni por las comidas apuntadas (2026-12-10).
         todo_dicho = planificadas > 0 and dichas == planificadas and no_se == 0
-        if not dia_completo(comidas) and not todo_dicho:
+        if no_se or (not dia_completo(comidas) and not todo_dicho):
             a_medias += 1
             continue
         kcal.append(float(total))
@@ -247,7 +296,7 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
 
 async def _medido(session: AsyncSession, user_id: int):
     """El gasto medido en tus datos, o `None` si todavía no hay con qué."""
-    desde = date.today() - timedelta(days=VENTANA)
+    desde = hoy_comida() - timedelta(days=VENTANA)
     por_dia, _ = await _dias_medibles(session, user_id, desde)
     if not por_dia:
         return None
@@ -317,19 +366,29 @@ async def gasto_medio(session: AsyncSession, user: User, kg: float | None) -> Ga
 
     Es el de la propuesta, y también el que usa el balance del día (#432) como
     punto de partida: los dos tienen que decir el mismo número.
+
+    Lleva además el peso que lo acompaña, cómo salió y de cuándo es (D5).
     """
     gasto = await _medido(session, user.id)
-    if gasto is not None:
+    if gasto is None:
+        edad = hoy_civil().year - user.birth_year if user.birth_year else None
+        gasto = gasto_por_formula(
+            sex=user.sex,
+            kg=kg,
+            cm=user.height_cm,
+            age=edad,
+            dias_entreno=await _dias_entreno(session, user.id),
+            pasos_por_dia=await _pasos(session, user.id),
+            entreno_kcal_dia=await _entreno_kcal_dia(session, user.id, kg),
+        )
+    if kg is None:
         return gasto
-    edad = date.today().year - user.birth_year if user.birth_year else None
-    return gasto_por_formula(
-        sex=user.sex,
-        kg=kg,
-        cm=user.height_cm,
-        age=edad,
-        dias_entreno=await _dias_entreno(session, user.id),
-        pasos_por_dia=await _pasos(session, user.id),
-        entreno_kcal_dia=await _entreno_kcal_dia(session, user.id, kg),
+    usado = await _peso_usado(session, user.id)
+    if usado is None or usado.kg != kg:
+        # Un peso que no sale de tus pesadas: se dice cuál, pero no de dónde.
+        return replace(gasto, weight_kg=kg)
+    return replace(
+        gasto, weight_kg=usado.kg, weight_basis=usado.basis, weight_date=usado.measured_on
     )
 
 
@@ -341,7 +400,7 @@ async def _proponer(session: AsyncSession, user_id: int) -> TargetProposalOut:
     kg = await _peso(session, user_id)
     gasto = await gasto_medio(session, user, kg)
 
-    hoy = date.today()
+    hoy = hoy_civil()
     el_plan = plan(
         goal=user.goal,
         rate_kg_week=user.goal_rate,
@@ -357,7 +416,7 @@ async def _proponer(session: AsyncSession, user_id: int) -> TargetProposalOut:
     meta = "maintain" if el_plan and el_plan.reached else user.goal or "maintain"
     propuesta = proponer(gasto, goal=meta, rate_kg_week=user.goal_rate)
     macros = reparto_macros(kcal=propuesta.kcal, kg=kg) or {}
-    _, a_medias = await _dias_medibles(session, user_id, date.today() - timedelta(days=VENTANA))
+    _, a_medias = await _dias_medibles(session, user_id, hoy_comida() - timedelta(days=VENTANA))
     return TargetProposalOut(
         partial_days=a_medias,
         kcal=propuesta.kcal,

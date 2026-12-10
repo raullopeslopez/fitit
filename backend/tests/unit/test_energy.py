@@ -11,6 +11,7 @@ from app.energy import (
     ENERGY_METHOD,
     Estimate,
     block_energy,
+    blocks_energy,
     daily_expenditure,
     day_active,
     sets_session_energy,
@@ -222,3 +223,150 @@ def test_nothing_to_go_on_is_unknown():
         day_complete=True, baseline_days=0,
     )
     assert out.estimate is None and out.method is None
+
+
+# --- Pasos del día frente a bloques (#446, docs/energia-v2.md D1 y D2) ---------
+#
+# Un bloque con el móvil encima resta los pasos que el móvil contó en él, y esos
+# no pueden ser más que los que el día tiene: el descuento sale de un único
+# presupuesto, los pasos registrados, compartido por todos los bloques del día.
+
+# Cinta: 27 min a 8 km/h y 1 %, 80 kg. ACSM: 0,2·133,3 + 0,9·133,3·0,01 = 27,87
+# ml/kg/min → 11,15 kcal/min → 300,96 kcal. Su cadencia supondría 4.050–4.860 pasos.
+CINTA = blk("run", 27, speed=(8.0, 8.0), incline=1, in_steps=True)
+CINTA_KCAL = 300.96
+
+
+def cinta_day(steps):
+    (block,) = blocks_energy([CINTA], KG, steps)
+    return block, day_active(steps=steps, sessions=[block], sessions_without_duration=0, kg=KG, finished=True)
+
+
+def test_cinta_2127_deducts_only_the_steps_the_phone_counted():
+    block, day = cinta_day(2127)
+    approx(block, CINTA_KCAL - 85.08, CINTA_KCAL - 85.08)  # 2.127 pasos a 0,04
+    approx(day.estimate, CINTA_KCAL, CINTA_KCAL)  # antes 192–224
+    assert "steps_budget_capped" in block.assumptions
+    assert day.coverage == "complete"
+
+
+def test_cinta_with_zero_steps_counts_whole():
+    block, day = cinta_day(0)
+    approx(block, CINTA_KCAL, CINTA_KCAL)
+    approx(day.estimate, CINTA_KCAL, CINTA_KCAL)  # antes 107–139
+    assert day.coverage == "complete"
+
+
+def test_cinta_without_steps_deducts_nothing_and_stays_partial():
+    """Sin fila de pasos no hay pasos que restar: el bloque entero es un suelo
+    honesto del día (pasos ≥ lo que el móvil contó del bloque)."""
+    block, day = cinta_day(None)
+    approx(block, CINTA_KCAL, CINTA_KCAL)
+    assert "steps_unknown_not_deducted" in block.assumptions
+    assert day.coverage == "partial" and "steps_missing" in day.gaps
+    approx(day.estimate, CINTA_KCAL, CINTA_KCAL)
+
+
+def test_plenty_of_steps_keep_the_cadence_deduction():
+    block, day = cinta_day(10000)
+    approx(block, CINTA_KCAL - 194.4, CINTA_KCAL - 162.0)  # 4.860 / 4.050 pasos
+    assert "steps_budget_capped" not in block.assumptions
+    approx(day.estimate, 400 + CINTA_KCAL - 194.4, 400 + CINTA_KCAL - 162.0)
+
+
+# Dos paseos de 30 min a 5 km/h: 100 kcal cada uno; la cadencia supondría
+# 3.000–3.900 pasos cada uno, 6.000–7.800 entre los dos. El día tuvo 4.000.
+PASEO = blk("walk", 30, speed=(5.0, 5.0), in_steps=True)
+
+
+def test_two_blocks_share_one_budget_of_steps():
+    blocks = blocks_energy([PASEO, PASEO], KG, 4000)
+    for b in blocks:
+        approx(b, 20.0, 20.0)  # 2.000 pasos cada uno (80 kcal) de 100
+    day = day_active(steps=4000, sessions=blocks, sessions_without_duration=0, kg=KG, finished=True)
+    # Antes: 160 de pasos + 0 + 0. Lo descontado no pasa de los 4.000 pasos.
+    approx(day.estimate, 200.0, 200.0)
+
+
+def test_a_block_off_the_phone_does_not_take_from_the_budget():
+    fuera = blk("run", 15, speed=(8.0, 8.0), in_steps=False)
+    off, cinta = blocks_energy([fuera, CINTA], KG, 2127)
+    approx(off, 160.0, 160.0)
+    approx(cinta, CINTA_KCAL - 85.08, CINTA_KCAL - 85.08)
+
+
+def test_unknown_overlap_only_lowers_the_floor_and_within_the_budget():
+    nulo = blk("run", 27, speed=(8.0, 8.0), incline=1)
+    (b,) = blocks_energy([nulo], KG, 2127)
+    approx(b, CINTA_KCAL - 85.08, CINTA_KCAL)
+    assert "step_overlap_unknown" in b.assumptions
+    (b0,) = blocks_energy([nulo], KG, 0)
+    approx(b0, CINTA_KCAL, CINTA_KCAL)
+
+
+def test_unknown_overlap_shares_the_budget_with_known_blocks():
+    nulo = blk("walk", 30, speed=(5.0, 5.0))
+    a, b = blocks_energy([PASEO, nulo], KG, 3900)
+    # El suelo de los dos reparte 3.900 pasos a medias: 1.950 cada uno (78 kcal).
+    assert a.low == pytest.approx(22.0, abs=0.5) and b.low == pytest.approx(22.0, abs=0.5)
+    assert b.high == pytest.approx(100.0, abs=0.5)  # sin descuento: quizá no los contó
+
+
+def test_cardio_on_the_phone_with_zero_steps_counts_whole():
+    (b,) = blocks_energy([blk("cardio", 30, intensity="moderate", in_steps=True)], KG, 0)
+    approx(b, 160.0, 232.0)  # MET 5,0–6,8
+
+
+def test_cardio_on_the_phone_deducts_no_more_than_the_steps():
+    (b,) = blocks_energy([blk("cardio", 30, intensity="moderate", in_steps=True)], KG, 1000)
+    approx(b, 120.0, 232.0)  # el suelo baja como mucho 1.000 pasos (40 kcal)
+    (b,) = blocks_energy([blk("cardio", 30, intensity="moderate", in_steps=True)], KG, 20000)
+    approx(b, 0.0, 232.0)  # con pasos de sobra, como antes: el suelo a 0
+
+
+def test_the_block_alone_still_assumes_its_cadence():
+    """Sin el día delante, `block_energy` supone que el móvil contó lo que dice
+    la cadencia: es la vista del bloque, no la del día."""
+    assert blocks_energy([CINTA], KG, None)[0] != block_energy(CINTA, KG)
+    approx(block_energy(CINTA, KG), CINTA_KCAL - 194.4, CINTA_KCAL - 162.0)
+
+
+def test_without_weight_the_blocks_are_unknown():
+    assert blocks_energy([CINTA, PASEO], None, 2000) == [None, None]
+
+
+MIXTO = [
+    PASEO,
+    CINTA,
+    blk("walk", (10, 20), speed=(4.0, 6.0)),
+    blk("run", 12, speed=(7.0, 11.0), in_steps=False),
+    blk("cardio", 20, in_steps=True),
+    blk("strength", 15),
+]
+
+
+@pytest.mark.parametrize("blocks", [[CINTA], [PASEO, PASEO], MIXTO])
+def test_more_steps_never_lower_the_day_and_ranges_stay_valid(blocks):
+    """Monotonía: un paso más nunca baja el día, y nunca sube más de lo que vale
+    ese paso (no se cuenta dos veces). Y siempre low ≤ high."""
+    previous = None
+    for steps in range(0, 20001, 250):
+        parts = blocks_energy(blocks, KG, steps)
+        for p in parts:
+            assert 0 <= p.low <= p.high
+        day = day_active(steps=steps, sessions=parts, sessions_without_duration=0, kg=KG, finished=True).estimate
+        if previous is not None:
+            assert day.low >= previous.low - 1e-9 and day.high >= previous.high - 1e-9
+            assert day.low - previous.low <= 250 * 0.0005 * KG + 1e-9
+            assert day.high - previous.high <= 250 * 0.0005 * KG + 1e-9
+        previous = day
+
+
+def test_the_day_deducts_at_most_the_steps_it_had():
+    for steps in (0, 1000, 2127, 5000):
+        parts = blocks_energy(MIXTO, KG, steps)
+        whole = blocks_energy(MIXTO, KG, 0)
+        deducted_max = sum(w.low - p.low for w, p in zip(whole, parts))
+        deducted_min = sum(w.high - p.high for w, p in zip(whole, parts))
+        assert deducted_max <= steps * 0.0005 * KG + 1e-9
+        assert deducted_min <= steps * 0.0005 * KG + 1e-9
