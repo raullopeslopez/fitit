@@ -11,12 +11,23 @@ import pytest
 import time_machine
 
 from app.auth import hash_password
-from app.models import BodyWeight, LogEntry, User
+from app.models import (
+    ActivityBlock,
+    BodyWeight,
+    Day,
+    Exercise,
+    LogEntry,
+    SetEntry,
+    User,
+    Workout,
+)
 from app.routers.targets import (
     VENTANA,
     _dias_medibles,
+    _entreno_kcal_dia,
     _peso,
     gasto_medio,
+    hoy_civil,
     hoy_comida,
 )
 
@@ -251,3 +262,70 @@ def test_un_peso_que_no_es_el_de_las_pesadas_no_se_atribuye_a_ellas(db_sessionma
 
     gasto = _run(db_sessionmaker, _go)
     assert (gasto.weight_kg, gasto.weight_basis, gasto.weight_date) == (90, None, None)
+
+
+# ── Sesiones con bloques: cada sesión cuenta una vez en el entreno de la fórmula ──
+
+
+def _sesion(sessionmaker, user_id, dia, *, series: bool, bloques: int):
+    async def _go(session):
+        ejercicio = Exercise(user_id=user_id, name="Sentadilla")
+        d = Day(user_id=user_id, date=dia)
+        session.add_all([ejercicio, d])
+        await session.flush()
+        w = Workout(day_id=d.id)
+        session.add(w)
+        await session.flush()
+        if series:
+            inicio = datetime(dia.year, dia.month, dia.day, 10, tzinfo=UTC)
+            for i in range(4):
+                session.add(
+                    SetEntry(
+                        workout_id=w.id,
+                        exercise_id=ejercicio.id,
+                        set_index=i,
+                        reps=5,
+                        weight=100,
+                        created_at=inicio + timedelta(minutes=5 * i),
+                    )
+                )
+        for i in range(bloques):
+            session.add(
+                ActivityBlock(
+                    workout_id=w.id,
+                    position=i,
+                    kind="strength",
+                    duration_min_s=1800,
+                    duration_max_s=1800,
+                    duration_exact=True,
+                )
+            )
+        await session.commit()
+
+    _run(sessionmaker, _go)
+
+
+def _entreno(sessionmaker, user_id):
+    return _run(sessionmaker, lambda s: _entreno_kcal_dia(s, user_id, 80))
+
+
+def test_una_sesion_con_series_y_bloques_cuenta_una_vez(db_sessionmaker):
+    ayer = hoy_civil() - timedelta(days=1)
+    solo_series = _usuario(db_sessionmaker)
+    _sesion(db_sessionmaker, solo_series, ayer, series=True, bloques=0)
+
+    async def _otro(session):
+        user = User(username="sintetico-2", password_hash="x")
+        session.add(user)
+        await session.commit()
+        return user.id
+
+    mixta = _run(db_sessionmaker, _otro)
+    _sesion(db_sessionmaker, mixta, ayer, series=True, bloques=2)
+
+    assert _entreno(db_sessionmaker, solo_series) > 0
+    # Los bloques no multiplican las filas de las series: la misma sesión, la
+    # misma cifra.
+    assert _entreno(db_sessionmaker, mixta) == pytest.approx(
+        _entreno(db_sessionmaker, solo_series)
+    )
