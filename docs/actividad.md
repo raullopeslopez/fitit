@@ -1,0 +1,110 @@
+# Actividad física resumida y balance energético
+
+Épica #427. Este documento es el ADR de #428: cómo se representa la actividad que
+se cuenta en resumen, y las reglas que heredan #429–#433. El contrato vive en
+`backend/app/activity.py` (`ACTIVITY_CONTRACT = "activity/1"`).
+
+## 1. El problema
+
+«Ayer hice 15 minutos de fuerza de pierna, 15 andando a 5–5,5 km/h y 15 corriendo
+alternando 6,5–8,5 km/h.» Eso es una sesión real y no cabe en lo que hay:
+
+| Lo que hay | Por qué no sirve para esto |
+|---|---|
+| `SetEntry` de fuerza | Exige repeticiones/peso: habría que inventarlos. Y las marcas y el progreso los leerían como series de verdad. |
+| `SetEntry` de cardio | Tiene duración y distancia, pero no velocidad, rango, inclinación ni «estimado». Un rango 6,5–8,5 no tiene dónde ir. |
+| `session_length` | Infiere la duración de las marcas de tiempo de las series. Una sesión contada a toro pasado no tiene marcas: su tiempo es el que se dice. |
+| `DailySteps` | Total diario del móvil. No sabe de sesiones, y puede incluir ya la cinta. |
+| `targets._entreno_kcal_dia` | 4 MET netos × horas inferidas, de media en 28 días; sesión sin duración = 45 min. Es gasto **medio**, no la estimación de un día. |
+
+`hidrato_al_entreno` se dispara con la primera serie del día y mueve el hidrato del
+plan. Pensado para entrenar ahora, no para apuntar ayer.
+
+## 2. Decisión
+
+**Un bloque es un tramo de un `Workout`, no un diario aparte.** Tabla nueva
+`activity_blocks` colgada de `workouts` (como `sets`), con:
+
+| Campo | Significado | Desconocido |
+|---|---|---|
+| `kind` | `strength` · `walk` · `run` · `cardio` | — (obligatorio) |
+| `label` | lo que dijo el usuario («pierna», «cinta») | NULL |
+| `duration_min_s`, `duration_max_s` | duración en rango; un número es `min = max` | — (obligatoria) |
+| `duration_exact` | «15 min» frente a «unos 15» | — (un rango nunca es exacto) |
+| `speed_min_kmh`, `speed_max_kmh` | rango de velocidad (sólo con movimiento) | NULL los dos |
+| `distance_km` | si se conoce | NULL |
+| `incline_pct` | pendiente de cinta | NULL |
+| `intensity` | `low` · `moderate` · `high` | NULL |
+| `in_step_count` | ¿lo contó el móvil en los pasos? | NULL = no se sabe |
+
+No hay `reps`, `weight` ni `kcal`: el contrato los rechaza (`extra="forbid"`). El gasto
+lo calcula Fitit (#431).
+
+`workouts.source` (nuevo, nulo): `'chat'` para lo que apunta el MCP. El histórico queda
+en NULL —«no consta»—, no en `'app'`.
+
+`activity_changes` (nuevo): alta, corrección y retirada con los bloques de antes y
+después en JSON, el canal y la `mcp_operation` que lo hizo. Nunca se reescribe.
+
+Alternativas descartadas: (a) series sintéticas — inventan datos y contaminan marcas;
+(b) columnas nuevas en `sets` — mezcla dos granos en una tabla que el móvil y las
+marcas leen fila a fila; (c) tabla `activity_sessions` aparte — es el diario paralelo
+que la épica prohíbe, y obligaría a conciliar dos listas de sesiones del mismo día.
+
+## 3. Conciliación: nada se cuenta dos veces
+
+1. **Dentro de una sesión, los bloques mandan.** Si un `Workout` tiene bloques, su
+   tiempo es el de los bloques y las series son el detalle (reps/cargas). Si no tiene,
+   se sigue como hasta ahora (`session_length`, duración de series de cardio).
+   Duración explícita gana a la inferida; nunca se suman.
+2. **Entre sesiones del mismo día**, una sesión del chat y otra de la app pueden ser la
+   misma. `log_activity` no deduplica por parecido: devuelve los posibles duplicados
+   (mismo día) y pide confirmación explícita para apuntar igualmente (#429).
+3. **Pasos frente a bloques que andan o corren.** `in_step_count = true`: el gasto de
+   ese bloque ya está en los pasos y sólo se añade la diferencia de intensidad (#431).
+   `false`: se suma. `NULL`: solapamiento posible, y el resultado lo dice como rango o
+   advertencia, no como precisión.
+4. **Gasto medio frente a sesión real.** El TDEE medio (fórmula o medido) ya contiene la
+   actividad habitual. Una sesión de hoy no se suma en bruto al objetivo ni al TDEE
+   medio; #431–#432 la comparan con lo habitual o la muestran aparte. **El objetivo
+   aceptado no cambia** y no hay redistribución retrospectiva de comidas.
+
+## 4. Fechas
+
+- La actividad va por **día civil de Madrid**, sin el corte de las 04:00
+  (`activity_date()`), igual que pasos (`DailySteps.date`) y peso
+  (`BodyWeight.measured_on`). Un paseo de la 01:00 es de ese día; la cena de la 01:00
+  es del anterior. Probado en medianoche y en las dos noches de cambio de hora.
+- Una sesión resumida guarda el **día**, no una hora: no se le atribuye un instante que
+  nadie dijo. Por eso el balance (#432) empareja el día alimentario D con el día civil
+  D y lo declara: lo hecho entre las 00:00 y las 04:00 cae en el día civil siguiente.
+- **Peso a fecha** (`weight_on()`): la última pesada de ese día o anterior, como mucho
+  de 30 días antes. Nunca una posterior. Sin ella, el peso es desconocido y el gasto
+  también; se devuelve la fecha de la pesada usada.
+
+## 5. Herramientas MCP (contrato de #429/#430)
+
+- `log_activity(sessions, request_id, confirm_duplicate?)` — escritura. Una llamada
+  puede traer varias sesiones (lote); `request_id` cubre la llamada entera con
+  `mcp_operations` (repetirla devuelve lo mismo; misma clave con otra petición se
+  rechaza). Escribe `source='chat'` y un `activity_changes` por sesión. **No** llama a
+  `hidrato_al_entreno`.
+- `get_activity(day | from/to)` — lectura, rango acotado. Sesiones con bloques y
+  series, pasos del móvil (sin fila = desconocido, nunca 0) y qué falta.
+- `correct_activity(workout_id, blocks | retire, request_id)` — herramienta
+  **aparte**, marcada destructiva, porque reescribe lo apuntado. Sólo toca bloques
+  (nunca series) y sólo de sesiones del propio usuario; deja el antes y el después en
+  `activity_changes`. Retirar una sesión sin series la borra; con series, sólo quita
+  sus bloques.
+- Permisos: lectura con grant `read`, escritura con `write` (`mcp_grants`).
+- Pasos manuales: fuera del MVP. Si llegan, son un total diario con origen y Health
+  Connect manda sobre ellos.
+
+## 6. Compatibilidad y migración
+
+- Migración `a7c3e91f5b20`, aditiva: una tabla de bloques, una de cambios y una
+  columna nula. Sin backfill: el histórico no gana duraciones ni orígenes.
+- REST y móvil no cambian en #428. Cuando `WorkoutOut` enseñe bloques (#430) será un
+  campo nuevo, y un `Workout` sin series ya existe hoy (sesión recién abierta).
+- `ACTIVITY_CONTRACT` sube de versión cuando cambie el significado de un campo, no al
+  añadir uno opcional.

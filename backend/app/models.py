@@ -140,12 +140,108 @@ class Workout(Base):
     day_id: Mapped[int] = mapped_column(ForeignKey("days.id", ondelete="CASCADE"), index=True)
     name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Por dónde entró: 'chat' para lo que apuntó el MCP (#427). NULL es «no
+    # consta», que es lo que vale para todo el histórico: no se le inventa
+    # un origen que nadie registró.
+    source: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     day: Mapped["Day"] = relationship(back_populates="workouts")
     sets: Mapped[list["SetEntry"]] = relationship(
         back_populates="workout",
         cascade="all, delete-orphan",
         order_by="SetEntry.set_index",
+    )
+    blocks: Mapped[list["ActivityBlock"]] = relationship(
+        back_populates="workout",
+        cascade="all, delete-orphan",
+        order_by="ActivityBlock.position",
+    )
+
+
+class ActivityBlock(Base):
+    """Un tramo de una sesión contado en resumen: «15 min andando a 5–5,5 km/h».
+
+    Cuelga de un `Workout` como las series, y no las sustituye ni las imita: no
+    tiene repeticiones ni cargas porque nadie las dijo. Una sesión puede tener
+    bloques, series o las dos cosas; cuando tiene bloques, son ellos los que
+    dicen su tiempo y las series son el detalle (docs/actividad.md §3).
+
+    La duración es un rango en segundos (`min == max` si se dijo un número) y
+    `duration_exact` distingue «15 min» de «unos 15». Todo lo demás es nulo
+    cuando nadie lo dijo: desconocido, nunca cero. Contrato: `app/activity.py`.
+    """
+
+    __tablename__ = "activity_blocks"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('strength', 'walk', 'run', 'cardio')", name="ck_activity_blocks_kind"
+        ),
+        CheckConstraint(
+            "duration_min_s > 0 AND duration_max_s >= duration_min_s",
+            name="ck_activity_blocks_duration",
+        ),
+        CheckConstraint(
+            "(speed_min_kmh IS NULL) = (speed_max_kmh IS NULL)",
+            name="ck_activity_blocks_speed_pair",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    workout_id: Mapped[int] = mapped_column(
+        ForeignKey("workouts.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(16))
+    label: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    duration_min_s: Mapped[int] = mapped_column(Integer)
+    duration_max_s: Mapped[int] = mapped_column(Integer)
+    duration_exact: Mapped[bool] = mapped_column(Boolean)
+    speed_min_kmh: Mapped[float | None] = mapped_column(Float, nullable=True)
+    speed_max_kmh: Mapped[float | None] = mapped_column(Float, nullable=True)
+    distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
+    incline_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    intensity: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # ¿Contó el móvil los pasos de este tramo? NULL: no se sabe (#431 lo trata
+    # como solapamiento posible, no como «no»).
+    in_step_count: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+    )
+
+    workout: Mapped["Workout"] = relationship(back_populates="blocks")
+
+
+class ActivityChange(Base):
+    """Un cambio en una sesión de actividad: alta, corrección o retirada (#427).
+
+    Como `FoodChange`: lo escriben las puertas que tocan bloques y nada más, y
+    nunca se reescribe. `before`/`after` son los bloques en JSON tal como
+    quedaron (`before` nulo al dar de alta, `after` nulo al retirar), así que
+    una corrección se puede leer y deshacer sin haber perdido nada.
+    `workout_id` pasa a NULL si la sesión se borra: el rastro se queda.
+    """
+
+    __tablename__ = "activity_changes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    workout_id: Mapped[int | None] = mapped_column(
+        ForeignKey("workouts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    action: Mapped[str] = mapped_column(String(12))
+    channel: Mapped[str] = mapped_column(String(8))
+    mcp_operation_id: Mapped[int | None] = mapped_column(
+        ForeignKey("mcp_operations.id", ondelete="SET NULL"), nullable=True
+    )
+    before: Mapped[str | None] = mapped_column(Text, nullable=True)
+    after: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
     )
 
 
