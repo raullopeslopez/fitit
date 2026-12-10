@@ -24,6 +24,7 @@ from .activity_log import (
     log_session,
     retire_session,
 )
+from .activity_sets import CorrectionIn, ExerciseSetsIn, SetsResult, correct_sets, log_sets
 from .mcp_food import McpOperation, McpRefused, _once
 
 CHANNEL = "chat"
@@ -118,6 +119,62 @@ async def correct(
     return await _guarded(
         session, user_id, client_id, "correct_activity", request_id, payload, work, CorrectActivityResult
     )
+
+
+async def log_sets_tool(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    exercises: list[ExerciseSetsIn],
+    *,
+    day: date | None,
+    workout_id: int | None,
+    confirm_new_session: bool,
+    name: str | None,
+    today: date,
+) -> SetsResult:
+    payload = {
+        "exercises": [e.model_dump(mode="json") for e in exercises],
+        "day": None if day is None else day.isoformat(),
+        "workout_id": workout_id,
+        "confirm_new_session": confirm_new_session,
+        "name": name,
+    }
+
+    async def work(operation: McpOperation) -> SetsResult:
+        return await log_sets(
+            session,
+            user_id,
+            exercises,
+            today=today,
+            day=day,
+            workout_id=workout_id,
+            confirm_new_session=confirm_new_session,
+            name=name,
+            channel=CHANNEL,
+            mcp_operation_id=operation.id,
+        )
+
+    return await _guarded(session, user_id, client_id, "log_sets", request_id, payload, work, SetsResult)
+
+
+async def correct_sets_tool(
+    session: AsyncSession,
+    user_id: int,
+    client_id: str,
+    request_id: str,
+    workout_id: int,
+    corrections: list[CorrectionIn],
+) -> SetsResult:
+    payload = {"workout_id": workout_id, "corrections": [c.model_dump(mode="json") for c in corrections]}
+
+    async def work(operation: McpOperation) -> SetsResult:
+        return await correct_sets(
+            session, user_id, workout_id, corrections, channel=CHANNEL, mcp_operation_id=operation.id
+        )
+
+    return await _guarded(session, user_id, client_id, "correct_sets", request_id, payload, work, SetsResult)
 
 
 async def _guarded(session, user_id, client_id, tool, request_id, payload, work, result_type):

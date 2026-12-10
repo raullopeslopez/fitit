@@ -38,7 +38,7 @@ from ..schemas import (
     WeeklyReviewIn,
     WeeklyReviewOut,
 )
-from ..session_length import session_length
+from ..session_length import UNTIMED_SOURCE, session_length
 from ..targets import (
     Gasto,
     gasto_medido,
@@ -112,15 +112,18 @@ async def _entreno_kcal_dia(session: AsyncSession, user_id: int, kg: float | Non
     desde = date.today() - timedelta(days=VENTANA)
     filas = (
         await session.execute(
-            select(Workout.id, Day.date, SetEntry.created_at)
+            select(Workout.id, Day.date, SetEntry.created_at, SetEntry.source)
             .join(Day, Workout.day_id == Day.id)
             .join(SetEntry, SetEntry.workout_id == Workout.id)
             .where(Day.user_id == user_id, Day.date >= desde, Day.date < date.today())
         )
     ).all()
     sesiones: dict[int, tuple[date, list]] = {}
-    for workout_id, dia, momento in filas:
-        sesiones.setdefault(workout_id, (dia, []))[1].append(momento)
+    for workout_id, dia, momento, origen in filas:
+        momentos = sesiones.setdefault(workout_id, (dia, []))[1]
+        # Una serie del chat no cronometra (#441): la sesión cuenta, su hora no.
+        if origen != UNTIMED_SOURCE:
+            momentos.append(momento)
     segundos = sum(
         session_length(momentos, dia) or SESION_SIN_DURACION_S
         for dia, momentos in sesiones.values()

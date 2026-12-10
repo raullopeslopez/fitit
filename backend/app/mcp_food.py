@@ -138,6 +138,11 @@ ToolName = Literal[
     "save_plan",
     "plan_dish",
     "get_shopping_list",
+    "get_activity",
+    "log_activity",
+    "correct_activity",
+    "log_sets",
+    "correct_sets",
 ]
 SEARCH_RESULTS = 10
 # Lo evaluado (rechazado, duplicado, hecho) se borra a los 90 días de cerrarse.

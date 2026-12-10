@@ -44,7 +44,7 @@ misma función que la ruta REST, como ya hace `food_day.py` con `get_daily_calor
 |---|---|---|
 | Comida | `get_day(fecha)`, `get_days(desde, hasta)` (hasta 31 días), `search_foods(texto, marca)`, `preview_food(items)` (§8) | `log_food(items)` (nombre o `food_id` + cantidad; Fitit empareja con tus costumbres y devuelve lo apuntado y lo que no supo resolver), `edit_entry`, `undo_entries(ids)`, `create_food`, `correct_food`, `correct_measure` (§8) |
 | Entreno | `get_training(fecha)` (qué toca y la última vez), `get_exercise_history(ejercicio)` | `log_sets(...)`, `undo_sets(ids)` |
-| Actividad | `get_activity(desde, hasta)` (hasta 31 días) | `log_activity`, `correct_activity`: sesiones contadas en resumen, en bloques y sin series (`docs/actividad.md`). `get_day`/`get_days` traen además `energy`: gasto y balance del día (§8 de ese doc) |
+| Actividad | `get_activity(desde, hasta)` (hasta 31 días) | `log_activity`, `correct_activity`: sesiones contadas en resumen, en bloques y sin series; `log_sets`, `correct_sets`: series con ejercicio, carga y repeticiones (`docs/actividad.md` §5). `get_day`/`get_days` traen además `energy`: gasto y balance del día (§8 de ese doc) |
 | Cuerpo | `get_trends(desde, hasta)` (kcal y proteína frente al objetivo, peso, pasos, entrenos) | `log_weight`, `log_steps` |
 | Planificar | `get_profile()`, `preview_plan(...)`, `get_shopping_list(semana)` (§9) | `save_notes(...)`, `save_plan(...)`: se acepta en el chat, no en la app (§9) |
 | Contexto | `get_profile()`: objetivos y reglas | — |

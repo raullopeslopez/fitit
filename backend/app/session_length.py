@@ -30,6 +30,20 @@ GAP = timedelta(minutes=90)
 BACKFILL_WINDOW = timedelta(hours=12)
 
 
+# Por dónde entra una serie que no cronometra: la del chat se cuenta a toro
+# pasado y su `created_at` es la hora de la conversación, no la del gimnasio.
+UNTIMED_SOURCE = "chat"
+
+
+def timing_moments(sets: Iterable) -> list[datetime]:
+    """Los momentos que miden una sesión: los de sus series, menos las del chat.
+
+    Sumar las del chat estiraría la sesión hasta la hora en que se contó (#441).
+    Sin ninguna serie que mida, la sesión queda sin duración: desconocida, no 0.
+    """
+    return [s.created_at for s in sets if getattr(s, "source", None) != UNTIMED_SOURCE]
+
+
 def _aware(moment: datetime) -> datetime:
     """SQLite hands back naive datetimes; every moment stored here is UTC."""
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)

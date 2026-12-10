@@ -283,6 +283,11 @@ class SetEntry(Base):
     # client that sends none — and NULLs never collide under the unique index,
     # so two such sets stay two sets. Spec: tests/features/log_set.feature
     client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Por dónde entró: 'chat' para lo que apuntó el MCP (#441). NULL es «no
+    # consta» —la app y todo el histórico—. Una serie del chat no tiene un
+    # momento que medir (se cuenta a toro pasado), así que no cronometra la
+    # sesión (`timing_moments`), y es lo único que `correct_sets` puede tocar.
+    source: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     __table_args__ = (
         Index("uq_sets_workout_client_id", "workout_id", "client_id", unique=True),

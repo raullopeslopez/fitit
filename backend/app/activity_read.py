@@ -25,8 +25,9 @@ from sqlalchemy.orm import selectinload
 
 from .activity import ACTIVITY_CONTRACT
 from .activity_log import BlockOut, block_out
+from .activity_sets import SetOut, set_out
 from .models import DailySteps, Day, SetEntry, Workout
-from .session_length import session_length
+from .session_length import session_length, timing_moments
 
 MAX_DAYS = 31
 
@@ -47,6 +48,8 @@ class SessionRead(BaseModel):
     sets: int
     # Ejercicios de sus series, sin repetir, en orden: el detalle en una línea.
     exercises: list[str]
+    # Las series una a una, sólo si se piden (`with_sets`); si no, null.
+    set_list: list[SetOut] | None = None
 
 
 class DayActivity(BaseModel):
@@ -80,7 +83,7 @@ def check_range(start: date, end: date, today: date) -> None:
         raise ActivityReadRefused(f"can read at most {MAX_DAYS} days at once")
 
 
-def _session(workout: Workout, day: date) -> SessionRead:
+def _session(workout: Workout, day: date, with_sets: bool = False) -> SessionRead:
     blocks = list(workout.blocks)
     if blocks:
         minutes = (
@@ -89,7 +92,7 @@ def _session(workout: Workout, day: date) -> SessionRead:
         )
         timed_by = "blocks"
     else:
-        seconds = session_length((s.created_at for s in workout.sets), day)
+        seconds = session_length(timing_moments(workout.sets), day)
         minutes = None if seconds is None else (round(seconds / 60),) * 2
         timed_by = None if seconds is None else "sets"
     exercises = list(dict.fromkeys(s.exercise.name for s in workout.sets))
@@ -102,11 +105,18 @@ def _session(workout: Workout, day: date) -> SessionRead:
         blocks=[block_out(b) for b in blocks],
         sets=len(workout.sets),
         exercises=exercises,
+        set_list=[set_out(s, s.exercise) for s in workout.sets] if with_sets else None,
     )
 
 
 async def read_activity(
-    session: AsyncSession, user_id: int, start: date, end: date, *, today: date
+    session: AsyncSession,
+    user_id: int,
+    start: date,
+    end: date,
+    *,
+    today: date,
+    with_sets: bool = False,
 ) -> ActivityRange:
     check_range(start, end, today)
     days = (
@@ -135,7 +145,7 @@ async def read_activity(
     for n in range((end - start).days + 1):
         day = start + timedelta(days=n)
         workouts = sorted(by_day[day].workouts, key=lambda w: w.id) if day in by_day else []
-        sessions = [_session(w, day) for w in workouts]
+        sessions = [_session(w, day, with_sets) for w in workouts]
         known = [s.minutes for s in sessions if s.minutes is not None]
         finished = day < today
         count = steps.get(day)

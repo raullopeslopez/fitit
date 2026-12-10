@@ -109,6 +109,31 @@ que la épica prohíbe, y obligaría a conciliar dos listas de sesiones del mism
   encontrada», igual que una que no existe); deja el antes y el después en
   `activity_changes`. Retirar una sesión sin series la borra (y el día, si se queda
   vacío); con series, sólo quita sus bloques.
+- `log_sets(exercises, day | workout_id, confirm_new_session?, name?, request_id)` —
+  escritura (#441, `app/activity_sets.py`). Series **de verdad**, en `sets`: cuentan
+  en historial, marcas y progreso como las del móvil. Por ejercicio, sus series en
+  orden con `reps`, y `load` + `unit` (`kg` o `lb`, que se guarda en kilos) sólo si se
+  dijo: sin carga, `weight` NULL; carga sin unidad, rechazo. Se añaden **detrás** de
+  las que tenga la sesión (`set_index` siguiente) sin tocarlas; con `day` y sin
+  `workout_id` abre una sesión nueva (`source='chat'`), con la misma pregunta que
+  `log_activity` si el día ya tiene entrenos. Ejercicios contra los tuyos
+  (`find_exercise`): igual → ése; ninguno igual y alguno parecido (contiene sus
+  palabras o casi se escribe igual) → no escribe nada y lista `exercise_id` y nombre
+  para preguntar; nada parecido, o `new_exercise: true` → se crea de fuerza. Uno de
+  cardio se rechaza (va como bloque). Todo o nada, `request_id`, `activity_changes`
+  (`add_sets`). Cada serie lleva `sets.source = 'chat'`.
+- **Las series del chat no cronometran.** Su `created_at` es la hora de la
+  conversación, no la del gimnasio: `session_length.timing_moments` las deja fuera en
+  los tres sitios que miden una sesión (`get_activity`/energía, `WorkoutOut` de la app
+  y el gasto de `targets`). Con bloques mandan ellos (§3); si la medían sus series de
+  la app, la siguen midiendo esas; una sesión sólo con series del chat no tiene
+  duración (desconocida) hasta que se le une un bloque con `log_activity(workout_id)`.
+- `correct_sets(workout_id, corrections, request_id)` — destructiva. Por `set_id`, la
+  serie como debe quedar o `remove: true`, **sólo** de las que apuntó el chat: una de la
+  app se rechaza («se corrige en la app»). Antes y después en `activity_changes`
+  (`correct_sets`). Una sesión del chat que se queda sin series ni bloques se va.
+- `get_activity(..., with_sets: true)` añade `set_list` a cada sesión: `set_id`,
+  ejercicio, `set_index`, reps, `weight_kg`, RPE, nota y `source`. Sin pedirlo, null.
 - Concurrencia (#433): toda escritura de actividad toma `pg_advisory_xact_lock(usuario,
   día)` hasta el commit. Dos llamadas distintas a la vez sobre el mismo día se ponen en
   fila: la segunda ve la sesión de la primera y pregunta; dos retiradas, una retira y la

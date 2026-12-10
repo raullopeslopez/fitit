@@ -28,13 +28,14 @@ from app.activity import activity_date
 from app.auth import hash_password
 from app.energy_read import read_energy
 from app.mcp_food import McpRefused
-from app.models import ActivityBlock, ActivityChange, Day, User, Workout
+from app.activity_sets import ExerciseSetsIn
+from app.models import ActivityBlock, ActivityChange, Day, SetEntry, User, Workout
 
 PG = os.environ.get("FITIT_PG_URL")
 pytestmark = pytest.mark.skipif(not PG, reason="needs FITIT_PG_URL (a throwaway Postgres)")
 
 BACKEND = Path(__file__).resolve().parents[2]
-HEAD = "a7c3e91f5b20"
+HEAD = "b3e8f1a2c947"
 BEFORE = "e5b9d3a7c418"
 TODAY = date(2026, 12, 10)
 
@@ -105,6 +106,8 @@ def test_the_migration_goes_down_and_up_again():
     tables = {r[0] for r in sql("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
     assert not {"activity_blocks", "activity_changes"} & tables
     columns = {r[0] for r in sql("SELECT column_name FROM information_schema.columns WHERE table_name = 'workouts'")}
+    assert "source" not in columns
+    columns = {r[0] for r in sql("SELECT column_name FROM information_schema.columns WHERE table_name = 'sets'")}
     assert "source" not in columns
     alembic("upgrade", "head")
     assert sql("SELECT version_num FROM alembic_version") == [(HEAD,)]
@@ -216,6 +219,40 @@ def test_two_different_sessions_at_once_on_an_empty_day_do_not_both_skip_the_que
     assert sum(isinstance(r, McpRefused) for r in results) == 1
     refused = next(r for r in results if isinstance(r, McpRefused))
     assert "already has" in str(refused)
+
+
+def test_two_calls_adding_sets_to_one_workout_at_once_keep_their_order():
+    """Las dos leen el último `set_index` del entreno: sin el bloqueo del día,
+    las dos escribirían el mismo y el orden de las series quedaría al azar (#441)."""
+    user = new_user("sets-race")
+    day = TODAY - timedelta(days=1)
+    squat = [ExerciseSetsIn(exercise="Sentadilla", sets=[{"reps": 5, "load": 100, "unit": "kg"}] * 2)]
+
+    async def go(sm):
+        async with sm() as session:
+            first = await mcp_activity.log_sets_tool(
+                session, user, "c", "open", squat, day=day, workout_id=None,
+                confirm_new_session=False, name=None, today=TODAY,
+            )
+
+        async def call(rid):
+            async with sm() as session:
+                return await mcp_activity.log_sets_tool(
+                    session, user, "c", rid, squat, day=None, workout_id=first.workout_id,
+                    confirm_new_session=False, name=None, today=TODAY,
+                )
+
+        await asyncio.gather(call("a"), call("b"), call("b"))
+        async with sm() as session:
+            return list(
+                await session.scalars(
+                    select(SetEntry.set_index)
+                    .where(SetEntry.workout_id == first.workout_id)
+                    .order_by(SetEntry.set_index)
+                )
+            )
+
+    assert run(go) == list(range(6))
 
 
 # --- Lectura -----------------------------------------------------------------------
