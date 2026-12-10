@@ -31,7 +31,7 @@ from .targets import KCAL_PASO_KG, SEDENTARIO
 
 # Sube cuando cambie una constante o una ecuación: una cifra de energía que no
 # dice con qué método salió no se puede comparar con la de otro día.
-ENERGY_METHOD = "energy/1"
+ENERGY_METHOD = "energy/2"
 
 KCAL_PER_LITRE_O2 = 5.0
 

@@ -10,8 +10,13 @@ mismo y no se mezclan (docs/actividad.md §8):
   gasto medio movido por la actividad del día frente a la habitual, o basal ×
   1,2 + actividad. Nunca gasto medio + todo el entreno.
 - `balance_kcal` = comido − gasto del día. **Positivo: comiste más de lo que
-  gastaste**; negativo: menos. Sólo con el día terminado, la comida completa y
-  el gasto conocido; si no, `null` y `warnings` dice por qué.
+  gastaste**; negativo: menos. Sólo con el día cerrado para el balance
+  (`intake_completeness`, política B) y el gasto conocido; si no, `null` y
+  `warnings` dice por qué.
+- `scenario` (#445, #449) = comido hasta ahora − gasto **habitual**: «si el día
+  acabara ahora y gastaras lo de costumbre». No es un pronóstico ni el balance,
+  y no suma la actividad de hoy. Sale abierto o cerrado el día
+  (`docs/energia-v2.md` §2).
 
 Las estimaciones van en rango y redondeadas a 10 kcal: más precisión sería
 inventada. El día alimentario D (corte 04:00) se empareja con el día civil D de
@@ -28,18 +33,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .energy import ENERGY_METHOD, Estimate, daily_expenditure
 from .energy_read import DayEnergy, active_baseline, read_energy
+from .energy_scenario import Scenario, round10, scenario
+from .intake_completeness import Completeness, intake_completeness
 from .models import User
-from .targets import dia_completo, mifflin
-
-
-def _round10(value: float) -> int:
-    return int(round(value / 10.0)) * 10
+from .targets import Gasto, mifflin
 
 
 def _range10(estimate: Estimate | None) -> tuple[int, int] | None:
     if estimate is None:
         return None
-    return _round10(estimate.low), _round10(estimate.high)
+    return round10(estimate.low), round10(estimate.high)
+
+
+# Por qué el día no cierra para el balance (`IntakeCompleteness.reasons`), como
+# código de `warnings`. Se queda el nombre de antes donde significa lo mismo.
+_CLOSE_WARNING = {"day_open": "food_day_not_finished"}
+
+
+class ReferenceWeight(BaseModel):
+    """El peso con el que se leyó el gasto habitual (#447, D5)."""
+
+    kg: float
+    # 'trend' (tendencia de las pesadas) · 'last' (la única) · None si no sale de tus pesadas.
+    basis: str | None
+    # La pesada más reciente en la que se apoya.
+    date: date | None
 
 
 class EnergyBalance(BaseModel):
@@ -63,6 +81,13 @@ class EnergyBalance(BaseModel):
     balance_kcal: tuple[int, int] | None
     balance_sign: str = "intake_minus_expenditure"
     warnings: list[str]
+    # ¿Lo apuntado es todo lo que comiste? declared (plan todo dicho) ·
+    # inferred_from_meals (sin plan, ≥ 3 comidas) · unknown. Política B.
+    intake_completeness: Completeness | None = None
+    # Comido hasta ahora − gasto habitual. No es el balance ni un pronóstico.
+    scenario: Scenario | None = None
+    # El peso del gasto habitual, cómo salió y de cuándo.
+    reference_weight: ReferenceWeight | None = None
 
 
 @dataclass(frozen=True)
@@ -75,15 +100,33 @@ class FoodDay:
     meals: int
     target_kcal: float | None
     finished: bool
+    has_entries: bool = True
+
+
+@dataclass(frozen=True)
+class _Closure:
+    """Lo que la política B necesita de la base para un día (`intake_completeness`)."""
+
+    plan_meals: int = 0
+    plan_said: int = 0
+    plan_unknown: int = 0
+    week_answered_no: bool = False
 
 
 @dataclass(frozen=True)
 class _Context:
     user: User
-    mean_kcal: float | None
-    mean_source: str | None
+    gasto: Gasto
     baseline: Estimate | None
     baseline_days: int
+
+    @property
+    def mean_kcal(self) -> float | None:
+        return self.gasto.kcal
+
+    @property
+    def mean_source(self) -> str | None:
+        return self.gasto.source
 
 
 async def _context(session: AsyncSession, user_id: int, today: date) -> _Context:
@@ -93,7 +136,31 @@ async def _context(session: AsyncSession, user_id: int, today: date) -> _Context
     user = await session.get(User, user_id)
     gasto = await gasto_medio(session, user, await _peso(session, user_id))
     base = await active_baseline(session, user_id, today=today)
-    return _Context(user, gasto.kcal, gasto.source, base.estimate, base.days)
+    return _Context(user, gasto, base.estimate, base.days)
+
+
+async def _closures(session: AsyncSession, user_id: int, first: date, last: date) -> dict[date, _Closure]:
+    """El plan dicho y las semanas contestadas «No» de todo el rango, en dos
+    lecturas: los mismos lectores que usa el gasto medido, para que el balance
+    y el gasto medido digan lo mismo del mismo día."""
+    from .routers.targets import _dias_sin_apuntar, _plan_dicho
+
+    plan = await _plan_dicho(session, user_id, first, last)
+    # `_dias_sin_apuntar` mira revisiones posteriores a `desde`: con `first`
+    # entran todas las que cubren algún día del rango.
+    week_no = await _dias_sin_apuntar(session, user_id, first)
+    days = set(plan) | {d for d in week_no if first <= d <= last}
+    return {
+        d: _Closure(*plan.get(d, (0, 0, 0)), week_answered_no=d in week_no) for d in days
+    }
+
+
+def _reference_weight(gasto: Gasto) -> ReferenceWeight | None:
+    if gasto.weight_kg is None:
+        return None
+    return ReferenceWeight(
+        kg=round(gasto.weight_kg, 1), basis=gasto.weight_basis, date=gasto.weight_date
+    )
 
 
 def _basal(user: User, energy: DayEnergy) -> float | None:
@@ -107,7 +174,7 @@ def _basal(user: User, energy: DayEnergy) -> float | None:
     )
 
 
-def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context) -> EnergyBalance:
+def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context, closure: _Closure) -> EnergyBalance:
     warnings = list(energy.gaps)
     active = None if energy.active_kcal is None else Estimate(*energy.active_kcal, ENERGY_METHOD)
     daily = daily_expenditure(
@@ -122,19 +189,23 @@ def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context) -> EnergyBalance:
     warnings += [r for r in daily.reasons if r not in warnings]
 
     intake = food.intake_kcal
-    if not food.finished:
-        warnings.append("food_day_not_finished")
-    if food.unknown_kcal:
-        warnings.append("intake_has_unknown_kcal")
-    if not dia_completo(food.meals):
-        warnings.append("intake_maybe_incomplete")
-    food_ok = food.finished and not food.unknown_kcal and dia_completo(food.meals) and intake is not None
+    closed = intake_completeness(
+        meals_logged=food.meals,
+        plan_meals=closure.plan_meals,
+        plan_said=closure.plan_said,
+        plan_unknown=closure.plan_unknown,
+        week_answered_no=closure.week_answered_no,
+        unknown_kcal=food.unknown_kcal,
+        day_finished=food.finished,
+    )
+    warnings += [_CLOSE_WARNING.get(r, r) for r in closed.reasons]
+    food_ok = closed.closed_for_balance and intake is not None
 
     balance = None
     if food_ok and daily.estimate is not None:
         balance = (
-            _round10(intake - daily.estimate.high),
-            _round10(intake - daily.estimate.low),
+            round10(intake - daily.estimate.high),
+            round10(intake - daily.estimate.low),
         )
     elif daily.estimate is None:
         warnings.append("expenditure_unknown")
@@ -144,7 +215,7 @@ def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context) -> EnergyBalance:
         steps=energy.steps,
         active_kcal=_range10(active),
         active_coverage=energy.coverage,
-        mean_expenditure_kcal=None if ctx.mean_kcal is None else _round10(ctx.mean_kcal),
+        mean_expenditure_kcal=None if ctx.mean_kcal is None else round10(ctx.mean_kcal),
         mean_expenditure_source=ctx.mean_source,
         expenditure_kcal=_range10(daily.estimate),
         expenditure_method=daily.method,
@@ -156,6 +227,21 @@ def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context) -> EnergyBalance:
         ),
         balance_kcal=balance,
         warnings=list(dict.fromkeys(warnings)),
+        intake_completeness=closed.completeness,
+        scenario=scenario(
+            intake_kcal=intake,
+            unknown_kcal=food.unknown_kcal,
+            has_entries=food.has_entries,
+            target_kcal=food.target_kcal,
+            # Sin redondear: el escenario redondea una sola vez.
+            reference_kcal=ctx.mean_kcal,
+            reference_source=ctx.mean_source,
+            # D3 está en main (#447): el medido ya no cuenta como cero las
+            # kcal desconocidas, así que no hay limitación que declarar (§4).
+            reference_limitations=[],
+            day_open=not food.finished,
+        ),
+        reference_weight=_reference_weight(ctx.gasto),
     )
 
 
@@ -168,8 +254,10 @@ async def balance_days(
         return {}
     first, last = foods[0].date, foods[-1].date
     ctx = await _context(session, user_id, today)
+    closures = await _closures(session, user_id, first, last)
     energy = await read_energy(session, user_id, first, last, today=today)
     by_day = {e.date: e for e in energy.days}
     return {
-        food.date: _balance(food, by_day[food.date], ctx) for food in foods
+        food.date: _balance(food, by_day[food.date], ctx, closures.get(food.date, _Closure()))
+        for food in foods
     }

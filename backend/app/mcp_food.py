@@ -718,6 +718,7 @@ async def with_energy(
             meals=len({e.meal for e in d.entries if e.meal}),
             target_kcal=d.target_kcal,
             finished=d.date < food_today,
+            has_entries=bool(d.entries),
         )
         for d in days
     ]

@@ -749,10 +749,12 @@ def then_not_over(chat):
 
 @then("the balance is unknown, because the intake may be incomplete")
 def then_intake_incomplete(chat):
+    # Sin plan, dos comidas no dicen que fuera todo (política B, #449).
     e = energy(chat)
     assert e["balance_kcal"] is None
     assert e["expenditure_kcal"] is not None
-    assert "intake_maybe_incomplete" in e["warnings"]
+    assert "too_few_meals" in e["warnings"]
+    assert e["intake_completeness"] == "unknown"
 
 
 @then("yesterday's energy is the same in both")
