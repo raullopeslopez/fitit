@@ -5,12 +5,14 @@ Usuario de prueba, 80 kg, nunca datos reales (`docs/energia-v2.md` §6).
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
+import time_machine
 
 from app.auth import hash_password
 from app.models import BodyWeight, LogEntry, User
-from app.routers.targets import VENTANA, _dias_medibles, gasto_medio
+from app.routers.targets import VENTANA, _dias_medibles, gasto_medio, hoy_comida
 
 COMIDAS = ("desayuno", "comida", "cena", "snack")
 
@@ -105,3 +107,59 @@ def test_el_gasto_medido_no_sale_sesgado_a_la_baja_por_un_null(db_sessionmaker):
     gasto = _run(db_sessionmaker, _gasto)
     assert gasto.source == "measured"
     assert gasto.kcal == pytest.approx(2600)
+
+
+# ── D4: «hoy» es el día alimentario de Madrid, no la fecha UTC del servidor ──
+
+MADRID = ZoneInfo("Europe/Madrid")
+
+
+def _dia_entero(user_id, dia, kcal=2600):
+    return [_entrada(user_id, dia, slot, kcal / 4) for slot in COMIDAS]
+
+
+@pytest.mark.parametrize(
+    ("hora", "minuto", "dias_que_cuentan"),
+    [
+        # A las 03:59 del 10 todavía es el día alimentario del 9: está sin
+        # terminar y no cuenta. La fecha UTC ya dice 10 y lo contaba.
+        (3, 59, 1),
+        # A las 04:00 el 9 ya terminó y entra.
+        (4, 0, 2),
+    ],
+)
+def test_el_dia_en_curso_corta_a_las_cuatro_de_madrid(
+    db_sessionmaker, hora, minuto, dias_que_cuentan
+):
+    user_id = _usuario(db_sessionmaker)
+    _sembrar(
+        db_sessionmaker,
+        _dia_entero(user_id, date(2026, 3, 8)) + _dia_entero(user_id, date(2026, 3, 9)),
+    )
+    ahora = datetime(2026, 3, 10, hora, minuto, tzinfo=MADRID)
+    with time_machine.travel(ahora, tick=False):
+        kcal, _ = _run(
+            db_sessionmaker,
+            lambda s: _dias_medibles(s, user_id, date(2026, 3, 10) - timedelta(days=VENTANA)),
+        )
+    assert len(kcal) == dias_que_cuentan
+
+
+@pytest.mark.parametrize(
+    ("ahora", "esperado"),
+    [
+        (datetime(2026, 3, 10, 3, 59, tzinfo=MADRID), date(2026, 3, 9)),
+        (datetime(2026, 3, 10, 4, 0, tzinfo=MADRID), date(2026, 3, 10)),
+        # Las dos noches de cambio de hora: el corte sigue siendo el de la pared.
+        (datetime(2026, 3, 29, 3, 59, tzinfo=MADRID), date(2026, 3, 28)),
+        (datetime(2026, 3, 29, 4, 0, tzinfo=MADRID), date(2026, 3, 29)),
+        (datetime(2026, 10, 25, 3, 59, tzinfo=MADRID), date(2026, 10, 24)),
+        (datetime(2026, 10, 25, 4, 0, tzinfo=MADRID), date(2026, 10, 25)),
+        # Las 00:30 de Madrid son las 22:30 UTC del día anterior: sigue siendo
+        # el día alimentario de la cena de la víspera.
+        (datetime(2026, 7, 1, 0, 30, tzinfo=MADRID), date(2026, 6, 30)),
+    ],
+)
+def test_hoy_es_el_dia_alimentario_de_madrid(ahora, esperado):
+    with time_machine.travel(ahora, tick=False):
+        assert hoy_comida() == esperado
