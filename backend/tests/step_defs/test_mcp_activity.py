@@ -769,3 +769,24 @@ def then_app_same(chat):
     (day,) = resp.json()
     assert day["date"] == yesterday
     assert day["energy"] == chat.single["energy"]
+
+
+TREADMILL = [
+    {"kind": "strength", "label": "pierna", "minutes": 15},
+    {"kind": "walk", "minutes": 15, "speed_kmh": [5, 5.5], "in_step_count": True},
+    {"kind": "run", "minutes": 15, "speed_kmh": [6.5, 8.5], "in_step_count": True},
+]
+
+
+@when(P('the chat logs yesterday\'s mixed session on the treadmill with request id "{rid:Q}"'))
+def when_log_treadmill(chat, rid):
+    log(chat, [session_of(day_of("yesterday"), TREADMILL)], request_id=rid)
+
+
+@then("the activity is 380-500 kcal: steps, strength and only what running adds over its steps")
+def then_treadmill_once(chat):
+    # pasos 320 + fuerza 40–100 + andar 0 (ya en los pasos) + correr 22–80 (lo que
+    # supera a 2.250–2.700 pasos), redondeado a 10.
+    e = energy(chat)
+    assert e["active_kcal"] == [380, 500]
+    assert e["sessions"] == 1

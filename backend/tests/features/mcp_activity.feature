@@ -242,3 +242,19 @@ Feature: Activity told to the chat (MCP)
     And the chat reads the food days from yesterday to today
     Then yesterday's energy is the same in both
     And the app reads the same energy for yesterday
+
+  # --- The epic's acceptance case, end to end (#433) -----------------------------
+
+  Scenario: Strength, walking and running on the treadmill, told once, retried, never counted twice
+    Given writing is granted to client "claude"
+    And my profile is male, 180 cm, born in 1990
+    And I weighed 80 kg yesterday
+    And the phone synced 8000 steps for yesterday
+    And yesterday I ate 2500 kcal over breakfast, lunch and dinner
+    When the chat logs yesterday's mixed session on the treadmill with request id "acc-1"
+    And the chat logs yesterday's mixed session on the treadmill with request id "acc-1"
+    Then both answers are the same session
+    And yesterday has 1 workout
+    When the chat reads yesterday's food day
+    Then the activity is 380-500 kcal: steps, strength and only what running adds over its steps
+    And the balance is what I ate minus that expenditure

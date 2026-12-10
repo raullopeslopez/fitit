@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -169,12 +169,24 @@ def check_day(day: date, today: date) -> None:
 
 
 async def _owned_workout(session: AsyncSession, user_id: int, workout_id: int) -> Workout:
-    """El entreno, sólo si es de este usuario. Ajeno o inexistente, lo mismo."""
+    """El entreno, sólo si es de este usuario. Ajeno o inexistente, lo mismo.
+
+    Bloquea antes su día (`_lock_day`) y lo carga después: lo que se lee es lo
+    que quedó tras cualquier otra escritura de ese día, no lo de antes.
+    """
+    day = await session.scalar(
+        select(Day.date)
+        .join(Workout, Workout.day_id == Day.id)
+        .where(Workout.id == workout_id, Day.user_id == user_id)
+    )
+    if day is not None:
+        await _lock_day(session, user_id, day)
     workout = await session.scalar(
         select(Workout)
         .join(Day, Workout.day_id == Day.id)
         .where(Workout.id == workout_id, Day.user_id == user_id)
         .options(selectinload(Workout.day), selectinload(Workout.blocks))
+        .execution_options(populate_existing=True)
     )
     if workout is None:
         raise ActivityRefused(f"workout {workout_id} was not found")
@@ -200,6 +212,21 @@ async def existing_workouts(session: AsyncSession, user_id: int, day: date) -> l
         )
     ).all()
     return [ExistingWorkout(*row) for row in rows]
+
+
+async def _lock_day(session: AsyncSession, user_id: int, day: date) -> None:
+    """Una escritura de actividad a la vez por usuario y día, hasta el commit.
+
+    Sin esto, dos llamadas distintas a la vez ven el mismo día vacío: ninguna
+    pregunta por el posible duplicado, y la segunda choca con la clave única de
+    `days` (#433, tests/pg). Con el bloqueo, la segunda espera, ve la sesión de
+    la primera y pregunta. SQLite (los tests) no tiene concurrencia: no hace falta.
+    """
+    if session.bind.dialect.name == "postgresql":
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(:user_id, :day)"),
+            {"user_id": user_id, "day": day.toordinal()},
+        )
 
 
 def default_name(blocks: list[ActivityBlockIn]) -> str:
@@ -254,6 +281,7 @@ async def log_session(
     día ya tiene entrenos y no viene `confirm_new_session`, se pregunta.
     """
     check_day(new.day, today)
+    await _lock_day(session, user_id, new.day)
 
     if workout_id is not None:
         workout = await _owned_workout(session, user_id, workout_id)
