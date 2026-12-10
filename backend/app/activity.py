@@ -75,20 +75,43 @@ class ActivityBlockIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: BlockKind
+    kind: BlockKind = Field(
+        description="strength (any resistance work), walk, run, or cardio (bike, "
+        "elliptical, rowing, anything else that is not walking or running)"
+    )
     # Lo que dijo el usuario, para reconocerlo después («cinta», «pierna»).
-    label: str | None = Field(default=None, max_length=80)
+    label: str | None = Field(
+        default=None, max_length=80, description="What the user called it: «pierna», «cinta»."
+    )
     # Minutos: un número o [mín, máx]. Obligatorio — sin duración no hay bloque
     # que contar; si no se sabe, se estima con rango y `duration_exact=False`.
-    minutes: tuple[int, int]
-    duration_exact: bool | None = None
-    speed_kmh: tuple[float, float] | None = None
-    distance_km: float | None = Field(default=None, gt=0, le=MAX_DISTANCE_KM)
-    incline_pct: float | None = Field(default=None, ge=0, le=MAX_INCLINE_PCT)
-    intensity: Intensity | None = None
+    minutes: int | tuple[int, int] = Field(
+        description="Minutes, as said: a number, or [min, max] for «20-30 min»."
+    )
+    duration_exact: bool | None = Field(
+        default=None,
+        description="false when the user said «about» or you estimated it. "
+        "A range is never exact. Omit: a single number is exact.",
+    )
+    speed_kmh: float | tuple[float, float] | None = Field(
+        default=None,
+        description="km/h: a number, or [min, max] for «5-5,5» or «alternating 6,5-8,5». "
+        "Only for walk, run and cardio. Omit if not said.",
+    )
+    distance_km: float | None = Field(
+        default=None, gt=0, le=MAX_DISTANCE_KM, description="Only if said. Omit otherwise."
+    )
+    incline_pct: float | None = Field(
+        default=None, ge=0, le=MAX_INCLINE_PCT, description="Treadmill incline %, only if said."
+    )
+    intensity: Intensity | None = Field(default=None, description="Only if said or obvious.")
     # Si el móvil llevaba la cuenta de esos pasos (cinta con el móvil en el
     # bolsillo: sí). Decide si el bloque se suma o ya está en los pasos (#431).
-    in_step_count: bool | None = None
+    in_step_count: bool | None = Field(
+        default=None,
+        description="Whether the phone was on them counting steps (true on a treadmill "
+        "with the phone in the pocket). Omit if unknown.",
+    )
     note: str | None = Field(default=None, max_length=200)
 
     @field_validator("minutes", mode="before")
@@ -131,9 +154,13 @@ class ActivitySessionIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    day: date
-    name: str | None = Field(default=None, max_length=80)
-    blocks: list[ActivityBlockIn] = Field(min_length=1, max_length=20)
+    day: date = Field(description="The civil day it was done (YYYY-MM-DD), Madrid time.")
+    name: str | None = Field(
+        default=None, max_length=80, description="Omit: Fitit names it from its blocks."
+    )
+    blocks: list[ActivityBlockIn] = Field(
+        min_length=1, max_length=20, description="In the order they were done."
+    )
 
     def total_minutes(self) -> tuple[int, int]:
         return (

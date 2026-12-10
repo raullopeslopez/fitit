@@ -37,7 +37,8 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from . import mcp_food, mcp_plan, openfoodfacts
+from . import mcp_activity, mcp_food, mcp_plan, openfoodfacts
+from .activity import ActivityBlockIn, activity_date
 from .mcp_food import (
     BarcodeFound,
     CorrectedFood,
@@ -108,6 +109,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 15. Cooking and added fat: you interpret the technique, Fitit does the numbers. Oil said in millilitres goes as `ml` (Fitit converts it only with a documented density); a spray goes as the measure "pulsación", the user's calibration (set it with correct_measure when they say how many grams one is). Fat used for other items of the same call goes on its own item with `fat_for` (their positions) and `fat_scope`: "cooking" for the pan (Fitit logs it as an estimate, never as all absorbed), "eaten" when all of it ended on the plate. A food with `fat_in_profile: true` (search_foods) already includes its frying fat: add no oil for it, unless the user added more on top, and then only that, with `fat_scope: "extra"`; say so when you announce it. Oil for a dish for several goes with `split_servings`. When the user weighed something raw or cooked, pass `weighed`; Fitit never converts between the two, and a line that does not match comes back to fix.
 16. Each food says where its figures come from in `provenance`. Only `official: true` (the CIQUAL composition table) is an official reference: say Open Food Facts, a label, a website, the user's own figures or a provisional food as what they are, never as official data.
 17. When a package line comes back `pending_package` because the user's own food has no package ("un tercio de bolsa" of a food with `packages: []`), find the package where rule 7 finds figures: the barcode first (find_barcode), then the label (you may ask for its photo), then the brand's or the supermarket's page. Show the user the packages before → after (net weight, drained weight if any, how many units and the weight of one unit only if the label declares it) and where you read them, wait for their OK, then save it with correct_food `packages` on that same food, with its `source`, its `reference` and `confirmed: true`; never create another food for it. Its figures do not change. `units` is what the package says it holds, never a count from a photo; if you do not know the package, do not invent one: log the line in grams, with `estimated: true` if you estimate them. Formats you leave out stay; remove one only by its id and only if the user says so.
+18. When the user tells you about exercise they did ("ayer 15 min de pierna y 30 andando"), log it with log_activity as one session with a block per part, with only what they said: no sets, reps, loads, speeds or distances they did not say, and never kcal. When Fitit says the day already has a workout, ask whether it is the same session or another before logging again. When they correct it or say it did not happen, use correct_activity.
 """
 
 Day = Annotated[
@@ -601,6 +603,76 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             user_id, client_id = await caller.writer(session)
             return await mcp_food.log_weight(
                 session, user_id, client_id, request_id, kg, today=now_in_diary().date(), day=day
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def log_activity(
+        request_id: RequestId,
+        sessions: Annotated[
+            list[mcp_activity.LogSessionIn],
+            Field(min_length=1, max_length=10, description="One per session the user told."),
+        ],
+    ) -> mcp_activity.LogActivityResult:
+        """Log physical activity the user did, told in summary: «ayer 15 min de pierna,
+        15 andando a 5-5,5 y 15 corriendo» is ONE session with three blocks.
+
+        Log only what they said: never invent sets, reps, loads, exact times, speeds or
+        distances, and never send kcal (Fitit estimates energy itself). A rough duration
+        goes as [min, max] or with duration_exact: false. Only done activity, up to today:
+        a planned session is not logged. All sessions of a call are logged or none.
+
+        If the day already has a workout, nothing is logged and Fitit lists it: ask the
+        user whether it is the same session (then log it with that workout_id) or another
+        (confirm_new_session: true). Never decide that by yourself.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_activity.log(
+                session,
+                user_id,
+                client_id,
+                request_id,
+                sessions,
+                today=activity_date(now_in_diary()),
+            )
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def correct_activity(
+        request_id: RequestId,
+        workout_id: Annotated[int, Field(description="The session, as log_activity returned it.")],
+        blocks: Annotated[
+            list[ActivityBlockIn] | None,
+            Field(
+                min_length=1,
+                max_length=20,
+                description="All the session's blocks as they should be: they replace the "
+                "ones it has.",
+            ),
+        ] = None,
+        retire: Annotated[
+            bool,
+            Field(description="true to take back what was logged as activity, instead of blocks."),
+        ] = False,
+    ) -> mcp_activity.CorrectActivityResult:
+        """Correct or take back a session's activity blocks, when the user says it was
+        different or did not happen. Give either `blocks` or `retire: true`.
+
+        Only blocks change: sets logged in the app are never touched. Taking back a
+        session with no sets removes it; with sets, only its blocks go. The before and
+        after are kept. Tell the user what changed.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_activity.correct(
+                session, user_id, client_id, request_id, workout_id, blocks, retire
             )
 
     @server.tool(

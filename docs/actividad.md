@@ -84,21 +84,30 @@ que la épica prohíbe, y obligaría a conciliar dos listas de sesiones del mism
 
 ## 5. Herramientas MCP (contrato de #429/#430)
 
-- `log_activity(sessions, request_id, confirm_duplicate?)` — escritura. Una llamada
-  puede traer varias sesiones (lote); `request_id` cubre la llamada entera con
+- `log_activity(sessions, request_id)` — escritura (`app/mcp_activity.py`, sobre el
+  servicio común `app/activity_log.py`). Una llamada puede traer varias sesiones
+  (lote), **todas o ninguna**; `request_id` cubre la llamada entera con
   `mcp_operations` (repetirla devuelve lo mismo; misma clave con otra petición se
-  rechaza). Escribe `source='chat'` y un `activity_changes` por sesión. **No** llama a
-  `hidrato_al_entreno`.
+  rechaza). Sólo lo hecho: de hace 30 días a hoy, nunca el futuro (un plan no es una
+  sesión). Escribe `source='chat'`, un nombre sacado de los bloques («Fuerza + andar +
+  correr») y un `activity_changes` por sesión. **No** llama a `hidrato_al_entreno`.
+  Si el día ya tiene entrenos, no escribe nada y los lista (id, nombre, series,
+  bloques); el chat pregunta y repite con `workout_id` (es la misma: los bloques se
+  unen a ese entreno, que no puede tener ya bloques) o con `confirm_new_session`.
 - `get_activity(day | from/to)` — lectura, rango acotado. Sesiones con bloques y
   series, pasos del móvil (sin fila = desconocido, nunca 0) y qué falta.
 - `correct_activity(workout_id, blocks | retire, request_id)` — herramienta
   **aparte**, marcada destructiva, porque reescribe lo apuntado. Sólo toca bloques
-  (nunca series) y sólo de sesiones del propio usuario; deja el antes y el después en
-  `activity_changes`. Retirar una sesión sin series la borra; con series, sólo quita
-  sus bloques.
+  (nunca series) y sólo de sesiones del propio usuario (una ajena contesta «no
+  encontrada», igual que una que no existe); deja el antes y el después en
+  `activity_changes`. Retirar una sesión sin series la borra (y el día, si se queda
+  vacío); con series, sólo quita sus bloques.
 - Permisos: lectura con grant `read`, escritura con `write` (`mcp_grants`).
-- Pasos manuales: fuera del MVP. Si llegan, son un total diario con origen y Health
-  Connect manda sobre ellos.
+- Pasos manuales: **diferidos** (#429). No hay escritura de pasos desde el chat;
+  `DailySteps` sigue siendo sólo de Health Connect. Si llegan, serán un total diario
+  con origen, Health Connect mandará sobre ellos y nunca se sumarán dos fuentes.
+- En la app, hasta #430, una sesión del chat se ve como una sesión con nombre y sin
+  series: `WorkoutOut` todavía no enseña bloques.
 
 ## 6. Compatibilidad y migración
 
