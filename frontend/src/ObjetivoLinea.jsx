@@ -1,42 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { getTargetProfile, getTargetProposal } from './api.js'
-import ObjetivoSheet, { conMiles } from './Objetivo.jsx'
+import ObjetivoSheet from './Objetivo.jsx'
 import { Chip } from './ui'
 
-// El objetivo dicho como lo que estás haciendo, no como un ajuste: «Bajando»,
-// no «Bajar». Es la línea que se lee cada día, y lee el día, no el formulario.
-const HACIENDO = { cut: 'Bajando', maintain: 'Manteniendo', gain: 'Ganando' }
-
-function texto(perfil, kcal, plan) {
-  if (kcal == null) return 'Sin objetivo todavía · Calcularlo'
-  // §31: aceptar a media jornada no reescribe el objetivo congelado de hoy; rige
-  // desde mañana. Si lo aceptado ya no es lo de hoy se dice, que si no «pulsé
-  // Aceptar y no cambió nada» es indistinguible de un fallo.
-  const manana =
-    perfil?.objetivo_kcal != null && Math.round(perfil.objetivo_kcal) !== Math.round(kcal)
-      ? ` · mañana ${conMiles(perfil.objetivo_kcal)}`
-      : ''
-  const cifra = `${conMiles(kcal)} kcal${manana}`
-  if (plan?.reached) return `Peso meta alcanzado · ${cifra}`
-  const verbo = HACIENDO[perfil?.goal]
-  if (!verbo) return `Objetivo · ${cifra}`
-  if (perfil.goal === 'maintain' || !perfil.goal_rate) return `${verbo} · ${cifra}`
-  const semana = plan ? ` · semana ${plan.week} de ${plan.weeks}` : ''
-  return `${verbo} ${String(perfil.goal_rate).replace('.', ',')} kg/sem${semana} · ${cifra}`
-}
-
 /**
- * Lo que toca comer hoy, arriba de Comida, a un toque de saber de dónde sale.
+ * La invitación a fijar el objetivo, arriba de Comida, sólo mientras no hay uno.
  *
  * El objetivo vivía sólo en Perfil, y la propuesta se calculaba allí sin que
  * nada lo dijera: se podía pasar semanas con una cifra propuesta y Comida sin
- * objetivo, sin enterarse. Esta línea dice siempre una de las dos cosas —qué
- * plan llevas y cuántas kcal tocan, o que todavía no hay objetivo— y abre la
- * misma hoja «Tu objetivo» que Perfil, con su «Aceptar».
+ * objetivo, sin enterarse. Esta línea lo dice —como invitación, no como falta—
+ * y abre la misma hoja «Tu objetivo» que Perfil, con su «Aceptar».
+ *
+ * Con objetivo no se dibuja (2026-12-11). Decía cada día el ritmo y la cifra
+ * («Bajando 0,5 kg/sem · 2230 kcal · mañana 2569»): repetía el «de 2230» del
+ * marcador y hacía creer que el objetivo había que calcularlo a diario, cuando
+ * se acepta una vez y cada día lo copia. El ritmo, el plan y el objetivo que
+ * rige desde mañana se leen en Tú.
  *
  * `targetKcal` es el del día que se está mirando (el congelado), no el del
- * perfil: la línea dice lo mismo que la tarjeta de debajo.
+ * perfil: sin objetivo hoy, el marcador no tiene «quedan» y esta línea es la
+ * puerta para tenerlo.
  */
 export default function ObjetivoLinea({ targetKcal, onAccepted }) {
   const [perfil, setPerfil] = useState(null)
@@ -74,12 +58,12 @@ export default function ObjetivoLinea({ targetKcal, onAccepted }) {
     await pedirPropuesta()
   }
 
-  if (perfil === null) return null
+  if (perfil === null || targetKcal != null) return null
 
   return (
     <div className="food-objetivo">
       <Chip onClick={abrir}>
-        {texto(perfil, targetKcal, propuesta?.plan)}
+        Calcula tu objetivo
         <span className="food-objetivo-chevron" aria-hidden="true">
           ›
         </span>
