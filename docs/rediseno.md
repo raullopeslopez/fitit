@@ -42,6 +42,54 @@ tableros se citan por su archivo (`project/<Nombre>.dc.html`).
 7. **La fase es el contexto.** Lo que se mide se lee respecto a la fase actual y se
    compara con las anteriores.
 
+## 2b. La mirada Apple
+
+Cada decisión se revisa como lo haría **un jefe de producto senior de Apple que lleva
+toda la vida en iOS** (y, cuando ayude, macOS): no qué se puede añadir, sino qué
+sobra; no qué hace la app, sino qué necesita la persona en ese momento.
+
+- **Claridad, deferencia, profundidad** (Human Interface Guidelines). El contenido
+  —tus tomas, tus series— manda y la interfaz se aparta; la jerarquía la dan las capas
+  (hoja sobre lista) y el movimiento, no los adornos.
+- **Las convenciones del sistema antes que las propias.** Títulos grandes, listas
+  agrupadas, hojas con altura media y grande, acciones al deslizar, barra de pestañas,
+  menús al mantener pulsado. Lo que ya conoces de iOS no hay que aprenderlo.
+- **Decir que no.** Una función que no se usa cuesta en todas las pantallas. Lo
+  opcional (el plan) aparece sólo encendido.
+- **Los valores por defecto son el diseño.** La primera semana, sin nada aprendido,
+  tiene que parecer ya lista.
+- **Inteligencia invisible.** Aprende sin decirlo (como la zancada del Apple Watch);
+  se explica sólo si preguntas.
+- **Accesibilidad y modo oscuro desde el principio**: tamaños de letra del sistema,
+  VoiceOver con etiquetas reales, contraste comprobado sobre el color pintado.
+
+### Animación
+
+Apple anima para **explicar**, no para decorar. Reglas:
+
+- **Con propósito:** cada movimiento dice de dónde viene algo y adónde va. La hoja
+  sube desde la toma que tocaste; lo apuntado se asienta en su comida.
+- **Física y que se pueda interrumpir:** muelles (*springs*), no curvas lineales; un
+  gesto a medias sigue al dedo y se puede deshacer a mitad.
+- **Corta:** 200–350 ms. Nunca se espera a una animación para seguir.
+- **Háptica ligera al confirmar**, nunca al navegar (ya existe `platform/haptics.js`).
+- **Respeta «Reducir movimiento»:** con `prefers-reduced-motion: reduce` todo pasa a
+  fundido o a nada. La app ya lo respeta en `styles.css` y `ui/Indice.jsx`; lo nuevo
+  también.
+
+Momentos concretos (a dibujar o prototipar cuando toque cada issue):
+
+| Momento | Animación |
+|---|---|
+| «+» en lo de siempre | El icono pasa de borde discontinuo a relleno y la fila se asienta en su comida; háptica ligera. |
+| Abrir una toma | La hoja sube desde la fila tocada; el fondo se atenúa. |
+| − / + en la hoja | La cifra cambia rodando (transición numérica), sin saltos de ancho. |
+| Cerrar la hoja | La fila cambiada se ilumina un instante; sale «Deshacer» desde abajo. |
+| «kcal quedan» | El número baja rodando al apuntar algo. |
+| La barra de hoy | Crece hasta su altura nueva. |
+| Récord o fase cumplida | Celebración breve y sobria (un destello, una háptica), sin confeti. |
+| Cambiar de pestaña | Sin animación lateral: en iOS las pestañas no se deslizan. |
+
 Lenguaje visual de las propuestas: el de la página Estilo iOS del canvas (listas
 agrupadas, títulos grandes, barra de pestañas flotante). Lo que choque con DESIGN.md
 se decide antes de construirlo, no después (ver §9).
