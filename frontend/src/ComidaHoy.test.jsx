@@ -195,11 +195,15 @@ describe('Hoy, comida simple', () => {
     expect(await screen.findByLabelText('Buscar alimento')).toBeInTheDocument()
   })
 
-  it('con plan no hay anillos ni tira del día', async () => {
+  // Hoy: las macros, a la vista (2026-12-11): con plan, el marcador va entre
+  // los siete puntos y lo que toca ahora.
+  it('con plan, el marcador va antes de lo que toca ahora', async () => {
     api.getPlan.mockResolvedValue(plan())
     render(<Comida />)
-    await screen.findByRole('region', { name: 'Lo que toca ahora' })
-    expect(screen.queryByTestId('food-macros')).not.toBeInTheDocument()
+    const ahora = await screen.findByRole('region', { name: 'Lo que toca ahora' })
+    const marcador = document.querySelector('.marcador')
+    expect(marcador).not.toBeNull()
+    expect(marcador.compareDocumentPosition(ahora) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByRole('img', { name: /Hidrato del día/ })).not.toBeInTheDocument()
   })
 })

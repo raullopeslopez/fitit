@@ -1,7 +1,7 @@
 import { cloneElement, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { BandaEntreno, useEntrenoDeHoy } from './HoyEntreno.jsx'
-import Rueda from './Rueda.jsx'
+import { Desglose, Marcador, MarcadorTira } from './Marcador.jsx'
 
 import {
   confirmFood,
@@ -38,7 +38,6 @@ import {
   formatAmount,
   agruparPorPlato,
   formatMacro,
-  macroBar,
   momentForDay,
   previewNutrients,
   shiftDay,
@@ -133,7 +132,12 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
   // La entrada cuyo borrado se está confirmando. `null` mientras no haya nada
   // que confirmar — borrar es lo único irreversible de la pantalla.
   const [confirming, setConfirming] = useState(null)
-  const [summaryOpen, setSummaryOpen] = useState(false)
+  // El desglose del día por comida: se abre tocando el marcador o su tira.
+  const [desglose, setDesglose] = useState(false)
+  // La tira del marcador: se pega cuando el marcador ha salido de la pantalla
+  // **por arriba** (has bajado por el diario). Por abajo no: no has pasado por él.
+  const marcadorRef = useRef(null)
+  const [pegada, setPegada] = useState(false)
   // El filtro que abre el chip de nutrientes desconocidos: sólo las entradas
   // a las que les falta algo, para poder corregirlas sin buscarlas a ojo.
   const [onlyIncomplete, setOnlyIncomplete] = useState(false)
@@ -205,6 +209,19 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
   useEffect(() => {
     setDeleted(null)
   }, [dayIso])
+
+  // Sin IntersectionObserver (algún WebView viejo) no hay tira: el marcador
+  // sigue arriba, que es lo que importa.
+  const hayDia = day != null
+  useEffect(() => {
+    const el = marcadorRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined
+    const observer = new IntersectionObserver(([e]) => {
+      setPegada(!e.isIntersecting && e.boundingClientRect.top < 0)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hayDia])
 
   // Hoy es el último día al que se puede llegar: no se registra por adelantado.
   const isToday = dayIso === foodDayIso()
@@ -341,6 +358,32 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
 
       {error && <p className="alert">{error}</p>}
 
+      {/* El marcador (lienzo «Hoy: las macros, a la vista», 2026-12-11): lo
+          que queda de kcal y de cada macro, arriba y sin pliegue, con plan y
+          sin él. Deshace «con plan, sin cifras»: saber cuánta proteína te
+          falta no se podía con plan y costaba un toque sin él. */}
+      {day && (
+        <div ref={marcadorRef}>
+          <Marcador day={day} onDesglose={() => setDesglose(true)} />
+        </div>
+      )}
+      {/* Una raya en un total se lee como "no comí nada de eso", que es lo
+          contrario de lo que dice. Así que se explica en voz alta — y se toca:
+          filtra el día a esas entradas, que es lo único que se puede corregir. */}
+      {day && note && (
+        <button
+          type="button"
+          className={`chip food-unknown-chip${onlyIncomplete ? ' is-active' : ''}`}
+          aria-pressed={onlyIncomplete}
+          onClick={() => setOnlyIncomplete((v) => !v)}
+        >
+          {note}
+        </button>
+      )}
+      {/* Al bajar, el marcador se encoge a una tira pegada arriba: nunca sale
+          de la pantalla. */}
+      {day && pegada && <MarcadorTira day={day} onDesglose={() => setDesglose(true)} />}
+
       {/* Sin objetivo todavía, o sin plan: la línea del objetivo. Con plan, el
           objetivo ya está dentro de lo que el plan pone en cada comida. */}
       {day && isToday && (!hayPlan || day.target_kcal == null) && (
@@ -362,37 +405,6 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
 
       {cerrado && (
         <DiaCerrado cuenta={cuidados.length} manana={manana} />
-      )}
-
-      {/* Sin plan, las cifras del día: no hay otra cosa con la que medirlo. Con
-          plan, lo que se sale lo dice su comida («Fuera del plan · +150 kcal»).
-          PR F: plegadas, cerradas al entrar. Hoy se usa sobre todo para
-          entrenar y apuntar; las cifras se miran a ratos, y cuestan un toque. */}
-      {day && !hayPlan && (
-        <details className="hoy-macros" data-seccion>
-          <summary className="hoy-macros-pliegue">
-            Macros del día
-            <svg className="hoy-macros-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M6 9l6 6 6-6" />
-            </svg>
-          </summary>
-          <MacroCard day={day} />
-          {/* Una raya en un total se lee como "no comí nada de eso", que es lo
-              contrario de lo que dice. Así que se explica en voz alta — y se
-              toca: filtra el día a esas entradas, que es lo único que se puede
-              corregir. */}
-          {note && (
-            <button
-              type="button"
-              className={`chip food-unknown-chip${onlyIncomplete ? ' is-active' : ''}`}
-              aria-pressed={onlyIncomplete}
-              onClick={() => setOnlyIncomplete((v) => !v)}
-            >
-              {note}
-            </button>
-          )}
-          <ClosingLine day={day} onSummary={() => setSummaryOpen(true)} />
-        </details>
       )}
 
       {/* Un día pasado con comidas del plan sin decir: lo apuntado es un dato,
@@ -548,19 +560,7 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
         />
       )}
 
-      {summaryOpen && day && (
-        <div className="sheet-scrim" onClick={() => setSummaryOpen(false)}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Resumen del día"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Resumen day={day} dayIso={dayIso} onClose={() => setSummaryOpen(false)} />
-          </div>
-        </div>
-      )}
+      {desglose && day && <Desglose day={day} hoy={isToday} onClose={() => setDesglose(false)} />}
 
       {!adding && editingEntry && (
         <div className="sheet-scrim" onClick={closeSheet}>
@@ -688,297 +688,6 @@ function Impacto({ entry, day }) {
       Tu día baja a <strong>{formatMacro(queda)} g</strong> de proteína,{' '}
       <strong>{formatMacro(falta)} g</strong> por debajo del objetivo.
     </>
-  )
-}
-
-// El resumen del día: cuánto se ha cumplido, y por dónde ha entrado.
-//
-// **Sin juicio moral.** Informa; no felicita ni riñe. Pasarse de grasa se dice
-// con el porcentaje, no con rojo ni con un icono — `--danger` en esta app es
-// para borrar y para error, y comerse un aguacate de más no es ninguna de las
-// dos cosas.
-function Resumen({ day, dayIso, onClose }) {
-  const totals = day.totals ?? {}
-  return (
-    <div className="sheet-body food-summary">
-      <Asa />
-      <header className="food-detail-head">
-        <h2 className="food-detail-name">Resumen del día</h2>
-        <button type="button" className="link-btn" onClick={onClose}>
-          Cerrar
-        </button>
-      </header>
-      <p className="food-detail-per">{formatDayShort(dayIso)}</p>
-
-      <div className="card food-summary-card">
-        {SUMMARY_MACROS.map((macro) => (
-          <SummaryBar
-            key={macro.key}
-            label={macro.label}
-            eaten={totals[macro.key]}
-            target={day[macro.target]}
-            lead={macro.key === 'protein'}
-          />
-        ))}
-      </div>
-
-      <div className="card food-summary-card">
-        <p className="food-summary-head">
-          <span className="card-eyebrow">Reparto por comida</span>
-          <span className="food-summary-kcal">{formatMacro(totals.kcal)} kcal</span>
-        </p>
-        {/* Los subtotales llegan del servidor: una comida vacía suma `null`, no
-            0, y esa regla vive en `sumar_nutrientes` y en ningún otro sitio. */}
-        {(day.by_slot ?? [])
-          .filter((group) => group.slot != null || group.totals?.kcal != null)
-          .map((group) => (
-            <p className="food-summary-slot" key={group.slot ?? 'sin-asignar'}>
-              <span className="food-detail-label">{slotLabel(group.slot)}</span>
-              <span className="food-detail-value">
-                {formatMacro(group.totals?.protein)} P · {formatMacro(group.totals?.kcal)} kcal
-              </span>
-            </p>
-          ))}
-      </div>
-    </div>
-  )
-}
-
-// Una barra de cumplimiento. El ancho se recorta a 100 —una barra no se sale de
-// su caja— y el porcentaje no, porque es una cifra y pasarse es un dato del día.
-function SummaryBar({ label, eaten, target, lead }) {
-  const bar = macroBar(eaten, target)
-  return (
-    <div className={`food-summary-row${lead ? ' is-lead' : ''}`}>
-      <p className="food-macro-line">
-        <span className="food-macro-label">{label}</span>
-        {/* El porcentaje sólo existe si se sabe cuánto llevas. Un «0 %» con el
-            total desconocido afirma que no has comido nada de eso, que es la
-            misma mentira que un 0 en un nutriente sin medir — aquí escondida
-            dentro de un porcentaje, que es donde más fácil se cuela. */}
-        <span className="food-macro-value">
-          {formatMacro(eaten)} / {formatMacro(target)} g
-          {bar && eaten != null ? ` · ${bar.percent} %` : ''}
-        </span>
-      </p>
-      <span className="food-summary-bar" aria-hidden="true">
-        {bar && <span className="food-summary-fill" style={{ width: `${bar.done}%` }} />}
-      </span>
-    </div>
-  )
-}
-
-const SUMMARY_MACROS = [
-  { key: 'protein', label: 'Proteína', target: 'target_protein' },
-  { key: 'carbs', label: 'Hidratos', target: 'target_carbs' },
-  { key: 'fat', label: 'Grasa', target: 'target_fat' },
-]
-
-// La cabecera del día, y la pieza donde vive el contrato de color.
-//
-// **El color codifica progreso, no categoría.** No hay un tono por macro: los
-// macros ya se distinguen por posición y por número, y pintarlos sería
-// redundante. Lo que el color dice es en qué punto del día estás:
-//
-// 1. Lo cumplido se desatura — el tramo consumido va en una mezcla de acento
-//    con gris: presente, pero apagado. Ya no hay nada que hacer con él.
-// 2. El cromo se reserva a lo que falta, y el número grande es **lo que falta**,
-//    no lo que llevas. Es la pregunta que se hace a las 20:00, y contestarla con
-//    lo comido obliga a restar de cabeza delante de la nevera.
-// 3. `--pr` es el momento ganado: no aparece hasta que el objetivo se cierra, y
-//    entonces ocupa la barra entera. Igual que un récord en Entreno.
-//
-// Con objetivo, dos anillos (proteína fuera, kcal dentro) y debajo hidratos y
-// grasa en barra fina. La proteína manda con grosor y con el acento; lo demás
-// acompaña en tinta. Un solo color en toda la app.
-function MacroCard({ day }) {
-  const totals = day.totals ?? {}
-  const target = day.target_protein
-  const bar = macroBar(totals.protein, target)
-  const closed = bar?.closed ?? false
-
-  // Sin objetivo de proteína no hay nada que restar, y una cifra grande de «te
-  // falta» sin meta no significa nada. La tarjeta cae a enseñar lo comido.
-  if (target == null) {
-    return (
-      <div className="card food-macros" data-testid="food-macros">
-        <div className="food-macros-top">
-          <p className="food-macros-hero">
-            <span className="card-eyebrow">Llevas</span>
-            <span className="food-macros-figure">
-              <span className="food-macros-number">{formatMacro(totals.kcal)}</span>
-              <span className="food-macros-unit">kcal</span>
-            </span>
-          </p>
-        </div>
-        <div className="food-macros-rows">
-          {MACROS.map((macro) => (
-            <MacroRow
-              key={macro.key}
-              label={macro.label}
-              eaten={totals[macro.key]}
-              decimals={macro.decimals}
-            />
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  const kcal = macroBar(totals.kcal, day.target_kcal)
-
-  return (
-    <div className="card food-macros" data-testid="food-macros">
-      <div className="food-macros-top">
-        <MacroRings protein={bar} kcal={kcal}>
-          {/* Cerrado, el número deja de ser una resta y pasa a ser el marcador:
-              «160 / 160». Un «te falta 0» sería la misma cifra diciendo lo
-              contrario de lo que ha pasado. */}
-          <span className={`food-macros-number${closed ? ' is-closed' : ''}`}>
-            {closed
-              ? `${formatMacro(totals.protein)} / ${formatMacro(target)}`
-              : <Rueda valor={day.remaining_protein}>{formatMacro(day.remaining_protein)}</Rueda>}
-          </span>
-          <span className={`food-ring-caption${closed ? ' is-closed' : ''}`}>
-            {closed ? 'Cerrado' : 'g faltan'}
-          </span>
-        </MacroRings>
-
-        {/* La leyenda de los dos anillos: cada cifra lleva el punto del color
-            de su anillo, que es lo que dice cuál es cuál sin rotularlos. */}
-        <div className="food-ring-legend">
-          <p className="food-ring-item">
-            <span className="food-ring-label">
-              <span className="food-ring-dot is-protein" aria-hidden="true" />
-              Proteína
-            </span>
-            <span className="food-ring-value">
-              {formatMacro(totals.protein)}
-              <span className="food-ring-of"> / {formatMacro(target)} g</span>
-            </span>
-          </p>
-          {day.target_kcal != null && (
-            <p className="food-ring-item">
-              <span className="food-ring-label">
-                <span className="food-ring-dot is-kcal" aria-hidden="true" />
-                Kcal
-              </span>
-              <span className="food-ring-value">
-                <Rueda valor={totals.kcal}>{formatMacro(totals.kcal)}</Rueda>
-                <span className="food-ring-of"> / {formatMacro(day.target_kcal)}</span>
-              </span>
-              {/* La resta la hace el servidor (`restante`). Pasarse sale en
-                  negativo, y «quedan -200» se lee mal: se dice lo que sobra. */}
-              {day.remaining_kcal != null && (
-                <span className="food-ring-note">
-                  {day.remaining_kcal < 0
-                    ? `${formatMacro(-day.remaining_kcal)} de más`
-                    : <>quedan <Rueda valor={day.remaining_kcal}>{formatMacro(day.remaining_kcal)}</Rueda></>}
-                </span>
-              )}
-            </p>
-          )}
-        </div>
-      </div>
-
-      <div className="food-macros-rows is-pair">
-        <MacroRow label="Hidratos" eaten={totals.carbs} target={day.target_carbs} />
-        <MacroRow label="Grasa" eaten={totals.fat} target={day.target_fat} />
-      </div>
-    </div>
-  )
-}
-
-// Los dos anillos: proteína fuera, gruesa y en el acento; kcal dentro, fina y
-// en tinta. La jerarquía sigue diciéndose con grosor (12 frente a 7, y 6 las
-// barras de debajo), no con un tono por macro.
-//
-// Un arco de 0 no se dibuja: con el extremo redondo dejaría un punto, que se lee
-// «algo comido». Cerrada la proteína, su anillo entero pasa a `--pr`.
-const RING = { size: 140, outer: 62, inner: 46 }
-function MacroRings({ protein, kcal, children }) {
-  const c = RING.size / 2
-  const arc = (r, done) => {
-    const length = 2 * Math.PI * r
-    return `${(length * done) / 100} ${length}`
-  }
-  return (
-    <div className="food-ring">
-      <svg
-        width={RING.size}
-        height={RING.size}
-        viewBox={`0 0 ${RING.size} ${RING.size}`}
-        aria-hidden="true"
-      >
-        <circle className="food-ring-track is-protein" cx={c} cy={c} r={RING.outer} />
-        {protein && (protein.closed || protein.done > 0) && (
-          <circle
-            className={`food-ring-arc is-protein${protein.closed ? ' is-closed' : ''}`}
-            cx={c}
-            cy={c}
-            r={RING.outer}
-            strokeDasharray={arc(RING.outer, protein.closed ? 100 : protein.done)}
-            transform={`rotate(-90 ${c} ${c})`}
-          />
-        )}
-        {kcal && (
-          <>
-            <circle className="food-ring-track is-kcal" cx={c} cy={c} r={RING.inner} />
-            {kcal.done > 0 && (
-              <circle
-                className="food-ring-arc is-kcal"
-                cx={c}
-                cy={c}
-                r={RING.inner}
-                strokeDasharray={arc(RING.inner, kcal.done)}
-                transform={`rotate(-90 ${c} ${c})`}
-              />
-            )}
-          </>
-        )}
-      </svg>
-      <p className="food-ring-center">{children}</p>
-    </div>
-  )
-}
-
-// Un macro: su nombre, su cifra y su barra.
-//
-// La barra sólo se dibuja si hay objetivo — es lo que la hace medir algo. Sin él
-// queda la línea de texto, que es toda la información que existe.
-//
-// La proteína ya no pasa por aquí: con objetivo va en el anillo de fuera.
-function MacroRow({ label, eaten, target = null, decimals = 0 }) {
-  const bar = macroBar(eaten, target)
-  return (
-    <div className="food-macro">
-      <p className="food-macro-line">
-        <span className="food-macro-label">{label}</span>
-        {/* Con objetivo, «118 / 160 g». Sin objetivo, sólo lo comido. Y si no
-            se sabe, la raya sola: «— g» pega una unidad a un valor que no
-            existe, y una raya no se mide en gramos. */}
-        <span className="food-macro-value">
-          {target != null
-            ? `${formatMacro(eaten, { decimals })} / ${formatMacro(target, { decimals })} g`
-            : eaten == null
-              ? '—'
-              : `${formatMacro(eaten, { decimals })} g`}
-        </span>
-      </p>
-      {bar && (
-        <span className={`food-macro-bar${bar.closed ? ' is-closed' : ''}`} aria-hidden="true">
-          {/* Cerrado no lleva segmentos: la barra entera pasa a `--pr`. Partirla
-              en «cumplido» y «pendiente» cuando no queda pendiente dibujaría una
-              costura donde ya no hay dos cosas. */}
-          {!bar.closed && (
-            <>
-              <span className="food-macro-done" style={{ width: `${bar.done}%` }} />
-              <span className="food-macro-left" />
-            </>
-          )}
-        </span>
-      )}
-    </div>
   )
 }
 
@@ -1124,35 +833,6 @@ function SlotCard({
         </div>
       )}
     </section>
-  )
-}
-
-// La línea de cierre del día. Dice lo que queda para cerrar la proteína, que es
-// el mismo número del héroe dicho en una frase — arriba contesta «cuánto», aquí
-// contesta «y entonces qué me falta para terminar».
-//
-// Sin juicio: informa. Ni felicita al cerrar ni riñe por no haber llegado.
-function ClosingLine({ day, onSummary }) {
-  if (day.target_protein == null) return null
-  const bar = macroBar(day.totals?.protein, day.target_protein)
-  return (
-    <p className="hint food-close">
-      <span>
-        {bar?.closed ? (
-          <>
-            Proteína cerrada: <strong>{formatMacro(day.target_protein)} g</strong>.
-          </>
-        ) : (
-          <>
-            Te faltan <strong>{formatMacro(day.remaining_protein)} g</strong> de proteína para
-            cerrar el día.
-          </>
-        )}
-      </span>
-      <button type="button" className="link-btn" onClick={onSummary}>
-        Resumen
-      </button>
-    </p>
   )
 }
 

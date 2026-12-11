@@ -32,10 +32,9 @@ import {
 
 afterEach(() => clearForcedTheme())
 
-// Los macros en barra de la cabecera: hidratos y grasa. La proteína y las kcal
-// van en los anillos. La fibra no está — no tiene objetivo, y una barra sin
-// meta no mide nada.
-const macroRows = () => [...document.querySelectorAll('.food-macro')]
+// Las tres columnas del marcador: proteína, hidratos y grasa. La fibra no
+// está — no tiene objetivo, y una barra sin meta no mide nada.
+const macroRows = () => [...document.querySelectorAll('.marcador-macro')]
 // Las cabeceras de comida con su subtotal. Un hueco no lleva ninguna.
 const slotMetas = () => [...document.querySelectorAll('.hoy-fila-cifras')]
 
@@ -60,9 +59,8 @@ const HUEVOS = Array.from({ length: 30 }, (_, i) => ({
 describe('Comida', () => {
   it('llega con el día pintado', async () => {
     await mountComida()
-    expect(document.querySelector('.food-macros')).not.toBeNull()
-    expect(document.querySelector('.food-ring')).not.toBeNull()
-    expect(macroRows()).toHaveLength(2)
+    expect(document.querySelector('.marcador')).not.toBeNull()
+    expect(macroRows()).toHaveLength(3)
   })
 
   it('los siete puntos caben en una fila, y cada día es un objetivo de dedo', async () => {
@@ -120,13 +118,13 @@ describe('Comida', () => {
     }
   })
 
-  it('la cabecera de macros cabe en 430 px sin desbordar', async () => {
+  it('el marcador cabe en 430 px sin desbordar', async () => {
     await mountComida()
-    const card = document.querySelector('.food-macros')
+    const card = document.querySelector('.marcador')
     expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth)
-    // Y ninguna fila se sale de la tarjeta que las contiene.
+    // Y ninguna columna se sale del marcador que las contiene.
     const box = paintedRect(card)
-    for (const cell of [...macroRows(), document.querySelector('.food-ring-legend')]) {
+    for (const cell of [...macroRows(), document.querySelector('.marcador-top')]) {
       const rect = paintedRect(cell)
       expect(rect.left).toBeGreaterThanOrEqual(box.left - 0.5)
       expect(rect.right).toBeLessThanOrEqual(box.right + 0.5)
@@ -615,32 +613,29 @@ describe('Comida', () => {
     // La barra se llena al comer (2026-10-02). La regla anterior pintaba en
     // cromo lo que faltaba, y a primera hora, sin nada apuntado, la barra salía
     // entera en ámbar: se leía «completo» justo cuando no había nada.
-    // El fixture trae 0 g de proteína y 985 kcal: el anillo de proteína no
-    // tiene arco (un arco de 0 sería un punto) y el de kcal sí.
+    // El fixture trae la proteína sin medir y 985 kcal: la barra de proteína
+    // no tiene tramo lleno, y las de kcal, hidratos y grasa sí, en tinta.
     it('lo comido se pinta y lo que falta es el carril', async () => {
       await mountComida()
-      const stroke = (el) => parseColor(getComputedStyle(el).stroke)
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
         await settle()
-        expect(document.querySelector('.food-ring-arc.is-protein'), theme).toBeNull()
-        const kcal = document.querySelector('.food-ring-arc.is-kcal')
-        // Las kcal, en tinta: tan poco croma como la tinta misma, como las
-        // barras que acompañan. El Hueso de Marcador es un blanco cálido (11).
-        expect(chroma(rgb(stroke(kcal))), theme).toBeLessThanOrEqual(chroma(rgb(token('--text'))) + 2)
-        const track = document.querySelector('.food-ring-track.is-protein')
-        expect(rgb(stroke(track)), theme).toEqual(rgb(token('--border')))
-        // Y las barras: lo que falta no lleva pintura propia.
-        for (const row of macroRows()) {
-          expect(
-            getComputedStyle(row.querySelector('.food-macro-left')).backgroundColor,
-            theme,
-          ).toBe('rgba(0, 0, 0, 0)')
+        const proteina = document.querySelector('.marcador-barra.is-protein > span')
+        expect(proteina.getBoundingClientRect().width, theme).toBe(0)
+        for (const fill of document.querySelectorAll('.marcador-barra:not(.is-protein) > span')) {
+          // En tinta: tan poco croma como la tinta misma. El Hueso de Marcador
+          // es un blanco cálido (11).
+          expect(chroma(rgb(bg(fill))), theme).toBeLessThanOrEqual(chroma(rgb(token('--text'))) + 2)
+          expect(fill.getBoundingClientRect().width, theme).toBeGreaterThan(0)
+        }
+        // El carril es la raya del borde: lo que falta no lleva pintura propia.
+        for (const track of document.querySelectorAll('.marcador-barra')) {
+          expect(rgb(bg(track)), theme).toEqual(rgb(token('--border')))
         }
       }
     })
 
-    it('sin cerrar el objetivo, --pr no aparece ni en anillos ni en barras', async () => {
+    it('sin cerrar el objetivo, --pr no aparece en ninguna barra', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
@@ -648,14 +643,8 @@ describe('Comida', () => {
         const pr = rgb(token('--pr'))
         // El tono profundo es el momento ganado. Con los 160 g de proteína
         // enteros por comer no hay momento ganado: `--pr` no puede aparecer.
-        for (const part of document.querySelectorAll(
-          '.food-macro-bar, .food-macro-done, .food-macro-left',
-        )) {
+        for (const part of document.querySelectorAll('.marcador-barra, .marcador-barra > span')) {
           expect(rgb(bg(part)), `${theme}: ${part.className}`).not.toEqual(pr)
-        }
-        for (const part of document.querySelectorAll('.food-ring circle')) {
-          const color = rgb(parseColor(getComputedStyle(part).stroke))
-          expect(color, `${theme}: ${part.getAttribute('class')}`).not.toEqual(pr)
         }
       }
     })
@@ -783,35 +772,57 @@ describe('Comida', () => {
       expect(plato.fontWeight).toBe('800')
     })
 
-    it('la jerarquía se dice con grosor, no con un tono nuevo', async () => {
+    it('la proteína manda con el acento; las barras miden 6 px', async () => {
       await mountComida()
-      // Proteína manda: anillo de 12. Kcal: 7. Hidratos y grasa: barra de 6.
-      const trazo = (sel) =>
-        parseFloat(getComputedStyle(document.querySelector(sel)).strokeWidth)
-      expect(trazo('.food-ring-track.is-protein')).toBe(12)
-      expect(trazo('.food-ring-track.is-kcal')).toBe(7)
-      const height = (row) => paintedRect(row.querySelector('.food-macro-bar')).height
-      for (const row of macroRows()) expect(height(row)).toBeCloseTo(6, 0)
+      for (const row of macroRows()) {
+        expect(paintedRect(row.querySelector('.marcador-barra')).height).toBeCloseTo(6, 0)
+      }
+      const proteina = document.querySelector('.marcador-barra.is-protein > span')
+      expect(rgb(bg(proteina))).toEqual(rgb(token('--accent')))
     })
 
-    it('el número héroe se lee sobre el fondo en los dos esquemas', async () => {
+    it('la cifra del marcador se lee sobre el fondo, en tinta, en los dos esquemas', async () => {
       await mountComida()
-      const hero = document.querySelector('.food-macros-number')
-      expect(hero.textContent).toBe('160')
+      const hero = document.querySelector('.marcador-cifra')
+      expect(hero.textContent).toBe('1575')
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
         await settle()
         const ratio = contrastRatio(parseColor(getComputedStyle(hero).color), backdropOf(hero))
-        // 3.0 es el suelo de AA para texto grande (2,6rem lo es de sobra).
-        expect(ratio, `${theme}: ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(3)
-        // Pero pasar el suelo no era la regla: el ámbar como *texto* va en
-        // `--accent-ink`, que en papel baja a #C2440F. La barra de al lado sigue
-        // en `--accent` — relleno y tinta se separan igual que en el resto de la app.
-        expect(rgb(parseColor(getComputedStyle(hero).color)), theme).toEqual(
-          rgb(token('--accent-ink')),
-        )
+        expect(ratio, `${theme}: ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
+        // Una cifra va en `--text`: el ámbar es de la acción, no del dato.
+        expect(rgb(parseColor(getComputedStyle(hero).color)), theme).toEqual(rgb(token('--text')))
       }
     })
+  })
+
+  // La tira: al bajar por el diario, el marcador se encoge y se pega arriba.
+  // Es geometría de verdad —un IntersectionObserver contra el scroll—, así que
+  // sólo se puede medir aquí.
+  it('al bajar, la tira se pega arriba entera, y al volver se va', async () => {
+    await mountComida()
+    // Un día corto no tiene por dónde bajar: se le da altura.
+    const relleno = document.createElement('div')
+    relleno.style.height = '2000px'
+    document.body.appendChild(relleno)
+    const scroller = document.scrollingElement
+    const marcador = document.querySelector('.marcador')
+    scroller.scrollTop = paintedRect(marcador).bottom + scroller.scrollTop + 200
+    const tira = await vi.waitFor(() => {
+      const el = document.querySelector('.marcador-tira')
+      expect(el).not.toBeNull()
+      return el
+    })
+    const box = paintedRect(tira)
+    expect(box.top).toBeCloseTo(0, 0)
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    const linea = tira.querySelector('.marcador-tira-linea')
+    expect(linea.scrollWidth).toBeLessThanOrEqual(linea.clientWidth)
+    expect(tira.textContent).toContain('Quedan 1575 kcal')
+
+    scroller.scrollTop = 0
+    await vi.waitFor(() => expect(document.querySelector('.marcador-tira')).toBeNull())
+    relleno.remove()
   })
 
   it('al llegar al fondo, la última comida no queda bajo la barra de pestañas', async () => {
@@ -820,11 +831,9 @@ describe('Comida', () => {
     const scroller = document.scrollingElement
     scroller.scrollTop = scroller.scrollHeight
     await settle()
-    // La línea de cierre es lo último de la pantalla: si ella se ve, todo lo de
-    // encima se ve. Antes había una CTA fija ocupando este hueco; ahora el
-    // hueco es sólo hueco, y sigue teniendo que bastar.
-    const close = document.querySelector('.food-close')
-    expect(overlap(nav, paintedRect(close)), 'la barra tapa la línea de cierre').toBeNull()
+    // «Algo más» cierra el diario: si él se ve, todo lo de encima se ve.
+    const pie = document.querySelector('.hoy-algo-mas')
+    expect(overlap(nav, paintedRect(pie)), 'la barra tapa el pie del día').toBeNull()
   })
 
   // ── La hoja del buscador con una búsqueda de verdad ─────────────────────
