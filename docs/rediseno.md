@@ -90,6 +90,34 @@ Momentos concretos (a dibujar o prototipar cuando toque cada issue):
 | Récord o fase cumplida | Celebración breve y sobria (un destello, una háptica), sin confeti. |
 | Cambiar de pestaña | Sin animación lateral: en iOS las pestañas no se deslizan. |
 
+## 2c. Cómo se decide la interfaz: por apartado
+
+Las decisiones de cómo **es** la interfaz (no sólo qué hace) se toman **apartado a
+apartado**, con la pantalla real delante, no en abstracto y por adelantado.
+
+- **Base común, una sola vez, en E4.1:** tipografía, acento y uso del color,
+  superficies (listas agrupadas o sin tarjetas) y barra de pestañas. Todos los
+  apartados la heredan.
+- **Cada apartado decide sus piezas antes de construir**, con 2–3 opciones lado a lado
+  en el canvas, y yo elijo:
+
+  | Issue | Piezas |
+  |---|---|
+  | E4.2 Comida | fila de toma, tira de la semana, el número, lo de siempre |
+  | E4.3 Hoja de editar | la hoja, el − / +, el segmentado de tallas, la ⓘ, «Deshacer» |
+  | E4.4 Entreno | fila de entreno, «seguir», listas de récords y series |
+  | E4.5 Resumen | las puertas por dominio, «Conocerte», la fase en Tú |
+
+- **Lo decidido se reutiliza.** Si un apartado quiere cambiar algo ya elegido, lo dice
+  y se revisa en todos; nunca en silencio.
+- **Lo ya decidido no se reabre:** icono circular por familia (`IosColor3`), nada a la
+  derecha de las tomas, la hoja de editar (§5), el reparto (§3).
+- **Dos canvas:** el de exploración (el actual) queda como archivo; uno nuevo,
+  «Sistema de diseño Fitit», recoge **sólo lo elegido**, apartado a apartado. Lo crea
+  E4.1.
+- **DESIGN.md se actualiza al cerrar cada apartado**, con mi visto bueno; E4.6 sólo
+  repasa que esté completo.
+
 Lenguaje visual de las propuestas: el de la página Estilo iOS del canvas (listas
 agrupadas, títulos grandes, barra de pestañas flotante). Lo que choque con DESIGN.md
 se decide antes de construirlo, no después (ver §9).
