@@ -384,9 +384,9 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
           de la pantalla. */}
       {day && pegada && <MarcadorTira day={day} onDesglose={() => setDesglose(true)} />}
 
-      {/* Sin objetivo todavía, o sin plan: la línea del objetivo. Con plan, el
-          objetivo ya está dentro de lo que el plan pone en cada comida. */}
-      {day && isToday && (!hayPlan || day.target_kcal == null) && (
+      {/* Sin objetivo todavía: la invitación a calcularlo. Con objetivo no hay
+          línea —se acepta una vez y cada día lo copia; el ritmo vive en Tú—. */}
+      {day && isToday && day.target_kcal == null && (
         <ObjetivoLinea targetKcal={day.target_kcal ?? null} onAccepted={() => load(dayIso)} />
       )}
 

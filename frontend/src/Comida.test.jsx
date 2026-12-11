@@ -144,40 +144,35 @@ describe('Comida', () => {
 
   describe('el objetivo, a la vista (sistema v2)', () => {
     // Una propuesta sin aceptar y Comida sin decir nada: así se pasaron semanas.
-    it('hoy sin objetivo lo dice arriba y ofrece calcularlo', async () => {
+    // Es lo único del objetivo que Hoy dice, y lo dice como invitación.
+    it('hoy sin objetivo invita a calcularlo', async () => {
       render(<Comida abiertas />)
-      expect(
-        await screen.findByRole('button', { name: 'Sin objetivo todavía · Calcularlo' }),
-      ).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Calcula tu objetivo' })).toBeInTheDocument()
     })
 
-    it('con objetivo, la línea dice el plan y la cifra del día', async () => {
-      api.getFoodDay.mockResolvedValue(day({ target_kcal: 2230 }))
-      api.getTargetProfile.mockResolvedValue({ goal: 'cut', goal_rate: 0.5 })
-      render(<Comida abiertas />)
-      expect(
-        await screen.findByRole('button', { name: 'Bajando 0,5 kg/sem · 2230 kcal' }),
-      ).toBeInTheDocument()
-    })
-
-    // Un día pasado tiene el objetivo que tenía, congelado; el plan de hoy al
-    // lado haría creer que aquel día se comía con este ritmo.
-    it('un día pasado no enseña la línea del plan', async () => {
-      render(<Comida abiertas />)
-      await screen.findByRole('button', { name: 'Sin objetivo todavía · Calcularlo' })
-      await alDomingo30()
-      await waitFor(() => expect(api.getFoodDay).toHaveBeenCalledWith('2026-08-30'))
-      expect(screen.queryByRole('button', { name: /Sin objetivo todavía/ })).not.toBeInTheDocument()
-    })
-
-    // §31: aceptar a media jornada no reescribe lo congelado de hoy.
-    it('si lo aceptado difiere del de hoy, la línea dice cuál rige mañana', async () => {
+    // El objetivo se acepta una vez y cada día lo copia: una línea diaria con el
+    // ritmo y la cifra hacía creer que había que calcularlo cada día, y repetía
+    // el «de 2230» del marcador. El ritmo y el plan viven en Tú.
+    it('con objetivo, Hoy no enseña ninguna línea del objetivo', async () => {
       api.getFoodDay.mockResolvedValue(day({ target_kcal: 2230 }))
       api.getTargetProfile.mockResolvedValue({ goal: 'cut', goal_rate: 0.5, objetivo_kcal: 2569 })
       render(<Comida abiertas />)
-      expect(
-        await screen.findByRole('button', { name: 'Bajando 0,5 kg/sem · 2230 kcal · mañana 2569' }),
-      ).toBeInTheDocument()
+      await waitFor(() => expect(document.querySelector('.marcador')).not.toBeNull())
+      // El perfil llega después del día: sin dejarlo resolver, la línea aún no
+      // habría tenido ocasión de dibujarse y la prueba pasaría por vacía.
+      await act(async () => {})
+      await act(async () => {})
+      expect(screen.queryByRole('button', { name: /Bajando|Calcula tu objetivo|mañana/ })).not.toBeInTheDocument()
+    })
+
+    // Un día pasado tiene el objetivo que tenía, congelado: no se invita a
+    // calcular nada desde un día que ya no se puede cambiar.
+    it('un día pasado no enseña la línea del objetivo', async () => {
+      render(<Comida abiertas />)
+      await screen.findByRole('button', { name: 'Calcula tu objetivo' })
+      await alDomingo30()
+      await waitFor(() => expect(api.getFoodDay).toHaveBeenCalledWith('2026-08-30'))
+      expect(screen.queryByRole('button', { name: 'Calcula tu objetivo' })).not.toBeInTheDocument()
     })
 
     // Planificar es de la pestaña Plan: Comida sólo mira el plan de la semana

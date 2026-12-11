@@ -53,6 +53,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marca, si duda, gana tu súper.
 
 ### Changed
+- **Hoy ya no repite el objetivo cada día.** La línea «Bajando 0,5 kg/sem · 2230 kcal · mañana
+  2569 ›» debajo del marcador desaparece en cuanto tienes objetivo: repetía el «de 2230» del
+  marcador y hacía creer que el objetivo había que calcularlo a diario, cuando se acepta una vez y
+  cada día lo copia. Sin objetivo queda una sola línea, «Calcula tu objetivo ›», que abre la misma
+  hoja «Tu objetivo» y se va al aceptar. El ritmo, el plan y el objetivo que rige desde mañana
+  siguen en Tú.
 - **Lo que el chat estima se apunta marcado.** Si no dices cuánto y no hay cantidad de siempre, el
   chat no pregunta: estima una ración, la dice con «≈» y la apunta como estimada. En la app se ve
   como lo comido fuera, «~300 g · estimado».
