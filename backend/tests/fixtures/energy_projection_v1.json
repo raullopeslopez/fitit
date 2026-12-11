@@ -1,0 +1,298 @@
+{
+  "open": {
+    "profile": {
+      "sex": "male",
+      "height_cm": 180,
+      "birth_year": 1986
+    },
+    "target_kcal": 2569,
+    "energy_v2": {
+      "active_kcal": [
+        240,
+        240
+      ],
+      "mean_expenditure_kcal": 2900,
+      "target_remaining_kcal": 1386,
+      "expenditure_kcal": null,
+      "balance_kcal": null
+    },
+    "projection": {
+      "method": "projection/1",
+      "window": {
+        "day": "2026-12-10",
+        "as_of": "2026-12-10T18:00:00+01:00",
+        "civil_start": "2026-12-10T00:00:00+01:00",
+        "civil_end": "2026-12-11T00:00:00+01:00",
+        "food_start": "2026-12-10T04:00:00+01:00",
+        "food_end": "2026-12-11T04:00:00+01:00"
+      },
+      "day_status": "open",
+      "basal": {
+        "method": "mifflin_st_jeor_1990",
+        "kcal_per_24h": 1929,
+        "rest_to_cut_kcal": 1446.75,
+        "rest_full_day_kcal": 1929,
+        "weight_kg": 99.9,
+        "weight_date": "2026-12-09",
+        "weight_age_days": 1,
+        "reasons": []
+      },
+      "activity": {
+        "method": "energy/2",
+        "steps": 4844,
+        "steps_kcal": 242,
+        "sessions": 0,
+        "net_kcal": [
+          242,
+          242
+        ],
+        "coverage": "partial",
+        "gaps": [
+          "day_not_finished"
+        ],
+        "assumptions": []
+      },
+      "intake_kind": "registered",
+      "intake_kcal": 1183,
+      "remaining_activity_kcal": [
+        0,
+        0
+      ],
+      "untracked_activity_kcal": [
+        0,
+        0
+      ],
+      "tef_kcal": [
+        60,
+        180
+      ],
+      "accumulated_kcal": null,
+      "accumulated_reasons": [
+        "intraday_coverage_unknown"
+      ],
+      "projected_expenditure_kcal": [
+        2230,
+        2350
+      ],
+      "projected_balance_kcal": [
+        -1170,
+        -1050
+      ],
+      "assumptions": [
+        "activity_as_recorded",
+        "no_additional_activity",
+        "no_untracked_activity",
+        "mixed_diet_tef_5_15_percent",
+        "no_additional_food"
+      ],
+      "reasons": []
+    }
+  },
+  "preview": {
+    "extra_kcal": 973,
+    "projection": {
+      "method": "projection/1",
+      "window": {
+        "day": "2026-12-10",
+        "as_of": "2026-12-10T18:00:00+01:00",
+        "civil_start": "2026-12-10T00:00:00+01:00",
+        "civil_end": "2026-12-11T00:00:00+01:00",
+        "food_start": "2026-12-10T04:00:00+01:00",
+        "food_end": "2026-12-11T04:00:00+01:00"
+      },
+      "day_status": "open",
+      "basal": {
+        "method": "mifflin_st_jeor_1990",
+        "kcal_per_24h": 1929,
+        "rest_to_cut_kcal": 1446.75,
+        "rest_full_day_kcal": 1929,
+        "weight_kg": 99.9,
+        "weight_date": "2026-12-09",
+        "weight_age_days": 1,
+        "reasons": []
+      },
+      "activity": {
+        "method": "energy/2",
+        "steps": 4844,
+        "steps_kcal": 242,
+        "sessions": 0,
+        "net_kcal": [
+          242,
+          242
+        ],
+        "coverage": "partial",
+        "gaps": [
+          "day_not_finished"
+        ],
+        "assumptions": []
+      },
+      "intake_kind": "preview",
+      "intake_kcal": 2156,
+      "remaining_activity_kcal": [
+        0,
+        0
+      ],
+      "untracked_activity_kcal": [
+        0,
+        0
+      ],
+      "tef_kcal": [
+        110,
+        320
+      ],
+      "accumulated_kcal": null,
+      "accumulated_reasons": [
+        "intraday_coverage_unknown"
+      ],
+      "projected_expenditure_kcal": [
+        2280,
+        2490
+      ],
+      "projected_balance_kcal": [
+        -340,
+        -120
+      ],
+      "assumptions": [
+        "activity_as_recorded",
+        "no_additional_activity",
+        "no_untracked_activity",
+        "mixed_diet_tef_5_15_percent",
+        "no_additional_food"
+      ],
+      "reasons": []
+    }
+  },
+  "closed": {
+    "as_of": "2026-12-11T04:00:00+01:00",
+    "meals_logged": 3,
+    "food_closed_for_balance": true,
+    "coverage": "complete",
+    "closed_expenditure_kcal": [
+      2550,
+      2600
+    ],
+    "accumulated_kcal": [
+      2550,
+      2600
+    ]
+  },
+  "missing_steps": {
+    "steps": null,
+    "sessions": 0,
+    "net_kcal": null,
+    "gaps": [
+      "steps_missing",
+      "day_not_finished"
+    ],
+    "projected_expenditure_kcal": null
+  },
+  "zero_steps": {
+    "steps": 0,
+    "sessions": 0,
+    "net_kcal": [
+      0,
+      0
+    ],
+    "gaps": [
+      "day_not_finished"
+    ],
+    "projected_expenditure_kcal": [
+      1990,
+      2110
+    ]
+  },
+  "weight_history": {
+    "day": "2026-12-10",
+    "weighings": [
+      [
+        "2026-12-08",
+        95
+      ],
+      [
+        "2026-12-09",
+        99.9
+      ],
+      [
+        "2026-12-11",
+        104
+      ]
+    ],
+    "expected_kg": 99.9,
+    "future_kg": 104,
+    "bmr_delta_from_95": 49,
+    "stale_weighing": [
+      "2026-11-09",
+      99.9
+    ],
+    "stale_reason": "weight_stale"
+  },
+  "treadmill": [
+    {
+      "kg": 80,
+      "steps": 3000,
+      "kind": "walk",
+      "minutes": [
+        10,
+        10
+      ],
+      "speed_kmh": [
+        6,
+        6
+      ],
+      "incline_pct": 0,
+      "in_step_count": true,
+      "net_kcal": [
+        120,
+        120
+      ]
+    },
+    {
+      "kg": 80,
+      "steps": 3000,
+      "kind": "walk",
+      "minutes": [
+        10,
+        10
+      ],
+      "speed_kmh": [
+        6,
+        6
+      ],
+      "incline_pct": 0,
+      "in_step_count": false,
+      "net_kcal": [
+        160,
+        160
+      ]
+    },
+    {
+      "kg": 80,
+      "steps": 3000,
+      "kind": "walk",
+      "minutes": [
+        10,
+        10
+      ],
+      "speed_kmh": [
+        6,
+        6
+      ],
+      "incline_pct": 0,
+      "in_step_count": null,
+      "net_kcal": [
+        120,
+        160
+      ]
+    }
+  ],
+  "dst": [
+    {
+      "day": "2026-03-29",
+      "civil_hours": 23
+    },
+    {
+      "day": "2026-10-25",
+      "civil_hours": 25
+    }
+  ]
+}
