@@ -389,7 +389,7 @@ describe('Comida', () => {
     expect(screen.queryByRole('button', { name: 'Martes 1' })).not.toBeInTheDocument()
   })
 
-  it('imprime el total y sus macros', async () => {
+  it('imprime el total y sus macros en el marcador', async () => {
     api.getFoodDay.mockResolvedValue(
       day({
         entries: [entry()],
@@ -400,25 +400,25 @@ describe('Comida', () => {
     render(<Comida abiertas />)
     // Sin objetivo la cifra grande sigue siendo lo comido: no hay nada que
     // restar, y un «te falta» sin meta no significa nada.
-    expect(await screen.findByText('200')).toBeInTheDocument()
-    const macros = screen.getByTestId('food-macros')
-    expect(within(macros).getByText('6 g')).toBeInTheDocument()
-    expect(within(macros).getByText('2,1 g')).toBeInTheDocument()
+    const marcador = await screen.findByRole('button', { name: /kcal llevas/ })
+    expect(marcador.querySelector('.marcador-cifra')).toHaveTextContent('200')
+    expect(marcador).toHaveTextContent('6 g')
+    expect(marcador).toHaveTextContent('38 g')
   })
 
   it('un total desconocido es una raya, y dice por qué', async () => {
     api.getFoodDay.mockResolvedValue(
       day({
-        entries: [entry({ fiber: null })],
-        totals: { kcal: 200, protein: 6.4, fat: 2.4, carbs: 38.4, fiber: null },
-        unknown: { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 1 },
+        entries: [entry({ protein: null })],
+        totals: { kcal: 200, protein: null, fat: 2.4, carbs: 38.4, fiber: 2.1 },
+        unknown: { kcal: 0, protein: 1, fat: 0, carbs: 0, fiber: 0 },
         by_slot: slots({ desayuno: 200 }),
       }),
     )
     render(<Comida abiertas />)
-    const macros = await screen.findByTestId('food-macros')
-    expect(within(macros).getByText('—')).toBeInTheDocument()
-    expect(screen.getByText('— no es cero: 1 entrada sin fibra.')).toBeInTheDocument()
+    const marcador = await screen.findByRole('button', { name: /kcal llevas/ })
+    expect(marcador.querySelector('.marcador-macro')).toHaveTextContent('— g')
+    expect(screen.getByText('— no es cero: 1 entrada sin proteína.')).toBeInTheDocument()
   })
 
   it('dibuja las cuatro comidas, y el montón sin asignar sólo si tiene algo', async () => {
@@ -1760,75 +1760,26 @@ describe('Comida', () => {
     })
   })
 
-  // ── El resumen del día ────────────────────────────────────────────────
-  describe('el resumen del día', () => {
-    async function abrirResumen(day_ = objetivo()) {
-      api.getFoodDay.mockResolvedValue(day_)
+  // ── El desglose del día ───────────────────────────────────────────────
+  describe('el desglose del día', () => {
+    it('se abre tocando el marcador, con una fila por comida apuntada', async () => {
+      api.getFoodDay.mockResolvedValue(objetivo())
       render(<Comida abiertas />)
-      await userEvent.click(await screen.findByRole('button', { name: 'Resumen' }))
-      await screen.findByText('Resumen del día')
-    }
-
-    it('se abre desde la línea de cierre', async () => {
-      await abrirResumen()
-      const hoja = screen.getByRole('dialog', { name: 'Resumen del día' })
-      expect(within(hoja).getByText('LUN 31 AGO')).toBeInTheDocument()
+      await userEvent.click(await screen.findByRole('button', { name: /kcal quedan/ }))
+      const hoja = screen.getByRole('dialog', { name: 'Tu día en cifras' })
+      expect(within(hoja).getByRole('rowheader', { name: 'Desayuno' })).toBeInTheDocument()
+      expect(within(hoja).getByText('Comida, snack y cena, aún sin apuntar.')).toBeInTheDocument()
     })
 
-    it('dice el cumplimiento de cada macro con su porcentaje', async () => {
-      await abrirResumen()
-      const hoja = screen.getByRole('dialog', { name: 'Resumen del día' })
-      // 6 de 160 es un 4%; 38 de 300 un 13%; 2 de 80 un 3%.
-      expect(within(hoja).getByText('6 / 160 g · 4 %')).toBeInTheDocument()
-      expect(within(hoja).getByText('38 / 300 g · 13 %')).toBeInTheDocument()
-      expect(within(hoja).getByText('2 / 80 g · 3 %')).toBeInTheDocument()
-    })
-
-    it('pasarse no desborda la barra: la llena y lo dice el porcentaje', async () => {
-      await abrirResumen(
-        objetivo({
-          totals: { kcal: 3000, protein: 200, fat: 90, carbs: 320, fiber: 2 },
-        }),
-      )
-      const hoja = screen.getByRole('dialog', { name: 'Resumen del día' })
-      expect(within(hoja).getByText('200 / 160 g · 125 %')).toBeInTheDocument()
-      // Sin juicio: se dice con el número, no con rojo ni con un icono.
-      const barra = hoja.querySelector('.food-summary-fill')
-      expect(barra).toHaveStyle({ width: '100%' })
-      expect(barra.className).not.toContain('danger')
-    })
-
-    it('reparte el día por comida, con las kcal en la cabecera', async () => {
-      await abrirResumen()
-      const hoja = screen.getByRole('dialog', { name: 'Resumen del día' })
-      expect(within(hoja).getByText('Reparto por comida')).toBeInTheDocument()
-      // El fixture tiene 200 kcal en desayuno y nada en las demás.
-      expect(within(hoja).getByText('200 kcal')).toBeInTheDocument()
-      const desayuno = within(hoja).getByText('Desayuno').closest('.food-summary-slot')
-      expect(desayuno).toHaveTextContent('— P · 200 kcal')
-    })
-
-    it('un total desconocido no tiene porcentaje, y no lo finge en cero', async () => {
-      await abrirResumen(
-        objetivo({ totals: { kcal: 200, protein: null, fat: 2, carbs: 38, fiber: 2 } }),
-      )
-      const hoja = screen.getByRole('dialog', { name: 'Resumen del día' })
-      // Un «0 %» aquí afirma que no has comido nada de proteína, y lo que pasa
-      // es que no se sabe cuánta llevas. Es la misma distinción de siempre, en
-      // el sitio donde más fácil se pierde: dentro de un porcentaje.
-      expect(within(hoja).getByText('— / 160 g')).toBeInTheDocument()
-      expect(within(hoja).queryByText(/0 %/)).toBeNull()
-    })
-
-    it('una comida vacía suma una raya, no un cero', async () => {
-      await abrirResumen()
-      const hoja = screen.getByRole('dialog', { name: 'Resumen del día' })
-      const cena = within(hoja).getByText('Cena').closest('.food-summary-slot')
-      expect(cena).toHaveTextContent('— P · — kcal')
+    it('se cierra tocando fuera', async () => {
+      api.getFoodDay.mockResolvedValue(objetivo())
+      render(<Comida abiertas />)
+      await userEvent.click(await screen.findByRole('button', { name: /kcal quedan/ }))
+      await userEvent.click(document.querySelector('.sheet-scrim'))
+      expect(screen.queryByRole('dialog', { name: 'Tu día en cifras' })).not.toBeInTheDocument()
     })
   })
 
-  // ── La hoja de detalle ────────────────────────────────────────────────
   describe('el detalle de un alimento', () => {
     const POLLO = {
       ...PAN,
@@ -2275,12 +2226,10 @@ describe('Comida', () => {
     })
   })
 
-  describe('el objetivo diario', () => {
+  describe('el marcador', () => {
     it('sin objetivo, la cifra grande sigue siendo lo comido', async () => {
       render(<Comida abiertas />)
-      const macros = await screen.findByTestId('food-macros')
-      expect(within(macros).getByText('Llevas')).toBeInTheDocument()
-      expect(within(macros).queryByText('Te falta')).not.toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: /kcal llevas/ })).toBeInTheDocument()
     })
 
     // Comida es registro: el objetivo, el reparto y las reglas se fijan en
@@ -2288,137 +2237,82 @@ describe('Comida', () => {
     it('no ofrece fijar el objetivo, el reparto ni las reglas', async () => {
       api.getFoodDay.mockResolvedValue(objetivo())
       render(<Comida abiertas />)
-      await screen.findByTestId('food-macros')
+      await screen.findByRole('button', { name: /kcal quedan/ })
 
       expect(screen.queryByRole('button', { name: /objetivo diario/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Tus reglas' })).not.toBeInTheDocument()
       expect(screen.queryByLabelText('Proteína (g)')).not.toBeInTheDocument()
     })
 
-    it('con objetivo, la cifra grande pasa a ser lo que falta de proteína', async () => {
+    it('con objetivo, pone en grande lo que queda de kcal y lo que falta de cada macro', async () => {
       api.getFoodDay.mockResolvedValue(objetivo())
       render(<Comida abiertas />)
-      const macros = await screen.findByTestId('food-macros')
-      // El héroe es lo que **falta**, y de proteína: es la pregunta que se hace
-      // a las 20:00. Va en el centro de los anillos.
-      expect(within(macros).getByText('154')).toBeInTheDocument()
-      expect(within(macros).getByText('g faltan')).toBeInTheDocument()
-      // Al lado, la leyenda de los dos anillos: lo comido de proteína y de kcal.
-      const proteina = within(macros).getByText('Proteína').closest('.food-ring-item')
-      expect(proteina).toHaveTextContent('6 / 160 g')
-      const kcal = within(macros).getByText('Kcal').closest('.food-ring-item')
-      expect(kcal).toHaveTextContent('200 / 2800')
-      // Lo que queda de kcal lo resta el servidor; aquí sólo se imprime.
-      expect(kcal).toHaveTextContent(`quedan ${2800 - 200}`)
+      const marcador = await screen.findByRole('button', { name: /kcal quedan/ })
+      // Lo que queda lo resta el servidor; aquí sólo se imprime.
+      expect(marcador.querySelector('.marcador-cifra')).toHaveTextContent('2600')
+      expect(marcador).toHaveTextContent('6 / 160 g')
+      expect(marcador).toHaveTextContent('faltan 154')
     })
 
-    it('pasado de kcal, dice lo que sobra y no una resta negativa', async () => {
-      api.getFoodDay.mockResolvedValue(
-        objetivo({
-          totals: { kcal: 3000, protein: 100, fat: 80, carbs: 300, fiber: 2 },
-          remaining_kcal: -200,
-          remaining_protein: 60,
-        }),
-      )
-      render(<Comida abiertas />)
-      const macros = await screen.findByTestId('food-macros')
-      const kcal = within(macros).getByText('Kcal').closest('.food-ring-item')
-      expect(kcal).toHaveTextContent('200 de más')
-      expect(kcal).not.toHaveTextContent('quedan')
-    })
-
-    // ---------------------------------------------------------------------
-    // El contrato de color: el color codifica **progreso**, no categoría.
-    //
-    // Estas cuatro pruebas son el contrato escrito. Se fija con clases y no con
-    // colores calculados a propósito: en jsdom no hay motor de maquetación y
-    // `getComputedStyle` no resuelve `color-mix`, así que lo que se puede
-    // afirmar aquí es qué pieza lleva cada papel. El color realmente pintado se
-    // mide en `src/browser/`, en Chromium.
-    // ---------------------------------------------------------------------
-    it('la proteína va en el anillo de fuera, y hidratos y grasa en barra', async () => {
-      api.getFoodDay.mockResolvedValue(objetivo())
-      render(<Comida abiertas />)
-      const macros = await screen.findByTestId('food-macros')
-      // Dos barras: hidratos y grasa. La fibra no tiene objetivo, así que no
-      // tiene barra — una barra sin meta no mide nada.
-      expect(macros.querySelectorAll('.food-macro-bar')).toHaveLength(2)
-      // La proteína es el anillo de fuera, con su arco al 4 % de la vuelta; las
-      // kcal, el de dentro.
-      const arco = macros.querySelector('.food-ring-arc.is-protein')
-      const vuelta = 2 * Math.PI * 62
-      expect(parseFloat(arco.getAttribute('stroke-dasharray'))).toBeCloseTo(vuelta * 0.04, 1)
-      expect(macros.querySelector('.food-ring-arc.is-kcal')).not.toBeNull()
-      // Los dos tramos de cada barra: lo comido, con su ancho; lo que falta, el
-      // carril vacío que ocupa el resto.
-      expect(macros.querySelector('.food-macro-done')).not.toBeNull()
-      expect(macros.querySelector('.food-macro-left')).not.toBeNull()
-    })
-
-    it('sin nada comido no se dibuja ningún arco, ni un punto', async () => {
-      api.getFoodDay.mockResolvedValue(
-        objetivo({
-          entries: [],
-          totals: { kcal: null, protein: null, fat: null, carbs: null, fiber: null },
-          by_slot: slots(),
-          remaining_protein: 160,
-          remaining_kcal: 2800,
-        }),
-      )
-      render(<Comida abiertas />)
-      const macros = await screen.findByTestId('food-macros')
-      // Con el extremo redondo, un arco de 0 deja un punto que se lee «algo
-      // comido». Sólo quedan los carriles.
-      expect(macros.querySelectorAll('.food-ring-arc')).toHaveLength(0)
-      expect(macros.querySelectorAll('.food-ring-track')).toHaveLength(2)
-    })
-
-    it('al cerrar el objetivo el anillo pasa a --pr entero', async () => {
-      api.getFoodDay.mockResolvedValue(
-        objetivo({
-          totals: { kcal: 2800, protein: 160, fat: 80, carbs: 300, fiber: 2 },
-          remaining_protein: 0,
-        }),
-      )
-      render(<Comida abiertas />)
-      const macros = await screen.findByTestId('food-macros')
-      // El único momento en que el tono profundo ocupa el anillo entero.
-      const arco = macros.querySelector('.food-ring-arc.is-protein')
-      expect(arco).toHaveClass('is-closed')
-      expect(parseFloat(arco.getAttribute('stroke-dasharray'))).toBeCloseTo(2 * Math.PI * 62, 1)
-      // Y el número deja de ser una resta y pasa a ser el marcador: un «te falta
-      // 0» sería la misma cifra diciendo lo contrario de lo que ha pasado.
-      expect(within(macros).getByText('Cerrado')).toBeInTheDocument()
-      expect(within(macros).getByText('160 / 160')).toBeInTheDocument()
-      expect(within(macros).queryByText('g faltan')).not.toBeInTheDocument()
-    })
-
-    it('un día vacío con objetivo enseña el objetivo entero como lo que falta', async () => {
-      api.getFoodDay.mockResolvedValue(
-        objetivo({
-          entries: [],
-          totals: { kcal: null, protein: null, fat: null, carbs: null, fiber: null },
-          by_slot: slots(),
-          remaining_protein: 160,
-        }),
-      )
-      render(<Comida abiertas />)
-      const macros = await screen.findByTestId('food-macros')
-      expect(within(macros).getByText('160')).toBeInTheDocument()
-      // Nada comido no es cero comido: la cifra de lo comido es una raya.
-      const proteina = within(macros).getByText('Proteína').closest('.food-ring-item')
-      expect(proteina).toHaveTextContent('— / 160 g')
-    })
-
-    it('la línea de cierre dice lo que falta para cerrar el día', async () => {
-      api.getFoodDay.mockResolvedValue(objetivo())
-      render(<Comida abiertas />)
-      const close = await waitFor(() => {
-        const el = document.querySelector('.food-close')
-        expect(el).not.toBeNull()
-        return el
+    // La tira: el marcador encogido, pegado arriba cuando el de verdad se va de
+    // la pantalla al bajar. Lo decide un IntersectionObserver; aquí se le
+    // hace hablar a mano, porque jsdom no tiene maquetación.
+    describe('al bajar', () => {
+      let observado
+      beforeEach(() => {
+        observado = null
+        vi.stubGlobal(
+          'IntersectionObserver',
+          class {
+            constructor(cb) {
+              this.cb = cb
+            }
+            observe(el) {
+              observado = { el, cb: this.cb }
+            }
+            disconnect() {}
+          },
+        )
       })
-      expect(close).toHaveTextContent('Te faltan 154 g de proteína para cerrar el día.')
+      afterEach(() => vi.unstubAllGlobals())
+
+      const mover = (visible, top) =>
+        act(() => observado.cb([{ isIntersecting: visible, boundingClientRect: { top } }]))
+
+      it('se pega una tira con lo que queda, y se va al volver arriba', async () => {
+        api.getFoodDay.mockResolvedValue(objetivo())
+        render(<Comida abiertas />)
+        await screen.findByRole('button', { name: /kcal quedan/ })
+        await waitFor(() => expect(observado).not.toBeNull())
+        expect(screen.queryByRole('button', { name: /^Quedan/ })).not.toBeInTheDocument()
+
+        mover(false, -300)
+        const tira = await screen.findByRole('button', { name: /^Quedan/ })
+        expect(tira).toHaveTextContent('Quedan 2600 kcal')
+        expect(tira).toHaveTextContent('P 154')
+
+        mover(true, 120)
+        expect(screen.queryByRole('button', { name: /^Quedan/ })).not.toBeInTheDocument()
+      })
+
+      it('fuera de pantalla por abajo no se pega: no has pasado por él', async () => {
+        api.getFoodDay.mockResolvedValue(objetivo())
+        render(<Comida abiertas />)
+        await screen.findByRole('button', { name: /kcal quedan/ })
+        await waitFor(() => expect(observado).not.toBeNull())
+        mover(false, 2000)
+        expect(screen.queryByRole('button', { name: /^Quedan/ })).not.toBeInTheDocument()
+      })
+
+      it('tocar la tira abre el desglose', async () => {
+        api.getFoodDay.mockResolvedValue(objetivo())
+        render(<Comida abiertas />)
+        await screen.findByRole('button', { name: /kcal quedan/ })
+        await waitFor(() => expect(observado).not.toBeNull())
+        mover(false, -300)
+        await userEvent.click(await screen.findByRole('button', { name: /^Quedan/ }))
+        expect(screen.getByRole('dialog', { name: 'Tu día en cifras' })).toBeInTheDocument()
+      })
     })
   })
 
@@ -3012,7 +2906,7 @@ describe('el hueso al corregir un alimento', () => {
 
 // Fase 3 de la épica de cuatro comidas: mientras comes lo previsto, Hoy no
 // enseña cifras; sólo lo que se sale del plan dice cuánto descuadra.
-describe('Comida: sin cifras mientras cumples', () => {
+describe('Comida: con plan', () => {
   function planDeHoy(entradas) {
     return {
       id: 1,
@@ -3052,9 +2946,9 @@ describe('Comida: sin cifras mientras cumples', () => {
     vi.useRealTimers()
   })
 
-  // Comida simple: con plan, Hoy no enseña anillos ni tira; lo que se sale
-  // del plan lo dice su comida, con lo que descuadra.
-  it('con el plan cumplido no hay anillos ni tira del día', async () => {
+  // Hoy: las macros, a la vista (2026-12-11). Deshace «con plan, sin
+  // cifras»: el marcador está arriba con plan y sin él, sin tocar nada.
+  it('con plan, el marcador está arriba sin tocar nada', async () => {
     api.getFoodDay.mockResolvedValue(
       objetivo({ entries: [entry({ dish_id: 70 })], by_slot: slots({ desayuno: 600 }) }),
     )
@@ -3063,13 +2957,14 @@ describe('Comida: sin cifras mientras cumples', () => {
     )
     render(<Comida abiertas />)
     await screen.findByRole('region', { name: 'Lo que toca ahora' })
-    expect(screen.queryByTestId('food-macros')).not.toBeInTheDocument()
-    expect(screen.queryByRole('img', { name: /Hidrato del día/ })).not.toBeInTheDocument()
-    // Ni el subtotal de la comida: «Comido» ya lo dice.
+    const marcador = screen.getByRole('button', { name: /kcal quedan/ })
+    expect(marcador).toBeVisible()
+    expect(marcador).toHaveTextContent('faltan 154')
+    // Ni el subtotal de la comida: el total está arriba, las partes al tocarlo.
     expect(slotMetas()).toEqual([])
   })
 
-  it('lo que se sale del plan lo dice su comida, sin volver a los anillos', async () => {
+  it('lo que se sale del plan lo sigue diciendo su comida', async () => {
     api.getFoodDay.mockResolvedValue(
       objetivo({
         entries: [entry({ dish_id: 70 }), entry({ id: 11, meal_slot: 'snack', kcal: 150, food_name: 'Almendras' })],
@@ -3082,22 +2977,14 @@ describe('Comida: sin cifras mientras cumples', () => {
     render(<Comida abiertas />)
     const merienda = (await screen.findByText('Fuera del plan · +150 kcal')).closest('.food-slot')
     expect(merienda.dataset.slot).toBe('snack')
-    expect(screen.queryByTestId('food-macros')).not.toBeInTheDocument()
   })
 
-  // PR F: sin plan, las cifras siguen en Hoy, pero plegadas: un toque más
-  // para verlas, a cambio de que Hoy no empiece por ellas.
-  it('sin plan, las cifras del día siguen ahí, plegadas', async () => {
+  it('sin plan, el marcador también está arriba, sin pliegue', async () => {
     api.getFoodDay.mockResolvedValue(objetivo())
     api.getPlan.mockResolvedValue(null)
     render(<Comida abiertas />)
-    const macros = await screen.findByTestId('food-macros')
-    expect(macros).not.toBeVisible()
-    expect(document.querySelector('.food-close')).not.toBeVisible()
-    await userEvent.click(screen.getByText('Macros del día'))
-    expect(macros).toBeVisible()
-    expect(document.querySelector('.food-close')).toBeVisible()
-    expect(screen.queryByRole('img', { name: /Hidrato del día/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /kcal quedan/ })).toBeVisible()
+    expect(screen.queryByText('Macros del día')).not.toBeInTheDocument()
   })
 
   it('el hidrato que movió el entreno se dice dentro de su comida', async () => {

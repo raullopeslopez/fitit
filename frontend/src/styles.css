@@ -4817,14 +4817,6 @@ button.set-chip:active:not(:disabled) {
   line-height: 0.92;
 }
 
-/* El resumen del día sin caja: es la cabecera del diario, no una tarjeta más
-   de la pila. Los anillos y las cifras van directamente sobre el fondo. */
-.comida .food-macros {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 0.25rem 0 0.5rem;
-}
 
 .food-unknown {
   margin-top: 0.7rem;
@@ -5377,60 +5369,6 @@ button.set-chip:active:not(:disabled) {
 }
 
 /* ------------------------------------------------------------------ *
- * El resumen del día.
- * ------------------------------------------------------------------ */
-.food-summary-card {
-  padding: 0.9rem 1rem;
-  margin-bottom: 1rem;
-}
-.food-summary-row + .food-summary-row {
-  margin-top: 0.8rem;
-}
-.food-summary-bar {
-  display: block;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-/* La proteína en acento; hidratos y grasa acompañan al 60%. Misma jerarquía por
-   intensidad que la cabecera del día, y ningún tono nuevo: pasarse del objetivo
-   se cuenta con el porcentaje, no pintando la barra de otro color. */
-.food-summary-fill {
-  display: block;
-  height: 100%;
-  background: color-mix(in srgb, var(--accent) 60%, transparent);
-}
-.food-summary-row.is-lead .food-summary-fill {
-  background: var(--accent);
-}
-.food-summary-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0 0 0.6rem;
-}
-.food-summary-kcal {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.food-summary-slot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 0.85rem;
-}
-.food-summary-slot + .food-summary-slot {
-  margin-top: 0.45rem;
-}
-
-/* ------------------------------------------------------------------ *
  * La hoja de detalle: cuánto, y a qué comida.
  * ------------------------------------------------------------------ */
 .food-detail-head {
@@ -5605,7 +5543,7 @@ button.set-chip:active:not(:disabled) {
 }
 
 /* ------------------------------------------------------------------ *
- * Comida: la tarjeta de macros, y el contrato de color.
+ * Comida: el marcador de Hoy, y el contrato de color.
  *
  * El color codifica **progreso**, no categoría: no hay un tono por macro. Lo
  * cumplido se desatura, el cromo se reserva a lo que falta, y `--pr` no aparece
@@ -5627,218 +5565,242 @@ button.set-chip:active:not(:disabled) {
   --food-done-soft: color-mix(in srgb, var(--text) 70%, transparent);
 }
 
-.food-macros {
-  padding: 1rem 1.1rem;
-  margin-bottom: 1rem;
-}
-.food-macros-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.85rem;
-}
-.food-macros-hero {
-  margin: 0;
+/* Hoy → el marcador (lienzo «Hoy: las macros, a la vista», 2026-12-11).
+   Sin caja: lo que queda de kcal en mono a 54 px (la cifra de la pantalla,
+   como la de Compra) y las tres macros en columnas con su barra de 6 px. Todo
+   él es el botón que abre el desglose. */
+.marcador {
   display: flex;
   flex-direction: column;
-}
-.food-macros-figure {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-}
-/* El número héroe: lo que **falta**. En cromo porque el cromo es de lo
-   pendiente — la regla 2 del contrato. `--pr` entra sólo al cerrar. Es texto,
-   así que va en la tinta del acento: en papel, un punto más hondo que la barra. */
-.food-macros-number {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 2.6rem;
-  line-height: 0.9;
-  letter-spacing: -0.02em;
-  color: var(--accent-ink);
-}
-.food-macros-number.is-closed {
-  font-size: 1.4rem;
-  color: var(--pr);
-}
-.card-eyebrow.is-closed {
-  color: var(--pr);
-}
-.food-macros-unit {
-  font-size: 1rem;
-  color: var(--muted);
-}
-
-.food-macros-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  margin-top: 1rem;
-}
-.food-macro-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0 0 0.3rem;
-}
-.food-macro-label {
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-.food-macro-value {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.85rem;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text);
-  white-space: nowrap;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
 }
-/* La barra. Dos segmentos y `overflow:hidden`, así que el radio redondea los
-   extremos de los dos sin que ninguno tenga que saberlo. */
-.food-macro-bar {
+.marcador-top {
   display: flex;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  overflow: hidden;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
-.food-macro-done {
-  background: var(--food-done-soft);
+.marcador-cifra {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 3.375rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
 }
-/* Lo que falta no lleva pintura: es el carril de la barra, que ya está ahí. */
-.food-macro-left {
-  flex: 1;
-}
-/* Cerrado: `--pr` a todo lo ancho, sin costura. Es el único momento en que el
-   tono profundo ocupa la barra entera — igual que un récord en Entreno. */
-.food-macro-bar.is-closed {
-  background: var(--pr);
-  border-color: var(--pr);
-}
-
-/* Hidratos y grasa, con objetivo, van a pares bajo los anillos. */
-.food-macros-rows.is-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
-}
-
-/* ── Los dos anillos ──────────────────────────────────────────────────
-   Proteína fuera (12 de trazo, acento), kcal dentro (7, tinta). Lo que falta
-   no se pinta: es el carril, en `--border`. El `--surface-raised` de las barras
-   no sirve aquí, que un anillo no lleva borde y en papel saldría blanco sobre
-   blanco. */
-.food-macros-top:has(.food-ring) {
-  align-items: center;
-  justify-content: flex-start;
-  gap: 1.1rem;
-}
-.food-ring {
-  position: relative;
-  flex-shrink: 0;
-  width: 140px;
-  height: 140px;
-}
-.food-ring svg {
-  display: block;
-}
-.food-ring circle {
-  fill: none;
-  stroke-linecap: round;
-}
-.food-ring-track {
-  stroke: var(--border);
-}
-.food-ring-track.is-protein,
-.food-ring-arc.is-protein {
-  stroke-width: 12;
-}
-.food-ring-track.is-kcal,
-.food-ring-arc.is-kcal {
-  stroke-width: 7;
-}
-.food-ring-arc.is-protein {
-  stroke: var(--food-done);
-}
-.food-ring-arc.is-kcal {
-  stroke: var(--food-done-soft);
-}
-/* Cerrado: `--pr` en el anillo entero, como la barra cerrada antes de él. */
-.food-ring-arc.is-protein.is-closed {
-  stroke: var(--pr);
-}
-.food-ring-center {
-  position: absolute;
-  inset: 0;
-  margin: 0;
+.marcador-de {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.15rem;
+  align-items: flex-end;
+  gap: 0.2rem;
+  padding-bottom: 0.25rem;
 }
-/* Dentro del anillo la cifra del día baja un paso (Display, 1.6rem): a 2.6rem
-   tres dígitos no caben en el hueco de 85 px junto a su rótulo. */
-.food-ring-center .food-macros-number {
-  font-size: 1.6rem;
-}
-.food-ring-center .food-macros-number.is-closed {
-  font-size: 1rem;
-}
-.food-ring-caption {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.food-ring-caption.is-closed {
-  color: var(--pr);
-}
-.food-ring-legend {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  min-width: 0;
-}
-.food-ring-item {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-.food-ring-label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
+.marcador-sello {
+  font-family: var(--font-mono);
   font-size: 0.7rem;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
 }
-.food-ring-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-}
-.food-ring-dot.is-protein {
-  background: var(--food-done);
-}
-.food-ring-dot.is-kcal {
-  background: var(--food-done-soft);
-}
-.food-ring-value {
+.marcador-objetivo {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 1.15rem;
-  color: var(--text);
-  white-space: nowrap;
+  font-size: 1rem;
+  font-weight: 500;
 }
-.food-ring-of {
+.marcador-macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  padding-top: 0.25rem;
+}
+.marcador-macro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.marcador-label {
+  font-size: 0.8rem;
+  font-weight: 600;
   color: var(--muted);
 }
-.food-ring-note {
+.marcador-valor {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.marcador-comido {
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+.marcador-meta {
+  font-size: 0.85rem;
+}
+/* La barra: lo comido en tinta un paso atrás; la proteína, que manda, en el
+   acento; cerrada, entera en `--pr`. Pasarse no tiene color propio. */
+.marcador-barra {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+.marcador-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--food-done-soft);
+}
+.marcador-barra.is-protein > span {
+  background: var(--food-done);
+}
+.marcador-barra.is-closed > span {
+  background: var(--pr);
+}
+.marcador-pie {
   font-size: 0.8rem;
+  color: var(--muted);
+}
+.marcador-pie-cifra {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* La tira: el marcador encogido, pegado arriba al bajar por el diario. Por
+   debajo de las hojas (40) y de la columna de la app (480 px). */
+.marcador-tira {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) 0 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.marcador-tira-linea {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 52px;
+  padding: 0 1rem;
+}
+.marcador-tira-kcal,
+.marcador-tira-macros {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+.marcador-tira-macros {
+  gap: 0.75rem;
+}
+.marcador-tira-verbo,
+.marcador-tira-macro {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.marcador-tira-cifra {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+.marcador-tira-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.marcador-tira-barra {
+  display: block;
+  height: 3px;
+  background: var(--border);
+}
+.marcador-tira-barra > span {
+  display: block;
+  height: 100%;
+  background: var(--food-done);
+}
+.marcador-tira-barra.is-closed > span {
+  background: var(--pr);
+}
+
+/* El desglose: «Tu día en cifras». Total o partes, no los dos: las partes
+   viven aquí. Cifras en mono a la derecha, la unidad en la cabecera. */
+.desglose-tabla {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+}
+.desglose-tabla th,
+.desglose-tabla td {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+.desglose-tabla thead th {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.desglose-tabla thead th.is-protein {
+  color: var(--accent-ink);
+}
+.desglose-tabla th[scope='row'] {
+  text-align: left;
+  width: 34%;
+}
+.desglose-tabla tbody th[scope='row'] {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.desglose-tabla tbody tr:last-child > * {
+  border-bottom-color: var(--muted);
+}
+.desglose-tabla tfoot th[scope='row'] {
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.desglose-tabla tfoot tr.is-faltan > * {
+  border-bottom: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+.desglose-unidad,
+.desglose-pendientes {
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
   color: var(--muted);
 }
 
@@ -6181,15 +6143,6 @@ button.set-chip:active:not(:disabled) {
 }
 .plan-en-comida .hint {
   margin: 0;
-}
-
-/* La línea de cierre: el número del héroe dicho en una frase. */
-.food-close {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.7rem;
-  margin: 0 0 1rem;
 }
 
 /* El pie que explica una raya, ahora un control: filtra el día a las
@@ -8878,43 +8831,6 @@ button.set-chip:active:not(:disabled) {
   font-size: 1rem;
   font-weight: 400;
   text-align: left;
-}
-
-/* Hoy → «Macros del día» (PR F): las cifras sin plan, plegadas y cerradas al
-   entrar. Una fila como las del diario —raya arriba; la de abajo la pone la
-   primera comida—, toda ella es el control, y el chevron gira al abrir. */
-.hoy-macros {
-  margin: 0.75rem 0 0;
-  border-top: 1px solid var(--border);
-}
-.hoy-macros-pliegue {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 52px;
-  list-style: none;
-  cursor: pointer;
-  color: var(--text);
-  font-size: 1rem;
-  font-weight: 600;
-}
-.hoy-macros-pliegue::-webkit-details-marker {
-  display: none;
-}
-.hoy-macros-chevron {
-  color: var(--muted);
-  transition: transform 200ms ease;
-}
-.hoy-macros[open] .hoy-macros-chevron {
-  transform: rotate(180deg);
-}
-.hoy-macros[open] {
-  padding-bottom: 0.25rem;
-}
-@media (prefers-reduced-motion: reduce) {
-  .hoy-macros-chevron {
-    transition: none;
-  }
 }
 
 /* Hoy → la banda de entreno los días que no toca (PR F): una línea a sangre
