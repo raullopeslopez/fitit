@@ -1,0 +1,176 @@
+# Rediseño: el sistema de diseño nuevo
+
+Decidido en conversación el 2026-12-11. Este documento es el traspaso: una sesión
+nueva lee su issue y la sección que la issue cita, no la conversación.
+
+**El objetivo es el sistema de diseño nuevo.** Reestructurar la app es una
+consecuencia: al aplicarlo se vio que las pestañas están ordenadas por tiempo y
+mezclan entreno y comida sin que ninguna sea del todo de nada. La lógica de negocio
+sólo cambia cuando el diseño lo pide, y cada vez que lo haga la issue lo dice.
+
+Referencia visual: canvas «Propuesta Hoy · Comida»,
+<https://claude.ai/artifact/WLnRd9CsEUYDZsjUKuoVKj>, página **Estilo iOS**. Los
+tableros se citan por su archivo (`project/<Nombre>.dc.html`).
+
+## 1. Para quién y para qué
+
+- Fitit es un **asistente de salud**: cuantos más datos, más útil. No se renuncia a
+  juntar entreno, comida y cuerpo; se cambia cómo se ordenan.
+- Hoy la app se abre sobre todo **para entrenar**, en el gimnasio, con una mano. La
+  comida se apunta casi siempre **en un chat con el MCP** (ChatGPT o Claude).
+- Eso no convierte la app en plan B: **chat y app son dos puertas a lo mismo** y cada
+  una vale sola. Si mañana se deja el chat, apuntar en la app tiene que ser igual de
+  fácil.
+- La necesidad de fondo es **conocerse** para ir cambiando de fase (ahora bajar 5 kg;
+  después, volumen). No hace falta refuerzo positivo: las métricas ya dicen si va bien.
+
+## 2. Principios (valen para toda la app)
+
+1. **Fitit decide; tú corriges.** Lo probable ya viene puesto: la medida, lo de
+   siempre, la talla. Es la regla de los mínimos toques de CLAUDE.md llevada a las
+   decisiones.
+2. **Lo esencial primero; el detalle al tocar.** Un número a la vista, el desglose
+   detrás.
+3. **Nombres y medidas de persona.** «Aceite · 2 cdas», no «Aceite de oliva virgen
+   extra · 20 g».
+4. **Hechos, sin juicio.** Colores neutros, nada rojo por pasarse, sin rachas, sin
+   «vas bien». Nada de recordar lo que no se ha hecho.
+5. **Tocar abre, cerrar guarda, siempre se deshace.** Sin «Guardar», sin diálogos para
+   lo que tiene «Deshacer».
+6. **La explicación, si la pides.** Una ⓘ, nunca un aviso ni una notificación de
+   «he aprendido».
+7. **La fase es el contexto.** Lo que se mide se lee respecto a la fase actual y se
+   compara con las anteriores.
+
+Lenguaje visual de las propuestas: el de la página Estilo iOS del canvas (listas
+agrupadas, títulos grandes, barra de pestañas flotante). Lo que choque con DESIGN.md
+se decide antes de construirlo, no después (ver §9).
+
+## 3. El reparto
+
+Las pestañas dejan de ser tiempo (Hoy, Semana, Historial, Progreso) y pasan a ser
+**un resumen que cruza todo y un sitio por dominio**, como la app Salud. El tiempo va
+dentro de cada sitio, como una tira de días.
+
+| Pestaña | Qué es | Tablero |
+|---|---|---|
+| **Resumen** | Tu fase arriba; una puerta por dominio con su cifra (Entreno, Comida, Cuerpo); debajo «Conocerte»: la fase en cifras y comida cruzada con entreno. | `RepResumen` |
+| **Entreno** | Seguir o empezar; la semana; récords, series por músculo y todos tus entrenos. | `RepEntreno` |
+| **Comida** | El día (§4). Dentro, el historial de comidas y, **sólo con el plan encendido**, «Semana y compra». | `RepComida` |
+| **Tú** | Tu fase y objetivo, tus datos, ajustes. | `RepTu` |
+
+Dejan de ser pestaña: **Hoy** (se reparte entre Comida y Resumen), **Semana** (entra
+en Comida), **Historial** (entrenos a Entreno, días de comida a Comida), **Progreso**
+(a Resumen y Entreno). Entreno sigue abriendo su pantalla completa como hoy.
+
+## 4. Comida
+
+Tableros: `IosHoyNuevo`, `IosHoyTarde`, `RepComida` (y `IosHoyAntes` para comparar).
+
+- **Arriba:** la fase («BAJAR · SEMANA 2») y **un número**: «1.635 kcal quedan».
+  Tocarlo abre el desglose (ya dibujado en `IosCifras`). Fuera de la vista: las
+  faltas de P/H/G, la fecha larga repetida, cualquier frase de juicio.
+- **La semana:** una barra por día con lo comido frente al objetivo (línea
+  discontinua). Mismo gris aunque se pase; hoy en tinta. Tocar un día lleva a él.
+- **Las tomas:** icono circular con el color de su familia (variante 3, tablero
+  `IosColor3`), **nombre corto** y **sólo la medida** («2 rebanadas», «1 vaso»).
+  Los gramos sólo si la toma está en gramos. Nada a la derecha.
+- **Cabeceras de comida** sin kcal («DESAYUNO · 08:10»): DESIGN.md, total o partes.
+- **Lo de siempre:** en las comidas aún vacías, lo que sueles tomar a esa hora, con
+  borde discontinuo (previsto) y «+». **Un toque lo apunta.** Si ya está apuntado
+  (por ejemplo desde el chat), no sale. Debajo, «Otra cosa…».
+
+## 5. La hoja de editar una toma
+
+Tableros: `IosEdit1`…`IosEdit5`.
+
+- Tocar la toma abre una hoja: icono, nombre, «Desayuno · 08:10 · marca».
+- **Cantidad en la medida de la toma** con − / + («2 cdas», «1 vaso», «3 lonchas»);
+  debajo gramos o ml y kcal. Tocar la cifra deja escribir gramos el día que se pesa.
+- **Tallas sólo si la medida las admite:** medida estándar → «Rasa · Normal ·
+  Colmada»; medida tuya → «Más pequeño · Como siempre · Más grande» (sólo para hoy).
+  Las piezas del producto (lonchas, yogur) no tienen tallas.
+- **«≈»** sólo si la medida aún es estándar **y** el error pesa en calorías.
+- **De dónde sale la medida**, sólo al tocar la ⓘ («Lo dice el paquete: 150 g en 10
+  lonchas»).
+- Comida (Desayuno · Comida · Snack · Cena), hueso y «Cifras sin revisar» cuando
+  tocan, «Borrar toma».
+- **Sin selector de unidad y sin «Día y hora»** (el día lo cambia el chat).
+- Cerrar guarda; abajo «Aceite de oliva: 1 cda → 2 cdas» con «Deshacer».
+
+**Lógica de negocio que pide:** hoy corregir la cantidad borra la medida
+(`routers/food_log.py::correct`, «ya no es 2 cdas»). Hay que poder corregir **por
+medida y talla conservando la medida**, en `PATCH /food-log/{id}` y en `edit_entry`
+del MCP.
+
+## 6. Medidas que aprenden (épica aparte)
+
+Resumen para tener el contexto; no entra en esta épica.
+
+- **Se usa siempre la medida más concreta que se conozca.**
+  Pieza: producto (etiqueta, paquete ÷ unidades) → tu ajuste → estándar del tipo.
+  Recipiente: tu medida con ese alimento → con uno parecido → estándar del tipo.
+- **Recipientes** (vaso, taza, cuenco, plato, cucharada) frente a **piezas** (loncha,
+  huevo, yogur). El vaso va ligado a cada alimento, no hay «un vaso tuyo» global.
+- **Elegir la talla la primera vez es apuntar**: «Vaso pequeño · Vaso · Vaso grande»
+  fija tu vaso de leche sin paso aparte.
+- **Aprende sin pedir, sólo de fuentes fiables:** etiqueta, tandas de cocina
+  (`batches.cooked_grams`), tus elecciones, el re-centrado por correcciones repetidas.
+- Tabla nueva de **medidas por tipo de alimento** (~20 tipos, ~80 filas, a mano, en el
+  repo), tipo sacado de `subgroup_code` de CIQUAL o puesto al dar de alta.
+- **Favoritos = el diario.** No se guardan: se cuentan sobre `log_entries` (90 días;
+  medido: 0,4 ms con 10 años de diario sintético). Falta que la búsqueda los use para
+  desempatar.
+- Lo aprendido **nunca reescribe el pasado** (`log_entries` congela).
+
+## 7. Migración
+
+1. **Mapa de funciones** (issue E4.0): títulos de escenarios `.feature` + qué pantalla
+   monta cada componente → tabla «función · dónde está · dónde va». Nada sale del
+   mapa sin una decisión.
+2. **Mover antes que reescribir.** Primero las pestañas nuevas con las pantallas de
+   hoy recolocadas; los tests de cada componente siguen valiendo. Después se rediseña
+   pieza a pieza.
+3. **Interruptor «Diseño nuevo»** en Tú, por dispositivo. Se prueba en producción con
+   datos reales; apagado, todo como hoy. La APK no se publica hasta quitarlo.
+   `fitit-dev.onrender.com` queda para cambios de backend con riesgo (base vacía).
+4. **Pasos pequeños**, cada uno con su rama, tests, verificación en navegador y
+   prueba con el interruptor.
+
+## 8. Descartado, y por qué
+
+- **Un LLM propio en la app o un clasificador tipo Jev:** las medidas se resuelven con
+  tabla + historial, que es exacto, instantáneo y comprobable.
+- **Tabla de contadores de favoritos:** ahorra menos de 1 ms y añade una fuente de
+  desincronización (borrar, deshacer, corregir, el chat).
+- **Deducir medidas del paquete que se acaba:** ruidoso (más gente en casa, lo no
+  apuntado). Una medida absurda rompe la confianza.
+- **Pantalla de calibrar, avisos de «he aprendido», el «vas bien»:** el sistema
+  aprende en silencio y enseña hechos.
+- **RAG:** los datos son estructurados y el MCP ya es su recuperación. Sólo tendría
+  sentido con mucho texto libre (notas), y entonces con pgvector en el mismo Postgres.
+- **Más reglas globales en las instrucciones del MCP:** ya llegan cortadas a algunos
+  clientes; la guía va en la descripción de cada campo y en las respuestas.
+
+## 9. Pendiente de visto bueno
+
+- Iconos con **color por familia**: excepción a DESIGN.md («Color por comida»
+  retirado; el color es de los músculos).
+- **Lenguaje visual iOS** frente al «Marcador» de DESIGN.md (Bricolage, Geist, sin
+  tarjetas): qué se adopta y qué se queda. Decidirlo en E4.1, antes de rediseñar.
+- Copy de las tallas: «Rasa · Normal · Colmada», «Más pequeño · Como siempre · Más
+  grande».
+- «≈» sólo cuando el error pesa en kcal (umbral propuesto: 50 kcal).
+- Qué señal lleva la tira de la semana en cada fase (propuesta: kcal frente al
+  objetivo, sin color de juicio).
+
+## 10. Aparcado (otras épicas)
+
+- **Medidas que aprenden** (§6).
+- **MCP:** que Fitit devuelva una línea por alimento ya escrita para la
+  previsualización («Leche · 1 vaso (tu vaso, 300 ml) · 138 kcal»), para que
+  ChatGPT y Claude enseñen lo mismo; `edit_entry` por medida; adelgazar las
+  instrucciones globales.
+- **Disfrute:** la sorpresa vive en el chat, con datos ciertos (temporada, platos
+  olvidados, primeras veces, récords). Referentes: El Tiempo, Fotos (Recuerdos),
+  Fitness/Strava (récords), Oura (tono). Sin rachas ni retos.
