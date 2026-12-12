@@ -10975,3 +10975,334 @@ button:active:not(:disabled) {
 .diseno-nuevo .rep h2.days-title {
   font-size: 1.6rem;
 }
+
+/* ── Diseño nuevo: la hoja de editar una toma (E4.3, #475) ──────────────────
+   DESIGN.md → «Diseño nuevo» → «Hoja de editar una toma». Elegido en el canvas
+   el 2026-12-12: − / + en círculos neutros (5C), tallas en segmentado a todo
+   el ancho (6A), la ⓘ se abre debajo (7A), «Deshacer» en aviso oscuro (8A). */
+.hoja-toma-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.hoja-toma {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 8px 20px calc(24px + env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  box-shadow: 0 -4px 30px rgba(0, 0, 0, 0.15);
+}
+.hoja-toma-asa {
+  display: block;
+  width: 36px;
+  height: 5px;
+  margin: 0 auto;
+  border-radius: 3px;
+  background: #d1d1d6;
+}
+.hoja-toma-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.hoja-toma-icono {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* «Sin familia» (DESIGN.md): la familia de cada alimento llega con E4.2. */
+  background: #eeeef0;
+  color: #636366;
+}
+:root[data-theme='dark'] .hoja-toma-icono {
+  background: #2c2c2e;
+  color: #aeaeb2;
+}
+.hoja-toma-titulo {
+  flex: 1;
+  min-width: 0;
+}
+.hoja-toma-titulo h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.hoja-toma-titulo p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.hoja-toma-cerrar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.hoja-toma-cerrar > span {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #eeeef0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:root[data-theme='dark'] .hoja-toma-cerrar > span,
+:root[data-theme='dark'] .hoja-toma-paso,
+:root[data-theme='dark'] .hoja-toma-seg {
+  background: #2c2c2e;
+}
+.hoja-toma-cantidad {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 24px;
+}
+/* 5C: los dos iguales y sin acento. */
+.hoja-toma-paso {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #eeeef0;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hoja-toma-paso:disabled {
+  opacity: 0.35;
+}
+.hoja-toma-centro {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.hoja-toma-cifra {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--text);
+}
+.hoja-toma-numero,
+.hoja-toma-escribir input {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 54px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.hoja-toma-unidad {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.hoja-toma-escribir {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.hoja-toma-escribir input {
+  width: 4.2ch;
+  border: 0;
+  border-bottom: 2px solid var(--text);
+  background: transparent;
+  color: var(--text);
+  text-align: center;
+  padding: 0;
+}
+.hoja-toma-sub {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.hoja-toma-sub .num,
+.hoja-toma-origen .num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.hoja-toma-info {
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px -10px -6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.hoja-toma-info > span {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hoja-toma-info.is-abierta > span {
+  background: var(--text);
+  color: var(--surface);
+}
+/* 7A: se abre debajo, dentro de la hoja. */
+.hoja-toma-origen {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 14px;
+}
+.hoja-toma-origen p {
+  margin: 0;
+}
+.hoja-toma-origen-peso {
+  font-weight: 600;
+  margin-bottom: 2px !important;
+}
+/* 6A, y el mismo segmentado para «Comida». */
+.hoja-toma-seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: #eeeef0;
+}
+.hoja-toma-seg button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+.hoja-toma-seg button[aria-pressed='true'] {
+  background: var(--surface);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+:root[data-theme='dark'] .hoja-toma-seg button[aria-pressed='true'] {
+  background: #636366;
+}
+.hoja-toma-tallas {
+  margin-top: 18px;
+}
+.hoja-toma-hueso {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 17px;
+}
+.hoja-toma-hueso input {
+  width: 6ch;
+  min-height: 44px;
+  font-family: var(--font-mono);
+}
+.hoja-toma-grupo {
+  margin: 22px 4px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.hoja-toma-borrar {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 22px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--danger);
+  font-size: 17px;
+}
+/* 8A: oscuro, sobre la barra de pestañas. */
+.aviso-deshacer {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(102px + env(safe-area-inset-bottom));
+  z-index: 55;
+  max-width: 528px;
+  margin: 0 auto;
+  min-height: 52px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 16px;
+  border-radius: 14px;
+  background: #1c1c1e;
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+}
+:root[data-theme='dark'] .aviso-deshacer {
+  background: #2c2c2e;
+}
+.aviso-deshacer-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+/* El nombre cede con «…»; lo que cambió se lee entero. */
+.aviso-deshacer-nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aviso-deshacer-cambio {
+  flex: none;
+  white-space: nowrap;
+}
+.aviso-deshacer button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: #ff6a2c;
+  font-size: 14px;
+  font-weight: 600;
+}

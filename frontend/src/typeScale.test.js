@@ -21,8 +21,15 @@ const SCALE = new Set(['3.375rem', '2.6rem', '1.6rem', '1.4rem', '1.15rem', '1re
 // pantalla 34, nombre de fila 17, segunda línea 14, cabecera de grupo 13. Sólo
 // vale en las piezas del diseño nuevo, que viven detrás del ajuste.
 const SCALE_NUEVO = new Set(['34px', '17px', '14px', '13px'])
-const DEL_DISENO_NUEVO = /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo)/
-const enEscala = (b) => SCALE.has(b.size) || (SCALE_NUEVO.has(b.size) && DEL_DISENO_NUEVO.test(b.selector))
+// La hoja de editar una toma (E4.3, DESIGN.md): la cifra en Mono 54, su medida
+// a 22 y el título de la hoja a 20. Sólo ahí.
+const SCALE_HOJA = new Set(['54px', '22px', '20px'])
+const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer)/
+const DEL_DISENO_NUEVO = /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.hoja-toma|\.aviso-deshacer)/
+const enEscala = (b) =>
+  SCALE.has(b.size) ||
+  (SCALE_NUEVO.has(b.size) && DEL_DISENO_NUEVO.test(b.selector)) ||
+  (SCALE_HOJA.has(b.size) && DE_LA_HOJA.test(b.selector))
 
 // Glifos: se dimensionan como iconos, no como texto. Un chevron, una × o un
 // ✓ no tienen «tamaño de lectura», tienen el del hueco que ocupan.

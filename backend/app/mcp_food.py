@@ -73,7 +73,6 @@ from .food_provenance import proposal
 from .routers.food_log import (
     add_entries,
     correct,
-    counts_measure,
     habits_for,
     lock_plan_meals,
     new_entry,
@@ -1506,13 +1505,7 @@ async def edit(
     se inventa. Una cantidad dicha deja de ser estimada. Sólo la última semana,
     de donde está a donde va, como al apuntar.
     """
-    recount = {
-        k: v
-        for k, v in (("measure_count", measure_count), ("measure_size", measure_size))
-        if v is not None
-    }
-    if recount and (grams is not None or pieces is not None):
-        raise McpRefused("give grams, pieces or measure_count/measure_size: only one amount")
+    recount = _recount_args(grams, pieces, measure_count, measure_size)
     _check_amount(grams, pieces, estimated and not recount)
     if meal_slot is not None and clear_meal_slot:
         raise McpRefused("give meal_slot or clear_meal_slot, not both")
@@ -1542,30 +1535,15 @@ async def edit(
         fields = _moves(entry, meal_slot, day, window)
         if clear_meal_slot and entry.meal_slot is not None:
             fields["meal_slot"] = None
-        quantity = Quantity(DECLARED, False)
-        if grams is not None:
-            fields["grams"] = grams
-        elif pieces is not None:
-            fields["grams"], quantity = await _weigh_pieces(session, user_id, entry, pieces)
-        elif recount:
-            if entry.measure is None:
-                raise McpRefused(
-                    f"entry {entry_id} was weighed in grams and has no measure to count: give grams"
-                )
-            fields.update(recount)
+        quantity = await _new_amount(session, user_id, entry, fields, grams, pieces, recount)
         if not fields:
             raise McpRefused(
                 "nothing to change: give grams, pieces, measure_count, measure_size, "
                 "meal_slot, clear_meal_slot or another day"
             )
         correct(entry, fields)
-        if "grams" in fields:
+        if quantity is not None:
             _mark_estimate(entry, quantity.said_estimated(estimated))
-        elif counts_measure(fields):
-            # La medida es la misma, y su peso sale de donde salía: sólo el
-            # recuento lo dice el chat, y puede decir que lo estimó.
-            same = Quantity(entry.quantity_source, entry.quantity_estimated)
-            _mark_estimate(entry, same.said_estimated(estimated))
         await session.flush()
         return EditResult(
             before=before,
@@ -1580,6 +1558,45 @@ async def edit(
     except McpRefused:
         await session.rollback()
         raise
+
+
+def _recount_args(
+    grams: float | None,
+    pieces: float | None,
+    measure_count: float | None,
+    measure_size: str | None,
+) -> dict:
+    """Contar la entrada en su propia medida (#475): lo que se cambia de ella."""
+    recount = {
+        k: v
+        for k, v in (("measure_count", measure_count), ("measure_size", measure_size))
+        if v is not None
+    }
+    if recount and (grams is not None or pieces is not None):
+        raise McpRefused("give grams, pieces or measure_count/measure_size: only one amount")
+    return recount
+
+
+async def _new_amount(
+    session, user_id: int, entry: LogEntry, fields: dict, grams, pieces, recount: dict
+) -> Quantity | None:
+    """Pone en `fields` la cantidad nueva, si la hay, y devuelve de dónde sale
+    (`None` si la cantidad no cambia). Contada en su medida, la medida es la
+    misma y su peso sale de donde salía: sólo el recuento lo dice el chat."""
+    if grams is not None:
+        fields["grams"] = grams
+        return Quantity(DECLARED, False)
+    if pieces is not None:
+        fields["grams"], quantity = await _weigh_pieces(session, user_id, entry, pieces)
+        return quantity
+    if recount:
+        if entry.measure is None:
+            raise McpRefused(
+                f"entry {entry.id} was weighed in grams and has no measure to count: give grams"
+            )
+        fields.update(recount)
+        return Quantity(entry.quantity_source, entry.quantity_estimated)
+    return None
 
 
 def _check_amount(grams: float | None, pieces: float | None, estimated: bool) -> None:

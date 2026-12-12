@@ -84,7 +84,7 @@ export function RepEntreno({ onTrain, onOpenWorkout }) {
 export function RepComida({ onTrain, onPlan, onSemana }) {
   return (
     <>
-      <Comida onTrain={onTrain} onPlan={onPlan} />
+      <Comida onTrain={onTrain} onPlan={onPlan} nuevo />
       <ul className="rep-grupo rep-grupo-pie" aria-label="Más de Comida">
         <li>
           <button type="button" className="puerta" onClick={onSemana}>

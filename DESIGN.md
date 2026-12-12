@@ -798,6 +798,33 @@ pantalla, colores de músculo). Cada apartado (E4.2–E4.5) añade aquí sus pie
   a la píldora maciza en la que sólo la activa tenía nombre.
 - Al cambiar de pestaña no hay animación lateral (rediseño §2b).
 
+### Hoja de editar una toma (E4.3, desde 2026-12-12)
+Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). Código:
+`frontend/src/HojaToma.jsx`, estilos `.hoja-toma*` y `.aviso-deshacer`.
+- **Tamaños:** los de la base más tres sólo de la hoja: cifra Mono 54, su medida 22 y el
+  título 20. Lo demás, 17 / 14 / 13.
+- **La hoja:** sube desde abajo sobre un velo negro al 30 %, `--surface`, radio 28 px arriba,
+  asa de 36×5. Cabecera: icono de familia de 40 px, nombre 20 / 700, debajo «Desayuno · 08:10»
+  en `--muted`, y a la derecha la ✕ (círculo de 32 px en un blanco de 44). Sin «Guardar»:
+  cerrar —la ✕ o tocar fuera— guarda.
+- **− / + (5C):** dos círculos iguales de 56 px en `#EEEEF0` (`#2C2C2E` en oscuro), trazo en
+  `--text`, **sin acento**. En medio la cifra en Mono 54 / 500 y la medida en 22 / 600
+  `--muted` («2 cdas»); debajo gramos o ml y kcal en 14 px. Un toque por medida (de 1 a ½ al
+  bajar); sin medida, de 10 en 10 g. Tocar la cifra deja escribir gramos.
+- **Tallas (6A):** segmentado de iOS a todo el ancho, 44 px de alto, fondo `#EEEEF0`, el
+  elegido en `--surface` con sombra. «Rasa · Normal · Colmada» con medida estándar; «Más
+  pequeño · Como siempre · Más grande» con una tuya. Las piezas del paquete no tienen. La
+  comida va en el mismo segmentado: «Desayuno · Comida · Snack · Cena».
+- **«≈»** delante de los gramos sólo si la medida es estándar y una talla mueve 20 kcal o más.
+- **ⓘ (7A):** junto a los gramos, 24 px en un blanco de 44; abierta, rellena en `--text`, y
+  debajo un recuadro `--bg` de radio 12 con «1 cda: 13,7 g» en 600 y de dónde sale («Medida de
+  cocina: 15 ml.», «Tu medida, la que guardaste.», «Lo dice el paquete.»).
+- **«Deshacer» (8A):** aviso oscuro (`#1C1C1E`; `#2C2C2E` en oscuro), radio 14, 16 px a los
+  lados, justo encima de la barra de pestañas; «Aceite de oliva virgen extra: 1 cda → 2 cdas»
+  en blanco (el nombre cede con «…») y «Deshacer» en `#FF6A2C` 600. Se va a los 5 s.
+- Por debajo de la cantidad: «Cifras sin revisar» cuando toca, hueso cuando lo hay, comida y
+  «Borrar toma» en `--danger` sobre `--bg`.
+
 ## Marcador (desde 2026-10-18)
 Sistema del lienzo «Fitit sin tarjetas» (página *Sistema de diseño*), aprobado por el
 usuario el 2026-10-18 con cuatro decisiones: **piel primero, navegación después**,
