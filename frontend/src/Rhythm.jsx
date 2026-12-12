@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { muscleColor } from './muscles.js'
 import { muscleRhythm, sessionOn } from './stats.js'
@@ -35,9 +35,16 @@ const sinceWords = (n) => (n === 0 ? 'hoy' : n === 1 ? 'ayer' : `hace ${n} días
 //
 // No volume anywhere: four sets and one draw the same day. How much is Series'
 // question, and two tabs answering it are two tabs that can disagree.
-export default function Rhythm({ days, weeks = 4, endDate }) {
+// `abierto`: la fila que abre ya desplegada, y a la vista (Entreno → un músculo).
+export default function Rhythm({ days, weeks = 4, endDate, abierto = null }) {
   const { dates, rows } = muscleRhythm(days, { weeks, endDate })
-  const [open, setOpen] = useState(null)
+  const [open, setOpen] = useState(abierto)
+  const filaAbierta = useRef(null)
+  useEffect(() => {
+    if (abierto) filaAbierta.current?.scrollIntoView?.({ block: 'center' })
+    // Sólo al montar: después, la fila abierta es la que toques.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   if (rows.length === 0) {
     return (
@@ -63,7 +70,7 @@ export default function Rhythm({ days, weeks = 4, endDate }) {
           const isOpen = open === row.group
           const worked = new Set(row.days.filter((d) => d.worked).map((d) => d.date))
           return (
-            <li key={row.group} className="rhythm-item">
+            <li key={row.group} className="rhythm-item" ref={row.group === abierto ? filaAbierta : undefined}>
               <button
                 type="button"
                 className={`rhythm-row${row.since > 7 ? ' is-cold' : ''}`}

@@ -97,7 +97,13 @@ function restBetween(newerIso, olderIso) {
 
 // `titulo`/`anidada`: en el diseño nuevo la lista vive dentro de Entreno como
 // «Todos tus entrenos», un h2 bajo el h1 de la pestaña.
-export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = false }) {
+//
+// `nuevo`: la fila de entreno del diseño nuevo (E4.4, 14C): la fecha en columna
+// a la izquierda, el nombre, sus músculos con su punto y, a la derecha, lo que
+// duró y sus series. Cada semana es un grupo de iOS. Sin pasos ni kcal (van a
+// Cuerpo y a Comida, mapa del rediseño) y sin ⟳: repetir, como borrar el día,
+// sale al mantener pulsada la fila.
+export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = false, nuevo = false }) {
   const [days, setDays] = useState(null)
   const [date, setDate] = useState(todayISO())
   const [name, setName] = useState('')
@@ -107,6 +113,7 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
   // day is irreversible and rare, so it lives behind a press and hold rather
   // than paying 44px on every row for a control nobody touches in a month.
   const [menuFor, setMenuFor] = useState(null)
+  const [menuEntreno, setMenuEntreno] = useState(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [error, setError] = useState('')
   // Pasos por fecha, de Health Connect (steps.js). Un día que no está no tiene
@@ -149,7 +156,7 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
   // días atrás, lo que deja pedir el servidor) hasta el más reciente. Se vuelven
   // a pedir cuando el teléfono acaba de subir pasos nuevos.
   useEffect(() => {
-    if (!days || days.length === 0) return undefined
+    if (nuevo || !days || days.length === 0) return undefined
     const dates = days.map((day) => day.date).sort()
     const to = dates[dates.length - 1]
     const [y, m, d] = to.split('-').map(Number)
@@ -169,14 +176,14 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
       live = false
       window.removeEventListener(STEPS_SYNCED, load)
     }
-  }, [days])
+  }, [days, nuevo])
 
   // Las kcal de cada día entrenado de esta semana (Marcador: «ESTA SEMANA ·
   // kcal»). No hay petición por rango: como mucho siete días, en paralelo, y
   // uno que no contesta se queda sin cifra en vez de tumbar la lista.
   const [kcal, setKcal] = useState({})
   useEffect(() => {
-    if (!days || days.length === 0) return undefined
+    if (nuevo || !days || days.length === 0) return undefined
     const semana = isoWeekStart(todayISO())
     const fechas = [...new Set(days.map((d) => d.date).filter((d) => d >= semana))]
     let vivo = true
@@ -191,16 +198,19 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
     return () => {
       vivo = false
     }
-  }, [days])
+  }, [days, nuevo])
 
   useEffect(() => () => clearTimeout(pressTimer.current), [])
 
-  function startPress(dayId) {
+  // `entreno` ({ day, w }): con el diseño nuevo, la fila que se mantuvo
+  // pulsada, para que la hoja ofrezca repetir ése.
+  function startPress(dayId, entreno = null) {
     heldRef.current = false
     clearTimeout(pressTimer.current)
     pressTimer.current = setTimeout(() => {
       heldRef.current = true
       setConfirmingDelete(false)
+      setMenuEntreno(entreno)
       setMenuFor(dayId)
     }, LONG_PRESS_MS)
   }
@@ -234,8 +244,7 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
 
   // The quickest session to log is one already written down: same name, same
   // exercises, standing and waiting in Entreno with their previous marks.
-  async function handleRepeat(day) {
-    const source = day.workouts[0]
+  async function handleRepeat(day, source = day.workouts[0]) {
     if (!source) return
     setError('')
     closeSheets()
@@ -282,6 +291,60 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
   // "what should today be" is live. Everything older than last week folds —
   // `daysHistory.js` says how far.
   const history = days ? buildHistory(days, todayISO()) : null
+
+  // 14C: una fila por entreno, dentro del grupo de su semana.
+  function renderFilaNueva(day, w) {
+    const live = day.date === todayISO() && !sessionLength(w)
+    const took = sessionMinutes(w)
+    const counts = muscleCounts(w.sets)
+    const named = MUSCLE_GROUPS.filter((g) => counts[g]).sort((a, b) => counts[b] - counts[a])
+    const nombre = w.name || autoWorkoutName(w.sets) || 'Entreno'
+    const [diaNum] = formatDayStamp(day.date)
+    const [dow, num] = diaNum.split(' ')
+    return (
+      <li key={w.id}>
+        <button
+          type="button"
+          className="puerta entreno-fila"
+          aria-label={`${nombre}, ${dow.toLowerCase()} ${num}`}
+          onPointerDown={() => startPress(day.id, { day, w })}
+          onPointerUp={endPress}
+          onPointerLeave={endPress}
+          onPointerCancel={endPress}
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={() => {
+            if (heldRef.current) {
+              heldRef.current = false
+              return
+            }
+            onOpenWorkout(w.id, { ...w, date: day.date })
+          }}
+        >
+          <span className="entreno-fecha" aria-hidden="true">
+            <span className="entreno-fecha-dow">{dow}</span>
+            <span className="entreno-fecha-num">{num}</span>
+          </span>
+          <span className="puerta-texto">
+            <span className="puerta-nombre">{nombre}</span>
+            {named.length > 0 && (
+              <span className="entreno-sub entreno-musculos">
+                {named.slice(0, 3).map((g) => (
+                  <span key={g} className="entreno-musculo-nombre">
+                    <span className="entreno-punto" style={{ '--m': muscleColor(g) }} aria-hidden="true" />
+                    {g}
+                  </span>
+                ))}
+              </span>
+            )}
+          </span>
+          <span className="entreno-fila-cifras">
+            <span>{live ? 'en curso' : took}</span>
+            {w.sets.length > 0 && <span>{w.sets.length === 1 ? '1 serie' : `${w.sets.length} series`}</span>}
+          </span>
+        </button>
+      </li>
+    )
+  }
 
   function renderSession(day, w, isPast) {
     // The one state the list could not express: a session still running. It
@@ -394,6 +457,13 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
   // filling — a week that is over has gaps you can't act on, and the folded
   // rows already draw its seven days.
   function renderDays(week, withRest) {
+    if (nuevo) {
+      return (
+        <ul className="rep-grupo entreno-grupo">
+          {week.days.flatMap((day) => day.workouts.map((w) => renderFilaNueva(day, w)))}
+        </ul>
+      )
+    }
     return week.days.map((day, i) => {
               const previous = week.days[i - 1]
               const rest =
@@ -614,12 +684,19 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
                   under the rule — the panel that teaches what each cell in the
                   rows below stands for. The week in progress doesn't: it is
                   still filling, and mid-session it is not a reading you use. */}
-              <div className="week-head">
-                <span className="week-label">{week.label}</span>
-                <span className="week-totals">{weekTotals(week)}</span>
-              </div>
-              {week.key !== currentWeek && renderWeekMuscles(week)}
-              {renderDays(week, week.key === currentWeek)}
+              {nuevo ? (
+                <h3 className="toma-cabecera entreno-cabecera">
+                  <span>{week.label}</span>
+                  {week.sets > 0 && <span className="entreno-cabecera-cifra">{week.sets} series</span>}
+                </h3>
+              ) : (
+                <div className="week-head">
+                  <span className="week-label">{week.label}</span>
+                  <span className="week-totals">{weekTotals(week)}</span>
+                </div>
+              )}
+              {!nuevo && week.key !== currentWeek && renderWeekMuscles(week)}
+              {(!nuevo || week.days.length > 0) && renderDays(week, week.key === currentWeek)}
             </div>
           ))}
           {history.months.filter((m) => m.open).map((month) => (
@@ -713,9 +790,19 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
             className="sheet"
             role="dialog"
             aria-modal="true"
-            aria-label="Acciones del día"
+            aria-label={menuEntreno ? 'Acciones del entreno' : 'Acciones del día'}
             onClick={(e) => e.stopPropagation()}
           >
+            {menuEntreno && (menuEntreno.day.date !== todayISO() || sessionLength(menuEntreno.w)) && (
+              <button
+                type="button"
+                className="sheet-item"
+                disabled={creating}
+                onClick={() => handleRepeat(menuEntreno.day, menuEntreno.w)}
+              >
+                Repetir
+              </button>
+            )}
             {/* Two taps to delete: the first only arms it. */}
             {confirmingDelete ? (
               <button

@@ -901,7 +901,16 @@ export function pareceElMismo(current, exercises) {
 // (la pone la pestaña que la monta).
 const TODAS = ['ejercicio', 'musculos', 'cuerpo']
 
-export default function Progress({ initialTab = 'evolucion', partes = TODAS, titulo = 'Progreso' }) {
+// `ejercicioInicial`: el ejercicio con el que abre (un récord tocado en Entreno);
+// sin él, el más entrenado. `ritmoAbierto`: el músculo cuya fila de Ritmo abre
+// ya desplegada (una fila tocada en Entreno → Por músculo).
+export default function Progress({
+  initialTab = 'evolucion',
+  partes = TODAS,
+  titulo = 'Progreso',
+  ejercicioInicial = null,
+  ritmoAbierto = null,
+}) {
   const [periodo, setPeriodo] = useState('Todo')
   const [exercises, setExercises] = useState([]) // [{ name, muscle_group }]
   const [days, setDays] = useState([]) // the whole log; everything here is derived from it
@@ -1305,7 +1314,8 @@ export default function Progress({ initialTab = 'evolucion', partes = TODAS, tit
         const counts = frequencies(loaded || [])
         setFreq(counts)
         const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]
-        if (top) selectLift(top[0])
+        if (ejercicioInicial) selectLift(ejercicioInicial)
+        else if (top) selectLift(top[0])
         // Set from the answer, never from the settlement. In `finally` this
         // also fires on a rejection, and then an empty `days` — which is only
         // the initial state — gets read as "this account has never trained".
@@ -1838,7 +1848,7 @@ export default function Progress({ initialTab = 'evolucion', partes = TODAS, tit
           {days.length > 0 && <MusculosOchoSemanas days={days} />}
           {daysLoaded ? <PeriodSummary days={days} /> : waiting ? <SummarySkeleton /> : null}
           {days.length > 0 ? (
-            <Rhythm days={days} />
+            <Rhythm days={days} abierto={ritmoAbierto} />
           ) : !daysLoaded && waiting ? (
             <RhythmSkeleton />
           ) : null}
