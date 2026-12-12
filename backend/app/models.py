@@ -965,6 +965,28 @@ class DailyTarget(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class Phase(Base):
+    """Una fase: lo que querías que le pasara a tu cuerpo, desde el día que empezó.
+
+    Bajar, mantener o volumen (`cut` | `maintain` | `gain`, lo mismo que
+    `users.goal`, que es siempre la fase actual). Acaba el día antes de que
+    empiece la siguiente, así que no guarda fin: un fin guardado podría
+    contradecir al inicio de la que viene.
+
+    Cambiar de fase **no reescribe nada**: lo que cada día pedía comer está
+    congelado en `daily_targets`, y las cifras de una fase pasada se leen de lo
+    que pasó en sus días (`app/phases.py`). Por eso se pueden comparar.
+    """
+
+    __tablename__ = "phases"
+    __table_args__ = (UniqueConstraint("user_id", "started_on", name="uq_phases_user_start"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    started_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
 class Rule(Base):
     """Una regla que sigues al comer.
 
