@@ -64,4 +64,4 @@ def test_a_goal_becomes_the_current_phase_and_nobody_else_gets_one():
 
 
 def test_the_chain_reaches_this_migration():
-    assert _module().down_revision == "b3e8f1a2c947"
+    assert _module().down_revision == "d7a3f9c2e516"

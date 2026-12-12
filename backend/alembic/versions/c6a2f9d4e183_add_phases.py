@@ -1,7 +1,7 @@
 """phases: fases con nombre, inicio e historial (#477)
 
 Revision ID: c6a2f9d4e183
-Revises: b3e8f1a2c947
+Revises: d7a3f9c2e516
 Create Date: 2026-12-12
 
 Crea `phases`. Quien ya tiene objetivo (`users.goal`) recibe su fase actual,
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c6a2f9d4e183"
-down_revision = "b3e8f1a2c947"
+down_revision = "d7a3f9c2e516"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
