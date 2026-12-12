@@ -40,7 +40,7 @@ describe('conMiles', () => {
 describe('ritmo', () => {
   it('lo dice como se lee, y sin objetivo es nada', () => {
     expect(ritmo({ goal: 'cut', goal_rate: 0.5 })).toBe('Bajar · 0,5 kg/sem')
-    expect(ritmo({ goal: 'gain', goal_rate: 0.25 })).toBe('Ganar · 0,25 kg/sem')
+    expect(ritmo({ goal: 'gain', goal_rate: 0.25 })).toBe('Volumen · 0,25 kg/sem')
     expect(ritmo({ goal: 'maintain', goal_rate: 0 })).toBe('Mantener')
     expect(ritmo({ goal: null })).toBeNull()
   })
@@ -115,7 +115,7 @@ describe('Tu objetivo', () => {
       const grupo = screen.getByRole('group', { name: 'Quiero' })
       expect(within(grupo).getByRole('button', { name: 'Bajar' })).toHaveAttribute('aria-pressed', 'true')
       expect(within(grupo).getByRole('button', { name: 'Mantener' })).toHaveAttribute('aria-pressed', 'false')
-      expect(within(grupo).getByRole('button', { name: 'Ganar' })).toHaveAttribute('aria-pressed', 'false')
+      expect(within(grupo).getByRole('button', { name: 'Volumen' })).toHaveAttribute('aria-pressed', 'false')
     })
 
     it('«kg por semana» se esconde con Mantener', async () => {
@@ -183,7 +183,7 @@ describe('Tu objetivo', () => {
       )
       expect(filas.map((f) => f.textContent)).toEqual([
         'Gasto estimado2780',
-        'Ganar 0,25 kg/semana+ 275',
+        'Volumen 0,25 kg/semana+ 275',
         'Comer al día3055',
       ])
     })

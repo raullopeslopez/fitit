@@ -20,6 +20,7 @@ from .routers import (
     foods,
     ideas,
     pantry,
+    phases,
     plan_import,
     plans,
     rules,
@@ -139,3 +140,4 @@ app.include_router(plan_import.router, dependencies=[Depends(get_current_user)])
 app.include_router(pantry.router, dependencies=[Depends(get_current_user)])
 app.include_router(ideas.router, dependencies=[Depends(get_current_user)])
 app.include_router(cuidados.router, dependencies=[Depends(get_current_user)])
+app.include_router(phases.router, dependencies=[Depends(get_current_user)])

@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import phases as fases
 from ..auth import get_current_user
 from ..db import get_session
 from ..models import (
@@ -363,6 +364,10 @@ async def update_profile(
     if any(k in cambios and cambios[k] != getattr(user, k) for k in ("goal", "goal_weight_kg")):
         user.plan_started_on = None
         user.plan_start_kg = None
+    # Otro objetivo es otra fase, que empieza hoy (#477). El mismo, reenviado,
+    # no empieza nada. `empezar` escribe además `goal`.
+    if cambios.get("goal") is not None and cambios["goal"] != user.goal:
+        await fases.empezar(session, user, cambios.pop("goal"), hoy_civil(), hoy=hoy_civil())
     for key, value in cambios.items():
         setattr(user, key, value)
     await session.commit()

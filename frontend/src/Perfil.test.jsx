@@ -152,7 +152,7 @@ describe('Perfil', () => {
       const hoja = await screen.findByRole('dialog', { name: 'Tu objetivo' })
 
       api.getTargetProposal.mockResolvedValue({ kcal: 2480, source: 'formula', days: 0, missing: [] })
-      await userEvent.click(within(hoja).getByRole('button', { name: 'Ganar' }))
+      await userEvent.click(within(hoja).getByRole('button', { name: 'Volumen' }))
       await userEvent.click(within(hoja).getByRole('button', { name: 'Guardar' }))
 
       await waitFor(() => expect(api.saveTargetProfile).toHaveBeenCalled())

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { FASES } from './fases.js'
 import { formatAmount, formatMacro, measureLabel, slotLabel } from './food.js'
 
 // Comida con el diseño nuevo (E4.2, #474; docs/rediseno.md §4). Las piezas que
@@ -9,7 +10,7 @@ import { formatAmount, formatMacro, measureLabel, slotLabel } from './food.js'
 // (C), la toma en dos líneas (A) y lo de siempre en una fila (B).
 
 // La meta del perfil, dicha como fase. Hasta E4.5 no hay «semana 2».
-const FASES = { cut: 'Bajar', maintain: 'Mantener', gain: 'Subir' }
+// Con el mismo nombre que en Resumen y Tú (#477): «Volumen», no «Subir».
 
 const kcal = (v) => formatMacro(v == null ? null : Math.abs(v))
 

@@ -10886,8 +10886,28 @@ button:active:not(:disabled) {
 .rep-grupo-pie {
   margin-top: 28px;
 }
-.rep-grupo li + li .puerta {
-  box-shadow: inset 68px 1px 0 var(--surface), inset 0 1px 0 var(--border);
+/* La raya va en un ::before, no en una sombra: una sombra interior con
+   desplazamiento vertical pinta toda la línea de arriba y la tapaba. */
+.rep-grupo li + li .puerta,
+.rep-cifra + .rep-cifra,
+.rep-anterior + .rep-anterior > .rep-fila,
+.fase-tu-fecha {
+  position: relative;
+}
+.rep-grupo li + li .puerta::before,
+.rep-cifra + .rep-cifra::before,
+.rep-anterior + .rep-anterior > .rep-fila::before,
+.fase-tu-fecha::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--border);
+}
+.rep-grupo li + li .puerta:not(.rep-fila)::before {
+  left: 68px;
 }
 .puerta {
   display: flex;
@@ -10946,6 +10966,144 @@ button:active:not(:disabled) {
   flex: none;
   font-size: 22px;
   color: var(--muted);
+}
+
+/* Resumen (E4.5, #477; 17B): la cifra de cada puerta a la derecha, en Mono y
+   en tinta, como «Récords 8» en Entreno. */
+.puerta-cifra {
+  flex: none;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+.rep-fase {
+  margin-bottom: 14px;
+}
+/* Cabecera de grupo con su cifra a la derecha (DESIGN.md → Superficies). */
+.toma-cabecera.rep-cabecera {
+  padding-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+.rep-cabecera-cifra {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+}
+/* «Conocerte» (18B): filas de 48 px, nombre a la izquierda y la cifra en Mono. */
+.rep-cifras {
+  margin-top: 0;
+}
+.rep-cifra,
+.rep-fila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: 17px;
+}
+.rep-cifra-nombre {
+  flex: 1;
+  min-width: 0;
+}
+.rep-cifra-valor {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+.puerta.rep-fila {
+  min-height: 48px;
+  padding: 0 16px;
+}
+.puerta-chevron.is-abierta {
+  transform: rotate(90deg);
+}
+/* Una fase anterior abierta: sus cifras en su sitio, sin otra tarjeta. */
+.rep-anterior .rep-cifras {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: inset 0 1px 0 var(--border);
+}
+
+/* La fase en Tú (19C): una fila que abre un menú anclado de iOS. */
+.fase-tu {
+  margin: 0 0 8px;
+}
+.fase-tu-grupo {
+  position: relative;
+  overflow: visible;
+}
+.fase-tu-valor {
+  color: var(--text);
+  white-space: nowrap;
+}
+.fase-tu-fecha .rep-cifra-nombre {
+  color: var(--text);
+  font-weight: 400;
+}
+.fase-tu-fecha input {
+  flex: none;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  box-shadow: none;
+  font: inherit;
+  font-family: var(--font-mono);
+  color: var(--text);
+  background: transparent;
+  border: none;
+}
+.fase-menu {
+  position: absolute;
+  right: 8px;
+  top: calc(100% - 4px);
+  z-index: 5;
+  width: 250px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+.fase-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  text-align: left;
+}
+.fase-menu-item:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+}
+.fase-menu-item + .fase-menu-item {
+  box-shadow: inset 0 1px 0 var(--border);
+}
+.fase-menu-check {
+  width: 16px;
+  font-weight: 600;
+}
+.fase-menu-separador {
+  display: block;
+  height: 8px;
+  background: var(--border);
 }
 
 .rep-volver {

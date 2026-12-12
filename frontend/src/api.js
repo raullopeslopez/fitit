@@ -540,6 +540,21 @@ export function getCaredDays(from, to) {
   return apiFetch(`/cared-days?from=${from}&to=${to}`)
 }
 
+// --- Fases (#477) ------------------------------------------------------------
+// La actual y las anteriores (la más reciente primero), cada una con sus
+// cifras: peso, kcal al día, sesiones y comida cruzada con entreno. Lo que no
+// se sabe viene a `null`, no a cero.
+export function getPhases() {
+  return apiFetch('/phases')
+}
+
+// Empieza una fase hoy, o con `startedOn` mueve el inicio de la actual (misma
+// fase). Devuelve el historial ya cambiado. No toca el objetivo ni ningún día.
+export function startPhase(kind, startedOn) {
+  const body = startedOn ? { kind, started_on: startedOn } : { kind }
+  return apiFetch('/phases', { method: 'POST', body: JSON.stringify(body) })
+}
+
 // «Aquí no»: este plato no va en esa comida, y se recuerda (fase 5). Con
 // `here`, se deshace.
 export function notHere(dishId, slot, here = false) {
