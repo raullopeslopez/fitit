@@ -69,6 +69,75 @@ Feature: Household measures instead of grams
     Then the entry weighs 27 g
     And the entry has no measure
 
+  # --- Correcting by the measure (#475) ---------------------------------------
+  # La hoja de editar cuenta en la medida de la toma: «1 cda → 2 cdas» sigue
+  # siendo cucharadas. Reescala lo congelado por proporción, desde la propia
+  # medida, sin volver a leer el alimento. La talla es sólo de esa toma: una
+  # pequeña pesa ¾ de la medida y una grande 1¼.
+
+  Scenario: Correcting how many spoons keeps the spoons
+    Given a food "Aceite de oliva" with 900 kcal per 100 g
+    And I logged 1 "cda" of "Aceite de oliva"
+    When I correct that entry to 2 of its measure
+    Then the entry weighs 27.3 g
+    And the entry's measure is 2 "cda"
+    And the entry has 245.7 kcal
+
+  Scenario Outline: A size weighs the measure a bit less or a bit more, just this once
+    Given a food "Harina" with 350 kcal per 100 g
+    And I logged 2 "cda" of "Harina"
+    When I correct that entry to the "<size>" size
+    Then the entry weighs <grams> g
+    And the entry's measure is 2 "cda", <size>
+
+    Examples:
+      | size   | grams |
+      | small  | 22.5  |
+      | normal | 30    |
+      | large  | 37.5  |
+
+  Scenario: A new count keeps the size it had
+    Given a food "Harina" with 350 kcal per 100 g
+    And I logged 2 "cda" of "Harina"
+    And I corrected that entry to the "small" size
+    When I correct that entry to 3 of its measure
+    Then the entry weighs 33.75 g
+    And the entry's measure is 3 "cda", small
+
+  Scenario: Going back to the normal size gives the measure its weight back
+    Given a food "Harina" with 350 kcal per 100 g
+    And I logged 2 "cda" of "Harina"
+    And I corrected that entry to the "large" size
+    When I correct that entry to the "normal" size
+    Then the entry weighs 30 g
+    And the entry's measure is 2 "cda", normal
+
+  Scenario: Correcting by the measure does not re-read a food corrected since
+    Given a food "Harina" with 350 kcal per 100 g
+    And I logged 1 "cda" of "Harina"
+    And "Harina" is corrected to 400 kcal per 100 g
+    When I correct that entry to 2 of its measure
+    Then the entry has 105 kcal
+
+  Scenario: Re-weighing in grams drops the size too
+    Given a food "Harina" with 350 kcal per 100 g
+    And I logged 2 "cda" of "Harina"
+    And I corrected that entry to the "large" size
+    When I re-weigh that entry to 40 g
+    Then the entry has no measure
+
+  Scenario: An entry weighed in grams has no measure to count
+    Given a food "Harina" with 350 kcal per 100 g
+    And I logged 30 g of "Harina"
+    When I try to correct that entry to 2 of its measure
+    Then the request is rejected as invalid
+
+  Scenario: Grams and a count of the measure at once are two different amounts
+    Given a food "Harina" with 350 kcal per 100 g
+    And I logged 2 "cda" of "Harina"
+    When I try to correct that entry to 40 g and 3 of its measure at once
+    Then the request is rejected as invalid
+
   # --- Remembering the measure ------------------------------------------------
 
   Scenario: My usual amounts tell spoons apart from grams

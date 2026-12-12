@@ -404,6 +404,39 @@ Feature: Food from any AI chat (MCP)
     Then the chat is told "Aguacate" has no weight per piece
     And the diary still has 100 g of "Aguacate"
 
+  # #475: «eran dos cucharadas, no una» se corrige en cucharadas, no en gramos.
+  Scenario: A count of the entry's own measure keeps the measure
+    Given writing is granted to client "claude"
+    And a food "Aceite de oliva" with 900 kcal per 100 g
+    And I logged 1 "cda" of "Aceite de oliva" today in the app
+    When the chat corrects that entry to 2 of its measure
+    Then the diary has 27.3 g of "Aceite de oliva" at 245.7 kcal, not estimated
+    And the chat is told the entry is 2 "cda" and was 1 "cda" before
+
+  Scenario: A size weighs the entry's measure just this once
+    Given writing is granted to client "claude"
+    And a food "Harina" with 350 kcal per 100 g
+    And I logged 2 "cda" of "Harina" today in the app
+    When the chat corrects that entry to the "large" size
+    Then the diary has 37.5 g of "Harina" at 131.25 kcal, not estimated
+    And the chat is told the entry is 2 "cda", large
+
+  Scenario: An entry weighed in grams has no measure to count
+    Given writing is granted to client "claude"
+    And a food "Leche" with 49 kcal per 100 g
+    And I logged 200 g of "Leche" today in the app
+    When the chat corrects that entry to 2 of its measure
+    Then the chat is told the entry has no measure to count
+    And the diary still has 200 g of "Leche"
+
+  Scenario: Grams and a count of the measure at once are refused
+    Given writing is granted to client "claude"
+    And a food "Harina" with 350 kcal per 100 g
+    And I logged 2 "cda" of "Harina" today in the app
+    When the chat corrects that entry to 40 g and 3 of its measure at once
+    Then the chat is told to give one amount
+    And the diary still has 30 g of "Harina"
+
   Scenario: An entry moves to another meal and another day
     Given writing is granted to client "claude"
     And a food "Leche" with 49 kcal per 100 g

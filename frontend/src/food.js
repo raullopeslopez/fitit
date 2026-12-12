@@ -108,6 +108,18 @@ export function gramsOfMeasure(measure, count) {
   return Math.round(MEASURES[measure] * count * 100) / 100
 }
 
+// La talla de una toma contada en su medida (#475): copia de `TALLAS` en
+// backend/app/nutrition.py, que manda; un test del backend la compara.
+export const TALLAS = { small: 0.75, normal: 1, large: 1.25 }
+
+// Los gramos de una toma contada de nuevo en su medida, como los guardará el
+// servidor (`nutrition.gramos_de_otra_medida`): por proporción desde lo que
+// pesaba. Sólo para enseñarlos en la hoja mientras cuentas.
+export function gramosDeOtraMedida(grams, oldCount, newCount, oldSize, newSize) {
+  const porMedida = grams / (oldCount * TALLAS[oldSize || 'normal'])
+  return Math.round(porMedida * newCount * TALLAS[newSize || 'normal'] * 100) / 100
+}
+
 // «2 cdas», «1 cda», «½ cdta», «1½ tazas». Plural desde más de una.
 export function measureLabel(measure, count) {
   const whole = Math.floor(count)

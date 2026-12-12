@@ -35,8 +35,17 @@ PG = os.environ.get("FITIT_PG_URL")
 pytestmark = pytest.mark.skipif(not PG, reason="needs FITIT_PG_URL (a throwaway Postgres)")
 
 BACKEND = Path(__file__).resolve().parents[2]
-HEAD = "b3e8f1a2c947"
 BEFORE = "e5b9d3a7c418"
+
+
+def head() -> str:
+    """La cabeza de Alembic, la que sea: la migración de actividad
+    (`b3e8f1a2c947`) ya no es la última, y fijarla aquí rompía este test con
+    cada migración nueva encima."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    return ScriptDirectory.from_config(Config(str(BACKEND / "alembic.ini"))).get_current_head()
 TODAY = date(2026, 12, 10)
 
 
@@ -110,7 +119,7 @@ def test_the_migration_goes_down_and_up_again():
     columns = {r[0] for r in sql("SELECT column_name FROM information_schema.columns WHERE table_name = 'sets'")}
     assert "source" not in columns
     alembic("upgrade", "head")
-    assert sql("SELECT version_num FROM alembic_version") == [(HEAD,)]
+    assert sql("SELECT version_num FROM alembic_version") == [(head(),)]
 
 
 # --- Restricciones -----------------------------------------------------------------

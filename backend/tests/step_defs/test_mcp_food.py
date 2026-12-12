@@ -1129,6 +1129,63 @@ def when_edit_pieces(chat, pieces):
     _edit(chat, pieces=pieces)
 
 
+@given(P('I logged {count:g} "{measure:Q}" of "{name:Q}" today in the app'))
+def given_logged_measure_in_app(chat, count, measure, name):
+    resp = chat.web.post(
+        "/api/food-log",
+        json={
+            "food_id": chat.foods[name]["id"],
+            "measure": measure,
+            "quantity": count,
+            "logged_at": now_iso(),
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    chat.entry_id = resp.json()["id"]
+
+
+@when(P("the chat corrects that entry to {count:g} of its measure"))
+def when_edit_count(chat, count):
+    _edit(chat, measure_count=count)
+
+
+@when(P('the chat corrects that entry to the "{size:Q}" size'))
+def when_edit_size(chat, size):
+    _edit(chat, measure_size=size)
+
+
+@when(P("the chat corrects that entry to {grams:g} g and {count:g} of its measure at once"))
+def when_edit_grams_and_count(chat, grams, count):
+    _edit(chat, grams=grams, measure_count=count)
+
+
+@then(P('the chat is told the entry is {count:g} "{measure:Q}" and was {before:g} "{was:Q}" before'))
+def then_told_measure_before(chat, count, measure, before, was):
+    content = chat.content()
+    assert (content["entry"]["measure"], content["entry"]["measure_count"]) == (measure, count)
+    assert (content["before"]["measure"], content["before"]["measure_count"]) == (was, before)
+
+
+@then(P('the chat is told the entry is {count:g} "{measure:Q}", {size}'))
+def then_told_measure_size(chat, count, measure, size):
+    entry = chat.content()["entry"]
+    assert (entry["measure"], entry["measure_count"], entry["measure_size"]) == (
+        measure,
+        count,
+        size,
+    )
+
+
+@then("the chat is told the entry has no measure to count")
+def then_no_measure_to_count(chat):
+    assert "no measure" in chat.error()
+
+
+@then("the chat is told to give one amount")
+def then_one_amount(chat):
+    assert "only one" in chat.error()
+
+
 @when(P("the chat corrects entry {entry_id:d} to {grams:g} g"))
 def when_edit_other(chat, entry_id, grams):
     _edit(chat, entry_id=entry_id, grams=grams)

@@ -60,6 +60,7 @@ import { takePhoto, usesNativeCamera } from './platform/camera.js'
 import { canScan, detectBarcodes } from './platform/scanner.js'
 import { publishFood } from './widgetSummary.js'
 import Voz from './Voz.jsx'
+import HojaToma, { AvisoDeshacer } from './HojaToma.jsx'
 import { isKnownOffline } from './platform/network.js'
 
 // Los raíles del día: las cuatro comidas, siempre, con su subtotal y lo que
@@ -100,6 +101,7 @@ const isIncomplete = (entry) => NUTRIENT_KEYS.some((key) => entry[key] == null)
 // vista); por defecto son filas plegadas.
 // `nuevo`: el diseño nuevo (E4.2, #474; docs/rediseno.md §4). Misma carga,
 // mismas hojas y mismo borrar-y-deshacer; cambia lo que se pinta.
+// La toma se edita en la hoja de E4.3 (HojaToma.jsx); sin él, en la de siempre.
 export default function Comida({ onTrain, onPlan = null, abiertas = false, nuevo = false }) {
   // El día que se está mirando. Arranca en el día alimentario en curso, que a
   // las 02:00 sigue siendo el de ayer — misma regla que el servidor usa para
@@ -272,6 +274,43 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false, nuevo
   function closeSheet() {
     setAdding(null)
     setEditing(null)
+  }
+
+  // Diseño nuevo (E4.3): cerrar la hoja guarda, y lo que cambió sale abajo
+  // con «Deshacer» (8A). Deshacer es corregir otra vez con lo de antes; con un
+  // hueso pesado no se ofrece, porque eso no se vuelve atrás con un PATCH.
+  const [aviso, setAviso] = useState(null)
+  const [corrigiendo, setCorrigiendo] = useState(null)
+
+  async function guardarToma(entry, cambio, hueso) {
+    setEditing(null)
+    if (!cambio && hueso == null) return
+    try {
+      if (cambio) await correctFoodEntry(entry.id, cambio.cambio)
+      if (hueso != null) await weighLeftoverBone(entry.id, hueso)
+    } catch {
+      setError('No se ha podido guardar la toma.')
+      return
+    }
+    await afterWrite()
+    setAviso({
+      key: Date.now(),
+      texto: cambio ? cambio.texto : `${entry.food_name}: hueso apuntado`,
+      id: entry.id,
+      deshacer: hueso == null ? cambio.deshacer : null,
+    })
+  }
+
+  async function deshacerToma() {
+    const { id, deshacer } = aviso
+    setAviso(null)
+    try {
+      await correctFoodEntry(id, deshacer)
+    } catch {
+      setError('No se ha podido deshacer.')
+      return
+    }
+    await afterWrite()
   }
 
   // Borrar ya no vive en el formulario: se desliza la fila, y lo que queda es
@@ -460,7 +499,58 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false, nuevo
 
       {desglose && day && <Desglose day={day} hoy={isToday} onClose={() => setDesglose(false)} />}
 
-      {!adding && editingEntry && (
+      {nuevo && !adding && editingEntry && (
+        <HojaToma
+          key={editingEntry.id}
+          entry={editingEntry}
+          conHueso={editingEntry.edible_grams != null}
+          revision={
+            provisionales.has(editingEntry.food_id) ? (
+              <RevisionToma
+                entry={editingEntry}
+                onDone={afterWrite}
+                onCorregir={(food) => {
+                  setEditing(null)
+                  setCorrigiendo(food)
+                }}
+              />
+            ) : null
+          }
+          onClose={(cambio, hueso) => guardarToma(editingEntry, cambio, hueso)}
+          onDelete={() => {
+            setEditing(null)
+            setConfirming(editingEntry)
+          }}
+        />
+      )}
+
+      {corrigiendo && (
+        <div className="sheet-scrim" onClick={() => setCorrigiendo(null)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="Corregir alimento" onClick={(e) => e.stopPropagation()}>
+            <FoodEditor
+              food={corrigiendo}
+              dayIso={dayIso}
+              affected={0}
+              onSaved={() => {
+                setCorrigiendo(null)
+                afterWrite()
+              }}
+              onCancel={() => setCorrigiendo(null)}
+            />
+          </div>
+        </div>
+      )}
+
+      {nuevo && aviso && (
+        <AvisoDeshacer
+          key={aviso.key}
+          texto={aviso.texto}
+          onDeshacer={aviso.deshacer ? deshacerToma : null}
+          onFin={() => setAviso(null)}
+        />
+      )}
+
+      {!nuevo && !adding && editingEntry && (
         <div className="sheet-scrim" onClick={closeSheet}>
           <div
             className="sheet"
@@ -1183,6 +1273,37 @@ function Provisional({ food, busy, onConfirm, onCorrect }) {
 // nutrientes se reescalan en el servidor desde lo que se congeló, y no hay
 // ninguna pantalla desde la que se puedan escribir a mano. Borrar ya no vive
 // aquí — se desliza la fila que abrió este editor.
+// «Cifras sin revisar» dentro de la hoja nueva (E4.3, IosEdit4): las cifras y
+// su fuente, con «Confirmar cifras» o «Corregir». Corregir abre el formulario
+// del alimento en su propia hoja.
+function RevisionToma({ entry, onDone, onCorregir }) {
+  const [food, setFood] = useState(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (entry.food_id == null) return undefined
+    let vivo = true
+    getFood(entry.food_id)
+      .then((f) => vivo && setFood(f))
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [entry.food_id])
+  if (!food) return null
+  return (
+    <Provisional
+      food={food}
+      busy={busy}
+      onConfirm={async () => {
+        setBusy(true)
+        await confirmFood(food.id)
+        await onDone()
+      }}
+      onCorrect={() => onCorregir(food)}
+    />
+  )
+}
+
 function EntryEditor({ entry, provisional = false, dayIso, onDone, onCancel }) {
   const [grams, setGrams] = useState(String(entry.grams))
   // El alimento provisional, leído al abrir: sus cifras y su fuente son lo que

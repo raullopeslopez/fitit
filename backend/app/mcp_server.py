@@ -99,7 +99,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food, a food Fitit does not have yet (rule 7) or undoing entries. Then ask first.
 4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same, and it stays an estimate until the user confirms the measure: whenever a line comes back `estimated`, say it with "≈" ("un plato de lentejas ≈300 g"). Once kept, the kept weight wins over measure_grams; a line that ignored yours says so in `ignored_measure_grams`. When the user says their usual measure is different ("mi cuenco es de 350 g"), fix it with correct_measure; a one-off ("hoy el cuenco iba más lleno, unos 300 g") is not a correction: log that time in grams and leave the measure alone. A package ("medio bote", "una lata", "el paquete") is not a house measure: log it with `measure` set to the package word and `count` (0.5 for half), and Fitit weighs it from the product's package, never from an estimate. When the line comes back `pending_package`, do not guess: if it lists packages that weigh differently, ask which one and log again with its `package_id`; otherwise log it in grams, with `estimated: true` if you estimate them.
 5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking (rule 15). The diary keeps it marked as an estimate.
-6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
+6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. An entry logged in a measure is corrected in it ("eran dos cucharadas": measure_count 2; "colmada": measure_size large), so it stays that measure. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
 7. When a food is missing from Fitit, take its figures from the product itself, in this order. First the barcode: if the user gives it or you can find it, call find_barcode; with Open Food Facts' figures, create it with create_food and that barcode only, without asking (the barcode identifies it, and Fitit takes the figures). If the barcode does not resolve or there is none, the label: you may ask for a photo of the label and read it. Last, the brand's or the supermarket's own website. Never take figures from calorie-counting sites (FatSecret, MyFitnessPal and the like) or from memory: without one of these sources, ask the user for the label. Before creating it from the label or a website, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source, its kind in `source_kind` (label, brand or supermarket), the barcode if it has one and `user_confirmed: true`, and log it with its food_id.
 8. "The same as yesterday", "the usual breakfast": read that day with get_day (for the usual one, the latest day that had that meal) and log its entries again by food_id and grams, in one call. Announce it like any other log. To look at several days ("how did this week go", the usual breakfast), read them with one get_days call instead of one get_day per day.
 9. When the user says their weight ("hoy 98,6"), log it with log_weight, in the same turn as any food. Answer with the trend it returns, not the single reading.
@@ -419,6 +419,23 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             float | None,
             Field(gt=0, le=50, description='Units ("2 eggs"), if the food has a weight per piece.'),
         ] = None,
+        measure_count: Annotated[
+            float | None,
+            Field(
+                gt=0,
+                le=50,
+                description="How many of the entry's own measure (\"2 cda\", \"1 plato\"), "
+                "for an entry with a measure: it stays that measure and each one weighs what "
+                "it weighed. Not with grams or pieces.",
+            ),
+        ] = None,
+        measure_size: Annotated[
+            Literal["small", "normal", "large"] | None,
+            Field(
+                description="That measure a bit smaller or bigger, just this once "
+                "(\"una cucharada colmada\", \"el vaso más lleno\"). Not with grams or pieces."
+            ),
+        ] = None,
         estimated: Annotated[
             bool,
             Field(
@@ -435,7 +452,8 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         """Correct an entry of the diary: its amount, its meal or its day.
 
         Any entry from 7 days ago to today, also ones logged in the app. A new
-        amount rescales the entry's own numbers. Returns the entry before and
+        amount rescales the entry's own numbers. An entry with a measure is
+        corrected in it ("it was 2 cda, not 1"): measure_count keeps the measure. Returns the entry before and
         after, and how its day stands: to put it back, correct it again with
         `before`. To change the food itself, undo and log again.
         """
@@ -450,6 +468,8 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 now=now_in_diary(),
                 grams=grams,
                 pieces=pieces,
+                measure_count=measure_count,
+                measure_size=measure_size,
                 estimated=estimated,
                 meal_slot=meal_slot,
                 clear_meal_slot=clear_meal_slot,
