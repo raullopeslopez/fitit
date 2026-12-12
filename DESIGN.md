@@ -54,6 +54,7 @@ los tamaños mínimos). Es la fuente; lo que se sirve se genera desde ahí.
 ## Typography
 > **Desde 2026-10-18 los titulares son Bricolage Grotesque** (ver **Marcador**). Lo que
 > sigue sobre Space Grotesk queda como historia; Geist y Geist Mono no cambian.
+> **Con «Diseño nuevo» encendido manda la base común** (sección *Diseño nuevo*): letra del sistema, cifras en Geist Mono.
 
 All three faces are free (Google Fonts) and share an engineered/technical feel.
 - **Display/Hero:** Space Grotesk — headings, workout names. Weights 600/700, tracking -0.01 to -0.03em.
@@ -108,6 +109,7 @@ All three faces are free (Google Fonts) and share an engineered/technical feel.
 > **Desde 2026-10-18 los valores son los de Marcador** (más abajo): neutros Carbón/Hueso
 > y Tiza/Carbón, récord en oro, rojo nuevo. El razonamiento de este apartado (una sola
 > acción en ámbar, tinta sobre el ámbar, ámbar-como-texto más hondo en claro) sigue.
+> **Con «Diseño nuevo» encendido manda la base común** (sección *Diseño nuevo*): fondos y grupos de iOS, un acento y los iconos con color por familia.
 
 - **Approach:** restrained — monochrome instrument palette + a single "effort" accent.
   Color is rare and meaningful. Dark-first (gyms, night, OLED); full light mode too.
@@ -724,6 +726,78 @@ tiempo sigue la misma regla del ámbar.
   disparo el mismo día ni un reintento repiten el aviso. Si no la abres, la tarjeta
   espera en Comida; insistir sería regañar.
 
+## Diseño nuevo: base común (desde 2026-12-12)
+Lienzo «Sistema de diseño Fitit», elegido por el usuario el 2026-12-12 (E4.1, #473) entre
+dos o tres opciones por pieza: **letra del sistema con las cifras en Geist Mono**, **un
+solo acento y los iconos con color por familia**, **listas agrupadas de iOS** y **barra
+flotante de iOS**. Vale con el ajuste **«Diseño nuevo»** encendido (Tú); apagado, la app
+sigue exactamente como dice Marcador. Donde choca con Marcador manda esto; lo que no dice,
+sigue (récord en oro, `--danger`, nada legible bajo Label, una cifra Display por
+pantalla, colores de músculo). Cada apartado (E4.2–E4.5) añade aquí sus piezas al cerrarse.
+
+### Tipografía
+- **Texto: la letra del sistema**, `-apple-system, BlinkMacSystemFont, system-ui, Roboto,
+  sans-serif` (Roboto en el APK). Sin Bricolage ni Geist Sans; Geist Mono se queda para las cifras.
+- **Cifras: Geist Mono 500, siempre `tabular-nums`**: kcal, gramos, macros, cantidades,
+  pesos, series. La palabra que acompaña a la cifra va en la letra del sistema: «1635» en
+  Mono, «kcal quedan» no.
+- Escala: título de pantalla 34 px / 700, tracking −0.02em; la cifra de la pantalla, Mono
+  54 px (44 si comparte la parte de arriba con otro bloque); nombre de fila 17 / 600;
+  segunda línea 14 / 400; cabecera de grupo 13 / 500 en mayúsculas, tracking 0.02em, en
+  `--muted`; nombre de pestaña 12,8 / 600 (no los 10 pt de iOS: es texto que se lee).
+
+### Color
+| Token | Claro | Oscuro | Uso |
+|---|---|---|---|
+| `--bg` | `#F2F2F7` | `#000000` | fondo agrupado |
+| `--surface` | `#FFFFFF` | `#1C1C1E` | grupos y hojas |
+| `--text` | `#000000` | `#FFFFFF` | tinta y cifras |
+| `--muted` | `#6C6C70` | `#98989F` | cabeceras y segundas líneas, nunca cifras |
+| `--border` | `#E3E3E8` | `#38383A` | la raya entre filas |
+| `--accent` / `--accent-ink` | `#E4571B` / `#B83F0C` | `#FF6A2C` / `#FF6A2C` | sin cambios |
+
+`--pr` y `--danger` son los de Marcador y pasan AA sobre las superficies nuevas (peor caso:
+`--danger` claro sobre `--bg`, 5,04). `--muted` da 4,69 sobre `--bg` claro y 5,94 sobre
+`--surface` oscura.
+
+- **Un solo acento, el mandarina.** La pestaña activa lo lleva como tinte: `--accent` al
+  12 % detrás, icono y nombre en `--accent-ink` (4,83 en claro, 4,54 en oscuro; al 18 % el
+  oscuro baja a 4,13 y no pasa). En el contenido, como mucho un sitio por pantalla.
+- **Iconos con color por familia**: tercera excepción deliberada a «un acento», tras los
+  músculos (la de comidas sigue retirada). Círculo de 40 px con el fondo de la familia y el
+  dibujo en trazo de 1,8 px del tono hondo:
+
+  | Familia | Claro: fondo / trazo | Oscuro: fondo / trazo |
+  |---|---|---|
+  | Pan y cereales | `#FFF0D2` / `#8F5B00` | ámbar al 18 % / `#FFC66B` |
+  | Grasas y aceites | `#EFF3CF` / `#5E6B00` | lima al 18 % / `#C9D66A` |
+  | Bebidas | `#DAF2F1` / `#00706F` | turquesa al 18 % / `#5ED6D3` |
+  | Proteína | `#FBE3E0` / `#A8231B` | coral al 18 % / `#FF8A80` |
+  | Verdura y fruta | `#E0F1E1` / `#2A7330` | verde al 18 % / `#7FD487` |
+  | Sin familia | `#EEEEF0` / `#636366` | `#2C2C2E` / `#AEAEB2` |
+
+  El tono es marca, nunca dato: no cambia con la cantidad ni por pasarse, no tiñe texto, y
+  lo que dice el icono lo dice también el nombre. Qué familia lleva cada alimento se decide
+  en E4.2.
+
+### Superficies
+- **Listas agrupadas de iOS**, en lugar de la regla 1 de Marcador («Sin tarjetas») y de sus
+  bandas a sangre. Cada grupo en `--surface`, radio 16 px, 16 px de margen a los lados.
+  Filas de 64 px como mínimo, con relleno de 10 / 16 px. La raya de 1 px entre filas
+  empieza donde empieza el texto (68 px con icono, 16 sin él).
+- La cabecera del grupo va fuera de la tarjeta, con 36 px de sangría, 20 px encima y 6
+  debajo; a la derecha, su cifra en Mono.
+- Lo que no es una lista (la cifra de la pantalla, las macros) va sobre `--bg`, sin tarjeta.
+
+### Barra de pestañas
+- **Flotante**: 16 px a cada lado, 26 px sobre el borde (más el área segura), 64 px de
+  alto, en píldora; fondo translúcido (blanco al 78 % en claro, `#252528` al 82 % en
+  oscuro) con desenfoque de 20 px y sombra suave.
+- **Resumen · Entreno · Comida · Tú**, **todas con icono de 22 px y su nombre debajo**; la
+  activa, con el tinte del acento en píldora; las demás en `#3C3C43` / `#AEAEB2`. Sustituye
+  a la píldora maciza en la que sólo la activa tenía nombre.
+- Al cambiar de pestaña no hay animación lateral (rediseño §2b).
+
 ## Marcador (desde 2026-10-18)
 Sistema del lienzo «Fitit sin tarjetas» (página *Sistema de diseño*), aprobado por el
 usuario el 2026-10-18 con cuatro decisiones: **piel primero, navegación después**,
@@ -914,6 +988,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-12 | Base común del diseño nuevo: sistema + Geist Mono, un acento con iconos por familia, listas agrupadas, barra flotante iOS | E4.1 (#473). Elegida en el lienzo «Sistema de diseño Fitit» entre 2–3 opciones por pieza (tipografía C; color, superficies y barra A). Se lee con la letra del teléfono y las cifras se quedan en Mono, la firma del instrumento; sale Bricolage. El mandarina sigue siendo el único acento; el color por familia del icono es la tercera excepción, y la de comidas sigue retirada. Listas agrupadas en vez de «sin tarjetas», y con ellas el fondo gris de iOS y el negro en oscuro. Barra flotante con las cuatro pestañas nombradas. El tinte de la pestaña activa baja al 12 % para pasar AA en oscuro. Todo bajo el interruptor «Diseño nuevo»: apagado, Marcador. Toques: los mismos. |
 | 2026-12-11 | Hoy: el marcador arriba, siempre; deshace «sin cifras mientras cumples» | Usuario: «la app es poco usable en la pantalla de registro, sobre todo no se ven las macros». Con plan, Hoy no enseñaba ni una cifra del día y saber cuánta proteína faltaba no se podía; sin plan, costaba abrir «Macros del día». Aprobó la maqueta del lienzo «Hoy: las macros, a la vista» («me gusta, impleméntalo»): el marcador va entre los siete puntos y lo que toca, con plan y sin él; al bajar se pega como tira, y el desglose por comida va en una hoja al tocarlo («total o partes, no los dos»). Contradice a propósito la decisión del 2026-10-18 (Comida v4) y la del pliegue de PR F. La fibra sale de la cabecera: no tiene objetivo. Toques: ver macros, 0; desglose, 1; apuntar lo previsto, 1 (igual). |
 | 2026-10-24 | Tú: las hojas de un dato guardan al cerrarse, sin «Cancelar / Guardar» | Petición del usuario, por el principio de los mínimos toques («ni Guardar cuando salir ya guarda»). Altura, Año de nacimiento, Peso meta y Meta de pasos se portan como el editor de ejercicio y la hoja «Nombre del entreno»: el fondo, Atrás e Intro guardan; salir sin cambios no manda nada. Sexo guarda y cierra al tocar el chip (de 3 toques a 2). Vacío es `null`, nunca cero, como siempre; lo ilegible deja de contar como vacío (antes un «1,7,5» borraba la altura) y, como lo fuera de rango, no se guarda: la primera salida se queda con la frase («Escribe un número.», «Entre 30 y 300 kg.», «Entre 1.000 y 100.000 pasos.») y la segunda cierra dejando lo que había. «Tu objetivo» conserva «Guardar» y «Aceptar». |
 | 2026-10-23 | Las pantallas que se abren encima suben, y el ejercicio de Entreno entra por su lado | Usuario: «mete también las pantallas que se abren encima y Entreno», sobre la propuesta del mismo día. Las pantallas encima se cierran con «Cancelar»/«Cerrar» y se portan como hojas a pantalla completa, así que entran como ellas (subiendo) y no empujando de lado, que se leería como avanzar un nivel. En Entreno la duda era moverse a mitad de serie; se queda en 16 px y 200 ms, sin rebote, y sólo al tocar la tira. La copia que sale es la misma pieza para la barra y para Entreno (`salidaMuda.js`). Toques: los mismos. |
