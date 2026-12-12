@@ -1,6 +1,10 @@
+import { useEffect, useState } from 'react'
+
+import { listDays } from './api.js'
 import Comida from './Comida.jsx'
 import Days from './Days.jsx'
-import { BandaEntreno, SemanaEntreno, useEntrenoDeHoy } from './HoyEntreno.jsx'
+import { PorMusculo, Records, SeguirEntreno } from './EntrenoNuevo.jsx'
+import { foodDayIso } from './food.js'
 import PlanPantalla from './PlanPantalla.jsx'
 import Progress from './Progress.jsx'
 
@@ -12,7 +16,7 @@ import Progress from './Progress.jsx'
 // Las pestañas, en orden, y los detalles que cuelgan de cada una: un detalle
 // enciende la pestaña de la que sale, y tocarla vuelve a su raíz.
 export const PESTANAS = ['resumen', 'entreno', 'comida', 'tu']
-const DETALLES = { cuerpo: 'resumen', semana: 'comida' }
+const DETALLES = { cuerpo: 'resumen', semana: 'comida', musculos: 'entreno', ejercicio: 'entreno' }
 
 export function pestanaDe(vista) {
   return DETALLES[vista] ?? vista
@@ -63,17 +67,60 @@ export function RepCuerpo({ onVolver }) {
   )
 }
 
-// Entreno: seguir o empezar, la semana, récords y series por músculo (las
-// secciones Ejercicio y Músculos de Progreso) y todos tus entrenos (Historial).
-export function RepEntreno({ onTrain, onOpenWorkout }) {
-  const entreno = useEntrenoDeHoy(true)
+// Entreno (E4.4, #476; DESIGN.md → «Diseño nuevo: Entreno»): «Seguir» o
+// «Empezar» arriba (15B), una lista por músculo y los récords (16C) y todos tus
+// entrenos (14C). Los detalles —un músculo, un ejercicio— cuelgan de la pestaña
+// como Cuerpo del Resumen: `onIr('musculos', grupo)`, `onIr('ejercicio', nombre)`.
+export function RepEntreno({ onTrain, onOpenWorkout, onIr }) {
+  const [days, setDays] = useState(null)
+  useEffect(() => {
+    let vivo = true
+    Promise.resolve()
+      .then(() => listDays())
+      .then((d) => vivo && setDays(d ?? []))
+      .catch(() => vivo && setDays([]))
+    return () => {
+      vivo = false
+    }
+  }, [])
+  const hoy = foodDayIso()
   return (
-    <section className="rep">
+    <section className="rep entreno-nuevo">
       <h1 className="rep-titulo">Entreno</h1>
-      <BandaEntreno owed={entreno.owed} onTrain={onTrain} compacta={!entreno.toca} />
-      <SemanaEntreno />
-      <Progress partes={['ejercicio', 'musculos']} titulo={null} />
-      <Days onOpenWorkout={onOpenWorkout} titulo="Todos tus entrenos" anidada />
+      <SeguirEntreno days={days} hoy={hoy} onTrain={onTrain} />
+      {days && days.length > 0 && (
+        <>
+          <PorMusculo
+            days={days}
+            hoy={hoy}
+            onAbrir={(g) => onIr('musculos', g)}
+            onVerTodos={() => onIr('musculos')}
+          />
+          <Records days={days} onAbrir={(n) => onIr('ejercicio', n)} onVerTodos={() => onIr('ejercicio')} />
+        </>
+      )}
+      <Days onOpenWorkout={onOpenWorkout} titulo="Todos tus entrenos" anidada nuevo />
+    </section>
+  )
+}
+
+// Los detalles de Entreno: las secciones de Progreso tal cual, con su vuelta.
+// «Por músculo» abre en la fila tocada (su calendario y su última sesión);
+// «Ejercicio», en el tocado, o en el más entrenado sin ninguno.
+export function RepMusculos({ grupo, onVolver }) {
+  return (
+    <section className="rep rep-detalle">
+      <Volver a="Entreno" onClick={onVolver} />
+      <Progress partes={['musculos']} titulo="Por músculo" initialTab="ritmo" ritmoAbierto={grupo} />
+    </section>
+  )
+}
+
+export function RepEjercicio({ nombre, onVolver }) {
+  return (
+    <section className="rep rep-detalle">
+      <Volver a="Entreno" onClick={onVolver} />
+      <Progress partes={['ejercicio']} titulo="Ejercicio" ejercicioInicial={nombre} />
     </section>
   )
 }

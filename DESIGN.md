@@ -832,6 +832,39 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
   ya apuntado hoy.
 - **Sin «Entrenar».** Su sitio es la pestaña Entreno.
 
+### Entreno (E4.4, desde 2026-12-12)
+Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
+Fitit», tableros `EntrenoFilaC`, `EntrenoSeguirB`, `EntrenoListasC`; #476). Sólo con
+«Diseño nuevo» encendido. Código: `EntrenoNuevo.jsx`, la fila en `Days.jsx` (`nuevo`),
+estilos `.seguir*` y `.entreno-*`. La pantalla completa del entreno (`Workout`) no cambia.
+
+- **Arriba, sin subtítulo.** El h1 «Entreno» y nada repetido debajo (se fue la cabecera
+  «Entreno · series que faltan»).
+- **Seguir / Empezar (15B).** Una línea de hechos y un botón ancho de 56 px en
+  `--accent` con tinta `--on-accent`: **el único sitio del acento en la pantalla**. Sin
+  entreno hoy: «El último: Push · jue 10» y «Empezar →»; con el de hoy empezado: «Push ·
+  3 ejercicios · 8 series» y «Seguir →». **No dice lo que falta** (§2, hechos sin juicio):
+  eso lo cuenta la lista por músculo. Sin reloj en el botón: mientras entrenas no hay
+  cifra que crezca. Seguir o empezar: 1 toque.
+- **Por músculo (16C).** Grupo «POR MÚSCULO · ESTA SEMANA», una fila por músculo con su
+  punto de color en el círculo de 40 px: nombre y debajo «faltan 8 · hace 37 días» (cuánto,
+  como Series; cada cuánto, como Ritmo). Lo más olvidado arriba, lo nunca entrenado antes
+  que nada. «hecho» sólo con series: un músculo con mínimo 0 dice «0 series». Cinco
+  filas y «Ver los 10»; una fila abre «Por músculo» (las secciones de Progreso) con su
+  calendario ya desplegado.
+- **Récords (16C).** Los tres últimos récords (el último peldaño de la escalera de cada
+  ejercicio, el más nuevo primero), con la copa en oro: nombre y «62,5 kg × 8 · 10 dic» en
+  Mono. Cada uno abre «Ejercicio» en ese ejercicio (evolución, marcas y el editor que
+  renombra, fusiona o borra); «Todos los ejercicios» lo abre con el buscador.
+- **Fila de entreno (14C).** La fecha en columna a la izquierda («JUE» 13 en `--muted`,
+  «10» en Mono 17), el nombre y debajo hasta tres músculos con su punto de 8 px; a la
+  derecha, en Mono, la duración («13′», o «en curso») y «8 series». Cada semana es un grupo
+  con su cabecera y sus series a la derecha. Sin pasos ni kcal (Cuerpo y Comida) ni ⟳:
+  **repetir y borrar el día salen al mantener pulsada la fila** (2 toques para repetir,
+  antes 1; aceptado al elegir 14C). Tocar abre el entreno.
+- **Los detalles** («Por músculo», «Ejercicio») llevan «‹ Entreno» y su h1; el titular de
+  la sección no se repite debajo.
+
 ### Hoja de editar una toma (E4.3, desde 2026-12-12)
 Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). Código:
 `frontend/src/HojaToma.jsx`, estilos `.hoja-toma*` y `.aviso-deshacer`.

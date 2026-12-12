@@ -17,7 +17,18 @@ import { entrenoDeHoy } from './entrenoDeHoy.js'
 import { startNativeQueue, stopNativeQueue } from './offline.js'
 import { session } from './platform/session.js'
 import { getDisenoNuevo, getOpenWorkout, setDisenoNuevo, setOpenWorkout } from './prefs.js'
-import { BarraNueva, PESTANAS, RepComida, RepCuerpo, RepEntreno, RepResumen, RepSemana, pestanaDe } from './Rediseno.jsx'
+import {
+  BarraNueva,
+  PESTANAS,
+  RepComida,
+  RepCuerpo,
+  RepEjercicio,
+  RepEntreno,
+  RepMusculos,
+  RepResumen,
+  RepSemana,
+  pestanaDe,
+} from './Rediseno.jsx'
 import { onResume } from './platform/lifecycle.js'
 import { salidaMuda } from './salidaMuda.js'
 import { syncSteps } from './steps.js'
@@ -58,6 +69,8 @@ export default function App() {
   // Con qué semana se abre Plan. El aviso de la revisión la abre en la que
   // viene; entrar por la pestaña, en la que estás viviendo.
   const [planInicial, setPlanInicial] = useState('esta')
+  // El músculo o el ejercicio que abre un detalle de Entreno (E4.4).
+  const [detalle, setDetalle] = useState(null)
   // Is the backend awake? Only asked once per launch, and only ever seen on the
   // launch that has to wake it.
   const boot = useColdStart({ enabled: Boolean(token) })
@@ -251,8 +264,9 @@ export default function App() {
     setView(vista('plan', 'semana'))
   }
 
-  function go(target) {
+  function go(target, que = null) {
     openWorkout(null)
+    setDetalle(que)
     if (target === 'plan' || target === 'semana') setPlanInicial('esta')
     cambiarDePestana(target)
   }
@@ -319,7 +333,11 @@ export default function App() {
           ) : v === 'cuerpo' ? (
             <RepCuerpo onVolver={() => go('resumen')} />
           ) : v === 'entreno' ? (
-            <RepEntreno onTrain={train} onOpenWorkout={openWorkout} />
+            <RepEntreno onTrain={train} onOpenWorkout={openWorkout} onIr={go} />
+          ) : v === 'musculos' ? (
+            <RepMusculos grupo={detalle} onVolver={() => go('entreno')} />
+          ) : v === 'ejercicio' ? (
+            <RepEjercicio nombre={detalle} onVolver={() => go('entreno')} />
           ) : v === 'semana' ? (
             <RepSemana inicial={planInicial} onVolver={() => go('comida')} />
           ) : v === 'tu' ? (

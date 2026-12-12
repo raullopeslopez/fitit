@@ -503,6 +503,31 @@ export function recordLadder(days, exerciseName) {
   return rungs
 }
 
+// Los récords más recientes: de cada ejercicio, el último peldaño de su
+// escalera (`recordLadder`), el más nuevo primero. Un ejercicio con un solo
+// peldaño no entra: su primera marca no batió nada. Lo lee la lista de récords
+// de la pestaña Entreno (diseño nuevo, E4.4).
+export function latestRecords(days, max = 3) {
+  const names = new Map()
+  for (const day of days) {
+    for (const w of day.workouts ?? []) {
+      for (const s of w.sets ?? []) {
+        if (!isStrength(s)) continue
+        const key = String(s.exercise_name ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+        if (key && !names.has(key)) names.set(key, s.exercise_name.trim())
+      }
+    }
+  }
+  const out = []
+  for (const name of names.values()) {
+    const rungs = recordLadder(days, name)
+    if (rungs.length < 2) continue
+    const top = rungs.at(-1)
+    out.push({ name, date: top.date, weight: top.weight, reps: top.reps })
+  }
+  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, max)
+}
+
 // Every session of one exercise by its heaviest set, oldest first, with the
 // sessions that set a record marked. The line Evolución draws: one point per
 // day you did the lift, so a dip is a day you really lifted less — nothing is
