@@ -16,7 +16,8 @@ import { useColdStart } from './coldstart.js'
 import { entrenoDeHoy } from './entrenoDeHoy.js'
 import { startNativeQueue, stopNativeQueue } from './offline.js'
 import { session } from './platform/session.js'
-import { getOpenWorkout, setOpenWorkout } from './prefs.js'
+import { getDisenoNuevo, getOpenWorkout, setDisenoNuevo, setOpenWorkout } from './prefs.js'
+import { BarraNueva, PESTANAS, RepComida, RepCuerpo, RepEntreno, RepResumen, RepSemana, pestanaDe } from './Rediseno.jsx'
 import { onResume } from './platform/lifecycle.js'
 import { salidaMuda } from './salidaMuda.js'
 import { syncSteps } from './steps.js'
@@ -38,8 +39,18 @@ export default function App() {
   // Deliberately not persisted — a resume goes through the fetch, because a
   // seed from a previous launch would be an unknown number of sets out of date.
   const [openWorkoutSeed, setOpenWorkoutSeed] = useState(null)
-  // Se abre en Hoy, la primera pestaña: lo de hoy, comer y entrenar.
-  const [view, setViewState] = useState('food')
+  // «Diseño nuevo» (Tú → Apariencia), por dispositivo: con él, las cuatro
+  // pestañas de Rediseno.jsx; sin él, todo como siempre.
+  const [disenoNuevo, setDisenoNuevoState] = useState(getDisenoNuevo)
+  const nuevoRef = useRef(disenoNuevo)
+  nuevoRef.current = disenoNuevo
+  // Las mismas pantallas tienen nombre distinto en cada diseño. Las órdenes del
+  // widget se registran una vez, así que preguntan por el ref, no por el estado.
+  const vista = (vieja, nueva) => (nuevoRef.current ? nueva : vieja)
+  // Se abre en Hoy, la primera pestaña: lo de hoy, comer y entrenar. Con el
+  // diseño nuevo, en Comida, que es esa misma pantalla: abrir en Resumen
+  // pondría un toque más delante de «lo de siempre».
+  const [view, setViewState] = useState(() => (getDisenoNuevo() ? 'comida' : 'food'))
   // Por qué lado entra la pantalla (`adelante`: desde la derecha). Sólo lo
   // pone cambiar de pestaña; cualquier otro camino entra como siempre.
   const [dir, setDir] = useState(null)
@@ -93,6 +104,8 @@ export default function App() {
   // frena, en CSS); a la izquierda, al revés. La vieja ya no está en el árbol
   // cuando la nueva entra: sale una copia muda (salidaMuda.js).
   function cambiarDePestana(target) {
+    // Diseño nuevo: sin entrada lateral (rediseño §2b, DESIGN.md → Barra).
+    if (nuevoRef.current) return setView(target)
     const desde = ORDEN.indexOf(view)
     const hacia = ORDEN.indexOf(target)
     if (desde === hacia) return undefined
@@ -170,22 +183,37 @@ export default function App() {
         // Al salir del entreno se vuelve a Hoy, como si se hubiera entrado por
         // «Entrenar». Si no se puede abrir, te quedas en Hoy con su botón.
         openWorkout(null)
-        setView('food')
+        setView(vista('food', 'comida'))
         train().catch(() => {})
       } else if (action === 'review') {
         // El aviso de la revisión semanal: la revisión es el primer paso de
         // planificar la semana que viene, y eso vive en Plan.
         openWorkout(null)
         setPlanInicial('viene')
-        setView('plan')
+        setView(vista('plan', 'semana'))
       } else if (action === 'food') {
         // La pantalla Comida del widget. Si había un entreno abierto se
         // cierra, o taparía la vista.
         openWorkout(null)
-        setView('food')
+        setView(vista('food', 'comida'))
       }
     })
   }, [token])
+
+  // La base común se pinta desde `<html data-diseno="nuevo">`: los tokens y la
+  // letra cambian en toda la app, también en las hojas que cuelgan del body.
+  useEffect(() => {
+    if (disenoNuevo) document.documentElement.dataset.diseno = 'nuevo'
+    else delete document.documentElement.dataset.diseno
+  }, [disenoNuevo])
+
+  // El interruptor vive en Tú, así que al cambiarlo te quedas en Tú.
+  function cambiarDiseno(on) {
+    setDisenoNuevo(on)
+    nuevoRef.current = on
+    setDisenoNuevoState(on)
+    setView(on ? 'tu' : 'profile')
+  }
 
   // Runs on mount too, which is the point: every relaunch restamps the open
   // workout, so a long session doesn't age out from under you.
@@ -203,7 +231,7 @@ export default function App() {
     stopNativeQueue()
     setTokenState(null)
     openWorkout(null)
-    setView('food')
+    setView(vista('food', 'comida'))
   }
 
   // «Entrenar» desde Hoy, y «Empezar entreno» del widget: la única puerta al
@@ -220,12 +248,12 @@ export default function App() {
   function planificar() {
     openWorkout(null)
     setPlanInicial('viene')
-    setView('plan')
+    setView(vista('plan', 'semana'))
   }
 
   function go(target) {
     openWorkout(null)
-    if (target === 'plan') setPlanInicial('esta')
+    if (target === 'plan' || target === 'semana') setPlanInicial('esta')
     cambiarDePestana(target)
   }
 
@@ -276,6 +304,41 @@ export default function App() {
     )
   }
 
+  if (disenoNuevo) {
+    // Si la vista guardada es del otro diseño, se abre la raíz de Comida.
+    const v = PESTANAS.includes(pestanaDe(view)) ? view : 'comida'
+    return (
+      <div
+        className={`container diseno-nuevo${openWorkoutId ? ' is-workout' : ''}${saliendoEntreno ? ' is-saliendo-entreno' : ''}`}
+      >
+        <main ref={mainRef} className="app-main">
+          {openWorkoutId ? (
+            <Workout workoutId={openWorkoutId} initialWorkout={openWorkoutSeed} onExit={salirDelEntreno} />
+          ) : v === 'resumen' ? (
+            <RepResumen onIr={go} />
+          ) : v === 'cuerpo' ? (
+            <RepCuerpo onVolver={() => go('resumen')} />
+          ) : v === 'entreno' ? (
+            <RepEntreno onTrain={train} onOpenWorkout={openWorkout} />
+          ) : v === 'semana' ? (
+            <RepSemana inicial={planInicial} onVolver={() => go('comida')} />
+          ) : v === 'tu' ? (
+            <Perfil onLogout={handleLogout} disenoNuevo onDisenoNuevo={cambiarDiseno} />
+          ) : (
+            <RepComida onTrain={train} onPlan={planificar} onSemana={() => go('semana')} />
+          )}
+        </main>
+        <BarraNueva
+          navRef={navRef}
+          vista={v}
+          enEntreno={Boolean(openWorkoutId)}
+          sube={navSube}
+          onIr={go}
+        />
+      </div>
+    )
+  }
+
   // Días is active whenever we're in the days list or inside a workout opened
   // from it; Progreso only on its own screen.
   const daysActive = view === 'days'
@@ -317,7 +380,7 @@ export default function App() {
         ) : view === 'profile' ? (
           // Lo que se fija una vez: objetivo, reparto, reglas, peso y las
           // preferencias de Entreno. «Salir» vive al final, no en la cabecera.
-          <Perfil onLogout={handleLogout} />
+          <Perfil onLogout={handleLogout} disenoNuevo={false} onDisenoNuevo={cambiarDiseno} />
         ) : (
           <Days onOpenWorkout={openWorkout} />
         )}

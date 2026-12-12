@@ -110,7 +110,7 @@ export function iniciales(nombre) {
   return dos.toUpperCase()
 }
 
-export default function Perfil({ onLogout }) {
+export default function Perfil({ onLogout, disenoNuevo = false, onDisenoNuevo = null }) {
   // Tu nombre de usuario, sólo para las iniciales junto al titular.
   const [usuario, setUsuario] = useState(null)
   useEffect(() => {
@@ -263,6 +263,7 @@ export default function Perfil({ onLogout }) {
         <h2 id="perfil-apariencia">Apariencia</h2>
         <div className="perfil-card perfil-card-pad">
           <PreferenciaTema />
+          {onDisenoNuevo && <PreferenciaDiseno on={disenoNuevo} onChange={onDisenoNuevo} />}
         </div>
       </section>
 
@@ -536,6 +537,32 @@ function PreferenciaTema() {
               applyTheme(value)
               setPref(value)
             }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// «Diseño nuevo» (E4.1, docs/rediseno.md §7): por dispositivo, un toque. Lo
+// guarda y lo aplica App, que es quien cambia de barra.
+function PreferenciaDiseno({ on, onChange }) {
+  return (
+    <div className="menu-pref">
+      <span className="prefs-label">Diseño nuevo</span>
+      <div className="unit-toggle" role="group" aria-label="Diseño nuevo">
+        {[
+          [true, 'Sí'],
+          [false, 'No'],
+        ].map(([valor, label]) => (
+          <button
+            key={label}
+            type="button"
+            className="unit-option"
+            aria-pressed={on === valor}
+            onClick={() => on !== valor && onChange(valor)}
           >
             {label}
           </button>

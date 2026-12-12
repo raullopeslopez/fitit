@@ -895,7 +895,13 @@ export function pareceElMismo(current, exercises) {
   )
 }
 
-export default function Progress({ initialTab = 'evolucion' }) {
+// `partes`: qué secciones monta, para el diseño nuevo, que reparte Progreso
+// entre Entreno (Ejercicio y Músculos) y la puerta Cuerpo del Resumen. Sin ella,
+// las tres, como siempre. `titulo` es el h1 de arriba; `null`, sin cabecera
+// (la pone la pestaña que la monta).
+const TODAS = ['ejercicio', 'musculos', 'cuerpo']
+
+export default function Progress({ initialTab = 'evolucion', partes = TODAS, titulo = 'Progreso' }) {
   const [periodo, setPeriodo] = useState('Todo')
   const [exercises, setExercises] = useState([]) // [{ name, muscle_group }]
   const [days, setDays] = useState([]) // the whole log; everything here is derived from it
@@ -1408,17 +1414,24 @@ export default function Progress({ initialTab = 'evolucion' }) {
   const hoyCuidados = foodDayIso()
   const cuidados = useDiasCuidados(getCaredDays, hoyCuidados)
 
+  const secciones = SECCIONES.filter((x) => partes.includes(x.id.slice('prog-'.length)))
+  const conEjercicio = partes.includes('ejercicio')
+  const conCuerpo = partes.includes('cuerpo')
+
   return (
     <section>
-      <h1 className="prog-title">Progreso</h1>
+      {titulo && <h1 className="prog-title">{titulo}</h1>}
       {/* La cifra norte, a la vista nada más abrir: no hay que bajar a Cuerpo. */}
-      <CuidadosEsteMes dias={cuidados} hoy={hoyCuidados} />
-      <Indice
-        label="Progreso"
-        secciones={SECCIONES}
-        inicial={SECCIONES.find((x) => x.tab === initialTab)?.id}
-      />
+      {conCuerpo && <CuidadosEsteMes dias={cuidados} hoy={hoyCuidados} />}
+      {secciones.length > 1 && (
+        <Indice
+          label={titulo ?? 'Progreso'}
+          secciones={secciones}
+          inicial={secciones.find((x) => x.tab === initialTab)?.id}
+        />
+      )}
 
+      {conEjercicio && (
       <section id="prog-ejercicio" className="seccion-indice prog-seccion">
       <h2 id="prog-ejercicio-titulo" className="seccion-titulo">Ejercicio</h2>
 
@@ -1815,7 +1828,9 @@ export default function Progress({ initialTab = 'evolucion' }) {
       )}
 
       </section>
+      )}
 
+      {partes.includes('musculos') && (
       <section id="prog-musculos" className="seccion-indice prog-seccion">
         <h2 id="prog-musculos-titulo" className="seccion-titulo" data-seccion>
           Músculos
@@ -1828,16 +1843,21 @@ export default function Progress({ initialTab = 'evolucion' }) {
             <RhythmSkeleton />
           ) : null}
       </section>
+      )}
 
+      {conCuerpo && (
       <section id="prog-cuerpo" className="seccion-indice prog-seccion">
-        <h2 id="prog-cuerpo-titulo" className="seccion-titulo" data-seccion>
-          Cuerpo
-        </h2>
+        {secciones.length > 1 && (
+          <h2 id="prog-cuerpo-titulo" className="seccion-titulo" data-seccion>
+            Cuerpo
+          </h2>
+        )}
           {/* El peso, y la constancia de todo: días en los que te cuidaste. */}
           <Weight />
           <PasosSieteDias />
           <DiasCuidados dias={cuidados} hoy={hoyCuidados} />
       </section>
+      )}
 
       {error && (
         <p role="alert" className="alert">
@@ -1847,7 +1867,7 @@ export default function Progress({ initialTab = 'evolucion' }) {
 
       {/* Exporting belongs with the numbers it exports, and it is the rarest
           thing on this screen — so it sits at the bottom of it. */}
-      {days.length > 0 && (
+      {conEjercicio && days.length > 0 && (
         <div className="export-row">
           {/* Callado, como el editor: DESIGN.md dice que las acciones raras no
               se llevan controles con peso de contenido, y ésta es la más rara

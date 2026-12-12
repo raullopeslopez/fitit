@@ -95,7 +95,9 @@ function restBetween(newerIso, olderIso) {
   return `${stamp.split(' ')[0]} · DESCANSO`
 }
 
-export default function Days({ onOpenWorkout }) {
+// `titulo`/`anidada`: en el diseño nuevo la lista vive dentro de Entreno como
+// «Todos tus entrenos», un h2 bajo el h1 de la pestaña.
+export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = false }) {
   const [days, setDays] = useState(null)
   const [date, setDate] = useState(todayISO())
   const [name, setName] = useState('')
@@ -552,12 +554,14 @@ export default function Days({ onOpenWorkout }) {
     )
   }
 
+  const Titulo = anidada ? 'h2' : 'h1'
+
   return (
     <section className="days">
       {/* Entrenar se empieza desde Hoy; aquí sólo queda anotar un día pasado,
           con el «+» junto al titular. */}
       <header className="days-head">
-        <h1 className="days-title">Historial</h1>
+        <Titulo className="days-title">{titulo}</Titulo>
         <button
           type="button"
           className="days-add"

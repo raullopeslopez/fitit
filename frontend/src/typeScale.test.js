@@ -17,6 +17,13 @@ const css = readFileSync(resolve(SRC, 'styles.css'), 'utf8')
 // `3.375rem` (54 px) es el titular de pantalla de Marcador (2026-10-19).
 const SCALE = new Set(['3.375rem', '2.6rem', '1.6rem', '1.4rem', '1.15rem', '1rem', '0.85rem', '0.8rem', '0.7rem'])
 
+// DESIGN.md → Diseño nuevo: base común → Tipografía (2026-12-12): título de
+// pantalla 34, nombre de fila 17, segunda línea 14, cabecera de grupo 13. Sólo
+// vale en las piezas del diseño nuevo, que viven detrás del ajuste.
+const SCALE_NUEVO = new Set(['34px', '17px', '14px', '13px'])
+const DEL_DISENO_NUEVO = /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo)/
+const enEscala = (b) => SCALE.has(b.size) || (SCALE_NUEVO.has(b.size) && DEL_DISENO_NUEVO.test(b.selector))
+
 // Glifos: se dimensionan como iconos, no como texto. Un chevron, una × o un
 // ✓ no tienen «tamaño de lectura», tienen el del hueco que ocupan.
 const GLYPHS = new Set([
@@ -30,6 +37,8 @@ const GLYPHS = new Set([
   '.stepper-btn',
   '.link-row::after',
   '.plan-plato-chev',
+  '.puerta-chevron',
+  '.rep-volver span',
 ])
 
 function blocks() {
@@ -46,7 +55,7 @@ function blocks() {
 describe('escala tipográfica', () => {
   it('todo font-size es un paso de la escala, o un glifo con nombre', () => {
     const fuera = blocks()
-      .filter((b) => !SCALE.has(b.size) && !GLYPHS.has(b.selector))
+      .filter((b) => !enEscala(b) && !GLYPHS.has(b.selector))
       .map((b) => `${b.size}  ${b.selector}`)
     expect(fuera).toEqual([])
   })
