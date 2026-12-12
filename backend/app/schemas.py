@@ -352,6 +352,8 @@ EntrySource = Literal["manual", "barcode", "template", "repeat", "voice"]
 # Las medidas caseras, con sus gramos en `nutrition.MEDIDAS`. Una que no esté
 # aquí («diente») es un 422, no una medida de peso inventado.
 Measure = Literal["cdta", "cda", "taza", "vaso"]
+# La talla de una toma contada en su medida (#475, `nutrition.TALLAS`).
+MeasureSize = Literal["small", "normal", "large"]
 # A qué se refieren las kcal de un alimento con hueso (ver `app/nutrition.py`).
 KcalBasis = Literal["as_sold", "edible", "unknown"]
 # El estado del producto (docs/identidad-producto.md): crudo, cocinado o fiambre.
@@ -912,6 +914,19 @@ class LogEntryPatch(BaseModel):
     # decide el día alimentario, y sin esto una entrada fechada en el día que
     # no era sólo se arreglaba borrándola y volviéndola a escribir.
     logged_at: datetime | None = None
+    # Contarla de nuevo en su propia medida (#475): «1 cda → 2 cdas» sigue
+    # siendo cucharadas. Con la talla, sólo para esta toma. No con `grams`:
+    # pesar es otra cosa, y deja la medida.
+    measure_count: float | None = Field(default=None, gt=0, le=50)
+    measure_size: MeasureSize | None = None
+
+    @model_validator(mode="after")
+    def _one_amount(self) -> "LogEntryPatch":
+        if self.grams is not None and (
+            self.measure_count is not None or self.measure_size is not None
+        ):
+            raise ValueError("send grams or measure_count/measure_size — only one")
+        return self
 
 
 class RecomputeIn(BaseModel):
@@ -951,6 +966,8 @@ class LogEntryOut(BaseModel):
     # «2 cdas»: la medida casera con la que se apuntó. `null` si se pesó.
     measure: str | None = None
     measure_count: float | None = None
+    # Su talla, 'small' | 'large'; `null` es la normal (#475).
+    measure_size: str | None = None
     # De dónde salió la cantidad y si es estimación (#411, `app/quantity.py`).
     # `null` es que no se sabe. `entry_source == 'estimated'` sigue diciendo
     # lo mismo que `quantity_estimated is True`.

@@ -757,6 +757,29 @@ def gramos_de_medida(measure: str, count: float, densidad: "Densidad | None" = N
     return round(MEDIDAS[measure] * g_ml * count, 2)
 
 
+# La talla de una toma (#475, docs/rediseno.md §5): una medida «rasa» o «más
+# pequeña» pesa ¾ de lo que pesa, una «colmada» o «más grande», 1¼. Es sólo de
+# esa toma, no cambia la medida. La normal no se guarda (`None`).
+TALLAS = {"small": 0.75, "normal": 1.0, "large": 1.25}
+
+
+def gramos_de_otra_medida(
+    grams: float,
+    old_count: float,
+    new_count: float,
+    old_size: str | None = None,
+    new_size: str | None = None,
+) -> float:
+    """Los gramos de una toma contada de nuevo en su propia medida.
+
+    Por proporción desde lo que pesaba: lo que pesa una medida sale de la
+    entrada, no del alimento ni de la tabla, así que una medida tuya, un
+    envase o una cucharada de aceite pesan lo que pesaban al apuntarla
+    (`log_entries` congela)."""
+    por_medida = grams / (old_count * TALLAS[old_size or "normal"])
+    return round(por_medida * new_count * TALLAS[new_size or "normal"], 2)
+
+
 @dataclass(frozen=True)
 class MedidaCasera:
     measure: str
