@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { getMe, getTargetProfile, getTargetProposal, saveTargetProfile } from './api.js'
 import { currentWeek, isDeload, toggleDeload } from './deload.js'
+import FaseTu from './FaseTu.jsx'
 import { formatRange } from './format.js'
 import ObjetivoSheet, { conMiles, procedencia, ritmo } from './Objetivo.jsx'
 import {
@@ -175,6 +176,9 @@ export default function Perfil({ onLogout, disenoNuevo = false, onDisenoNuevo = 
           </span>
         )}
       </header>
+
+      {/* Diseño nuevo (E4.5, #477): la fase arriba, con su menú (19C). */}
+      {disenoNuevo && <FaseTu onCambio={recargar} />}
 
       {/* Marcador: el objetivo es la banda de la pantalla, a sangre y en
           amarillo, con la cifra en grande; sus filas, dentro y en tinta negra. */}

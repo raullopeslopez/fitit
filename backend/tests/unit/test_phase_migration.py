@@ -1,7 +1,6 @@
 """La migración de las fases, contra el modelo, y lo que rellena (#477)."""
 
 import importlib.util
-from datetime import date
 from pathlib import Path
 
 from alembic.migration import MigrationContext

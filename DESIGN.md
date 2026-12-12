@@ -892,6 +892,35 @@ Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). 
 - Por debajo de la cantidad: «Cifras sin revisar» cuando toca, hueso cuando lo hay, comida y
   «Borrar toma» en `--danger` sobre `--bg`.
 
+### Resumen y la fase (E4.5, desde 2026-12-12)
+Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
+Fitit», tableros `ResumenPuertasB`, `ResumenConocerteB`, `TuFaseC`). Sólo con «Diseño
+nuevo» encendido.
+
+- **Las fases se llaman Bajar, Mantener y Volumen** en toda la app (Comida, Resumen, Tú y
+  la hoja del objetivo). «Subir» y «Ganar» se retiran: un concepto, un nombre.
+- **Arriba (Resumen).** Título «Resumen» y debajo la fase en `--muted`: «Bajar · desde el
+  1 de diciembre». Sin fase, nada.
+- **Las puertas (17B).** Fila de lista de 64 px: icono de 40 px, nombre (17 / 600) y
+  segunda línea en `--muted`; la cifra a la derecha en Mono 17 / 500 en tinta, y el
+  chevrón. Entreno: «Esta semana» · sesiones con alguna serie desde el lunes. Comida:
+  «Quedan hoy» · «1635 kcal»; pasado el objetivo, «Por encima hoy» · «39 kcal» sin color;
+  sin objetivo, «Hoy» · lo comido. Cuerpo: «8.400 pasos hoy» (sin pasos, «Pesado el 10
+  dic») · «82,4 kg». Sin dato, «—». Entrar: 1 toque.
+- **Conocerte (18B), a la vista.** «TU FASE EN CIFRAS» con los días a la derecha en Mono;
+  filas de 48 px: Peso (cambio con signo, «−0,6 kg»), Kcal al día, Días apuntados («10 de
+  11»: los días cerrados, sin hoy; el primer día no sale), Sesiones. «COMIDA Y ENTRENO»:
+  Días que entrenas / Días que no, en kcal. «FASES ANTERIORES»: «Mantener · jul – nov» con
+  su cambio de peso; tocarla abre sus cifras en su sitio. Sin dos pesadas, sin nada
+  apuntado: «—», nunca 0. Ver la fase: 0 toques.
+- **La fase en Tú (19C).** Grupo «TU FASE» con una fila «Fase · Bajar · desde 1 dic» que
+  abre un menú anclado de iOS (250 px, radio 14): las tres fases con ✓ en la actual, una
+  separación y «Cambiar el inicio…», que abre la fila «Desde» con el selector de fecha
+  (cerrarlo guarda). Elegir otra fase la empieza hoy; elegir la actual sólo cierra.
+  Cambiar de fase: 2 toques. No pide confirmación: no reescribe ningún día.
+- **La raya entre filas** va en un `::before` desde donde empieza el texto (68 px con
+  icono, 16 sin él), no en una sombra interior: la sombra tapaba la raya.
+
 ## Marcador (desde 2026-10-18)
 Sistema del lienzo «Fitit sin tarjetas» (página *Sistema de diseño*), aprobado por el
 usuario el 2026-10-18 con cuatro decisiones: **piel primero, navegación después**,

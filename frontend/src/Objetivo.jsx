@@ -9,7 +9,7 @@ import { Chip, Sheet } from './ui'
 const OBJETIVOS = [
   ['cut', 'Bajar'],
   ['maintain', 'Mantener'],
-  ['gain', 'Ganar'],
+  ['gain', 'Volumen'],
 ]
 
 // Un número con el punto de miles que se escribe aquí. `toLocaleString('es-ES')`
@@ -76,7 +76,7 @@ export function cuenta(perfil, propuesta) {
     [propuesta.source === 'measured' ? 'Gasto medido' : 'Gasto estimado', conMiles(gasto)],
   ]
   const delta = Math.round(kcal - gasto)
-  const nombre = { cut: 'Bajar', gain: 'Ganar' }[perfil?.goal]
+  const nombre = { cut: 'Bajar', gain: 'Volumen' }[perfil?.goal]
   if (delta !== 0 && nombre && perfil.goal_rate) {
     // U+2212, no un guion: es una resta y el guion se lee como un rango.
     filas.push([
