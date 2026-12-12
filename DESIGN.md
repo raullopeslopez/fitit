@@ -737,7 +737,7 @@ pantalla, colores de músculo). Cada apartado (E4.2–E4.5) añade aquí sus pie
 
 ### Tipografía
 - **Texto: la letra del sistema**, `-apple-system, BlinkMacSystemFont, system-ui, Roboto,
-  sans-serif` (Roboto en el APK). Sin Bricolage ni Geist.
+  sans-serif` (Roboto en el APK). Sin Bricolage ni Geist Sans; Geist Mono se queda para las cifras.
 - **Cifras: Geist Mono 500, siempre `tabular-nums`**: kcal, gramos, macros, cantidades,
   pesos, series. La palabra que acompaña a la cifra va en la letra del sistema: «1635» en
   Mono, «kcal quedan» no.
