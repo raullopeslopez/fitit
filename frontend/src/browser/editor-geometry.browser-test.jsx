@@ -102,11 +102,11 @@ for (const [screenName, mount, deleteLabel, hasGroups] of [
       expect(small).toEqual([])
     })
 
-    if (hasGroups) it('las diez fichas del grupo caben a lo ancho, sin desplazarse de lado', async () => {
+    if (hasGroups) it('las diez fichas del grupo y «Sin grupo» caben a lo ancho, sin desplazarse de lado', async () => {
       await mount()
       const sheet = await openEditor(user)
       const chips = [...sheet.querySelectorAll('[role="radio"]')]
-      expect(chips).toHaveLength(10)
+      expect(chips).toHaveLength(11)
       for (const chip of chips) {
         const r = chip.getBoundingClientRect()
         expect(r.right).toBeLessThanOrEqual(sheet.getBoundingClientRect().right + EPS)
@@ -235,14 +235,13 @@ describe('Ningún botón hereda un relleno que no pidió', () => {
   for (const theme of ['dark', 'light']) {
     it(`Días · tema ${theme}`, async () => {
       await mountApp()
-      // La app abre en Hoy, e Historial ya no tiene botón de empezar: se entra
-      // por su pestaña y se espera a la lista, que es lo que el audit mira
-      // (`.link-row` y `.day-repeat`, los que estrenaron estas excepciones).
-      const tab = await screen.findByRole('button', { name: 'Historial' }, { timeout: 5000 })
+      // La app abre en Comida: se entra por la pestaña Entreno y se espera a la
+      // lista de entrenos, que es lo que el audit mira (sus filas, y «Empezar»,
+      // el único acento de la pantalla).
+      const tab = await screen.findByRole('button', { name: 'Entreno' }, { timeout: 5000 })
       tab.click()
-      await screen.findByRole('heading', { name: 'Historial' }, { timeout: 5000 })
-      // La semana en curso se dibuja entera; las anteriores, plegadas a una fila.
-      await waitFor(() => expect(document.querySelectorAll('button.link-row').length).toBeGreaterThan(0))
+      await screen.findByRole('heading', { name: 'Todos tus entrenos' }, { timeout: 5000 })
+      await waitFor(() => expect(document.querySelectorAll('button.entreno-fila').length).toBeGreaterThan(0))
       await settle()
       forceTheme(theme)
       const undo = freezeTransitions()

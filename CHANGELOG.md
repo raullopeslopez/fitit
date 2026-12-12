@@ -53,6 +53,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marca, si duda, gana tu súper.
 
 ### Changed
+- **El diseño nuevo es el único (E4.6, #478).** Desaparece la fila «Diseño nuevo» de Tú →
+  Apariencia, y en todos los dispositivos la app abre en Comida con la barra flotante Resumen ·
+  Entreno · Comida · Tú, la de cuatro pestañas con icono y nombre. Quien lo tenía apagado deja de
+  ver Hoy, Semana, Historial y Progreso como pestañas: Hoy es Comida; Semana es Comida → «Semana y
+  compra»; Historial es Entreno → «Todos tus entrenos»; Progreso se reparte en Entreno → «Por
+  músculo» y «Todos los ejercicios», y en Resumen → Cuerpo. El día cruzado de Historial
+  (comida y entrenos juntos) ya no existe. El ajuste guardado en el móvil se borra solo al abrir, y
+  una pantalla recordada con su nombre de antes abre su pestaña. Los atajos del widget Android llevan
+  a Comida (apuntar comida), a Comida → «Semana y compra» (revisar la semana) y a empezar el
+  entreno; al salir de ese entreno vuelves a Entreno, no a Comida. Con «Todos tus entrenos» vacío, la frase
+  dice «Empezar», arriba, abre la primera sesión. En oscuro, la pestaña activa vuelve a pintar su
+  icono y su nombre en mandarina: salían en gris.
 - **Hoy ya no repite el objetivo cada día.** La línea «Bajando 0,5 kg/sem · 2230 kcal · mañana
   2569 ›» debajo del marcador desaparece en cuanto tienes objetivo: repetía el «de 2230» del
   marcador y hacía creer que el objetivo había que calcularlo a diario, cuando se acepta una vez y

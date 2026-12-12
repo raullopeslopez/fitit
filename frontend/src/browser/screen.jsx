@@ -172,6 +172,8 @@ function foodEntry(id, slot, name, grams, kcal, fiber) {
 
 export const FOOD_DAY = {
   date: iso(daysAgo(0)),
+  // La fase, que Comida dice bajo su título («Bajar»).
+  goal: 'cut',
   entries: [
     foodEntry(1, 'desayuno', 'Pan de centeno de la panadería de abajo', 64, 160, 4),
     foodEntry(2, 'desayuno', 'Aceite de oliva virgen extra', 10, 90, 0),
@@ -225,6 +227,14 @@ export const FOOD_DAY = {
     unknown: { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: sinFibra },
   })),
 }
+
+// La semana que Comida dibuja arriba: seis días cerrados y hoy. Uno sin nada
+// apuntado (`kcal: null`), que no es un día de cero.
+export const FOOD_WEEK = [6, 5, 4, 3, 2, 1, 0].map((n) => ({
+  date: iso(daysAgo(n)),
+  kcal: n === 0 ? FOOD_DAY.totals.kcal : n === 3 ? null : 2300 + n * 40,
+  target_kcal: FOOD_DAY.target_kcal,
+}))
 
 // El repertorio que la rejilla «Lo de siempre» dibuja. Nombres largos de CIQUAL
 // a propósito: es lo que mete dos líneas en un azulejo de media pantalla, y por
@@ -292,6 +302,8 @@ function stubNetwork(catalogue = FOODS, extra = []) {
     ],
     [/\/exercises$/, EXERCISES],
     [/\/food-log$/, FOOD_DAY],
+    // La semana de Comida: siete días, cada uno contra su objetivo.
+    [/\/food-log\/week$/, FOOD_WEEK],
     // Antes que `/foods$`: leído al revés, «frequent» se buscaría como un id.
     [/\/foods\/frequent$/, FREQUENT],
     // Un código que nadie conoce: es lo que dispara el peldaño de en medio de
@@ -414,11 +426,15 @@ export async function mountEntreno({ restSeconds = 0 } = {}) {
   return view
 }
 
-/** Progreso con `Press militar` elegido, que es lo que dibuja la gráfica. */
+/**
+ * La ficha de un ejercicio con `Press militar` elegido, que es lo que dibuja la
+ * gráfica. Desde E4.6 se llega por Entreno → Récords → «Todos los ejercicios».
+ */
 export async function mountProgreso() {
   const view = await mountApp()
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: /^Progreso$/ }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: /^Entreno$/ }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: 'Todos los ejercicios' }, { timeout: 5000 }))
   const field = await screen.findByLabelText('Ejercicio')
   // Escribir el nombre exacto ya lo grafica: «una sola vía por trabajo»
   // (DESIGN.md), sin botón de confirmación. Nada que pulsar después.
@@ -446,26 +462,22 @@ export async function mountPerfil() {
 export async function mountComida({ catalogue = FOODS, routes = [] } = {}) {
   const view = await mountApp({ catalogue, routes })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: /^Hoy$/ }, { timeout: 5000 }))
-  // Por la primera tarjeta de comida: es lo primero que se dibuja con el día ya
-  // cargado, así que esperar a una de ellas basta.
-  await vi.waitFor(() => expect(document.querySelector('.food-slot')).not.toBeNull(), {
+  await user.click(await screen.findByRole('button', { name: /^Comida$/ }, { timeout: 5000 }))
+  // Por el primer grupo de tomas: es lo primero que se dibuja con el día ya
+  // cargado, así que esperar a uno basta. Desde E4.2 no hay nada plegado.
+  await vi.waitFor(() => expect(document.querySelector('.toma-grupo')).not.toBeNull(), {
     timeout: 5000,
   })
-  // Cada comida es una fila plegada (Marcador); lo que se mide aquí vive
-  // dentro, así que se despliegan todas.
-  for (const fila of document.querySelectorAll(".food-diario .hoy-fila-toggle[aria-expanded='false']")) {
-    await user.click(fila)
-  }
   await settle()
   return view
 }
 
-/** Semana, en «Esta semana», con los días ya dibujados. */
+/** Semana, en «Esta semana», con los días ya dibujados: Comida → «Semana y compra». */
 export async function mountPlan({ routes = [] } = {}) {
   const view = await mountApp({ routes })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: /^Semana$/ }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: /^Comida$/ }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: /Semana y compra/ }, { timeout: 5000 }))
   await vi.waitFor(() => expect(document.querySelector('.semana-rejilla-fila')).not.toBeNull(), {
     timeout: 5000,
   })

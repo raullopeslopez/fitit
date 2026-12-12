@@ -1,4 +1,4 @@
-// Entreno en Marcador (DESIGN.md), medido donde se pinta: el ejercicio de
+// La pantalla del entreno (DESIGN.md: no cambió con el rediseño), medida donde se pinta: el ejercicio de
 // pantalla no es tarjeta y su nombre es titular; los de hoy, una tira de
 // pestañas subrayada en mandarina; las fichas, la cifra sin caja con `−` en
 // contorno y `+` relleno; y las series, filas separadas por una raya.
@@ -25,7 +25,7 @@ const tema = async (theme) => {
   await new Promise((r) => setTimeout(r, 250))
 }
 
-describe('Entreno en Marcador', () => {
+describe('la pantalla del entreno', () => {
   it('el ejercicio de pantalla no es tarjeta, y su nombre es titular', async () => {
     await mountEntreno()
     const hero = document.querySelector('.card-hero')
@@ -37,7 +37,9 @@ describe('Entreno en Marcador', () => {
     const nombre = getComputedStyle(hero.querySelector('.card-name'))
     expect(nombre.fontSize).toBe('41.6px')
     expect(nombre.fontWeight).toBe('800')
-    expect(nombre.fontFamily).toContain('Bricolage Grotesque')
+    // La pantalla del entreno no cambió con el rediseño, pero la letra es la
+    // del sistema desde E4.6: Bricolage ya no es la de titulares.
+    expect(nombre.fontFamily).toContain('-apple-system')
   })
 
   it('los de hoy son pestañas: la de pantalla, subrayada en mandarina', async () => {

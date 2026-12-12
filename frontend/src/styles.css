@@ -1,14 +1,12 @@
 :root {
-  /* Claro de Marcador (2026-10-18): Tiza, Papel, Carbón. Ver DESIGN.md →
-     Marcador. Contrastes medidos contra Tiza y contra Papel, los dos fondos
-     sobre los que cae el texto. */
-  --bg: #f5f3ee;
+  /* Claro de la base común (E4.1, DESIGN.md → «Base común»): el fondo
+     agrupado de iOS, grupos en blanco y tinta negra. */
+  --bg: #f2f2f7;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --text: #101113;
-  /* Ceniza honda: 5,34 sobre Tiza, 5,92 sobre Papel. Sellos y etiquetas,
-     nunca cifras. */
-  --muted: #66645d;
+  --text: #000000;
+  /* 4,69 sobre `--bg`. Cabeceras y segundas líneas, nunca cifras. */
+  --muted: #6c6c70;
   --accent: #e4571b;
   /* En claro el hover aclara, no oscurece. Este token valía `#c2440f` — byte a
      byte el mismo valor que `--accent-ink`, o sea un color diseñado para ser
@@ -49,7 +47,7 @@
      2,77 el blanco y 7,08 la tinta. Un rojo claro pide tinta oscura, igual
      que el ámbar. */
   --on-danger: #ffffff;
-  --border: #e2dfd8;
+  --border: #e3e3e8;
   --ring: rgba(228, 87, 27, 0.25);
   --radius: 8px;
   --radius-control: 6px;
@@ -85,9 +83,10 @@
      papel, y `#b04a25` da 4,88 sobre papel y 5,45 sobre blanco. */
   --carbs: #f08a68;
   --carbs-ink: #b04a25;
-  /* Marcador: Bricolage Grotesque 800 para titulares. */
-  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
-  --font-body: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* La letra del sistema para todo el texto (Roboto en el APK); Geist Mono
+     para las cifras. */
+  --font-display: -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', monospace;
   /* Let native controls (date picker, scrollbars) follow the theme. */
   color-scheme: light;
@@ -102,13 +101,13 @@
    dark `.card` the way it did there. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  /* Oscuro de Marcador, el de por defecto: Carbón, Grafito, Hueso. */
-  --bg: #101113;
-  --surface: #1c1d20;
-  --surface-raised: #26272b;
-  --text: #f3f0e8;
-  /* Ceniza: 5,16 aun sobre el relieve más claro. */
-  --muted: #9a9890;
+  /* Oscuro de la base común: negro, grupos en `#1C1C1E`, tinta blanca. */
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --surface-raised: #2c2c2e;
+  --text: #ffffff;
+  /* 5,94 sobre `--surface`. */
+  --muted: #98989f;
   --accent: #ff6a2c;
   --accent-hover: #e4571b;
   /* Amber text passes AA on the dark surface as-is, so ink == accent here. */
@@ -122,7 +121,7 @@
   /* Marcador: `#FF5A5F`, 4,89 sobre el relieve más claro. */
   --danger: #ff5a5f;
   --on-danger: #101113;
-  --border: #2a2b2f;
+  --border: #38383a;
   --ring: rgba(255, 106, 44, 0.3);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   /* Los músculos sobre Carbón: el pastel del lienzo, que encima sólo lleva
@@ -188,13 +187,6 @@ h2 {
      Arriba, la barra de estado: en el APK la app se pinta debajo de ella. */
   padding: calc(1.25rem + env(safe-area-inset-top)) 1rem calc(var(--nav-top) + 1rem);
 }
-
-.app-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1.25rem;
-}
 /* The wordmark is the brand kit's horizontal lockup, rebuilt in CSS: the
    "celda" isotype beside the name, all lowercase. The proportions come from
    `brand/fitit-logo-horizontal.svg`, expressed in `em` so the whole lockup
@@ -253,12 +245,11 @@ h2 {
   cursor: default;
 }
 
-/* Barra flotante (Marcador): una píldora despegada del borde, al alcance del
-   pulgar. La pestaña activa crece y lleva su nombre sobre mandarina; las demás
-   son sólo icono, con el nombre para el lector de pantalla. Ocupa 82px desde
-   el borde (18 de aire + 64 de barra): lo que se fija encima usa --nav-top. */
+/* Barra flotante: una píldora despegada del borde, al alcance del pulgar
+   (la base común la termina en `.barra-nueva`). Ocupa 90 px desde el borde
+   (26 de aire + 64 de barra): lo que se fija encima usa --nav-top. */
 :root {
-  --nav-top: calc(82px + env(safe-area-inset-bottom));
+  --nav-top: calc(90px + env(safe-area-inset-bottom));
 }
 .bottom-nav {
   position: fixed;
@@ -1209,38 +1200,6 @@ button.editor-quit {
   }
 }
 
-/* The days you didn't train. Only trained days exist in the list, so a four-day
-   gap and a single rest day drew the same thing — two adjacent rules — and the
-   cadence of a week, which is the point of grouping by week, could not be read.
-   Its own rule is `--border`, weaker than a day's: a rest is subordinate to the
-   day it sits under, and a marker that outweighed a session would invert that. */
-.day-rest {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0 0.5rem 3px;
-  border-top: 1px solid var(--border);
-}
-.day-rest-label {
-  flex: none;
-  font-family: var(--font-mono);
-  /* Micro: `VIE · DESCANSO` is a stamp on a hairline, not prose. */
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  color: var(--accent-ink);
-}
-/* Dashed and amber at 55%: the week's cadence reads in the app's own colour
-   without standing up to the CTA, and a broken line is silence drawn. */
-.day-rest-line {
-  flex: 1;
-  height: 1px;
-  background: repeating-linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--accent) 55%, transparent) 0 3px,
-    transparent 3px 7px
-  );
-}
-
 /* A day is a ruled entry in a logbook, not a card. A card spent ~100px of
    border, padding and shadow to carry one row of content, so three days filled
    a phone; ruled, seven do. The date is the margin note and the sessions hang
@@ -1293,26 +1252,6 @@ button.editor-quit {
   letter-spacing: 0.06em;
   color: var(--muted);
 }
-/* "Which day" is the half you read; the month is the half you already know.
-   Splitting them is what lets the stamp sit in a 3.6rem gutter and still lead. */
-/* Los pasos del día (Health Connect), bajo sus sesiones: un dato del día, no de
-   una sesión, así que ocupa la fila entera a la derecha del sello. Cifra en
-   mono como todas, en `--muted` porque es contexto, no lo que registraste. */
-.day-steps {
-  grid-column: 2 / -1;
-  margin: 0.35rem 0 0;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-}
-.day-date-day {
-  color: var(--text);
-}
-.day-date-rest {
-  color: var(--muted);
-}
 /* Hangs off the date, and pays for its own padding exactly once. `.sets` gives
    every list a 0.9rem top margin and every row 0.55rem of padding — on top of
    the 0.55rem `.link-row` already has — which put ~32px of nothing between a
@@ -1361,92 +1300,9 @@ button.editor-quit {
   align-items: baseline;
   gap: 10px;
 }
-.day-session-name {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--font-display);
-  /* Meta, down from a hand-picked 0.92rem. Two steps were available and the
-     screen's thesis picks between them: the day list is subordinate to the
-     volume block above it, so the name snaps *down* to the step the volume
-     block's own muscle names sit on (13.6px) rather than up to Body. The two
-     lists' name tokens now weigh the same and are told apart by face — Space
-     Grotesk here, Geist there — instead of by 1.1px. Snapping down also can
-     only free space above the fold, never eat it, which matters on a screen
-     whose CTA is pinned.
-     Marcador (2026-10-19): titular de fila, Bricolage 800 a 1.15rem. */
-  font-size: 1.15rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* The one state the list could not express: a session still running. It takes
-   the slot the duration would have taken, and the two are mutually exclusive by
-   construction — an open session has no length to report. This is where today's
-   third cue went: from a chip repeating what the date already said, to the only
-   thing on the row that is news.
-
-   Contrast, measured in both themes, because this is the one badge on the
-   screen that carries a state nothing else says. It failed AA on paper and had
-   never been checked there: `--accent-ink` `#c2440f` over a 16%-accent pill
-   composites against `#f1d9cc` for **3.76**, under the 4.5 floor that 10.5px
-   text sits on. The fill was eating exactly the contrast `--accent-ink` was
-   chosen to buy — that token is defined against the paper background, and
-   tinting the ground *toward* the ink is how you spend it.
-
-   So on light the pill stops being a wash and becomes a chip: `--surface` for
-   the ground (5.09 against the same ink) with the accent riding the edge as an
-   inset ring instead of the fill. No new hue, and no layout: an inset shadow
-   has no box. Dark keeps the wash it already passes on (5.64) — it is written
-   as the override rather than light, because that is the block the benches
-   re-assert to force a theme.
-
-   The size goes with it. 0.656rem (10.5px) was off the bottom of DESIGN.md's
-   scale, whose smallest step is Label 12.8px; at `line-height: 1` the taller
-   type still measures 14.8px against the 15px the old box took, so the row does
-   not move. */
-.day-live {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--surface);
-  /* Full strength, not a tint: the ring is the only thing separating a white
-     chip from warm paper, and at 45% it composited to 1.79 against both sides.
-     `--accent` measures 3.70 on the chip and 3.31 on the page — over the 3:1
-     floor a non-text component carries. */
-  box-shadow: inset 0 0 0 1px var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.08em;
-}
-:where(:root[data-theme='dark']) .day-live {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  box-shadow: none;
-}
-.day-live-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
 /* Label, and the same Label `.day-live` takes. The two share one slot and are
    mutually exclusive by construction, so at 12px against 12.8px the row's right
    edge changed size depending on whether the session had finished. */
-.day-session-len {
-  flex: none;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
-  font-weight: 400;
-  color: var(--muted);
-}
 .day-session-bottom {
   display: flex;
   align-items: center;
@@ -1463,40 +1319,6 @@ button.editor-quit {
   display: grid;
   grid-template-columns: repeat(10, 8px);
   gap: 3px;
-}
-.day-cell {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-}
-.day-cell.is-empty {
-  background: var(--border);
-}
-
-/* `series` spelled out on every row was one word repeated down a column. The
-   figure keeps its weight, the unit shrinks out of the way.
-
-   It does *not* also wear `.set-index`, which is what it wore first. That class
-   is declared 600 lines further down at the same specificity, so it won the
-   cascade and painted the count `--muted` — the ink half of "count in ink,
-   duration muted" never shipped, and the two were told apart only by size.
-   Every property `.set-index` gave is declared here anyway. */
-.day-session-count {
-  flex: none;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.85rem;
-  color: var(--text);
-}
-/* Micro: `SER` is the unit on a tabular figure — the case the step exists for.
-   It stays a step under the count it modifies (11.2 against 13.6) so `15 SER`
-   reads as one figure with a unit rather than two tokens of equal weight, and
-   it is an inline box smaller than its parent's, so the right column DESIGN.md
-   aligned does not move. */
-.day-count-unit {
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  color: var(--muted);
 }
 
 /* Repeating a session is the fastest way to log one, and it sat behind a `⋯`
@@ -5631,189 +5453,6 @@ button.set-chip:active:not(:disabled) {
   --food-done-soft: color-mix(in srgb, var(--text) 70%, transparent);
 }
 
-/* Hoy → el marcador (lienzo «Hoy: las macros, a la vista», 2026-12-11).
-   Sin caja: lo que queda de kcal en mono a 54 px (la cifra de la pantalla,
-   como la de Compra) y las tres macros en columnas con su barra de 6 px. Todo
-   él es el botón que abre el desglose. */
-.marcador {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  width: 100%;
-  margin: 0.75rem 0 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
-.marcador-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.marcador-cifra {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 3.375rem;
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 0.95;
-}
-.marcador-de {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.2rem;
-  padding-bottom: 0.25rem;
-}
-.marcador-sello {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.marcador-objetivo {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 1rem;
-  font-weight: 500;
-}
-.marcador-macros {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  padding-top: 0.25rem;
-}
-.marcador-macro {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-width: 0;
-}
-.marcador-label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-.marcador-valor {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.marcador-comido {
-  font-size: 1.4rem;
-  font-weight: 600;
-}
-.marcador-meta {
-  font-size: 0.85rem;
-}
-/* La barra: lo comido en tinta un paso atrás; la proteína, que manda, en el
-   acento; cerrada, entera en `--pr`. Pasarse no tiene color propio. */
-.marcador-barra {
-  display: block;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--border);
-  overflow: hidden;
-}
-.marcador-barra > span {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--food-done-soft);
-}
-.marcador-barra.is-protein > span {
-  background: var(--food-done);
-}
-.marcador-barra.is-closed > span {
-  background: var(--pr);
-}
-.marcador-pie {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.marcador-pie-cifra {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  color: var(--text);
-}
-
-/* La tira: el marcador encogido, pegado arriba al bajar por el diario. Por
-   debajo de las hojas (40) y de la columna de la app (480 px). */
-.marcador-tira {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: env(safe-area-inset-top) 0 0;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.marcador-tira-linea {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-height: 52px;
-  padding: 0 1rem;
-}
-.marcador-tira-kcal,
-.marcador-tira-macros {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  white-space: nowrap;
-}
-.marcador-tira-macros {
-  gap: 0.75rem;
-}
-.marcador-tira-verbo,
-.marcador-tira-macro {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.marcador-tira-cifra {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.4rem;
-  font-weight: 600;
-}
-.marcador-tira-num {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--text);
-}
-.marcador-tira-barra {
-  display: block;
-  height: 3px;
-  background: var(--border);
-}
-.marcador-tira-barra > span {
-  display: block;
-  height: 100%;
-  background: var(--food-done);
-}
-.marcador-tira-barra.is-closed > span {
-  background: var(--pr);
-}
-
 /* El desglose: «Tu día en cifras». Total o partes, no los dos: las partes
    viven aquí. Cifras en mono a la derecha, la unidad en la cabecera. */
 .desglose-tabla {
@@ -8170,82 +7809,6 @@ button.set-chip:active:not(:disabled) {
   color: var(--muted);
 }
 
-/* Hoy → banda de entreno (Marcador). A sangre y en tinta invertida: lo único
-   de la pantalla que no es comida se lee como otra cosa sin necesitar caja. */
-.hoy-entreno {
-  margin: 1.25rem -1rem 1.25rem;
-  padding: 18px 1rem 20px;
-  background: var(--text);
-  color: var(--bg);
-}
-.hoy-entreno-sello {
-  margin: 0;
-  font-family: 'Geist Mono', ui-monospace, monospace;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.hoy-entreno-musculos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.hoy-entreno-musculos li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 16px 0 12px;
-  border-radius: 22px;
-  background: var(--chip-fill);
-  color: #101113;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.hoy-entreno-punto {
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: #101113;
-}
-.hoy-entreno-falta {
-  font-family: 'Geist Mono', ui-monospace, monospace;
-  font-weight: 500;
-  color: #4a4945;
-}
-.hoy-entreno-cta,
-.hoy-entreno-cta:hover:not(:disabled) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  height: 60px;
-  margin-top: 16px;
-  padding: 0 8px 0 24px;
-  border: 0;
-  border-radius: 30px;
-  background: var(--bg);
-  color: var(--text);
-  font-family: 'Bricolage Grotesque', sans-serif;
-  font-weight: 800;
-  font-size: 1.4rem;
-  letter-spacing: -0.02em;
-}
-.hoy-entreno-flecha {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 22px;
-  background: var(--accent);
-  color: #16181b;
-}
-
 /* ── Entreno a pantalla completa (Marcador) ────────────────────────────────
    Con un entreno abierto no hay marca ni barra de pestañas: «‹» vuelve. Todo lo
    que se apoyaba encima de la barra baja al borde. */
@@ -8253,7 +7816,6 @@ button.set-chip:active:not(:disabled) {
   --nav-top: env(safe-area-inset-bottom);
   padding-top: calc(0.5rem + env(safe-area-inset-top));
 }
-.container.is-workout .app-header,
 .container.is-workout .bottom-nav {
   display: none;
 }
@@ -8529,16 +8091,6 @@ button.set-chip:active:not(:disabled) {
 .hoy-fila-linea.is-muted {
   color: var(--muted);
 }
-.hoy-fila-fuera {
-  margin-top: 2px;
-  font-size: 0.8rem;
-  font-weight: 400;
-  color: var(--muted);
-}
-.hoy-check {
-  font-size: 1rem;
-  color: var(--muted);
-}
 .hoy-estado {
   font-size: 0.8rem;
   color: var(--muted);
@@ -8558,29 +8110,6 @@ button.set-chip:active:not(:disabled) {
   font-size: 0.85rem;
   font-weight: 600;
 }
-.hoy-add,
-.hoy-add:hover:not(:disabled) {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 22px;
-  background: var(--surface-raised);
-  color: var(--accent-ink);
-  font-size: 1.4rem;
-  line-height: 1;
-}
-.hoy-fila-cuerpo {
-  padding-bottom: 0.75rem;
-}
-.hoy-fila-cifras {
-  margin: 0.4rem 0 0;
-  font-family: 'Geist Mono', ui-monospace, monospace;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
 
 /* Las filas de Hoy van dentro de la columna, no a sangre como iban las
    tarjetas de comida: la raya empieza donde empieza el texto. */
@@ -8593,260 +8122,8 @@ button.set-chip:active:not(:disabled) {
 .sin-decir .food-slot.hoy-fila:last-child {
   border-bottom: 1px solid var(--border);
 }
-
-/* Desplegada, lo de dentro arranca en la misma columna que el nombre. */
-.hoy-fila-cuerpo .plan-en-comida,
-.hoy-fila-cuerpo .food-dish-group,
-.hoy-fila-cuerpo .food-entry-swipe,
-.hoy-fila-cuerpo .retag-undo {
-  margin-inline: 0;
-}
-.hoy-fila-cuerpo .food-entry,
-.hoy-fila-cuerpo .food-dish-name {
-  padding-inline: 0;
-}
-
-/* ── Hoy, comida simple (lienzo «Comida simple», fila Premium) ──────────────
-   Un protagonista —la comida que toca— sin caja ni banda (la banda de Hoy es
-   la del entreno); el resto del día en filas con un círculo a la izquierda;
-   los días cuidados en siete puntos junto al título. */
-.hoy-puntos {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0.5rem 0 0.75rem;
-}
-.hoy-puntos-fila {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  margin: 0 -0.5rem;
-}
-.hoy-punto,
-.hoy-punto:hover:not(:disabled) {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 44px;
-  height: 48px;
-  min-height: 48px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-}
-.hoy-punto-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 5px;
-  background: var(--border);
-  box-sizing: border-box;
-}
-.hoy-punto.is-cuidado .hoy-punto-dot {
-  background: var(--text);
-}
-/* Hoy, mientras no se cierra: un aro en la tinta de acción. */
-.hoy-punto.is-hoy:not(.is-cuidado) .hoy-punto-dot {
-  background: transparent;
-  border: 1.5px solid var(--accent);
-}
-.hoy-punto-letra {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-.hoy-punto[aria-pressed='true'] .hoy-punto-letra {
-  color: var(--text);
-  font-weight: 600;
-}
-.hoy-puntos-cuenta {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.hoy-puntos-cifra {
-  font-family: var(--font-mono);
-  font-weight: 600;
-  color: var(--text);
-}
-
-.hoy-ahora {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 1.5rem 0 0.5rem;
-}
-.hoy-ahora-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.hoy-ahora-sello {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-}
-.hoy-ahora-barras {
-  display: flex;
-  gap: 4px;
-}
-.hoy-ahora-barra {
-  width: 18px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--border);
-}
-.hoy-ahora-barra.is-hecha {
-  background: var(--text);
-}
-.hoy-ahora-plato {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.6rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.08;
-}
-.hoy-ahora-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.hoy-ahora-gramos {
-  font-family: var(--font-mono);
-  font-size: 1rem;
-}
-.hoy-ahora-hidrato {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--carbs);
-  border-radius: 999px;
-  color: var(--carbs-ink);
-  font-size: 0.8rem;
-}
-.hoy-ahora-acciones {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-.hoy-ahora-comido,
-.hoy-ahora-comido:hover:not(:disabled) {
-  flex: 1;
-  height: 60px;
-  min-height: 60px;
-  border: 0;
-  border-radius: 30px;
-  background: var(--accent);
-  color: #101113;
-  font-size: 1rem;
-  font-weight: 600;
-}
-/* Con el entreno arriba, su «Entrenar» es el mandarina; «Comido» va en Hueso. */
-.hoy-ahora-comido.is-segundo,
-.hoy-ahora-comido.is-segundo:hover:not(:disabled) {
-  background: var(--text);
-  color: var(--bg);
-}
-.hoy-ahora-otra,
-.hoy-ahora-otra:hover:not(:disabled) {
-  height: 60px;
-  min-height: 60px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: 30px;
-  background: var(--surface-raised);
-  color: var(--text);
-  font-size: 1rem;
-  font-weight: 500;
-}
-
-.hoy-cerrado {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 1.5rem -1rem 0.5rem;
-  padding: 24px 1rem;
-  background: var(--surface);
-}
-.hoy-cerrado-sello {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.hoy-cerrado-titulo {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 2.6rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1;
-}
-.hoy-cerrado-linea {
-  margin: 0;
-  font-size: 1rem;
-}
-.hoy-cerrado-cifra {
-  font-family: var(--font-mono);
-  font-weight: 600;
-}
-
-.hoy-sinplan {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 1.25rem -1rem 0.5rem;
-  padding: 16px 1rem;
-  background: var(--surface);
-}
-.hoy-sinplan-titulo {
-  font-family: var(--font-display);
-  font-size: 1.15rem;
-  font-weight: 800;
-}
-.hoy-sinplan-ir,
-.hoy-sinplan-ir:hover:not(:disabled) {
-  flex: none;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent-ink);
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.hoy-tudia {
-  margin: 1.5rem 0 0.4rem;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-/* El estado de cada fila, a la izquierda: un círculo vacío que se toca
-   («Comido: Cena») o lleno con su ✓. El objetivo de dedo es de 44 px; el
-   círculo que se ve, 26. */
 /* Sólo con plan: sin él la fila sigue con su «✓» a la derecha, y el nombre
    en el canto. Con plan, lo desplegado arranca en la columna del nombre. */
-.con-plan .hoy-fila-head .hoy-circulo,
-.con-plan .hoy-fila-head .hoy-check {
-  order: -1;
-}
-.con-plan .hoy-fila-cuerpo {
-  padding-left: 35px;
-}
 .hoy-circulo,
 .hoy-circulo:hover:not(:disabled) {
   position: relative;
@@ -8867,20 +8144,6 @@ button.set-chip:active:not(:disabled) {
   border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 45%, transparent);
 }
-.con-plan .hoy-fila-head .hoy-check {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  margin: 0 3px 0 0;
-  border-radius: 13px;
-  background: var(--text);
-  color: var(--bg);
-  font-size: 0.8rem;
-  font-weight: 700;
-}
 .hoy-algo-mas,
 .hoy-algo-mas:hover:not(:disabled) {
   display: flex;
@@ -8897,38 +8160,6 @@ button.set-chip:active:not(:disabled) {
   font-size: 1rem;
   font-weight: 400;
   text-align: left;
-}
-
-/* Hoy → la banda de entreno los días que no toca (PR F): una línea a sangre
-   sobre `--surface`, el sello a la izquierda y «Entrenar» a la derecha. Sigue
-   siendo un toque; sólo deja de abrir la pantalla. */
-.hoy-entreno.is-compacta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0.75rem -1rem;
-  padding: 10px 1rem;
-  background: var(--surface);
-  color: var(--text);
-}
-.hoy-entreno.is-compacta .hoy-entreno-cta,
-.hoy-entreno.is-compacta .hoy-entreno-cta:hover:not(:disabled) {
-  flex: none;
-  width: auto;
-  height: 48px;
-  margin: 0 0 0 auto;
-  padding: 0 4px 0 18px;
-  gap: 10px;
-  border-radius: 24px;
-  background: var(--text);
-  color: var(--bg);
-  font-size: 1rem;
-}
-.hoy-entreno.is-compacta .hoy-entreno-flecha {
-  width: 40px;
-  height: 40px;
-  border-radius: 20px;
 }
 
 /* ── Añadir (Marcador) ─────────────────────────────────────────────────────
@@ -9292,201 +8523,6 @@ button.set-chip:active:not(:disabled) {
   font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
-}
-
-/* Historial → un día (Marcador). La fecha de la lista es ahora un botón. */
-.day-date-btn,
-.day-date-btn:hover:not(:disabled) {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-.dia-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 64px;
-}
-.dia-volver,
-.dia-volver:hover:not(:disabled),
-.dia-hueco {
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-}
-.dia-nav {
-  text-transform: uppercase;
-  font-family: 'Geist Mono', ui-monospace, monospace;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--muted);
-}
-.dia-salto,
-.dia-salto:hover:not(:disabled) {
-  min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  letter-spacing: inherit;
-}
-.dia-titulo {
-  margin: 4px 0 0;
-  font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: 2.6rem;
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: -0.04em;
-}
-.dia-entreno,
-.dia-entreno:hover:not(:disabled) {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  width: calc(100% + 2rem);
-  margin: 18px -1rem 0;
-  padding: 16px 1rem;
-  border: 0;
-  border-radius: 0;
-  background: var(--chip-fill);
-  color: #101113;
-  text-align: left;
-}
-.dia-entreno-nombre {
-  font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: 1.4rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-.dia-entreno-meta {
-  font-family: 'Geist Mono', ui-monospace, monospace;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.dia-ejercicio,
-.dia-ejercicio:hover:not(:disabled) {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  width: 100%;
-  padding: 10px 0;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-.dia-ejercicio-nombre {
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.dia-ejercicio-series {
-  max-width: 100%;
-  margin-top: 2px;
-  overflow: hidden;
-  font-family: 'Geist Mono', ui-monospace, monospace;
-  font-size: 0.85rem;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dia-comida {
-  margin-top: 1.25rem;
-}
-.dia-comida-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-bottom: 4px;
-}
-.dia-sello {
-  font-family: 'Geist Mono', ui-monospace, monospace;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.dia-comida-total,
-.dia-fila-kcal {
-  font-family: 'Geist Mono', ui-monospace, monospace;
-  font-size: 1rem;
-  font-weight: 500;
-}
-.dia-comida-unidad {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.dia-fila {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  border-top: 1px solid var(--border);
-}
-.dia-fila-main {
-  flex: 1;
-  min-width: 0;
-}
-.dia-fila-nombre {
-  display: block;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.dia-fila-items {
-  display: block;
-  overflow: hidden;
-  font-size: 0.85rem;
-  color: var(--muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dia-vacio {
-  margin: 0.5rem 0;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-.dia-pie {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 1.5rem;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-.dia-pista {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.dia-borrar,
-.dia-borrar:hover:not(:disabled) {
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--danger);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.food-screen.dia {
-  padding: env(safe-area-inset-top) 1rem calc(1.5rem + env(safe-area-inset-bottom));
-  overflow-x: hidden;
-  overflow-y: auto;
 }
 
 /* Tu objetivo (Marcador): «Te propongo» sobre la cifra y «La cuenta» sobre
@@ -9904,30 +8940,8 @@ button:active:not(:disabled) {
      (Añadir, las hojas) debajo de la barra. */
   animation: mov-sube 200ms var(--ease) backwards;
 }
-/* Cambiar de pestaña (2026-10-23): la barra es una fila y la pantalla se
-   mueve por ella. La nueva entra 32 px desde el lado de la pestaña tocada
-   (240 ms, frena); la vieja sale hacia el otro en 120 ms (App.jsx). Con
-   «reducir movimiento», fundido, como todo. */
-@keyframes mov-pestana-adelante {
-  from {
-    opacity: 0;
-    transform: translateX(32px);
-  }
-}
-@keyframes mov-pestana-atras {
-  from {
-    opacity: 0;
-    transform: translateX(-32px);
-  }
-}
-.app-main[data-dir='adelante'] > * {
-  animation: mov-pestana-adelante 240ms var(--ease-out) 40ms backwards;
-}
-.app-main[data-dir='atras'] > * {
-  animation: mov-pestana-atras 240ms var(--ease-out) 40ms backwards;
-}
-/* Los 32 px de la que entra no abren scroll de lado. `clip` y no `hidden`:
-   no crea caja de scroll, así que lo `sticky` y lo fijo siguen igual. */
+/* Nada que entre de lado abre scroll horizontal. `clip` y no `hidden`: no
+   crea caja de scroll, así que lo `sticky` y lo fijo siguen igual. */
 .container {
   overflow-x: clip;
 }
@@ -9962,7 +8976,7 @@ button:active:not(:disabled) {
     transform: translateY(24px);
   }
 }
-.food-screen:not(.dia):not(.is-saliendo) {
+.food-screen:not(.is-saliendo) {
   animation: mov-pantalla-sube 320ms var(--ease-out) backwards;
 }
 .food-screen.is-saliendo {
@@ -10002,32 +9016,6 @@ button:active:not(:disabled) {
 }
 .container.is-workout .app-main > * {
   animation: mov-modo 320ms var(--ease-out) backwards;
-}
-.food-screen.dia {
-  animation: mov-sube 320ms var(--ease-out) both;
-}
-/* Abierta desde su fila: el título vuela desde la fecha (DiaDetalle.jsx), el
-   fondo tapa las demás filas y lo demás entra debajo cuando el título ya casi
-   ha llegado. Al volver, al revés y deprisa. */
-@keyframes mov-fondo {
-  from {
-    background-color: transparent;
-  }
-}
-.food-screen.dia.is-crece {
-  animation: mov-fondo 200ms var(--ease) both;
-}
-.food-screen.dia.is-crece > :not(.dia-titulo) {
-  animation: mov-sube 200ms var(--ease) 180ms backwards;
-}
-.food-screen.dia.is-vuelve {
-  animation: mov-fondo 200ms var(--ease-in) reverse forwards;
-}
-.food-screen.dia.is-vuelve > :not(.dia-titulo) {
-  animation: mov-velo 120ms var(--ease-in) reverse forwards;
-}
-.dia-titulo {
-  transform-origin: 0 0;
 }
 
 /* Barras que se llenan: 480 ms, 40 ms entre una y otra; sólo la primera vez
@@ -10079,32 +9067,6 @@ button:active:not(:disabled) {
    medio segundo después, la píldora se encoge hasta nada —con su hueco: el
    margen negativo se come el `gap`— para que las demás se recoloquen sin
    saltar cuando desaparece del todo. */
-@keyframes mov-empuje {
-  50% {
-    transform: scale(1.3);
-  }
-}
-@keyframes mov-pildora-sale {
-  from {
-    max-width: 240px;
-  }
-  to {
-    max-width: 0;
-    margin-right: -8px;
-    padding-left: 0;
-    padding-right: 0;
-    opacity: 0;
-  }
-}
-.hoy-entreno-musculos li.is-cumplido {
-  overflow: hidden;
-  white-space: nowrap;
-  animation: mov-pildora-sale 200ms var(--ease-in) 740ms forwards;
-}
-.is-cumplido .hoy-entreno-falta {
-  display: inline-block;
-  animation: mov-empuje 240ms var(--ease);
-}
 
 /* Reducir movimiento: nada se desplaza ni crece; lo que entra, entra en
    fundido corto. */
@@ -10190,7 +9152,6 @@ button:active:not(:disabled) {
     transform: scale(0.85);
   }
 }
-.hoy-fila.is-recien .hoy-check,
 .hoy-fila.is-recien .hoy-fila-linea {
   animation: mov-hecho 200ms var(--ease-out);
 }
@@ -10788,32 +9749,9 @@ button:active:not(:disabled) {
   margin-top: 1rem;
 }
 
-/* ── Diseño nuevo: base común (DESIGN.md → «Diseño nuevo: base común») ──────
-   Sólo con `<html data-diseno="nuevo">`, que pone App cuando el ajuste de Tú
-   está encendido. Apagado, nada de esto aplica. E4.1 sólo trae la base y las
-   cuatro pestañas; las pantallas de dentro siguen como eran y se rediseñan en
-   su apartado (E4.2–E4.5). */
-:root[data-diseno='nuevo'] {
-  --bg: #f2f2f7;
-  --surface: #ffffff;
-  --surface-raised: #ffffff;
-  --text: #000000;
-  --muted: #6c6c70;
-  --border: #e3e3e8;
-  --font-body: -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
-  /* 26 px de aire + 64 de barra. */
-  --nav-top: calc(90px + env(safe-area-inset-bottom));
-}
-:root[data-diseno='nuevo'][data-theme='dark'] {
-  --bg: #000000;
-  --surface: #1c1c1e;
-  --surface-raised: #2c2c2e;
-  --text: #ffffff;
-  --muted: #98989f;
-  --border: #38383a;
-}
-
+/* ── La base común (DESIGN.md → «Base común»), E4.1 ──────────────────────
+   Los tokens viven arriba, en `:root`; aquí, la barra y lo que comparten las
+   cuatro pestañas. */
 .barra-nueva {
   bottom: calc(26px + env(safe-area-inset-bottom));
   gap: 4px;
@@ -10840,8 +9778,11 @@ button:active:not(:disabled) {
 :root[data-theme='dark'] .barra-nueva .tab {
   color: #aeaeb2;
 }
+/* El oscuro de arriba pesa más que `.tab.is-active`: sin repetirlo aquí, la
+   activa se pintaba gris en oscuro. */
 .barra-nueva .tab.is-active,
-.barra-nueva .tab.is-active:hover:not(:disabled) {
+.barra-nueva .tab.is-active:hover:not(:disabled),
+:root[data-theme='dark'] .barra-nueva .tab.is-active {
   flex-grow: 1;
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent-ink);
@@ -11128,13 +10069,13 @@ button:active:not(:disabled) {
   line-height: 1;
 }
 
-/* «Todos tus entrenos»: el titular de Historial, anidado bajo el h1 de Entreno,
-   baja a tamaño de sección. */
-.diseno-nuevo .rep h2.days-title {
+/* «Todos tus entrenos»: el titular de la lista, bajo el h1 de Entreno, a
+   tamaño de sección. */
+.rep h2.days-title {
   font-size: 1.6rem;
 }
 
-/* ── Diseño nuevo: Comida (E4.2, #474; DESIGN.md → «Diseño nuevo: Comida») ──
+/* ── Comida (E4.2, #474; DESIGN.md → «El sistema» → «Comida») ──
    Elegido en el canvas el 2026-12-12: el número con la fase bajo el título y
    una raya del día (C), la semana con cada día contra su objetivo (C), la toma
    en dos líneas (A) y lo de siempre en una fila con «Apuntar» (B). */
@@ -11476,8 +10417,8 @@ button:active:not(:disabled) {
   }
 }
 
-/* ── Diseño nuevo: la hoja de editar una toma (E4.3, #475) ──────────────────
-   DESIGN.md → «Diseño nuevo» → «Hoja de editar una toma». Elegido en el canvas
+/* ── La hoja de editar una toma (E4.3, #475) ───────────────────────────────
+   DESIGN.md → «El sistema» → «Hoja de editar una toma». Elegido en el canvas
    el 2026-12-12: − / + en círculos neutros (5C), tallas en segmentado a todo
    el ancho (6A), la ⓘ se abre debajo (7A), «Deshacer» en aviso oscuro (8A). */
 .hoja-toma-scrim {
@@ -11807,7 +10748,7 @@ button:active:not(:disabled) {
   font-weight: 600;
 }
 
-/* ── Diseño nuevo: Entreno (E4.4, #476; DESIGN.md → «Diseño nuevo: Entreno») ──
+/* ── Entreno (E4.4, #476; DESIGN.md → «El sistema» → «Entreno») ──
    Elegido en el canvas el 2026-12-12: Seguir / Empezar con botón ancho (15B),
    una lista por músculo y los récords (16C) y la fila de entreno con la fecha en
    columna y sus músculos (14C). */

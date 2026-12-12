@@ -19,7 +19,6 @@ import { fold, formatIsoDayMonth, formatMonth, formatRange } from './format.js'
 import Rhythm from './Rhythm.jsx'
 import { CuidadosEsteMes, DiasCuidados, useDiasCuidados } from './DiasCuidados.jsx'
 import { foodDayIso } from './food.js'
-import { Indice } from './ui'
 import { RhythmSkeleton, SummarySkeleton, useWaitFlag } from './Skeleton.jsx'
 import { MUSCLE_GROUPS, muscleColor, muscleFill, UNGROUPED } from './muscles.js'
 import { RetagUndo } from './MuscleRetag.jsx'
@@ -849,18 +848,6 @@ function frequencies(days) {
   return counts
 }
 
-// The three cards answer three different questions — how much (Músculos), how
-// often and how your body goes (Cuerpo), how a lift is going (Ejercicio).
-// Marcador: Ejercicio, Músculos y Cuerpo. Fueron pestañas, una cada vez; desde
-// 2026-10-23 van seguidas en un scroll, Ejercicio arriba (es donde se abría), y
-// las píldoras son el índice (ui/Indice.jsx). `initialTab` conserva los ids de
-// entonces y abre la pantalla ya bajada hasta otra.
-const SECCIONES = [
-  { id: 'prog-ejercicio', label: 'Ejercicio', tab: 'evolucion' },
-  { id: 'prog-musculos', label: 'Músculos', tab: 'series' },
-  { id: 'prog-cuerpo', label: 'Cuerpo', tab: 'ritmo' },
-]
-
 // Los periodos de la gráfica de Ejercicio y cuántos días atrás llega cada uno.
 const PERIODOS = [
   ['4S', 28],
@@ -895,19 +882,17 @@ export function pareceElMismo(current, exercises) {
   )
 }
 
-// `partes`: qué secciones monta, para el diseño nuevo, que reparte Progreso
-// entre Entreno (Ejercicio y Músculos) y la puerta Cuerpo del Resumen. Sin ella,
-// las tres, como siempre. `titulo` es el h1 de arriba; `null`, sin cabecera
-// (la pone la pestaña que la monta).
-const TODAS = ['ejercicio', 'musculos', 'cuerpo']
+// Las tres secciones que fueron la pestaña Progreso, repartidas ahora entre
+// Entreno (Ejercicio y Músculos) y la puerta Cuerpo del Resumen. `partes`: las
+// que monta (cada detalle, una). `titulo` es el h1 de arriba; `null`, sin
+// cabecera.
 
 // `ejercicioInicial`: el ejercicio con el que abre (un récord tocado en Entreno);
 // sin él, el más entrenado. `ritmoAbierto`: el músculo cuya fila de Ritmo abre
 // ya desplegada (una fila tocada en Entreno → Por músculo).
 export default function Progress({
-  initialTab = 'evolucion',
-  partes = TODAS,
-  titulo = 'Progreso',
+  partes,
+  titulo = null,
   ejercicioInicial = null,
   ritmoAbierto = null,
 }) {
@@ -1424,22 +1409,14 @@ export default function Progress({
   const hoyCuidados = foodDayIso()
   const cuidados = useDiasCuidados(getCaredDays, hoyCuidados)
 
-  const secciones = SECCIONES.filter((x) => partes.includes(x.id.slice('prog-'.length)))
   const conEjercicio = partes.includes('ejercicio')
   const conCuerpo = partes.includes('cuerpo')
 
   return (
     <section>
       {titulo && <h1 className="prog-title">{titulo}</h1>}
-      {/* La cifra norte, a la vista nada más abrir: no hay que bajar a Cuerpo. */}
+      {/* La cifra norte, a la vista nada más abrir. */}
       {conCuerpo && <CuidadosEsteMes dias={cuidados} hoy={hoyCuidados} />}
-      {secciones.length > 1 && (
-        <Indice
-          label={titulo ?? 'Progreso'}
-          secciones={secciones}
-          inicial={secciones.find((x) => x.tab === initialTab)?.id}
-        />
-      )}
 
       {conEjercicio && (
       <section id="prog-ejercicio" className="seccion-indice prog-seccion">
@@ -1857,7 +1834,7 @@ export default function Progress({
 
       {conCuerpo && (
       <section id="prog-cuerpo" className="seccion-indice prog-seccion">
-        {secciones.length > 1 && (
+        {partes.length > 1 && (
           <h2 id="prog-cuerpo-titulo" className="seccion-titulo" data-seccion>
             Cuerpo
           </h2>

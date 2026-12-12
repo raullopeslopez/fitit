@@ -162,7 +162,7 @@ describe('Todos tus entrenos (14C)', () => {
   })
 
   it('cada entreno: fecha a la izquierda, nombre, sus músculos y las series; sin pasos ni kcal', async () => {
-    render(<Days onOpenWorkout={vi.fn()} titulo="Tus entrenos" anidada nuevo />)
+    render(<Days onOpenWorkout={vi.fn()}/>)
     const push = await screen.findByRole('button', { name: /^Push, jue 10/ })
     expect(push).toHaveTextContent('JUE')
     expect(push).toHaveTextContent('10')
@@ -175,7 +175,7 @@ describe('Todos tus entrenos (14C)', () => {
 
   it('tocar abre el entreno', async () => {
     const onOpen = vi.fn()
-    render(<Days onOpenWorkout={onOpen} titulo="Tus entrenos" anidada nuevo />)
+    render(<Days onOpenWorkout={onOpen}/>)
     await userEvent.click(await screen.findByRole('button', { name: /^Push, jue 10/ }))
     expect(onOpen).toHaveBeenCalledWith(40, expect.objectContaining({ id: 40, date: '2026-12-10' }))
   })
@@ -184,7 +184,7 @@ describe('Todos tus entrenos (14C)', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       const onOpen = vi.fn()
-      render(<Days onOpenWorkout={onOpen} titulo="Tus entrenos" anidada nuevo />)
+      render(<Days onOpenWorkout={onOpen}/>)
       const push = await screen.findByRole('button', { name: /^Push, jue 10/ })
       fireEvent.pointerDown(push)
       act(() => vi.advanceTimersByTime(600))

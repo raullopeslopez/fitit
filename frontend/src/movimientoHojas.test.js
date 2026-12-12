@@ -41,10 +41,4 @@ describe('salida de las pantallas encima', () => {
     expect(salida.keyframes.at(-1)).toMatchObject({ opacity: 0, transform: 'translateY(24px)' })
     expect(salida.opciones.duration).toBe(200)
   })
-
-  it('«Abrir un día» no lleva esta salida', async () => {
-    montar('food-screen dia').remove()
-    await Promise.resolve()
-    expect(document.querySelector('.is-saliendo')).toBeNull()
-  })
 })

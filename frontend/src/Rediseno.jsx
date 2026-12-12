@@ -32,12 +32,12 @@ export function RepCuerpo({ onVolver }) {
   return (
     <section className="rep">
       <Volver a="Resumen" onClick={onVolver} />
-      <Progress partes={['cuerpo']} titulo="Cuerpo" initialTab="ritmo" />
+      <Progress partes={['cuerpo']} titulo="Cuerpo" />
     </section>
   )
 }
 
-// Entreno (E4.4, #476; DESIGN.md → «Diseño nuevo: Entreno»): «Seguir» o
+// Entreno (E4.4, #476; DESIGN.md → «El sistema» → «Entreno»): «Seguir» o
 // «Empezar» arriba (15B), una lista por músculo y los récords (16C) y todos tus
 // entrenos (14C). Los detalles —un músculo, un ejercicio— cuelgan de la pestaña
 // como Cuerpo del Resumen: `onIr('musculos', grupo)`, `onIr('ejercicio', nombre)`.
@@ -69,7 +69,7 @@ export function RepEntreno({ onTrain, onOpenWorkout, onIr }) {
           <Records days={days} onAbrir={(n) => onIr('ejercicio', n)} onVerTodos={() => onIr('ejercicio')} />
         </>
       )}
-      <Days onOpenWorkout={onOpenWorkout} titulo="Todos tus entrenos" anidada nuevo />
+      <Days onOpenWorkout={onOpenWorkout} />
     </section>
   )
 }
@@ -81,7 +81,7 @@ export function RepMusculos({ grupo, onVolver }) {
   return (
     <section className="rep rep-detalle">
       <Volver a="Entreno" onClick={onVolver} />
-      <Progress partes={['musculos']} titulo="Por músculo" initialTab="ritmo" ritmoAbierto={grupo} />
+      <Progress partes={['musculos']} titulo="Por músculo" ritmoAbierto={grupo} />
     </section>
   )
 }
@@ -99,10 +99,10 @@ export function RepEjercicio({ nombre, onVolver }) {
 // puerta a «Semana y compra». Sin «Entrenar»: su sitio es la pestaña Entreno.
 // «Semana y compra» se ve siempre: el ajuste que enciende el plan aún no
 // existe (E4.3).
-export function RepComida({ onPlan, onSemana }) {
+export function RepComida({ onSemana }) {
   return (
     <>
-      <Comida nuevo onPlan={onPlan} />
+      <Comida />
       <ul className="rep-grupo rep-grupo-pie" aria-label="Más de Comida">
         <li>
           <button type="button" className="puerta" onClick={onSemana}>
@@ -140,7 +140,7 @@ function Volver({ a, onClick }) {
   )
 }
 
-// La barra flotante de la base común (DESIGN.md → Diseño nuevo → Barra de
+// La barra flotante de la base común (DESIGN.md → «El sistema» → Barra de
 // pestañas): las cuatro con icono y nombre; la activa, con el tinte del acento.
 export function BarraNueva({ navRef, vista, enEntreno, sube = false, onIr }) {
   const activa = enEntreno ? null : pestanaDe(vista)

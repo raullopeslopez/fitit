@@ -44,7 +44,7 @@ function salir(velo) {
 // Las pantallas que se abren encima (`.food-screen`: Otra cosa, Compra, Tus
 // platos…) salen igual que entran, al revés: bajan 24 px fundiéndose en 200 ms
 // y aceleran. Son fijas a pantalla completa, así que la copia ya cae en su
-// sitio. «Abrir un día» (`.dia`) vuelve a su fila a su manera (DiaDetalle.jsx).
+// sitio.
 function salirPantalla(pantalla) {
   const copia = pantalla.cloneNode(true)
   copia.classList.add('is-saliendo')
@@ -71,12 +71,12 @@ function vigilarSalidas() {
       for (const nodo of cambio.removedNodes) {
         if (nodo.nodeType !== 1 || nodo.classList.contains('is-saliendo')) continue
         const pantallas = nodo.matches('.food-screen') ? [nodo] : nodo.querySelectorAll('.food-screen')
-        for (const p of pantallas) if (!p.classList.contains('dia') && !p.classList.contains('is-saliendo')) salirPantalla(p)
+        for (const p of pantallas) if (!p.classList.contains('is-saliendo')) salirPantalla(p)
         // Una hoja dentro de una pantalla que sale ya va en su copia.
         const velos = nodo.matches('.sheet-scrim') ? [nodo] : nodo.querySelectorAll('.sheet-scrim')
         for (const velo of velos) {
           if (velo.classList.contains('is-saliendo')) continue
-          const enPantalla = velo.closest('.food-screen:not(.dia)')
+          const enPantalla = velo.closest('.food-screen')
           if (!enPantalla || enPantalla.classList.contains('is-saliendo')) salir(velo)
         }
       }
