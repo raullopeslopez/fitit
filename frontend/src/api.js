@@ -268,6 +268,13 @@ export function frequentFoods(limit = 6, slot = null) {
   return apiFetch(`/foods/frequent?limit=${limit}${slot ? `&slot=${slot}` : ''}`)
 }
 
+// Lo de siempre de cada comida (diseño nuevo, #474): lo que tomas en ella al
+// menos el 40 % de los días que la apuntas, y tres días como mínimo. Cada uno
+// trae su comida en `meal_slot`, su nombre corto y su familia de color.
+export function habitualFoods() {
+  return apiFetch('/foods/habitual')
+}
+
 // Un alimento entero, con sus porciones: lo que la hoja de cantidad necesita
 // cuando se llega desde un frecuente y no desde la búsqueda.
 export function getFood(foodId) {
@@ -419,6 +426,12 @@ export function weighLeftoverBone(entryId, boneGrams) {
 // Un día del diario: sus entradas, sus totales y qué no ha podido sumarse.
 export function getFoodDay(dayIso) {
   return apiFetch(`/food-log?date=${dayIso}`)
+}
+
+// La tira de la semana: los siete días que acaban en `endIso`, cada uno con lo
+// comido y su objetivo. `kcal` nula es desconocida, no cero.
+export function getFoodWeek(endIso) {
+  return apiFetch(`/food-log/week?end=${endIso}`)
 }
 
 export async function getDayEnergy(dayIso, { previewKcal, signal } = {}) {

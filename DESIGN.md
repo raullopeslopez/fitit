@@ -777,8 +777,8 @@ pantalla, colores de músculo). Cada apartado (E4.2–E4.5) añade aquí sus pie
   | Sin familia | `#EEEEF0` / `#636366` | `#2C2C2E` / `#AEAEB2` |
 
   El tono es marca, nunca dato: no cambia con la cantidad ni por pasarse, no tiñe texto, y
-  lo que dice el icono lo dice también el nombre. Qué familia lleva cada alimento se decide
-  en E4.2.
+  lo que dice el icono lo dice también el nombre. Qué familia lleva cada alimento: ver
+  «Comida» abajo.
 
 ### Superficies
 - **Listas agrupadas de iOS**, en lugar de la regla 1 de Marcador («Sin tarjetas») y de sus
@@ -797,6 +797,40 @@ pantalla, colores de músculo). Cada apartado (E4.2–E4.5) añade aquí sus pie
   activa, con el tinte del acento en píldora; las demás en `#3C3C43` / `#AEAEB2`. Sustituye
   a la píldora maciza en la que sólo la activa tenía nombre.
 - Al cambiar de pestaña no hay animación lateral (rediseño §2b).
+
+### Comida (E4.2, desde 2026-12-12)
+Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
+Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempreB`,
+`ComidaFamilias`). Sólo con «Diseño nuevo» encendido; la app sigue abriendo en Comida.
+
+- **Arriba (11C).** Título «Comida» y debajo la fase en `--muted` («Bajar» / «Mantener» /
+  «Subir»). Luego la cifra en Mono y su palabra: «1898 kcal quedan», «39 kcal por encima»
+  (hoy) o «kcal por debajo» (otro día); sin objetivo, «331 kcal hoy» / «kcal ese día».
+  Sin dato, «—» en tinta. Debajo, una raya gris de 6 px con lo comido en tinta; pasarse
+  no la tiñe. Tocar la cifra abre «Tu día en cifras».
+- **La semana (10C).** Siete columnas, cada día contra **su propio** objetivo (el que regía
+  ese día, sin congelar). Carril gris; lo comido en `--barra`; el día mirado en tinta;
+  tope visual en 120 %. Letra y número debajo. Sin juicio: ni rojo ni verde.
+- **Fila de toma (9A).** Dos líneas: icono de familia de 40 px, nombre corto en tinta y
+  medida debajo en Mono, también en tinta («1 vaso», «≈ 300 g» si es estimada). Cabecera
+  del grupo «DESAYUNO · 07:10», con la hora de la primera toma. Cierra cada grupo «Otra
+  cosa…» con lupa.
+- **Nombre corto.** El alias más corto que no comparte otro alimento; si no hay, el nombre
+  hasta la primera coma. Tus alimentos conservan su nombre.
+- **Familias.** Pan: cereales, tubérculos, bollería, galletas, cereales de desayuno.
+  Proteína: carnes, huevos, pescados, legumbres, yogures y quesos. Grasa: aceites, frutos
+  secos, natas, aceitunas. Bebida: aguas, bebidas, leches, bebidas deportivas. Verdura:
+  verduras y frutas. El resto (platos compuestos, dulces, helados, condimentos,
+  infantil), gris. Un alimento sin grupo (tuyo, OFF) **hereda por nombre** la familia de la
+  clave del catálogo más larga contenida en él; un empate entre familias, gris. Se calcula
+  al leer, no se guarda.
+- **Lo de siempre (12B).** Hoy y con la comida aún vacía: una fila «Lo de siempre» con los
+  iconos apilados en trazo discontinuo, los nombres separados por « · » y «Apuntar».
+  **Un toque** apunta todo con su cantidad habitual. Tocar la fila (fuera del botón)
+  despliega los alimentos, cada uno con «+» (dos toques para uno solo). Entra lo que está
+  en esa comida al menos el 40 % de los días que se apunta, y al menos 3 días; no sale lo
+  ya apuntado hoy.
+- **Sin «Entrenar».** Su sitio es la pestaña Entreno.
 
 ### Hoja de editar una toma (E4.3, desde 2026-12-12)
 Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). Código:
@@ -1118,3 +1152,4 @@ The current implicit system is competent but generic. To adopt this:
 | 2026-10-02 | Las barras de macros se llenan al comer | Usuario, viendo Comida sin nada apuntado y las barras enteras en ámbar: *"no me cuadran las barras rellenadas si no tengo nada registrado"*. La regla «el cromo a lo que falta» pintaba el día vacío como completo. Ahora lo comido se llena (proteína en `--accent`, hidratos y grasa en tinta) y lo que falta es el carril vacío. `--pr` al cerrar no cambia. |
 | 2026-10-02 | La tarjeta de macros pasa a dos anillos | Usuario, ante la tarjeta de barras: pidió alternativas, eligió la del anillo y echó en falta las calorías, que iban en una línea gris al pie. Eligió la B1 de tres: proteína en el anillo de fuera, kcal en el de dentro, cada uno con su cifra y su punto de color al lado («quedan 1109» o «200 de más», restado por el servidor). La jerarquía sigue siendo de grosor (12 / 7 / 6), como pidió al preferir barras de distinta altura. El carril del anillo va en `--border`: en papel, `--surface-raised` es blanco sobre blanco. |
 | 2026-10-02 | Comida, tercera pantalla del widget sin entreno | Consulta de diseño con el usuario: pidió un widget de calorías y, al proponerle uno nuevo de 2×2, prefirió *"incluirlo como card dentro del que ya uso, que es el de 3×2"*. Repite la tarjeta B1 de la app (proteína manda, kcal acompaña), a contracorriente de MacroFactor, Cronometer y MyFitnessPal, que ponen las kcal por delante. Orden pasos · comida · empezar, para no tocar la decisión del 27-09. Se actualiza sólo al abrir la app: el usuario descartó la consulta horaria al servidor. |
+| 2026-12-12 | Comida en el diseño nuevo: fase, un número, la semana sin juicio y lo de siempre | E4.2 (#474). El usuario eligió 9A, 10C, 11C y 12B entre tres opciones por pieza, el reparto de grupos CIQUAL en familias, la herencia por nombre para lo que no tiene grupo y abrir en Comida. «Lo de siempre» pasa de 2 toques por alimento a 1 para todo. Detalle en «Diseño nuevo → Comida». |

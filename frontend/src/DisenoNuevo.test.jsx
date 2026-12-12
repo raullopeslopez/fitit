@@ -54,6 +54,8 @@ beforeEach(() => {
   api.listExercises.mockResolvedValue([])
   api.getFoodDay.mockResolvedValue(DIA_VACIO)
   api.frequentFoods.mockResolvedValue([])
+  api.habitualFoods.mockResolvedValue([])
+  api.getFoodWeek.mockResolvedValue([])
   api.weightTrend.mockResolvedValue({ kg: null, weigh_ins: 0, up_to: null })
   api.getTargetProfile.mockResolvedValue({})
   api.getTargetProposal.mockResolvedValue(null)
@@ -118,15 +120,18 @@ describe('el ajuste «Diseño nuevo»', () => {
 describe('con el diseño nuevo', () => {
   beforeEach(() => setDisenoNuevo(true))
 
-  // Lo que abre la app sigue siendo lo de hoy, comer y entrenar: así ni
-  // «lo de siempre» ni «Entrenar» cuestan un toque más que antes.
-  it('abre en Comida, con lo de siempre y «Entrenar» a un toque', async () => {
+  // La app abre en Comida (elegido el 2026-12-12, #474). «Entrenar» ya no
+  // está en Comida: su sitio es la pestaña Entreno, a un toque de la barra.
+  it('abre en Comida, sin «Entrenar»; entrenar está en la pestaña Entreno', async () => {
     api.createWorkout.mockResolvedValue({ id: 12, date: foodDayIso(), name: null, sets: [] })
     api.getWorkout.mockResolvedValue({ id: 12, date: foodDayIso(), name: null, sets: [] })
     render(<App />)
 
     expect(await screen.findByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByRole('button', { name: 'Añadir a desayuno' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Entrenar$/ })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Entreno' }))
     await userEvent.click(await screen.findByRole('button', { name: /^Entrenar$/ }))
 
     expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
@@ -194,7 +199,7 @@ describe('con el diseño nuevo', () => {
 
   it('Comida: «Semana y compra» abre la semana del plan, y vuelve', async () => {
     render(<App />)
-    await screen.findByRole('button', { name: 'Añadir a desayuno' })
+    await screen.findByRole('heading', { level: 1, name: 'Comida' })
     await userEvent.click(screen.getByRole('button', { name: /^Semana y compra/ }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Semana' })).toBeInTheDocument()
@@ -202,17 +207,17 @@ describe('con el diseño nuevo', () => {
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
 
     await userEvent.click(screen.getByRole('button', { name: 'Volver a Comida' }))
-    expect(await screen.findByRole('button', { name: 'Añadir a desayuno' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
   })
 
   it('tocar la pestaña en la que estás vuelve a su raíz', async () => {
     render(<App />)
-    await screen.findByRole('button', { name: 'Añadir a desayuno' })
+    await screen.findByRole('heading', { level: 1, name: 'Comida' })
     await userEvent.click(screen.getByRole('button', { name: /^Semana y compra/ }))
     await screen.findByRole('heading', { level: 1, name: 'Semana' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Comida' }))
-    expect(await screen.findByRole('button', { name: 'Añadir a desayuno' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
   })
 
   it('Tú: tu objetivo, tus datos y los ajustes', async () => {
@@ -237,7 +242,7 @@ describe('con el diseño nuevo', () => {
 
       act(() => launch.listener({ action: 'food' }))
 
-      expect(await screen.findByRole('button', { name: 'Añadir a desayuno' })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
     })
 

@@ -829,6 +829,10 @@ class FrequentFoodOut(BaseModel):
     # `grams` lo que pesan.
     measure: str | None = None
     measure_count: float | None = None
+    # Diseño nuevo (#474, `app/toma.py`): cómo lo nombra la fila y el color de
+    # su icono. `familia` nula es gris, no «no es de ninguna».
+    short_name: str | None = None
+    familia: str | None = None
 
 
 class UsualAmountOut(BaseModel):
@@ -980,6 +984,12 @@ class LogEntryOut(BaseModel):
     # De qué plato salió, cuando salió de uno. La fila se lee igual sin él; esto
     # es lo que deja a la pantalla agrupar.
     dish_id: int | None = None
+    # Diseño nuevo (#474, `app/toma.py`): el nombre corto del alimento **de
+    # ahora** y la familia de su icono. No son cifras de la entrada —`food_name`
+    # sigue siendo el congelado—, son cómo se lee. Sólo los rellena la lectura
+    # del día; donde no, nulos, y la fila usa `food_name`.
+    short_name: str | None = None
+    familia: str | None = None
 
 
 class BoneIn(BaseModel):
@@ -1062,6 +1072,21 @@ class FoodDayOut(BaseModel):
     label_reading: bool = False
     # Lo mismo para «Ideas con …»: si no se puede buscar, la línea no se enseña.
     dish_ideas: bool = False
+    # La fase, para la cabecera del diseño nuevo («Bajar»): la meta del perfil
+    # tal cual ('cut' | 'maintain' | 'gain'), `None` si no hay.
+    goal: str | None = None
+
+
+class FoodWeekDayOut(BaseModel):
+    """Un día de la tira de la semana: lo comido contra el objetivo de ese día.
+
+    `kcal` nula es desconocida —no hay nada apuntado, o a algo le faltan las
+    kcal—, nunca cero.
+    """
+
+    date: Date
+    kcal: float | None = None
+    target_kcal: float | None = None
 
 
 # Las kilocalorías declaradas y las que salen de los macros, cuando no

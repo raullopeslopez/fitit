@@ -25,7 +25,8 @@ const SCALE_NUEVO = new Set(['34px', '17px', '14px', '13px'])
 // a 22 y el título de la hoja a 20. Sólo ahí.
 const SCALE_HOJA = new Set(['54px', '22px', '20px'])
 const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer)/
-const DEL_DISENO_NUEVO = /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.hoja-toma|\.aviso-deshacer)/
+const DEL_DISENO_NUEVO =
+  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(fase|palabra|dia-)|\.toma-|\.siempre-|\.hoja-toma|\.aviso-deshacer)/
 const enEscala = (b) =>
   SCALE.has(b.size) ||
   (SCALE_NUEVO.has(b.size) && DEL_DISENO_NUEVO.test(b.selector)) ||
@@ -46,6 +47,7 @@ const GLYPHS = new Set([
   '.plan-plato-chev',
   '.puerta-chevron',
   '.rep-volver span',
+  '.siempre-mas',
 ])
 
 function blocks() {

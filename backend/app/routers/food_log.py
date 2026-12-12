@@ -42,6 +42,7 @@ from ..schemas import (
     BoneIn,
     BoneOut,
     FoodDayOut,
+    FoodWeekDayOut,
     LogEntryIn,
     LogEntryOut,
     LogEntryPatch,
@@ -49,10 +50,11 @@ from ..schemas import (
     RecomputeOut,
     SlotTotalsOut,
 )
-from ..routers.targets import frozen_target
+from ..routers.targets import frozen_target, read_target
 from ..serialization import to_entry_out
 from ..dish_draft import candidate_foods
-from ..food_day import read_food_day
+from ..food_day import read_food_day, read_food_entries
+from ..toma import leer_tomas
 from ..gemini import LabelUnreadable, VoiceUnavailable, read_voice, read_voice_text
 from ..llm_quota import spend_llm_call
 from ..groq import transcribe
@@ -556,9 +558,10 @@ async def get_food_day(
     entries, totals, unknown = await read_food_day(session, user_id, log_date)
     user = await session.get(User, user_id)
     kcal_del_dia = await frozen_target(session, user_id, log_date, user.objetivo_kcal)
+    tomas = await leer_tomas(session, (e.food_id for e in entries))
     return FoodDayOut(
         date=log_date,
-        entries=[to_entry_out(e) for e in entries],
+        entries=[_con_toma(to_entry_out(e), tomas) for e in entries],
         provisional_food_ids=await _provisional_food_ids(session, user_id, entries),
         totals=totals,
         unknown=unknown,
@@ -576,7 +579,45 @@ async def get_food_day(
         remaining_carbs=restante(user.objetivo_hidratos, totals["carbs"]),
         label_reading=bool(settings.gemini_api_key.get_secret_value()),
         dish_ideas=ideas_available(),
+        goal=user.goal,
     )
+
+
+def _con_toma(out: LogEntryOut, tomas) -> LogEntryOut:
+    """La entrada con su nombre corto y su familia (`app/toma.py`)."""
+    if out.food_id in tomas:
+        out.short_name, out.familia = tomas[out.food_id]
+    return out
+
+
+@router.get("/week", response_model=list[FoodWeekDayOut])
+async def get_food_week(
+    end: date | None = Query(default=None),
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[FoodWeekDayOut]:
+    """Los siete días que acaban en `end` (hoy, si no se dice): lo comido
+    contra el objetivo de cada día, para la tira de la semana del diseño nuevo.
+
+    Sólo lee: el objetivo de un día se lee como lo diría `frozen_target`, sin
+    congelar nada (lo congela leer ese día, no verlo en la tira).
+    """
+    last = end or food_log_date(datetime.now(UTC))
+    first = last - timedelta(days=6)
+    by_day = await read_food_entries(session, user_id, first, last)
+    user = await session.get(User, user_id)
+    out = []
+    for offset in range(7):
+        day = first + timedelta(days=offset)
+        totals, _ = sumar_nutrientes(by_day.get(day, []))
+        out.append(
+            FoodWeekDayOut(
+                date=day,
+                kcal=totals["kcal"],
+                target_kcal=await read_target(session, user_id, day, user.objetivo_kcal),
+            )
+        )
+    return out
 
 
 # Las cinco comidas, en el orden en que se comen y con el montón sin asignar al

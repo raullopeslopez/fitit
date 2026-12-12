@@ -10,7 +10,7 @@ import json
 import logging
 from datetime import UTC, date, timedelta
 from time import perf_counter
-from typing import Literal
+from typing import Literal, get_args
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
@@ -22,6 +22,7 @@ from ..auth import get_current_user
 from ..config import settings
 from ..db import get_session
 from ..food_groups import FAMILIAS
+from ..toma import leer_tomas
 from ..gemini import LabelUnreadable, read_label
 from ..llm_quota import spend_llm_call
 from ..label import ColumnRefused, read_from_payload
@@ -53,6 +54,7 @@ from ..packages import SOURCES
 from ..product_identity import gtin_forms, same_identity
 from ..recompute import rehacer_entradas
 from ..refuse import nutrientes_de_lo_pesado, referencia
+from ..schemas import MealSlot
 from ..schemas import (
     BarcodeLookupOut,
     BarcodeClash,
@@ -737,32 +739,110 @@ async def frequent_foods(
         food = foods.get(food_id)
         if food is None:
             continue
-        # La cantidad que más repites, con su medida si fue una: «2 cdas» se
-        # repite como «2 cdas», no como los 30 g que pesan.
-        measure, measure_count, grams = _most_repeated(
-            (row.measure, row.measure_count, row.grams) for row in rows
+        out.append(_del_repertorio(food, rows))
+    return out
+
+
+def _del_repertorio(food: Food, rows: list[LogEntry], meal_slot: str | None = None, times: int | None = None) -> FrequentFoodOut:
+    """Un alimento del repertorio desde sus entradas, de la más nueva a la más vieja."""
+    # La cantidad que más repites, con su medida si fue una: «2 cdas» se
+    # repite como «2 cdas», no como los 30 g que pesan.
+    measure, measure_count, grams = _most_repeated(
+        (row.measure, row.measure_count, row.grams) for row in rows
+    )
+    # Como se pesó la última vez: con hueso o sin él.
+    with_bone = rows[0].edible_grams is not None
+    try:
+        kcal = nutrientes_de_lo_pesado(food, grams, with_bone)[0]["kcal"]
+    except ValueError:
+        # Nadie sabe ya si sus kcal cuentan el hueso: sin previsión.
+        kcal = None
+    return FrequentFoodOut(
+        food_id=food.id,
+        name=food.name,
+        brand=food.brand,
+        grams=grams,
+        kcal=kcal,
+        meal_slot=meal_slot or _most_repeated(row.meal_slot for row in rows),
+        times=times if times is not None else len(rows),
+        with_bone=with_bone,
+        measure=measure,
+        measure_count=measure_count,
+    )
+
+
+# Lo de siempre de cada comida (diseño nuevo, #474): lo que tomas en ella en al
+# menos el 40 % de los días que la apuntas, y como mínimo tres días. Sin suelo,
+# una semana con dos desayunos convertiría en costumbre cualquier cosa; sin la
+# proporción, lo que tomaste tres veces en tres meses saldría cada mañana.
+HABITUAL_MIN_DAYS = 3
+HABITUAL_MIN_SHARE = 0.4
+HABITUAL_SCAN = 1500
+
+
+@router.get("/habitual", response_model=list[FrequentFoodOut])
+async def habitual_foods(
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[FrequentFoodOut]:
+    """Lo de siempre de cada comida, con la cantidad que repites en ella.
+
+    Va **antes** de `/{food_id}`, como `/frequent`. `times` son los días, no las
+    entradas: dos cucharadas en el mismo desayuno no son dos desayunos.
+    """
+    since = date.today() - timedelta(days=FREQUENT_WINDOW_DAYS)
+    entries = (
+        await session.scalars(
+            select(LogEntry)
+            .where(
+                LogEntry.user_id == user_id,
+                LogEntry.log_date >= since,
+                LogEntry.meal_slot.is_not(None),
+            )
+            .order_by(LogEntry.logged_at.desc(), LogEntry.id.desc())
+            .limit(HABITUAL_SCAN)
         )
-        # Como se pesó la última vez: con hueso o sin él.
-        with_bone = rows[0].edible_grams is not None
-        try:
-            kcal = nutrientes_de_lo_pesado(food, grams, with_bone)[0]["kcal"]
-        except ValueError:
-            # Nadie sabe ya si sus kcal cuentan el hueso: sin previsión.
-            kcal = None
-        out.append(
-            FrequentFoodOut(
-                food_id=food.id,
-                name=food.name,
-                brand=food.brand,
-                grams=grams,
-                kcal=kcal,
-                meal_slot=_most_repeated(row.meal_slot for row in rows),
-                times=len(rows),
-                with_bone=with_bone,
-                measure=measure,
-                measure_count=measure_count,
+    ).all()
+
+    dias_de: dict[str, set[date]] = {}
+    filas: dict[tuple[str, int], list[LogEntry]] = {}
+    for entry in entries:
+        dias_de.setdefault(entry.meal_slot, set()).add(entry.log_date)
+        if entry.food_id is not None:
+            filas.setdefault((entry.meal_slot, entry.food_id), []).append(entry)
+
+    habituales = []
+    for (slot, food_id), rows in filas.items():
+        dias = len({row.log_date for row in rows})
+        if dias >= HABITUAL_MIN_DAYS and dias / len(dias_de[slot]) >= HABITUAL_MIN_SHARE:
+            habituales.append((slot, food_id, rows, dias))
+    if not habituales:
+        return []
+
+    foods = {
+        food.id: food
+        for food in (
+            await session.execute(
+                select(Food).where(
+                    Food.id.in_({food_id for _, food_id, _, _ in habituales}),
+                    visible_foods(user_id),
+                )
             )
         )
+        .unique()
+        .scalars()
+        .all()
+    }
+    orden = {slot: i for i, slot in enumerate(get_args(MealSlot))}
+    habituales.sort(key=lambda h: (orden.get(h[0], 99), -h[3], -h[2][0].id))
+    tomas = await leer_tomas(session, foods)
+    out = []
+    for slot, food_id, rows, dias in habituales:
+        if food_id not in foods:
+            continue
+        item = _del_repertorio(foods[food_id], rows, meal_slot=slot, times=dias)
+        item.short_name, item.familia = tomas[food_id]
+        out.append(item)
     return out
 
 

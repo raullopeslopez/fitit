@@ -78,13 +78,14 @@ export function RepEntreno({ onTrain, onOpenWorkout }) {
   )
 }
 
-// Comida: la pantalla de Hoy entera (lleva «Entrenar», para que seguir un
-// entreno no cueste un toque más) y, al pie, la puerta a «Semana y compra».
-// Se ve siempre: el ajuste que enciende el plan aún no existe (E4.3).
-export function RepComida({ onTrain, onPlan, onSemana }) {
+// Comida: el día con el diseño nuevo (E4.2, #474; rediseño §4) y, al pie, la
+// puerta a «Semana y compra». Sin «Entrenar»: su sitio es la pestaña Entreno.
+// «Semana y compra» se ve siempre: el ajuste que enciende el plan aún no
+// existe (E4.3).
+export function RepComida({ onPlan, onSemana }) {
   return (
     <>
-      <Comida onTrain={onTrain} onPlan={onPlan} nuevo />
+      <Comida nuevo onPlan={onPlan} />
       <ul className="rep-grupo rep-grupo-pie" aria-label="Más de Comida">
         <li>
           <button type="button" className="puerta" onClick={onSemana}>

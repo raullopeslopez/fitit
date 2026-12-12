@@ -325,7 +325,7 @@ export default function App() {
           ) : v === 'tu' ? (
             <Perfil onLogout={handleLogout} disenoNuevo onDisenoNuevo={cambiarDiseno} />
           ) : (
-            <RepComida onTrain={train} onPlan={planificar} onSemana={() => go('semana')} />
+            <RepComida onPlan={planificar} onSemana={() => go('semana')} />
           )}
         </main>
         <BarraNueva
