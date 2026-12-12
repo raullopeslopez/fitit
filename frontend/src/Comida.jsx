@@ -3,6 +3,8 @@ import { cloneElement, useCallback, useEffect, useMemo, useReducer, useRef, useS
 import { BandaEntreno, useEntrenoDeHoy } from './HoyEntreno.jsx'
 import { Desglose, Marcador, MarcadorTira } from './Marcador.jsx'
 import EnergiaDia from './EnergiaDia.jsx'
+import { CabeceraNueva, LoDeSiempre, SemanaNueva, TomaContenido, cabeceraDe } from './ComidaNueva.jsx'
+import { tap } from './platform/haptics.js'
 
 import {
   confirmFood,
@@ -17,6 +19,8 @@ import {
   getFood,
   listDishes,
   getFoodDay,
+  getFoodWeek,
+  habitualFoods,
   logDish,
   logFood,
   readLabel,
@@ -94,7 +98,9 @@ const isIncomplete = (entry) => NUTRIENT_KEYS.some((key) => entry[key] == null)
 
 // `abiertas` arranca con todas las comidas desplegadas (sus entradas a la
 // vista); por defecto son filas plegadas.
-export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
+// `nuevo`: el diseño nuevo (E4.2, #474; docs/rediseno.md §4). Misma carga,
+// mismas hojas y mismo borrar-y-deshacer; cambia lo que se pinta.
+export default function Comida({ onTrain, onPlan = null, abiertas = false, nuevo = false }) {
   // El día que se está mirando. Arranca en el día alimentario en curso, que a
   // las 02:00 sigue siendo el de ayer — misma regla que el servidor usa para
   // fechar lo que escribes.
@@ -118,6 +124,11 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
   const [plan, setPlan] = useState(null)
   // Los días cuidados de los últimos siete (comida simple): los siete puntos.
   const [cuidados, setCuidados] = useState([])
+  // Diseño nuevo: la tira de la semana (siete días hasta hoy, cada uno con su
+  // objetivo) y lo de siempre de cada comida.
+  const [semana, setSemana] = useState([])
+  const [habituales, setHabituales] = useState([])
+  const [apuntando, setApuntando] = useState(false)
   // id → nombre, para que el diario pueda titular un grupo sin pedir nada más.
   // El nombre no está congelado en la entrada a propósito: es una etiqueta de
   // agrupación, no un dato del día, así que renombrar el plato retitula bien.
@@ -178,7 +189,14 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
     } catch {
       setCuidados([])
     }
-  }, [])
+    if (nuevo) {
+      try {
+        setSemana((await getFoodWeek(foodDayIso())) ?? [])
+      } catch {
+        setSemana([])
+      }
+    }
+  }, [nuevo])
 
   // Un repertorio que no llega no es un error de la pantalla: la lista del día
   // y el buscador siguen sirviendo. Se queda vacío y la sección no se dibuja.
@@ -195,7 +213,14 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
     } catch {
       setPlatos([])
     }
-  }, [])
+    if (nuevo) {
+      try {
+        setHabituales((await habitualFoods()) ?? [])
+      } catch {
+        setHabituales([])
+      }
+    }
+  }, [nuevo])
 
   useEffect(() => {
     load(dayIso)
@@ -310,7 +335,8 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
   // hoy ya hay un entreno abierto, `tocaEntrenar`), la banda abre Hoy, por
   // encima de la comida: se usa sobre todo para entrenar. Los demás días queda
   // donde estaba, bajo los días cuidados, en una línea.
-  const conEntreno = Boolean(isToday && onTrain)
+  // Con el diseño nuevo, «Entrenar» vive en la pestaña Entreno, no aquí.
+  const conEntreno = Boolean(isToday && onTrain && !nuevo)
   const entreno = useEntrenoDeHoy(conEntreno)
   // Con la misma `key` en sus dos sitios, React la mueve en vez de montarla
   // otra vez: el botón que tienes debajo del dedo sigue siendo el mismo.
@@ -337,6 +363,218 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
   // Un hueco de cocina no es con qué se empieza: sin plato, la frase se calla.
   const primera = planDelDia(plan, shiftDay(dayIso, 1))[HUECOS_HOY[0]]
   const manana = primera && !primera.cooking ? primera.dish_name : null
+
+  // Lo de siempre de un toque: cada alimento con la cantidad que repites, en
+  // la comida en la que es costumbre. Un toque es una decisión, así que vibra.
+  async function apuntarSiempre(slot, items) {
+    setApuntando(true)
+    try {
+      await Promise.all(
+        items.map((i) =>
+          logFood({
+            foodId: i.food_id,
+            ...(i.measure ? { measure: i.measure, quantity: i.measure_count ?? 1 } : { grams: i.grams }),
+            withBone: Boolean(i.with_bone),
+            mealSlot: slot,
+          }),
+        ),
+      )
+      tap()
+      await afterWrite()
+    } catch {
+      setError('No se ha podido apuntar lo de siempre.')
+    } finally {
+      setApuntando(false)
+    }
+  }
+
+  // Las hojas (añadir, dictar, editar, borrar, desglose) son las mismas con un
+  // diseño y con otro.
+  const hojas = (
+    <>
+      {voz && (
+        <Voz
+          slot={voz.slot}
+          dayIso={dayIso}
+          texto={voz.texto ?? null}
+          onDone={async () => {
+            setVoz(null)
+            await afterWrite()
+          }}
+          onClose={() => {
+            // De una frase escrita se vuelve a añadir con la frase puesta, para
+            // corregirla («Cambiar la frase») o buscarla a mano.
+            if (voz.texto) setAdding({ slot: voz.slot, q: voz.texto })
+            setVoz(null)
+          }}
+        />
+      )}
+
+      {adding && (
+        <AddFood
+          slot={adding.slot}
+          dayIso={dayIso}
+          isToday={isToday}
+          entries={day?.entries ?? []}
+          siempre={siempre}
+          platos={platos}
+          onDishesChanged={loadSiempre}
+          labelReading={day?.label_reading ?? false}
+          onVoice={
+            voiceOn
+              ? () => {
+                  setVoz({ slot: adding.slot })
+                  setAdding(null)
+                }
+              : null
+          }
+          block={labelBlock}
+          onBlocked={setLabelBlock}
+          previsto={isToday && adding.slot && planHoy[adding.slot] ? nombrePlato(planHoy[adding.slot]) : null}
+          queryInicial={adding.q ?? ''}
+          onFrase={
+            voiceOn
+              ? (texto) => {
+                  setVoz({ slot: adding.slot, texto })
+                  setAdding(null)
+                }
+              : null
+          }
+          onDone={afterWrite}
+          // Rehacer el día desde la corrección reescribe entradas que ya están
+          // pintadas, y no cierra la pantalla: estabas registrando algo cuando
+          // te diste cuenta de la errata, y sigues estándolo.
+          onDayChanged={() => load(dayIso)}
+          onCancel={closeSheet}
+        />
+      )}
+
+      {confirming && (
+        <ConfirmarBorrado
+          entry={confirming}
+          day={day}
+          onConfirm={() => handleDeleteEntry(confirming)}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
+
+      {desglose && day && <Desglose day={day} hoy={isToday} onClose={() => setDesglose(false)} />}
+
+      {!adding && editingEntry && (
+        <div className="sheet-scrim" onClick={closeSheet}>
+          <div
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Editar entrada"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <EntryEditor
+              entry={editingEntry}
+              provisional={provisionales.has(editingEntry.food_id)}
+              dayIso={dayIso}
+              onDone={afterWrite}
+              onCancel={closeSheet}
+            />
+          </div>
+        </div>
+      )}
+    </>
+  )
+
+  if (nuevo) {
+    // Lo ya apuntado hoy no sale como previsto, aunque esté en otra comida
+    // (desde el chat, por ejemplo).
+    const apuntadosHoy = new Set((day?.entries ?? []).map((e) => e.food_id))
+    return (
+      <div className="comida comida-nueva">
+        {day && <CabeceraNueva day={day} isToday={isToday} onDesglose={() => setDesglose(true)} />}
+        <SemanaNueva semana={semana} dayIso={dayIso} onPick={setDayIso} />
+        {error && <p className="alert">{error}</p>}
+        {day && note && (
+          <button
+            type="button"
+            className={`chip food-unknown-chip${onlyIncomplete ? ' is-active' : ''}`}
+            aria-pressed={onlyIncomplete}
+            onClick={() => setOnlyIncomplete((v) => !v)}
+          >
+            {note}
+          </button>
+        )}
+        {day?.date === dayIso && <EnergiaDia key={dayIso} day={day} />}
+        {day &&
+          rails(day).map((rail) => {
+            const entries = onlyIncomplete ? rail.entries.filter(isIncomplete) : rail.entries
+            const siempreAqui =
+              isToday && rail.key && rail.entries.length === 0
+                ? habituales.filter((h) => h.meal_slot === rail.key && !apuntadosHoy.has(h.food_id))
+                : []
+            const borrada = deleted && (deleted.meal_slot ?? null) === rail.key ? deleted : null
+            return (
+              <section key={rail.key ?? 'sin-asignar'} className="toma-grupo" data-slot={rail.key ?? undefined}>
+                <h3 className="toma-cabecera">{cabeceraDe(rail.key, rail.entries)}</h3>
+                <ul className="toma-lista">
+                  {entries.map((entry) => (
+                    <li key={entry.id}>
+                      <EntryRow
+                        entry={entry}
+                        movimiento={entry.id === saliendo ? 'is-sale' : entry.id === vuelve ? 'is-vuelve' : ''}
+                        onEdit={() => setEditing(entry.id)}
+                        onDelete={setConfirming}
+                      >
+                        <TomaContenido entry={entry} provisional={provisionales.has(entry.food_id)} />
+                      </EntryRow>
+                    </li>
+                  ))}
+                  {siempreAqui.length > 0 && (
+                    <LoDeSiempre
+                      slot={rail.key}
+                      items={siempreAqui}
+                      ocupado={apuntando}
+                      onApuntar={(items) => apuntarSiempre(rail.key, items)}
+                    />
+                  )}
+                  {rail.key !== null && (
+                    <li>
+                      <button type="button" className="toma toma-otra" onClick={() => setAdding({ slot: rail.key })}>
+                        <span className="toma-otra-icono" aria-hidden="true">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                            <circle cx="11" cy="11" r="6" />
+                            <path d="M20 20l-4.5-4.5" />
+                          </svg>
+                        </span>
+                        <span className="toma-nombre">Otra cosa…</span>
+                      </button>
+                    </li>
+                  )}
+                </ul>
+                {borrada && (
+                  <p className="retag-undo">
+                    <span>{borrada.food_name} borrada.</span>
+                    <button
+                      type="button"
+                      className="retag-undo-action"
+                      aria-label={`Deshacer el borrado de ${borrada.food_name}`}
+                      onClick={handleUndo}
+                      disabled={undoing}
+                    >
+                      Deshacer
+                    </button>
+                  </p>
+                )}
+              </section>
+            )
+          })}
+        {day && (
+          <button type="button" className="hoy-algo-mas" onClick={() => setAdding({ slot: null })}>
+            <span aria-hidden="true">+</span> Algo más, fuera de las comidas
+          </button>
+        )}
+        {isToday && <SinDecir hoy={dayIso} platos={platos} />}
+        {hojas}
+      </div>
+    )
+  }
 
   return (
     <div className="comida">
@@ -497,93 +735,7 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
           toca («Comido» / «Otra cosa»), desde su fila, o al pie del día; el
           micro vive dentro de añadir. */}
 
-      {voz && (
-        <Voz
-          slot={voz.slot}
-          dayIso={dayIso}
-          texto={voz.texto ?? null}
-          onDone={async () => {
-            setVoz(null)
-            await afterWrite()
-          }}
-          onClose={() => {
-            // De una frase escrita se vuelve a añadir con la frase puesta, para
-            // corregirla («Cambiar la frase») o buscarla a mano.
-            if (voz.texto) setAdding({ slot: voz.slot, q: voz.texto })
-            setVoz(null)
-          }}
-        />
-      )}
-
-      {adding && (
-        <AddFood
-          slot={adding.slot}
-          dayIso={dayIso}
-          isToday={isToday}
-          entries={day?.entries ?? []}
-          siempre={siempre}
-          platos={platos}
-          onDishesChanged={loadSiempre}
-          labelReading={day?.label_reading ?? false}
-          onVoice={
-            voiceOn
-              ? () => {
-                  setVoz({ slot: adding.slot })
-                  setAdding(null)
-                }
-              : null
-          }
-          block={labelBlock}
-          onBlocked={setLabelBlock}
-          previsto={isToday && adding.slot && planHoy[adding.slot] ? nombrePlato(planHoy[adding.slot]) : null}
-          queryInicial={adding.q ?? ''}
-          onFrase={
-            voiceOn
-              ? (texto) => {
-                  setVoz({ slot: adding.slot, texto })
-                  setAdding(null)
-                }
-              : null
-          }
-          onDone={afterWrite}
-          // Rehacer el día desde la corrección reescribe entradas que ya están
-          // pintadas, y no cierra la pantalla: estabas registrando algo cuando
-          // te diste cuenta de la errata, y sigues estándolo.
-          onDayChanged={() => load(dayIso)}
-          onCancel={closeSheet}
-        />
-      )}
-
-      {confirming && (
-        <ConfirmarBorrado
-          entry={confirming}
-          day={day}
-          onConfirm={() => handleDeleteEntry(confirming)}
-          onCancel={() => setConfirming(null)}
-        />
-      )}
-
-      {desglose && day && <Desglose day={day} hoy={isToday} onClose={() => setDesglose(false)} />}
-
-      {!adding && editingEntry && (
-        <div className="sheet-scrim" onClick={closeSheet}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Editar entrada"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <EntryEditor
-              entry={editingEntry}
-              provisional={provisionales.has(editingEntry.food_id)}
-              dayIso={dayIso}
-              onDone={afterWrite}
-              onCancel={closeSheet}
-            />
-          </div>
-        </div>
-      )}
+      {hojas}
     </div>
   )
 }
@@ -847,7 +999,9 @@ const SWIPE_ARM = -34
 // La fila de una entrada. Deslizarla revela «Borrar» detrás; tocarla —sin
 // arrastre— la abre para editar. Un segundo toque con la fila abierta la
 // vuelve a cerrar, en vez de abrir el editor por sorpresa.
-function EntryRow({ entry, movimiento = '', provisional = false, onEdit, onDelete }) {
+// `children` sustituye el contenido de la fila (diseño nuevo): el deslizar
+// para borrar y el toque para editar son los mismos.
+function EntryRow({ entry, movimiento = '', provisional = false, onEdit, onDelete, children = null }) {
   const dragXRef = useRef(0)
   const startX = useRef(0)
   const originX = useRef(0)
@@ -922,7 +1076,7 @@ function EntryRow({ entry, movimiento = '', provisional = false, onEdit, onDelet
       )}
       <button
         type="button"
-        className="link-row food-entry"
+        className={children ? 'toma' : 'link-row food-entry'}
         style={{ transform: `translateX(${dragX}px)` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -930,30 +1084,34 @@ function EntryRow({ entry, movimiento = '', provisional = false, onEdit, onDelet
         onPointerCancel={endDrag}
         onClick={onRowClick}
       >
-        {/* El nombre y la cantidad apilados, y la proteína a la derecha: es el
-            macro que la pantalla persigue, así que es el que se lee de un
-            barrido vertical por el borde. Las kcal siguen estando, sumadas en la
-            cabecera del slot — en cada fila eran una cuarta cifra que nadie
-            compara una con otra. */}
-        <span className="food-entry-main">
-          <span className="food-entry-name">{entry.food_name}</span>
-          <span className="food-entry-amount">
-            {/* «2 cdas» en tinta, porque es lo que hiciste; «· ~30 g» apagado
-                como el resto de cantidades. Mismo texto que `entryAmount`. */}
-            {entry.measure ? (
-              <>
-                <span className="food-entry-measure">{measureLabel(entry.measure, entry.measure_count)}</span>
-                {` · ~${formatAmount(entry.grams)}`}
-              </>
-            ) : (
-              entryAmount(entry)
-            )}
-            {/* Lo dio de alta un chat y está sin revisar: se dice en la fila,
-                como «estimado», y su hoja ofrece revisarlo. */}
-            {provisional && ' · provisional'}
-          </span>
-        </span>
-        <span className="food-entry-protein">{formatMacro(entry.protein)} P</span>
+        {children ?? (
+          <>
+            {/* El nombre y la cantidad apilados, y la proteína a la derecha: es el
+                macro que la pantalla persigue, así que es el que se lee de un
+                barrido vertical por el borde. Las kcal siguen estando, sumadas en la
+                cabecera del slot — en cada fila eran una cuarta cifra que nadie
+                compara una con otra. */}
+            <span className="food-entry-main">
+              <span className="food-entry-name">{entry.food_name}</span>
+              <span className="food-entry-amount">
+                {/* «2 cdas» en tinta, porque es lo que hiciste; «· ~30 g» apagado
+                    como el resto de cantidades. Mismo texto que `entryAmount`. */}
+                {entry.measure ? (
+                  <>
+                    <span className="food-entry-measure">{measureLabel(entry.measure, entry.measure_count)}</span>
+                    {` · ~${formatAmount(entry.grams)}`}
+                  </>
+                ) : (
+                  entryAmount(entry)
+                )}
+                {/* Lo dio de alta un chat y está sin revisar: se dice en la fila,
+                    como «estimado», y su hoja ofrece revisarlo. */}
+                {provisional && ' · provisional'}
+              </span>
+            </span>
+            <span className="food-entry-protein">{formatMacro(entry.protein)} P</span>
+          </>
+        )}
       </button>
     </div>
   )

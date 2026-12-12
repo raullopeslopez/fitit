@@ -105,3 +105,45 @@ def nombre_de_grupo(group_code: str | None) -> str | None:
 
 def nombre_de_subgrupo(subgroup_code: str | None) -> str | None:
     return SUBGRUPOS.get((subgroup_code or "").strip()) if subgroup_code else None
+
+
+# ── Familia de color (diseño nuevo, #474) ───────────────────────────────────
+# Otra cosa que `FAMILIAS`: aquel vocabulario es para reglas («verdura en la
+# comida»), éste pinta el círculo del icono de cada toma con uno de los cinco
+# colores de DESIGN.md («Diseño nuevo: base común → Iconos con color por
+# familia»). El tono es marca, nunca dato: nada se cuenta con él.
+#
+# Reparto elegido el 2026-12-12 (canvas «Sistema de diseño Fitit», fila 13).
+# Se mira primero el subgrupo y, si no está, el grupo entero. Lo que no cae en
+# ninguno —platos compuestos, azúcares, helados, ingredientes, infantiles— no
+# tiene familia: `None`, y la pantalla lo pinta en gris.
+PAN, GRASA, BEBIDA, PROTEINA, VERDURA = "pan", "grasa", "bebida", "proteina", "verdura"
+
+_COLOR_POR_SUBGRUPO = {
+    "0201": VERDURA,
+    "0202": PAN,  # patatas y tubérculos: el almidón del plato
+    "0203": PROTEINA,  # legumbres
+    "0204": VERDURA,
+    "0205": GRASA,  # frutos secos y semillas
+    "0501": BEBIDA,  # leches
+    "0502": PROTEINA,  # yogur, skyr, kéfir
+    "0503": PROTEINA,  # quesos
+    "0504": GRASA,  # natas
+    "0705": PAN,  # bollería
+    "0706": PAN,  # galletas
+    "0707": PAN,  # cereales de desayuno
+    "0708": PAN,  # barritas de cereales
+    "0709": PAN,  # pasteles
+    "1002": GRASA,  # aceitunas
+    "1008": BEBIDA,  # bebidas para el deporte
+}
+_COLOR_POR_GRUPO = {"03": PAN, "04": PROTEINA, "06": BEBIDA, "09": GRASA}
+
+
+def familia_color(group_code: str | None, subgroup_code: str | None) -> str | None:
+    """La familia de color de un alimento clasificado, o `None` (gris)."""
+    sub = (subgroup_code or "").strip()
+    if sub in _COLOR_POR_SUBGRUPO:
+        return _COLOR_POR_SUBGRUPO[sub]
+    grupo = (group_code or "").strip() or sub[:2]
+    return _COLOR_POR_GRUPO.get(grupo)
