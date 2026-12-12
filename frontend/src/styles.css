@@ -11012,7 +11012,7 @@ button:active:not(:disabled) {
 .comida-cifra {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 54px;
+  font-size: 3.375rem;
   font-weight: 500;
   letter-spacing: -0.04em;
   line-height: 1;
@@ -11098,7 +11098,7 @@ button:active:not(:disabled) {
 .comida-dia-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 12px;
+  font-size: 13px;
 }
 .comida-dia.is-actual .comida-dia-letra,
 .comida-dia.is-actual .comida-dia-num {
@@ -11276,7 +11276,7 @@ button:active:not(:disabled) {
   background: var(--relleno-suave);
   color: var(--text);
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
 }
 .siempre-mas {
