@@ -42,6 +42,7 @@ Issue #472, épica #471. Red de seguridad de la migración (`docs/rediseno.md` �
 | Entrenado estos días (`recently_trained` 8) | `Workout` / seguir o empezar | Entreno → seguir o empezar |
 | Quitar un ejercicio de un entreno (`remove_exercise_from_workout` 5) | `Workout` | Entreno |
 | Series por músculo (`secondary_muscles` 14) | Progreso → Series por músculo | Entreno → series por músculo |
+| Ritmo por músculo: días de las últimas 4 semanas y hace cuánto, lo más olvidado primero; una fila abre su calendario y su última sesión | Progreso → `Rhythm` | Entreno → junto a series por músculo |
 | Duración de la sesión (`session_length` 6) | Historial (feed de días); Progreso → Sesiones | Entreno → todos tus entrenos |
 | Lo más nuevo primero (`newest_first` 3) | Historial | Entreno → todos tus entrenos |
 | Limpiar ejercicios: borrar, fusionar, renombrar (`manage_exercises` 5) | Progreso → Ejercicio → Fusionar con otro | Entreno (ver *Por decidir* 5) |
@@ -75,7 +76,6 @@ Issue #472, épica #471. Red de seguridad de la migración (`docs/rediseno.md` �
 | **Resumen** | | |
 | Días que me cuidé (`cared_days` 4) | Progreso → `DiasCuidados` | Resumen → Conocerte |
 | Ocho semanas / evolución | Progreso → Evolución, `OchoSemanas` | Resumen → la fase en cifras |
-| Ritmo | Progreso → `Rhythm` | Por decidir 7 |
 | Peso: pesarse, tendencia, último (`body_weight` 11) | Progreso → `Weight` | Resumen → puerta Cuerpo (ver *Por decidir* 1) |
 | Pasos del día (`daily_steps` 14) | Historial (por día); los sube la app nativa | Resumen → puerta Cuerpo (ver *Por decidir* 2) |
 | **Tú** | | |
@@ -119,9 +119,14 @@ Issue #472, épica #471. Red de seguridad de la migración (`docs/rediseno.md` �
    llega a ellos, y hoy también se abren desde Tú. **Propuesta:** el repertorio
    (crear, ideas, proponer) dentro de Semana y compra; los platos se siguen encontrando en
    la búsqueda de Comida para apuntarlos, con plan o sin él. El acceso desde Tú se quita.
-7. **`Rhythm` (Progreso).** No he leído qué enseña. **Propuesta provisional:** si es ritmo
-   de entreno, Entreno → la semana; si cruza comida y entreno, Resumen → Conocerte. Lo
-   confirmo al mover Progreso (E4.x), antes de tocarlo.
+7. ~~**`Rhythm` (Progreso).**~~ **Cerrado:** es sólo entreno. Una frase por músculo
+   (cuántos días lo tocaste en cuatro semanas y hace cuánto), ordenada de lo más olvidado a
+   lo más reciente; tocar una fila abre su calendario día a día y su última sesión por
+   ejercicio. No cruza comida, así que no va a Resumen. Va a **Entreno, junto a series por
+   músculo**: las dos miran por músculo y se reparten la pregunta (Ritmo dice *cada cuánto*,
+   Series *cuánto*; el propio componente evita el volumen para no contradecirla). Se mueve
+   tal cual, sin cambiar toques. Que su orden alimente «seguir o empezar» es rediseño, no
+   mudanza: queda para después.
 8. **El día cruzado.** `DiaDetalle` hoy enseña comida y entrenos del mismo día juntos; al
    partir Historial se pierde esa vista. **Propuesta:** aceptarlo — cada mitad va a su
    dominio y el cruce vive en Resumen → Conocerte (comida cruzada con entreno), que es
