@@ -13,19 +13,21 @@ import asyncio
 import statistics
 import subprocess
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, time as wall_time, timedelta
 from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import mcp_activity, mcp_food
+from app.activity import ACTIVITY_TIMEZONE
 from app.activity_read import read_activity
 from app.auth import hash_password
 from app.energy_read import read_energy
 from app.models import BodyWeight, DailySteps, User
 
 TODAY = date(2026, 12, 10)
+AS_OF = datetime.combine(TODAY, wall_time(12), tzinfo=ACTIVITY_TIMEZONE)
 BACKEND = Path(__file__).resolve().parents[1]
 
 
@@ -97,7 +99,7 @@ async def main(url, n):
     async def balance(_):
         async with sm() as session:
             read = await mcp_food.read_days(session, uid, TODAY - timedelta(days=30), TODAY, TODAY)
-            await mcp_food.with_energy(session, uid, read.days, food_today=TODAY, civil_today=TODAY)
+            await mcp_food.with_energy(session, uid, read.days, as_of=AS_OF)
 
     results = {
         "log_activity (1 sesión, 3 bloques)": await timed(n, log),

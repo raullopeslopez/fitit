@@ -1,8 +1,8 @@
 """Balance energético de un día: lo comido frente a lo gastado (#432).
 
 Lo comparten `get_day`/`get_days` (MCP) y `GET /api/energy` (REST), y no
-escribe nada: ni congela objetivos ni los cambia. Tres cifras que **no** son lo
-mismo y no se mezclan (docs/actividad.md §8):
+escribe nada: ni congela objetivos ni los cambia. Magnitudes del servicio
+(docs/actividad.md §8 y docs/energia-proyeccion.md):
 
 - `target_difference_kcal` = comido − objetivo aceptado. Dice si te pasaste del
   objetivo; **no** es un superávit real (el objetivo ya lleva el ritmo dentro).
@@ -17,6 +17,8 @@ mismo y no se mezclan (docs/actividad.md §8):
   acabara ahora y gastaras lo de costumbre». No es un pronóstico ni el balance,
   y no suma la actividad de hoy. Sale abierto o cerrado el día
   (`docs/energia-v2.md` §2).
+- `projection` (#464) = escenario del día civil completo con la actividad
+  registrada y la ingesta del escenario, calculado por projection/1.
 
 Las estimaciones van en rango y redondeadas a 10 kcal: más precisión sería
 inventada. El día alimentario D (corte 04:00) se empareja con el día civil D de
@@ -26,12 +28,15 @@ la actividad (§4).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import energy_basal, energy_net_activity, energy_projection
+from .activity import activity_date
 from .energy import ENERGY_METHOD, Estimate, daily_expenditure
+from .energy_projection_contract import Basal, DayWindow, Projection, ScenarioIntake
 from .energy_read import DayEnergy, active_baseline, read_energy
 from .energy_scenario import Scenario, round10, scenario
 from .intake_completeness import Completeness, intake_completeness
@@ -88,6 +93,7 @@ class EnergyBalance(BaseModel):
     scenario: Scenario | None = None
     # El peso del gasto habitual, cómo salió y de cuándo.
     reference_weight: ReferenceWeight | None = None
+    projection: Projection
 
 
 @dataclass(frozen=True)
@@ -101,6 +107,13 @@ class FoodDay:
     target_kcal: float | None
     finished: bool
     has_entries: bool = True
+
+
+@dataclass(frozen=True)
+class PreviewKcal:
+    """Las kcal del extra, desconocidas si alguna línea no se resolvió."""
+
+    kcal: float | None
 
 
 @dataclass(frozen=True)
@@ -174,8 +187,16 @@ def _basal(user: User, energy: DayEnergy) -> float | None:
     )
 
 
-def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context, closure: _Closure) -> EnergyBalance:
-    warnings = list(energy.gaps)
+def _balance(
+    food: FoodDay,
+    energy: DayEnergy,
+    ctx: _Context,
+    closure: _Closure,
+    *,
+    window: DayWindow,
+    basal: Basal,
+    preview: PreviewKcal | None,
+) -> EnergyBalance:
     active = None if energy.active_kcal is None else Estimate(*energy.active_kcal, ENERGY_METHOD)
     daily = daily_expenditure(
         mean_kcal=ctx.mean_kcal,
@@ -186,7 +207,9 @@ def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context, closure: _Closure)
         day_complete=energy.coverage == "complete",
         baseline_days=ctx.baseline_days,
     )
-    warnings += [r for r in daily.reasons if r not in warnings]
+    expenditure = _range10(daily.estimate)
+    expenditure_reasons = list(dict.fromkeys([*energy.gaps, *daily.reasons]))
+    warnings = expenditure_reasons.copy()
 
     intake = food.intake_kcal
     closed = intake_completeness(
@@ -218,7 +241,7 @@ def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context, closure: _Closure)
         active_coverage=energy.coverage,
         mean_expenditure_kcal=None if ctx.mean_kcal is None else round10(ctx.mean_kcal),
         mean_expenditure_source=ctx.mean_source,
-        expenditure_kcal=_range10(daily.estimate),
+        expenditure_kcal=expenditure,
         expenditure_method=daily.method,
         intake_kcal=None if intake is None else round(intake),
         target_difference_kcal=(
@@ -243,22 +266,51 @@ def _balance(food: FoodDay, energy: DayEnergy, ctx: _Context, closure: _Closure)
             day_open=not food.finished,
         ),
         reference_weight=_reference_weight(ctx.gasto),
+        projection=energy_projection.project_day(
+            window=window,
+            basal=basal,
+            activity=energy_net_activity.net_activity(energy),
+            intake=ScenarioIntake(
+                registered_kcal=intake,
+                has_entries=food.has_entries,
+                unknown_kcal=food.unknown_kcal,
+                kind="registered" if preview is None else "preview",
+                extra_kcal=0 if preview is None else preview.kcal,
+            ),
+            closed_expenditure_kcal=expenditure,
+            closure_reasons=expenditure_reasons,
+        ),
     )
 
 
 async def balance_days(
-    session: AsyncSession, user_id: int, foods: list[FoodDay], *, today: date
+    session: AsyncSession,
+    user_id: int,
+    foods: list[FoodDay],
+    *,
+    as_of: datetime,
+    preview: PreviewKcal | None = None,
 ) -> dict[date, EnergyBalance]:
-    """El balance de varios días seguidos, con una lectura de actividad para
-    todos (no una por día). `today` es el día civil de hoy."""
+    """Lee la actividad y el reposo del rango una sola vez, con un reloj común."""
     if not foods:
         return {}
     first, last = foods[0].date, foods[-1].date
+    today = activity_date(as_of)
     ctx = await _context(session, user_id, today)
     closures = await _closures(session, user_id, first, last)
     energy = await read_energy(session, user_id, first, last, today=today)
     by_day = {e.date: e for e in energy.days}
+    windows = {day.date: energy_basal.day_window(day.date, as_of) for day in energy.days}
+    basal = await energy_basal.read_bmr_days(session, ctx.user, energy.days, windows=windows)
     return {
-        food.date: _balance(food, by_day[food.date], ctx, closures.get(food.date, _Closure()))
+        food.date: _balance(
+            food,
+            by_day[food.date],
+            ctx,
+            closures.get(food.date, _Closure()),
+            window=windows[food.date],
+            basal=basal[food.date],
+            preview=preview,
+        )
         for food in foods
     }

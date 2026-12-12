@@ -31,6 +31,7 @@ from . import openfoodfacts
 from .dish_draft import candidate_foods
 from .models import (
     BodyWeight,
+    DailyTarget,
     Food,
     LogEntry,
     McpFeedback,
@@ -57,7 +58,7 @@ from .cooking import (
     profile_state,
 )
 from .naming import fold_exercise_name
-from .food_day import read_food_day
+from .food_day import read_food_entries
 from .nutrition import (
     food_log_date,
     gramos_de_medida,
@@ -66,6 +67,7 @@ from .nutrition import (
     grams_beyond_100,
     kcal_disagreement,
     restante,
+    sumar_nutrientes,
 )
 from .food_provenance import proposal
 from .routers.food_log import (
@@ -76,8 +78,8 @@ from .routers.food_log import (
     new_entry,
     remove_entry,
 )
-from .routers.targets import read_target
-from .energy_balance import EnergyBalance, FoodDay, balance_days
+from .energy_balance import EnergyBalance, FoodDay, PreviewKcal, balance_days
+from .energy_projection_contract import Projection
 from . import food_search
 from . import packages as formats
 from .product_identity import brand_terms, may_stand_for, requested_state, same_identity
@@ -433,10 +435,14 @@ class PreviewLine(CookingOut):
     package: PackageUse | None = None
 
 
+class PreviewDay(DaySoFar):
+    projection: Projection
+
+
 class Preview(BaseModel):
     lines: list[PreviewLine]
     unresolved: list[Unresolved]
-    day: DaySoFar
+    day: PreviewDay
 
 
 class EditResult(BaseModel):
@@ -665,13 +671,8 @@ def _entry_from_row(entry: LogEntry) -> EntryOut:
 MAIN_NUTRIENTS =("kcal", "protein", "fat", "carbs", "fiber")
 
 
-async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
-    """Lo mismo que lee la app (`read_food_day`, los totales de `sumar_nutrientes`),
-    pero sin `get_food_day`: esa congela el objetivo de hoy al leerlo, y un chat
-    que sólo lee no escribe en la base. El objetivo sale de `read_target`."""
-    entries, totals, unknown = await read_food_day(session, user_id, day)
-    user = await session.get(User, user_id)
-    target = await read_target(session, user_id, day, user.objetivo_kcal)
+def _day_out(day: date, entries: list[LogEntry], target: float | None) -> DayOut:
+    totals, unknown = sumar_nutrientes(entries)
     status = "empty" if not entries else "incomplete" if unknown.get("kcal") else "complete"
     return DayOut(
         date=day,
@@ -684,10 +685,32 @@ async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
     )
 
 
+async def _day_range(session: AsyncSession, user_id: int, first: date, last: date) -> list[DayOut]:
+    entries = await read_food_entries(session, user_id, first, last)
+    user = await session.get(User, user_id)
+    # Como read_target: el congelado si existe, el del perfil en otro caso.
+    # La consulta por rango conserva los dos caminos de solo lectura.
+    rows = await session.execute(
+        select(DailyTarget.log_date, DailyTarget.kcal).where(
+            DailyTarget.user_id == user_id, DailyTarget.log_date.between(first, last)
+        )
+    )
+    targets = {day: kcal for day, kcal in rows}
+    dates = (first + timedelta(days=i) for i in range((last - first).days + 1))
+    return [
+        _day_out(day, entries.get(day, []), targets.get(day, user.objetivo_kcal)) for day in dates
+    ]
+
+
+async def read_day(session: AsyncSession, user_id: int, day: date) -> DayOut:
+    (read,) = await _day_range(session, user_id, day, day)
+    return read
+
+
 async def read_days(
     session: AsyncSession, user_id: int, first: date, last: date, today: date
 ) -> DaysOut:
-    """Cada día como `read_day`, uno a uno: un total desconocido sigue siendo
+    """Cada día como `read_day`: un total desconocido sigue siendo
     `null`, nunca cero, y no se suma nada entre días. Un rango que no se puede
     leer entero se rechaza: recortarlo daría por leído lo que no se leyó."""
     if last > today:
@@ -702,14 +725,19 @@ async def read_days(
             f"get_days reads at most {MAX_RANGE_DAYS} days at once ({span} asked). "
             "Ask for a shorter range, or several."
         )
-    days = [await read_day(session, user_id, first + timedelta(days=i)) for i in range(span)]
-    return DaysOut(days=days)
+    return DaysOut(days=await _day_range(session, user_id, first, last))
 
 
 async def with_energy(
-    session: AsyncSession, user_id: int, days: list[DayOut], *, food_today: date, civil_today: date
+    session: AsyncSession,
+    user_id: int,
+    days: list[DayOut],
+    *,
+    as_of: datetime,
+    preview: PreviewKcal | None = None,
 ) -> list[DayOut]:
     """Los días con su balance (`energy_balance`), una lectura para todos."""
+    food_today = food_log_date(as_of)
     foods = [
         FoodDay(
             date=d.date,
@@ -722,7 +750,7 @@ async def with_energy(
         )
         for d in days
     ]
-    balances = await balance_days(session, user_id, foods, today=civil_today)
+    balances = await balance_days(session, user_id, foods, as_of=as_of, preview=preview)
     return [d.model_copy(update={"energy": balances[d.date]}) for d in days]
 
 
@@ -853,10 +881,7 @@ def _plus(total: float | None, values) -> float | None:
     return total
 
 
-async def day_so_far(session: AsyncSession, user_id: int, day: date, extra=()) -> DaySoFar:
-    """El día como lo lee `get_day`, más las líneas de `extra` (una vista previa)."""
-    read = await read_day(session, user_id, day)
-
+def _day_so_far(read: DayOut, extra=()) -> DaySoFar:
     def base(nutrient):
         total = read.totals.get(nutrient)
         return 0.0 if total is None and read.status == "empty" else total
@@ -864,12 +889,16 @@ async def day_so_far(session: AsyncSession, user_id: int, day: date, extra=()) -
     kcal = _plus(base("kcal"), [line.kcal for line in extra])
     protein = _plus(base("protein"), [line.protein for line in extra])
     return DaySoFar(
-        date=day,
+        date=read.date,
         kcal=kcal,
         protein=protein,
         target_kcal=read.target_kcal,
         remaining_kcal=restante(read.target_kcal, kcal),
     )
+
+
+async def day_so_far(session: AsyncSession, user_id: int, day: date) -> DaySoFar:
+    return _day_so_far(await read_day(session, user_id, day))
 
 
 async def preview_items(
@@ -878,6 +907,8 @@ async def preview_items(
     items: list[ItemIn],
     meal_slot: MealSlot | None,
     moment: datetime,
+    *,
+    as_of: datetime,
 ) -> Preview:
     """Lo que `log_food` apuntaría con estos mismos datos, sin escribir nada.
 
@@ -910,7 +941,14 @@ async def preview_items(
                 package=line.package,
             )
         )
-    day = await day_so_far(session, user_id, food_log_date(moment), lines)
+    read = await read_day(session, user_id, food_log_date(moment))
+    extra_kcal = None if unresolved else _plus(0.0, (line.kcal for line in lines))
+    (with_projection,) = await with_energy(
+        session, user_id, [read], as_of=as_of, preview=PreviewKcal(extra_kcal)
+    )
+    day = PreviewDay(
+        **_day_so_far(read, lines).model_dump(), projection=with_projection.energy.projection
+    )
     return Preview(lines=lines, unresolved=unresolved, day=day)
 
 

@@ -95,7 +95,7 @@ RequestId = Annotated[
 INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you, in their own words, what they ate, often by voice, and you log it.
 
 1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"), also when you search with search_foods. Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
-2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. Then log it with log_food, giving each line's food_id instead of the name and keeping the rest of the item as you previewed it.
+2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. If the user asked to log what they ate, use log_food with each previewed line's food_id and the rest of the item as previewed. For a hypothetical meal, stop at preview_food.
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food, a food Fitit does not have yet (rule 7) or undoing entries. Then ask first.
 4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same, and it stays an estimate until the user confirms the measure: whenever a line comes back `estimated`, say it with "≈" ("un plato de lentejas ≈300 g"). Once kept, the kept weight wins over measure_grams; a line that ignored yours says so in `ignored_measure_grams`. When the user says their usual measure is different ("mi cuenco es de 350 g"), fix it with correct_measure; a one-off ("hoy el cuenco iba más lleno, unos 300 g") is not a correction: log that time in grams and leave the measure alone. A package ("medio bote", "una lata", "el paquete") is not a house measure: log it with `measure` set to the package word and `count` (0.5 for half), and Fitit weighs it from the product's package, never from an estimate. When the line comes back `pending_package`, do not guess: if it lists packages that weigh differently, ask which one and log again with its `package_id`; otherwise log it in grams, with `estimated: true` if you estimate them.
 5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking (rule 15). The diary keeps it marked as an estimate.
@@ -113,6 +113,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 17. When a package line comes back `pending_package` because the user's own food has no package ("un tercio de bolsa" of a food with `packages: []`), find the package where rule 7 finds figures: the barcode first (find_barcode), then the label (you may ask for its photo), then the brand's or the supermarket's page. Show the user the packages before → after (net weight, drained weight if any, how many units and the weight of one unit only if the label declares it) and where you read them, wait for their OK, then save it with correct_food `packages` on that same food, with its `source`, its `reference` and `confirmed: true`; never create another food for it. Its figures do not change. `units` is what the package says it holds, never a count from a photo; if you do not know the package, do not invent one: log the line in grams, with `estimated: true` if you estimate them. Formats you leave out stay; remove one only by its id and only if the user says so.
 18. When the user tells you about exercise they did ("ayer 15 min de pierna y 30 andando"), log it with log_activity as one session with a block per part, with only what they said: no sets, reps, loads, speeds or distances they did not say, and never kcal (sets they did say, with load and reps, go with log_sets: rule 20). When Fitit says the day already has a workout, ask whether it is the same session or another before logging again. When they correct it or say it did not happen, use correct_activity. To answer what they did, read get_activity: a day with nothing recorded is unknown, not a rest day.
 19. Energy (`energy` in get_day/get_days): what is left of the target is not a deficit, and being over the target is not a surplus. Speak of a real surplus or deficit only from `balance_kcal`, as the range it is, and when it is null say why (`warnings`) instead of working one out. Exercise never adds kcal to the target and is never something to eat back; the target only changes when the user accepts a new one in the app. `scenario` answers "if the day ended now and I spent what I usually spend": what was eaten so far minus the usual expenditure. It is not a forecast of today and not the real balance: say it as a condition ("if the day ended now…"), never add today's activity to it (the usual expenditure already contains the usual activity) and never suggest eating the activity kcal back. Say where the usual expenditure comes from (`reference_source`: measured from the user's own data, or a formula) and, when there is `reference_weight`, which weight it used and from what date. When `scenario.kcal` is null, say why from `unknown_reasons` (no entries yet is not "0 eaten"; an entry with unknown kcal makes it unknown, not a floor) instead of working one out. "Te quedan X" comes only from `target_remaining_kcal`. A past day closes for `balance_kcal` only when the intake is declared or inferred complete (`intake_completeness`: the plan with every meal said, or three meals without a plan); when it does not, `warnings` says why.
+    `energy.projection` (or `day.projection` in preview_food) estimates a full civil day. Give projected expenditure and balance as ranges conditional on only the recorded activity and the scenario's food, including the previewed meal when applicable. State the reading time (`window.as_of`) and applicable assumptions, gaps and reasons. Say when meals may still be missing from the diary. A null means unknown, while zero steps can be measured. Accumulated expenditure is unknown while the food day is open because daily totals do not establish intraday coverage.
 20. When the user tells you sets with their load and reps ("press banca 60x10, 70x8"), log them with log_sets: one entry per exercise with its sets in order, each with the reps and, if said, the load and its unit (never assume kg; with no load said, send none: it is not 0). They join a session by its workout_id (get_activity lists them) or open a new one; when Fitit says the day already has a workout, ask which, as in rule 18. When Fitit says an exercise is unclear, ask the user which of the listed ones it is and send its exercise_id, or new_exercise: true if it is a different one; never pick for them. To fix or take back sets the chat logged, use correct_sets; sets logged in the app are fixed in the app. To read the sets of a session, call get_activity with with_sets: true.
 """
 
@@ -314,6 +315,9 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         `intake_completeness` says whether the day's food is declared complete,
         inferred from its meals or unknown; `reference_weight` is the weight (and
         its date) behind the usual expenditure.
+
+        `energy.projection` is a conditional full-day estimate using recorded activity
+        and the scenario's intake, with ranges, a reading time and reasons (rule 19).
         """
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
@@ -321,9 +325,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             today = food_log_date(now)
             day = _food_day_up_to_today(day, today)
             read = await mcp_food.read_day(session, user_id, day)
-            (read,) = await mcp_food.with_energy(
-                session, user_id, [read], food_today=today, civil_today=activity_date(now)
-            )
+            (read,) = await mcp_food.with_energy(session, user_id, [read], as_of=now)
             return read
 
     @server.tool(annotations=READS)
@@ -369,12 +371,16 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
 
         Same matching and weighing as log_food: each line has the food_id, brand,
         grams and nutrients it would log, and `day` says how the day would stand.
-        Announce this to the user, then log it with log_food (food_id + grams).
+        `day.projection` gives the conditional full-day estimate with this extra food
+        (rule 19). Its ranges are unknown when a line is unresolved or lacks kcal.
+        Share the preview with the user. Call log_food (food_id + grams) only when
+        the user asked to record what they ate.
         """
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
-            moment = mcp_food.moment_for(day, now_in_diary())
-            return await mcp_food.preview_items(session, user_id, items, meal_slot, moment)
+            now = now_in_diary()
+            moment = mcp_food.moment_for(day, now)
+            return await mcp_food.preview_items(session, user_id, items, meal_slot, moment, as_of=now)
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -978,20 +984,15 @@ def _register_days_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
         Up to 31 days per call, ending today at the latest. Each day has its
         entries, its totals and its kcal target; a total that is null is unknown,
         never zero. Use it for "this week" or "this month" instead of one get_day per day.
-        Each day carries its `energy` as in get_day, `scenario` included (rule 19):
+        Each day carries its `energy` as in get_day, with `scenario` and `projection` (rule 19):
         never add the scenarios of several days up into a balance.
         """
-        today = food_log_date(now_in_diary())
+        now = now_in_diary()
+        today = food_log_date(now)
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
             read = await mcp_food.read_days(session, user_id, from_day, to_day or today, today)
-            days = await mcp_food.with_energy(
-                session,
-                user_id,
-                read.days,
-                food_today=today,
-                civil_today=activity_date(now_in_diary()),
-            )
+            days = await mcp_food.with_energy(session, user_id, read.days, as_of=now)
             return read.model_copy(update={"days": days})
 
 def _register_correction_tools(

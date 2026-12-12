@@ -49,9 +49,11 @@ def test_get_days_and_rest_say_the_same_over_a_range(linked):
     _eat(c, today, ["desayuno"])
     first = (today - timedelta(days=3)).isoformat()
 
-    c.call("get_days", from_day=first, to_day=today.isoformat())
-    by_chat = {d["date"]: d["energy"] for d in c.content()["days"]}
-    r = c.web.get("/api/energy", params={"from": first, "to": today.isoformat()})
+    # Ambos clientes consultan el mismo instante, incluido projection.window.as_of.
+    with time_machine.travel(datetime.now(DIARY_TIMEZONE), tick=False):
+        c.call("get_days", from_day=first, to_day=today.isoformat())
+        by_chat = {d["date"]: d["energy"] for d in c.content()["days"]}
+        r = c.web.get("/api/energy", params={"from": first, "to": today.isoformat()})
     assert r.status_code == 200, r.text
     by_app = {d["date"]: d["energy"] for d in r.json()}
 

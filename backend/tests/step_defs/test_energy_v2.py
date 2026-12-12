@@ -11,6 +11,7 @@ que corra la suite.
 
 from datetime import datetime, timedelta
 
+import time_machine
 from pytest_bdd import given, scenarios, then, when
 
 from app.activity import activity_date
@@ -344,7 +345,9 @@ def then_no_balance(chat, reason, value):
 @then(P("the app reads the same energy for {word}"))
 def then_app_same(chat, word):
     day = food_day(word).isoformat()
-    resp = chat.web.get("/api/energy", params={"from": day, "to": day})
+    as_of = datetime.fromisoformat(chat.single["energy"]["projection"]["window"]["as_of"])
+    with time_machine.travel(as_of, tick=False):
+        resp = chat.web.get("/api/energy", params={"from": day, "to": day})
     assert resp.status_code == 200, resp.text
     (read,) = resp.json()
     assert read["date"] == day

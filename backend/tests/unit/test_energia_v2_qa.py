@@ -20,7 +20,7 @@ import pytest
 import time_machine
 from sqlalchemy import event
 
-from app.activity import ActivitySessionIn
+from app.activity import ACTIVITY_TIMEZONE, ActivitySessionIn
 from app.activity_log import log_session
 from app.auth import hash_password
 from app.energy import KCAL_PASO_KG, blocks_energy
@@ -138,7 +138,8 @@ def food(day, kcal, meals, *, finished=True, unknown=0, has_entries=True, target
 
 
 def balances(sm, user, foods, today):
-    return run(sm, lambda s: balance_days(s, user, foods, today=today))
+    as_of = datetime.combine(today, time(12), tzinfo=ACTIVITY_TIMEZONE)
+    return run(sm, lambda s: balance_days(s, user, foods, as_of=as_of))
 
 
 def login(client, sm, name):
@@ -375,7 +376,9 @@ def test_balance_days_cost_does_not_grow_with_the_range(sm, me):
 
     def queries(n):
         counted.clear()
-        days = [food(today - timedelta(days=n - i), 2000.0, 3) for i in range(n)]
+        # Fijar el inicio mantiene igual la búsqueda opcional de la pesada previa.
+        first = today - timedelta(days=31)
+        days = [food(first + timedelta(days=i), 2000.0, 3) for i in range(n)]
         event.listen(engine, "before_cursor_execute", count)
         try:
             balances(sm, me, days, today)
