@@ -10787,3 +10787,191 @@ button:active:not(:disabled) {
 .cambiar-pie {
   margin-top: 1rem;
 }
+
+/* ── Diseño nuevo: base común (DESIGN.md → «Diseño nuevo: base común») ──────
+   Sólo con `<html data-diseno="nuevo">`, que pone App cuando el ajuste de Tú
+   está encendido. Apagado, nada de esto aplica. E4.1 sólo trae la base y las
+   cuatro pestañas; las pantallas de dentro siguen como eran y se rediseñan en
+   su apartado (E4.2–E4.5). */
+:root[data-diseno='nuevo'] {
+  --bg: #f2f2f7;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --text: #000000;
+  --muted: #6c6c70;
+  --border: #e3e3e8;
+  --font-body: -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+  /* 26 px de aire + 64 de barra. */
+  --nav-top: calc(90px + env(safe-area-inset-bottom));
+}
+:root[data-diseno='nuevo'][data-theme='dark'] {
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --surface-raised: #2c2c2e;
+  --text: #ffffff;
+  --muted: #98989f;
+  --border: #38383a;
+}
+
+.barra-nueva {
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  gap: 4px;
+  padding: 6px;
+  border: none;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+}
+:root[data-theme='dark'] .barra-nueva {
+  background: rgba(37, 37, 40, 0.82);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.barra-nueva .tab {
+  flex-direction: column;
+  gap: 2px;
+  height: 52px;
+  color: #3c3c43;
+  font-size: 0.8rem; /* 12,8 px */
+  font-weight: 600;
+  transition: none;
+}
+:root[data-theme='dark'] .barra-nueva .tab {
+  color: #aeaeb2;
+}
+.barra-nueva .tab.is-active,
+.barra-nueva .tab.is-active:hover:not(:disabled) {
+  flex-grow: 1;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-ink);
+}
+.barra-nueva .tab-ind svg,
+.barra-nueva .tab.is-active .tab-ind svg {
+  width: 22px;
+  height: 22px;
+}
+/* Todas llevan su nombre, no sólo la activa. */
+.barra-nueva .tab:not(.is-active) .tab-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+}
+.barra-nueva .tab-label {
+  line-height: 1.1;
+}
+
+/* Título de pantalla: 34 / 700, −0.02em. */
+.rep-titulo {
+  margin: 12px 0 8px;
+  font-family: var(--font-body);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+/* Lista agrupada de iOS: grupo en --surface, radio 16, filas de 64 como
+   mínimo, la raya empieza donde empieza el texto (68 px con icono). */
+.rep-grupo {
+  list-style: none;
+  margin: 8px 0 20px;
+  padding: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.rep-grupo-pie {
+  margin-top: 28px;
+}
+.rep-grupo li + li .puerta {
+  box-shadow: inset 68px 1px 0 var(--surface), inset 0 1px 0 var(--border);
+}
+.puerta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.puerta:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+}
+.puerta:active {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.puerta-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+/* Familias de icono (DESIGN.md → Color): el tono es marca, nunca dato. */
+.puerta-icono-entreno { background: #fbe3e0; color: #a8231b; }
+.puerta-icono-comida { background: #e0f1e1; color: #2a7330; }
+.puerta-icono-cuerpo { background: #daf2f1; color: #00706f; }
+.puerta-icono-semana { background: #fff0d2; color: #8f5b00; }
+:root[data-theme='dark'] .puerta-icono-entreno { background: color-mix(in srgb, #ff8a80 18%, transparent); color: #ff8a80; }
+:root[data-theme='dark'] .puerta-icono-comida { background: color-mix(in srgb, #7fd487 18%, transparent); color: #7fd487; }
+:root[data-theme='dark'] .puerta-icono-cuerpo { background: color-mix(in srgb, #5ed6d3 18%, transparent); color: #5ed6d3; }
+:root[data-theme='dark'] .puerta-icono-semana { background: color-mix(in srgb, #ffc66b 18%, transparent); color: #ffc66b; }
+.puerta-texto {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.puerta-nombre {
+  font-size: 17px;
+  font-weight: 600;
+}
+.puerta-detalle {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.puerta-chevron {
+  flex: none;
+  font-size: 22px;
+  color: var(--muted);
+}
+
+.rep-volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: 4px 0 0 -8px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 17px;
+}
+.rep-volver:hover:not(:disabled) {
+  background: transparent;
+  color: var(--accent-ink);
+}
+.rep-volver span {
+  font-size: 26px;
+  line-height: 1;
+}
+
+/* «Todos tus entrenos»: el titular de Historial, anidado bajo el h1 de Entreno,
+   baja a tamaño de sección. */
+.diseno-nuevo .rep h2.days-title {
+  font-size: 1.6rem;
+}

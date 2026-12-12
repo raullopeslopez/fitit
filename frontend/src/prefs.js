@@ -151,3 +151,18 @@ export function renameAddedExercise(workoutId, from, to) {
   }
 }
 
+
+// «Diseño nuevo» (E4.1, docs/rediseno.md §7): las cuatro pestañas Resumen ·
+// Entreno · Comida · Tú con la base común de DESIGN.md. Por dispositivo, como
+// el tema: se prueba en producción con datos reales y apagado todo sigue como
+// estaba. Se quita cuando el rediseño esté entero, y la APK no sale antes.
+const DISENO_NUEVO_KEY = 'fitit_diseno_nuevo'
+
+export function getDisenoNuevo() {
+  return storage.getItem(DISENO_NUEVO_KEY) === 'on'
+}
+
+export function setDisenoNuevo(on) {
+  if (on) storage.setItem(DISENO_NUEVO_KEY, 'on')
+  else storage.removeItem(DISENO_NUEVO_KEY)
+}
