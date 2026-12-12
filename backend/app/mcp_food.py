@@ -73,6 +73,7 @@ from .food_provenance import proposal
 from .routers.food_log import (
     add_entries,
     correct,
+    counts_measure,
     habits_for,
     lock_plan_meals,
     new_entry,
@@ -271,6 +272,11 @@ class EntryOut(CookingOut):
     # siempre y dice lo mismo que `quantity_estimated is true`.
     quantity_source: str | None = None
     quantity_estimated: bool | None = None
+    # La medida en que se apuntó («2 cda», «1 plato») y su talla de esa vez
+    # ('small' | 'large'; null es la normal). Nulas si se pesó en gramos.
+    measure: str | None = None
+    measure_count: float | None = None
+    measure_size: str | None = None
     kept_measure: KeptMeasure | None = None
     # Sólo al apuntar: el `measure_grams` que mandó el chat y no se usó porque la
     # medida ya era tuya, con lo que hacer si no era un error (2026-12-08).
@@ -663,6 +669,9 @@ def _entry_from_row(entry: LogEntry) -> EntryOut:
         estimated=is_estimated(entry),
         quantity_source=entry.quantity_source,
         quantity_estimated=entry.quantity_estimated,
+        measure=entry.measure,
+        measure_count=entry.measure_count,
+        measure_size=entry.measure_size,
         weight_basis=entry.weight_basis,
         volume_ml=entry.volume_ml,
     )
@@ -1483,6 +1492,8 @@ async def edit(
     now: datetime,
     grams: float | None = None,
     pieces: float | None = None,
+    measure_count: float | None = None,
+    measure_size: str | None = None,
     estimated: bool = False,
     meal_slot: MealSlot | None = None,
     clear_meal_slot: bool = False,
@@ -1495,13 +1506,22 @@ async def edit(
     se inventa. Una cantidad dicha deja de ser estimada. Sólo la última semana,
     de donde está a donde va, como al apuntar.
     """
-    _check_amount(grams, pieces, estimated)
+    recount = {
+        k: v
+        for k, v in (("measure_count", measure_count), ("measure_size", measure_size))
+        if v is not None
+    }
+    if recount and (grams is not None or pieces is not None):
+        raise McpRefused("give grams, pieces or measure_count/measure_size: only one amount")
+    _check_amount(grams, pieces, estimated and not recount)
     if meal_slot is not None and clear_meal_slot:
         raise McpRefused("give meal_slot or clear_meal_slot, not both")
     payload = {
         "entry_id": entry_id,
         "grams": grams,
         "pieces": pieces,
+        "measure_count": measure_count,
+        "measure_size": measure_size,
         "estimated": estimated,
         "meal_slot": meal_slot,
         "clear_meal_slot": clear_meal_slot,
@@ -1527,13 +1547,25 @@ async def edit(
             fields["grams"] = grams
         elif pieces is not None:
             fields["grams"], quantity = await _weigh_pieces(session, user_id, entry, pieces)
+        elif recount:
+            if entry.measure is None:
+                raise McpRefused(
+                    f"entry {entry_id} was weighed in grams and has no measure to count: give grams"
+                )
+            fields.update(recount)
         if not fields:
             raise McpRefused(
-                "nothing to change: give grams, pieces, meal_slot, clear_meal_slot or another day"
+                "nothing to change: give grams, pieces, measure_count, measure_size, "
+                "meal_slot, clear_meal_slot or another day"
             )
         correct(entry, fields)
         if "grams" in fields:
             _mark_estimate(entry, quantity.said_estimated(estimated))
+        elif counts_measure(fields):
+            # La medida es la misma, y su peso sale de donde salía: sólo el
+            # recuento lo dice el chat, y puede decir que lo estimó.
+            same = Quantity(entry.quantity_source, entry.quantity_estimated)
+            _mark_estimate(entry, same.said_estimated(estimated))
         await session.flush()
         return EditResult(
             before=before,

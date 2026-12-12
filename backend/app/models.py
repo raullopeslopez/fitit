@@ -680,6 +680,9 @@ class LogEntry(Base):
     # dos es que se pesó en gramos (docs/medidas-caseras.md).
     measure: Mapped[str | None] = mapped_column(String(8), nullable=True)
     measure_count: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # La talla de esa toma (#475): 'small' | 'large' (`nutrition.TALLAS`). `NULL`
+    # es la normal, la que pesa la medida. Sólo con `measure`.
+    measure_size: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # 'manual' | 'barcode' | 'template' | 'repeat' | 'voice' | 'dish' — kept from day one
     # so that, a month in, "how much do I actually use the voice parser?" is a
     # query rather than a guess.

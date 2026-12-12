@@ -88,6 +88,9 @@ COLUMN_MIGRATIONS = (
     # Añade a `food_packages` el peso declarado de una unidad (`unit_grams`) y
     # dónde se leyó el formato (`reference`) (#417).
     "e5b9d3a7c418_food_package_unit_and_reference.py",
+    # Añade `log_entries.measure_size`: la talla de una toma contada en su
+    # medida (#475).
+    "d7a3f9c2e516_entry_measure_size.py",
 )
 
 FOOD_TABLES = (

@@ -85,6 +85,46 @@ def when_try_measure(client, ctx, count, measure, name):
     )
 
 
+def _correct(client, ctx, **fields):
+    ctx["response"] = client.patch(f"/food-log/{ctx['entry']['id']}", json=fields)
+    if ctx["response"].status_code == 200:
+        ctx["entry"] = ctx["response"].json()
+
+
+@given(parsers.parse('I logged {grams:g} g of "{name}"'))
+def given_logged_grams(client, ctx, grams, name):
+    ctx["entry"] = _log(client, ctx, name, grams=grams)
+
+
+@given(parsers.parse('"{name}" is corrected to {kcal:g} kcal per 100 g'))
+def given_food_corrected(client, ctx, name, kcal):
+    resp = client.patch(f"/foods/{ctx['foods'][name]}", json={"kcal_100g": kcal})
+    assert resp.status_code == 200, resp.text
+
+
+@given(parsers.parse('I corrected that entry to the "{size}" size'))
+@when(parsers.parse('I correct that entry to the "{size}" size'))
+def when_correct_size(client, ctx, size):
+    _correct(client, ctx, measure_size=size)
+    assert ctx["response"].status_code == 200, ctx["response"].text
+
+
+@when(parsers.parse("I correct that entry to {count:g} of its measure"))
+def when_correct_count(client, ctx, count):
+    _correct(client, ctx, measure_count=count)
+    assert ctx["response"].status_code == 200, ctx["response"].text
+
+
+@when(parsers.parse("I try to correct that entry to {count:g} of its measure"))
+def when_try_count(client, ctx, count):
+    _correct(client, ctx, measure_count=count)
+
+
+@when(parsers.parse("I try to correct that entry to {grams:g} g and {count:g} of its measure at once"))
+def when_try_grams_and_count(client, ctx, grams, count):
+    _correct(client, ctx, grams=grams, measure_count=count)
+
+
 @when(parsers.parse("I re-weigh that entry to {grams:g} g"))
 def when_reweigh(client, ctx, grams):
     resp = client.patch(f"/food-log/{ctx['entry']['id']}", json={"grams": grams})
@@ -139,6 +179,14 @@ def then_kcal(ctx, kcal):
 def then_no_measure(ctx):
     assert ctx["entry"]["measure"] is None
     assert ctx["entry"]["measure_count"] is None
+    assert ctx["entry"]["measure_size"] is None
+
+
+@then(parsers.parse('the entry\'s measure is {count:g} "{measure}", {size}'))
+def then_measure_size(ctx, count, measure, size):
+    assert (ctx["entry"]["measure"], ctx["entry"]["measure_count"]) == (measure, count)
+    # La talla normal no se guarda: es la de la medida (`NULL`).
+    assert ctx["entry"]["measure_size"] == (None if size == "normal" else size)
 
 
 @then("the request is rejected as invalid")

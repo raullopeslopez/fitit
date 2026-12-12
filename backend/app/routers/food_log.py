@@ -27,6 +27,7 @@ from ..nutrition import (
     escalar_nutrientes,
     food_log_date,
     gramos_de_medida,
+    gramos_de_otra_medida,
     gramos_de_volumen,
     gramos_comestibles,
     gramos_repartidos,
@@ -742,16 +743,28 @@ async def correct_entry(
     when it happened, for the same reason.
     """
     entry = await _load_entry(session, entry_id, user_id)
-    correct(entry, payload.model_dump(exclude_unset=True))
+    fields = payload.model_dump(exclude_unset=True)
+    if counts_measure(fields) and entry.measure is None:
+        raise HTTPException(
+            status_code=422, detail="esta entrada se pesó en gramos: no tiene medida que contar"
+        )
+    correct(entry, fields)
     await session.commit()
     await session.refresh(entry)
     return to_entry_out(entry)
 
 
+def counts_measure(fields: dict) -> bool:
+    """Si la corrección cuenta la entrada en su propia medida (#475)."""
+    return fields.get("measure_count") is not None or fields.get("measure_size") is not None
+
+
 def correct(entry: LogEntry, fields: dict) -> None:
-    """Repesa, cambia de comida o de momento una entrada (ver `correct_entry`).
-    La comparte `edit_entry` del MCP. `fields` trae sólo lo que cambia
-    (`grams`, `meal_slot`, `logged_at`). Sin commit."""
+    """Repesa, cuenta de nuevo, cambia de comida o de momento una entrada (ver
+    `correct_entry`). La comparte `edit_entry` del MCP. `fields` trae sólo lo
+    que cambia (`grams`, `measure_count`, `measure_size`, `meal_slot`,
+    `logged_at`); contar en la medida pide que la entrada tenga una (lo
+    comprueba quien llama). Sin commit."""
     if "meal_slot" in fields:
         entry.meal_slot = fields["meal_slot"]
     moment = fields.get("logged_at")
@@ -762,26 +775,52 @@ def correct(entry: LogEntry, fields: dict) -> None:
         # creada a esa misma hora.
         entry.logged_at = moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC)
         entry.log_date = food_log_date(moment)
+    if counts_measure(fields):
+        _recount(entry, fields)
+        return
     new_grams = fields.get("grams")
     if new_grams is not None and new_grams != entry.grams:
-        rescaled = escalar_nutrientes(entry, old_grams=entry.grams, new_grams=new_grams)
-        entry.nutrients_json = dump_nutrients(rescaled.pop("nutrients"))
-        for field, value in rescaled.items():
-            setattr(entry, field, value)
-        # Pesada con hueso, la parte comestible crece en la misma proporción.
-        entry.edible_grams = escalar_gramos(
-            entry.edible_grams, old_grams=entry.grams, new_grams=new_grams
-        )
-        entry.grams = new_grams
+        _rescale(entry, new_grams)
         # Repesada en gramos, ya no es «2 cdas»: lo que hiciste ahora es pesar.
         entry.measure = None
         entry.measure_count = None
+        entry.measure_size = None
         # Ni «10 ml» (#414): tampoco es ya un volumen.
         entry.volume_ml = None
         # Y la cantidad la dices tú (#411). Una estimada sigue marcada como la
         # marca la app hasta hoy; el MCP la desmarca él (`_mark_estimate`).
         if entry.entry_source != ESTIMATED:
             stamp(entry, Quantity(DECLARED, False))
+
+
+def _rescale(entry: LogEntry, new_grams: float) -> None:
+    """Reescala lo congelado a `new_grams`; no vuelve a leer el alimento."""
+    rescaled = escalar_nutrientes(entry, old_grams=entry.grams, new_grams=new_grams)
+    entry.nutrients_json = dump_nutrients(rescaled.pop("nutrients"))
+    for field, value in rescaled.items():
+        setattr(entry, field, value)
+    # Pesada con hueso, la parte comestible crece en la misma proporción.
+    entry.edible_grams = escalar_gramos(
+        entry.edible_grams, old_grams=entry.grams, new_grams=new_grams
+    )
+    entry.grams = new_grams
+
+
+def _recount(entry: LogEntry, fields: dict) -> None:
+    """«1 cda → 2 cdas» (#475): sigue siendo cucharadas, y cada una pesa lo que
+    pesaba en la entrada (`gramos_de_otra_medida`). La talla que no se dice se
+    queda; la normal no se guarda. De dónde sale la cantidad no cambia: la
+    medida es la misma."""
+    count = fields.get("measure_count") or entry.measure_count
+    size = fields["measure_size"] if "measure_size" in fields else entry.measure_size
+    size = None if size == "normal" else size
+    new_grams = gramos_de_otra_medida(
+        entry.grams, entry.measure_count, count, entry.measure_size, size
+    )
+    if new_grams != entry.grams:
+        _rescale(entry, new_grams)
+    entry.measure_count = count
+    entry.measure_size = size
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
