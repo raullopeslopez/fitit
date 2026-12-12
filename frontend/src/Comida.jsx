@@ -2,6 +2,7 @@ import { cloneElement, useCallback, useEffect, useMemo, useReducer, useRef, useS
 
 import { BandaEntreno, useEntrenoDeHoy } from './HoyEntreno.jsx'
 import { Desglose, Marcador, MarcadorTira } from './Marcador.jsx'
+import EnergiaDia from './EnergiaDia.jsx'
 
 import {
   confirmFood,
@@ -410,6 +411,8 @@ export default function Comida({ onTrain, onPlan = null, abiertas = false }) {
       {/* Un día pasado con comidas del plan sin decir: lo apuntado es un dato,
           pero no es el día entero, y el total no puede pasar por serlo. */}
       {notaPasado && <p className="food-sin-decir">{notaPasado}</p>}
+
+      {day?.date === dayIso && <EnergiaDia key={dayIso} day={day} />}
 
       {day && (
         <>

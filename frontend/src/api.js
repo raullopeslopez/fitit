@@ -421,6 +421,13 @@ export function getFoodDay(dayIso) {
   return apiFetch(`/food-log?date=${dayIso}`)
 }
 
+export async function getDayEnergy(dayIso, { previewKcal, signal } = {}) {
+  const query = new URLSearchParams({ from: dayIso, to: dayIso })
+  if (previewKcal != null) query.set('preview_kcal', previewKcal)
+  const days = await apiFetch(`/energy?${query}`, { signal })
+  return days?.find((day) => day.date === dayIso)?.energy ?? null
+}
+
 // Repesar o recolocar una entrada. Los nutrientes se reescalan desde lo
 // congelado, nunca se releen del alimento.
 export function correctFoodEntry(entryId, fields) {

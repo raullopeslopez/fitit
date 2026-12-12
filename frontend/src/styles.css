@@ -4776,6 +4776,72 @@ button.set-chip:active:not(:disabled) {
    `{ … }` — que era `.food-daynav` entero. La fila de fecha llevaba meses sin
    su `display: flex`, con los dos pasos apilados sobre y bajo el sello, y
    ningún test lo veía. Lo mide ahora `comida.browser-test.jsx`. */
+.energia-dia {
+  border-block: 1px solid var(--border);
+}
+.energia-dia > .ui-row {
+  padding-inline: 0;
+}
+.energia-lectura {
+  display: grid;
+  gap: 1.25rem;
+}
+.energia-lectura :is(dl, h3, p) {
+  margin: 0;
+}
+.energia-lectura h3 {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  margin-block-end: 0.5rem;
+}
+.energia-lectura dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(55%);
+  align-items: baseline;
+  gap: 0.75rem;
+  padding-block: 0.45rem;
+  border-block-end: 1px solid var(--border);
+}
+.energia-lectura dd,
+.energia-estado time {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.energia-lectura dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.energia-lectura p {
+  margin-block-start: 0.5rem;
+}
+.energia-estado {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+.energia-cena {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-end: 0.75rem;
+}
+.energia-cena input {
+  flex: 1;
+  min-width: 7rem;
+  font-family: var(--font-mono);
+}
+.energia-volver {
+  margin-block-start: 0.75rem;
+}
+.energia-lectura .secondary,
+.energia-cena input {
+  min-height: 44px;
+}
+
 /* Sitio para la CTA fija: la lista corre por debajo, y sin este hueco su
    última fila —el último raíl, o el aviso de «Deshacer» que puede colgar de
    él— quedaría tapada por la barra. */
