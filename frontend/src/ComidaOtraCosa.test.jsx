@@ -94,8 +94,12 @@ describe('Otra cosa', () => {
 
   async function abrir() {
     render(<Comida />)
-    const ahora = await screen.findByRole('region', { name: 'Lo que toca ahora' })
-    await userEvent.click(within(ahora).getByRole('button', { name: 'Otra cosa' }))
+    const cena = await waitFor(() => {
+      const g = document.querySelector('.toma-grupo[data-slot="cena"]')
+      if (!g) throw new Error('sin cena')
+      return g
+    })
+    await userEvent.click(within(cena).getByRole('button', { name: 'Otra cosa…' }))
     return screen.findByRole('dialog', { name: 'Añadir a cena' })
   }
 

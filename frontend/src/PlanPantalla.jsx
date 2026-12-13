@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { generatePlan, getPlan, importPlan, importPlanText, listDishes, saveImportedPlan } from './api.js'
 import { foodDayIso } from './food.js'
-import { SemanaEntreno } from './HoyEntreno.jsx'
+import { SemanaEntreno } from './SemanaEntreno.jsx'
 import ImportarPlan from './ImportarPlan.jsx'
 import { lunesDe, lunesSiguiente, motivo } from './Plan.jsx'
 import ListaCompra from './ListaCompra.jsx'

@@ -111,7 +111,7 @@ export function iniciales(nombre) {
   return dos.toUpperCase()
 }
 
-export default function Perfil({ onLogout, disenoNuevo = false, onDisenoNuevo = null }) {
+export default function Perfil({ onLogout }) {
   // Tu nombre de usuario, sólo para las iniciales junto al titular.
   const [usuario, setUsuario] = useState(null)
   useEffect(() => {
@@ -177,8 +177,8 @@ export default function Perfil({ onLogout, disenoNuevo = false, onDisenoNuevo = 
         )}
       </header>
 
-      {/* Diseño nuevo (E4.5, #477): la fase arriba, con su menú (19C). */}
-      {disenoNuevo && <FaseTu onCambio={recargar} />}
+      {/* La fase arriba, con su menú (E4.5, #477; 19C). */}
+      <FaseTu onCambio={recargar} />
 
       {/* Marcador: el objetivo es la banda de la pantalla, a sangre y en
           amarillo, con la cifra en grande; sus filas, dentro y en tinta negra. */}
@@ -267,7 +267,6 @@ export default function Perfil({ onLogout, disenoNuevo = false, onDisenoNuevo = 
         <h2 id="perfil-apariencia">Apariencia</h2>
         <div className="perfil-card perfil-card-pad">
           <PreferenciaTema />
-          {onDisenoNuevo && <PreferenciaDiseno on={disenoNuevo} onChange={onDisenoNuevo} />}
         </div>
       </section>
 
@@ -541,32 +540,6 @@ function PreferenciaTema() {
               applyTheme(value)
               setPref(value)
             }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-// «Diseño nuevo» (E4.1, docs/rediseno.md §7): por dispositivo, un toque. Lo
-// guarda y lo aplica App, que es quien cambia de barra.
-function PreferenciaDiseno({ on, onChange }) {
-  return (
-    <div className="menu-pref">
-      <span className="prefs-label">Diseño nuevo</span>
-      <div className="unit-toggle" role="group" aria-label="Diseño nuevo">
-        {[
-          [true, 'Sí'],
-          [false, 'No'],
-        ].map(([valor, label]) => (
-          <button
-            key={label}
-            type="button"
-            className="unit-option"
-            aria-pressed={on === valor}
-            onClick={() => on !== valor && onChange(valor)}
           >
             {label}
           </button>

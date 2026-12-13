@@ -87,19 +87,24 @@ describe('Alimento provisional de un chat', () => {
   })
 
   it('la fila lo dice junto a la cantidad', async () => {
-    render(<Comida abiertas />)
-    expect(await screen.findByText('200 g · provisional')).toBeInTheDocument()
+    render(<Comida />)
+    const nota = await waitFor(() => {
+      const n = document.querySelector('.toma .toma-nota')
+      expect(n).not.toBeNull()
+      return n
+    })
+    expect(nota).toHaveTextContent('· provisional')
   })
 
   it('una fila de un alimento ya revisado no lo dice', async () => {
     api.getFoodDay.mockResolvedValue(day({ provisional_food_ids: [] }))
-    render(<Comida abiertas />)
+    render(<Comida />)
     expect(await screen.findByText('200 g')).toBeInTheDocument()
     expect(screen.queryByText(/provisional/)).not.toBeInTheDocument()
   })
 
   it('su hoja enseña las cifras por 100 g y de dónde salen', async () => {
-    render(<Comida abiertas />)
+    render(<Comida />)
     await abrirFila()
     expect(await screen.findByText('Provisional: lo dio de alta un chat.')).toBeInTheDocument()
     // Lo desconocido se dice con «—», no con un cero.
@@ -110,7 +115,7 @@ describe('Alimento provisional de un chat', () => {
 
   it('«Confirmar cifras» lo da por bueno y recarga el día', async () => {
     api.confirmFood.mockResolvedValue({ ...QUESO, needs_review: false })
-    render(<Comida abiertas />)
+    render(<Comida />)
     await abrirFila()
     api.getFoodDay.mockResolvedValue(day({ provisional_food_ids: [] }))
     await userEvent.click(await screen.findByRole('button', { name: 'Confirmar cifras' }))
@@ -121,7 +126,7 @@ describe('Alimento provisional de un chat', () => {
 
   it('«Corregir alimento» avisa de que rehace lo apuntado y no pregunta por el día', async () => {
     api.correctFood.mockResolvedValue({ ...QUESO, kcal_100g: 60, needs_review: false, recomputed: 2 })
-    render(<Comida abiertas />)
+    render(<Comida />)
     await abrirFila()
     await userEvent.click(await screen.findByRole('button', { name: 'Corregir alimento' }))
     expect(
@@ -141,9 +146,9 @@ describe('Alimento provisional de un chat', () => {
 
   it('la hoja de un alimento revisado no lo ofrece', async () => {
     api.getFoodDay.mockResolvedValue(day({ provisional_food_ids: [] }))
-    render(<Comida abiertas />)
+    render(<Comida />)
     await abrirFila()
-    expect(await screen.findByLabelText('Cantidad')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Escribir los gramos' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirmar cifras' })).not.toBeInTheDocument()
     expect(api.getFood).not.toHaveBeenCalled()
   })

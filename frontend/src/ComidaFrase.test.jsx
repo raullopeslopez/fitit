@@ -54,6 +54,17 @@ const LEIDO = {
   ],
 }
 
+
+// Se entra a añadir por «Otra cosa…», al pie de cada comida (E4.2).
+async function botonAnadir(slot) {
+  const grupo = await waitFor(() => {
+    const g = document.querySelector(`.toma-grupo[data-slot="${slot}"]`)
+    if (!g) throw new Error(`no está la comida ${slot}`)
+    return g
+  })
+  return within(grupo).getByRole('button', { name: 'Otra cosa…' })
+}
+
 describe('Apuntar lo que has escrito', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -77,7 +88,7 @@ describe('Apuntar lo que has escrito', () => {
 
   async function escribir(texto) {
     render(<Comida />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Añadir a comida' }))
+    await userEvent.click(await botonAnadir('comida'))
     await userEvent.type(screen.getByLabelText('Buscar alimento'), texto)
   }
 

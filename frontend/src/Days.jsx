@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { createWorkout, deleteDay, getFoodDay, listDays } from './api.js'
+import { createWorkout, deleteDay, listDays } from './api.js'
 import { buildBootSummary } from './coldstart.js'
 import { autoWorkoutName, buildHistory, CARDIO, muscleCounts } from './daysHistory.js'
-import { formatDayStamp, isoWeekStart, sessionLength, sessionMinutes } from './format.js'
+import { formatDayStamp, sessionLength, sessionMinutes } from './format.js'
 import { MUSCLE_GROUPS, muscleColor, UNGROUPED } from './muscles.js'
 import { cacheBootSummary, forgetWorkout } from './offline.js'
 import { setRepeatTemplate } from './prefs.js'
-import DiaDetalle from './DiaDetalle.jsx'
 import { DaysSkeleton, useWaitFlag } from './Skeleton.jsx'
-import { STEPS_SYNCED, formatSteps, stepsByDate } from './steps.js'
 import { publishLastWorkout } from './widgetSummary.js'
 import { foodDayIso } from './food.js'
 
@@ -17,8 +15,6 @@ import { foodDayIso } from './food.js'
 // sesión a la 01:30 es la del día que llevas despierto. Antes salía en UTC, y
 // entre las 00:00 y las 02:00 en Madrid no se encontraba la sesión de hoy y la
 // nueva se fechaba en ayer.
-const conPunto = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-
 function todayISO() {
   return foodDayIso()
 }
@@ -28,26 +24,13 @@ function todayISO() {
 // somebody who suspects it's there.
 const LONG_PRESS_MS = 550
 
-const ONE_DAY_MS = 86400000
-
 // The exercises a session worked, each once, in the order they were worked.
 // That order is the plan: repeat the session and you start where you started.
 function exerciseNames(workout) {
   return [...new Set(workout.sets.map((s) => s.exercise_name))]
 }
 
-function setsIn(day) {
-  return day.workouts.reduce((n, w) => n + w.sets.length, 0)
-}
-
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
-
-// Each week's rule names it and totals it: "how much have I done this week" was
-// answerable only by counting rows.
-function weekTotals(week) {
-  if (week.days.length === 0) return ''
-  return `${plural(week.days.length, 'DÍA', 'DÍAS')} · ${plural(week.sets, 'SERIE', 'SERIES')}`
-}
 
 // The muscle's colour at a strength that says how much of it there was: the
 // biggest group in full, the smallest still clearly lit, none an empty outline.
@@ -69,41 +52,14 @@ function tickStyle(part) {
   return { background: part === UNGROUPED ? 'var(--muted)' : muscleColor(part) }
 }
 
-// The days between two trained ones, said out loud. Only trained days exist in
-// the list, so a four-day gap and a single rest day drew the same thing — two
-// adjacent rules — and the cadence of a week, which is the whole point of
-// grouping it by week, could not be read at all.
+// «Todos tus entrenos», dentro de la pestaña Entreno: un h2 bajo su h1.
 //
-// One day off is named (`VIE · DESCANSO`) because naming it is what makes it a
-// rest rather than an absence; a run of them is counted, because listing four
-// weekdays would cost more room than the week itself.
-function restBetween(newerIso, olderIso) {
-  const newer = Date.parse(`${newerIso}T00:00:00`)
-  const older = Date.parse(`${olderIso}T00:00:00`)
-  const missed = Math.round((newer - older) / ONE_DAY_MS) - 1
-  if (missed < 1) return null
-  if (missed > 1) return `${missed} DÍAS SIN ENTRENAR`
-  // Built from local parts, never through `toISOString()`: east of Greenwich
-  // local midnight is the previous day in UTC, so round-tripping the date to
-  // name the day off named the day before it.
-  const [y, m, d] = newerIso.split('-').map(Number)
-  const off = new Date(y, m - 1, d - 1)
-  const iso = `${off.getFullYear()}-${String(off.getMonth() + 1).padStart(2, '0')}-${String(
-    off.getDate(),
-  ).padStart(2, '0')}`
-  const [stamp] = formatDayStamp(iso)
-  return `${stamp.split(' ')[0]} · DESCANSO`
-}
-
-// `titulo`/`anidada`: en el diseño nuevo la lista vive dentro de Entreno como
-// «Todos tus entrenos», un h2 bajo el h1 de la pestaña.
-//
-// `nuevo`: la fila de entreno del diseño nuevo (E4.4, 14C): la fecha en columna
-// a la izquierda, el nombre, sus músculos con su punto y, a la derecha, lo que
-// duró y sus series. Cada semana es un grupo de iOS. Sin pasos ni kcal (van a
-// Cuerpo y a Comida, mapa del rediseño) y sin ⟳: repetir, como borrar el día,
-// sale al mantener pulsada la fila.
-export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = false, nuevo = false }) {
+// La fila de entreno (E4.4, 14C): la fecha en columna a la izquierda, el
+// nombre, sus músculos con su punto y, a la derecha, lo que duró y sus series.
+// Cada semana es un grupo de iOS. Sin pasos ni kcal (van a Cuerpo y a Comida,
+// mapa del rediseño) y sin ⟳: repetir, como borrar el día, sale al mantener
+// pulsada la fila.
+export default function Days({ onOpenWorkout }) {
   const [days, setDays] = useState(null)
   const [date, setDate] = useState(todayISO())
   const [name, setName] = useState('')
@@ -116,13 +72,6 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
   const [menuEntreno, setMenuEntreno] = useState(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [error, setError] = useState('')
-  // Pasos por fecha, de Health Connect (steps.js). Un día que no está no tiene
-  // dato y se dibuja sin cifra.
-  const [steps, setSteps] = useState({})
-  // El día cuya ficha está abierta, por id; `null` si ninguno.
-  const [diaAbierto, setDiaAbierto] = useState(null)
-  // Dónde estaba la fecha tocada: la ficha del día hace crecer su título desde ahí.
-  const desdeDia = useRef(null)
   // The folded rows opened in place: `w:` weeks, `m:` months, `y:` years.
   const [expanded, setExpanded] = useState(() => new Set())
   const toggle = (key) =>
@@ -152,58 +101,9 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
       .catch(() => setError('No se pudieron cargar tus días.'))
   }, [])
 
-  // Los pasos de los días que hay en la lista: desde el más antiguo (hasta 400
-  // días atrás, lo que deja pedir el servidor) hasta el más reciente. Se vuelven
-  // a pedir cuando el teléfono acaba de subir pasos nuevos.
-  useEffect(() => {
-    if (nuevo || !days || days.length === 0) return undefined
-    const dates = days.map((day) => day.date).sort()
-    const to = dates[dates.length - 1]
-    const [y, m, d] = to.split('-').map(Number)
-    const limit = new Date(y, m - 1, d - 399)
-    const limitIso = `${limit.getFullYear()}-${String(limit.getMonth() + 1).padStart(2, '0')}-${String(
-      limit.getDate(),
-    ).padStart(2, '0')}`
-    const from = dates[0] > limitIso ? dates[0] : limitIso
-    let live = true
-    const load = () =>
-      stepsByDate(from, to)
-        .then((loaded) => live && setSteps(loaded))
-        .catch(() => {})
-    load()
-    window.addEventListener(STEPS_SYNCED, load)
-    return () => {
-      live = false
-      window.removeEventListener(STEPS_SYNCED, load)
-    }
-  }, [days, nuevo])
-
-  // Las kcal de cada día entrenado de esta semana (Marcador: «ESTA SEMANA ·
-  // kcal»). No hay petición por rango: como mucho siete días, en paralelo, y
-  // uno que no contesta se queda sin cifra en vez de tumbar la lista.
-  const [kcal, setKcal] = useState({})
-  useEffect(() => {
-    if (nuevo || !days || days.length === 0) return undefined
-    const semana = isoWeekStart(todayISO())
-    const fechas = [...new Set(days.map((d) => d.date).filter((d) => d >= semana))]
-    let vivo = true
-    Promise.all(
-      fechas.map((f) =>
-        Promise.resolve()
-          .then(() => getFoodDay(f))
-          .then((dia) => [f, dia?.totals?.kcal ?? null])
-          .catch(() => [f, undefined]),
-      ),
-    ).then((pares) => vivo && setKcal(Object.fromEntries(pares.filter(([, k]) => k !== undefined))))
-    return () => {
-      vivo = false
-    }
-  }, [days, nuevo])
-
   useEffect(() => () => clearTimeout(pressTimer.current), [])
 
-  // `entreno` ({ day, w }): con el diseño nuevo, la fila que se mantuvo
-  // pulsada, para que la hoja ofrezca repetir ése.
+  // `entreno` ({ day, w }): la fila que se mantuvo pulsada, para que la hoja ofrezca repetir ése.
   function startPress(dayId, entreno = null) {
     heldRef.current = false
     clearTimeout(pressTimer.current)
@@ -285,7 +185,6 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
   const waiting = useWaitFlag(days === null)
 
 
-  const currentWeek = isoWeekStart(todayISO())
   // The week you are in always has a rule, whether or not anything is written
   // under it: a Monday with nothing logged is the one morning the question
   // "what should today be" is live. Everything older than last week folds —
@@ -346,187 +245,13 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
     )
   }
 
-  function renderSession(day, w, isPast) {
-    // The one state the list could not express: a session still running. It
-    // takes the slot the duration would have, and they are mutually exclusive
-    // by construction — an open session has no length to report yet.
-    const live = day.date === todayISO() && !sessionLength(w)
-    const took = sessionMinutes(w)
-    const counts = muscleCounts(w.sets)
-    const max = Math.max(1, ...Object.values(counts))
-    const named = MUSCLE_GROUPS.filter((g) => counts[g]).sort((a, b) => counts[b] - counts[a])
+  // The days of a week: a grouped list, one row per session.
+  function renderDays(week) {
     return (
-      <li className="day-session-row" key={w.id}>
-        {/* Hand the workout over, not just its id: this list already holds
-            every set, so Entreno can draw before it fetches. The date comes
-            from the day rather than the workout, so the seed is renderable
-            without depending on the nested workout carrying a field it
-            doesn't need here. */}
-        <button
-          type="button"
-          className="link-row day-session"
-          onClick={() => {
-            if (heldRef.current) {
-              heldRef.current = false
-              return
-            }
-            onOpenWorkout(w.id, { ...w, date: day.date })
-          }}
-        >
-          <span className="day-session-main">
-            <span className="day-session-top">
-              <span className="day-session-name">{w.name || autoWorkoutName(w.sets) || 'Entreno'}</span>
-              {live ? (
-                <span className="day-live">
-                  <span className="day-live-dot" aria-hidden="true" />
-                  EN CURSO
-                </span>
-              ) : (
-                took && <span className="day-session-len">{took}</span>
-              )}
-            </span>
-            {w.sets.length > 0 && (
-              <span className="day-session-bottom">
-                {/* Ten fixed cells, one per muscle and always in the same
-                    place, lit by how many series it took. «Pecho +2» named the
-                    biggest group and hid the rest behind a count nobody could
-                    read; here the position is the name, taught once by the
-                    week's panel, and a column of rows reads as a pattern. */}
-                <span
-                  className="day-cells"
-                  role="img"
-                  aria-label={
-                    named.length
-                      ? named.map((g) => `${g} ${counts[g]}`).join(', ')
-                      : 'Sin grupo muscular'
-                  }
-                >
-                  {MUSCLE_GROUPS.map((g) => (
-                    <span
-                      key={g}
-                      className={`day-cell${counts[g] ? '' : ' is-empty'}`}
-                      data-group={g}
-                      data-sets={counts[g] || 0}
-                      style={counts[g] ? { background: cellFill(g, counts[g], max) } : undefined}
-                    />
-                  ))}
-                </span>
-                <span className="day-session-count">
-                  {w.sets.length}
-                  <span className="day-count-unit"> SER</span>
-                </span>
-              </span>
-            )}
-          </span>
-        </button>
-        {/* Repeating a session is the fastest way to log one, and it was hidden
-            behind a menu that every day paid 44px for. It gets those 44px
-            instead — but never on the session already running, where repeating
-            today into today is the split-session the CTA exists to prevent.
-
-            It has the right edge to itself. A chevron sat here first, flush
-            against it: a `<span>` outside this button, so the one glyph on the
-            row that said "go in here" was also the only part of the row that
-            did nothing when tapped — and missing it by a few pixels repeated a
-            workout. Every row in this list opens; the cue was redundant the
-            moment it had to share the corner with a real control. */}
-        {isPast ? (
-          <button
-            type="button"
-            className="day-repeat"
-            aria-label={`Repetir ${w.name || autoWorkoutName(w.sets) || 'Entreno'}`}
-            disabled={creating}
-            onClick={() => handleRepeat(day)}
-          >
-            ⟳
-          </button>
-        ) : (
-          // The column is reserved even where there is no button to put in it.
-          // Dropping it let the running session's row run 48px further right
-          // than every other, and the set counts are a right-aligned column of
-          // tabular figures — one of them stepping out is the whole point of
-          // setting them in mono.
-          <span className="day-repeat day-repeat-empty" aria-hidden="true" />
-        )}
-      </li>
+      <ul className="rep-grupo entreno-grupo">
+        {week.days.flatMap((day) => day.workouts.map((w) => renderFilaNueva(day, w)))}
+      </ul>
     )
-  }
-
-  // The days of a week, as the list has always drawn them: date in the gutter,
-  // sessions hanging off it. Rest markers only inside the week you are still
-  // filling — a week that is over has gaps you can't act on, and the folded
-  // rows already draw its seven days.
-  function renderDays(week, withRest) {
-    if (nuevo) {
-      return (
-        <ul className="rep-grupo entreno-grupo">
-          {week.days.flatMap((day) => day.workouts.map((w) => renderFilaNueva(day, w)))}
-        </ul>
-      )
-    }
-    return week.days.map((day, i) => {
-              const previous = week.days[i - 1]
-              const rest =
-                withRest && previous ? restBetween(previous.date, day.date) : null
-              return (
-                <div className="day-slot" key={day.id}>
-                  {rest && (
-                    <div className="day-rest">
-                      <span className="day-rest-label">{rest}</span>
-                      <span className="day-rest-line" aria-hidden="true" />
-                    </div>
-                  )}
-                  {/* A margin note, not a card: the date sets in a left gutter
-                      and the sessions hang off it, with the hairline over the
-                      whole block — date included, which is the only place it
-                      says "new day" rather than "new section". */}
-                  <div
-                    className={`day-block${day.date === todayISO() ? ' is-today' : ''}`}
-                    onPointerDown={() => startPress(day.id)}
-                    onPointerUp={endPress}
-                    onPointerLeave={endPress}
-                    onPointerCancel={endPress}
-                  >
-                    <h2 className="day-date">
-                      {/* La fecha abre la ficha del día (Marcador): su entreno
-                          y su comida juntos. La sesión de al lado sigue
-                          abriendo el entreno en un toque. */}
-                      <button
-                        type="button"
-                        className="day-date-btn"
-                        aria-label={`Ver el día ${formatDayStamp(day.date).join(' ')}`}
-                        onClick={(event) => {
-                          desdeDia.current = event.currentTarget.firstElementChild?.getBoundingClientRect() ?? null
-                          setDiaAbierto(day.id)
-                        }}
-                      >
-                        {formatDayStamp(day.date).map((line, n) => (
-                          <span className={n === 0 ? 'day-date-day' : 'day-date-rest'} key={line}>
-                            {line}
-                          </span>
-                        ))}
-                      </button>
-                    </h2>
-                    <ul className="sets day-sessions">
-                      {day.workouts.map((w) =>
-                        renderSession(day, w, day.date !== todayISO() || !!sessionLength(w)),
-                      )}
-                    </ul>
-                    {(steps[day.date] != null || day.date in kcal) && (
-                      <p className="day-steps">
-                        {[
-                          steps[day.date] != null && formatSteps(steps[day.date]),
-                          // `null` no es 0: sin kcal medidas, la raya.
-                          day.date in kcal && `${kcal[day.date] == null ? '—' : conPunto(kcal[day.date])} kcal`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )
-    })
   }
 
   // A finished week, per muscle: the ten cells with their names and series.
@@ -590,7 +315,7 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
         {open && (
           <div className="week hist-open">
             {renderWeekMuscles(week)}
-            {renderDays(week, false)}
+            {renderDays(week)}
           </div>
         )}
       </div>
@@ -624,14 +349,12 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
     )
   }
 
-  const Titulo = anidada ? 'h2' : 'h1'
-
   return (
     <section className="days">
-      {/* Entrenar se empieza desde Hoy; aquí sólo queda anotar un día pasado,
-          con el «+» junto al titular. */}
+      {/* Entrenar se empieza arriba, en «Empezar»; aquí sólo queda anotar un
+          día pasado, con el «+» junto al titular. */}
       <header className="days-head">
-        <Titulo className="days-title">{titulo}</Titulo>
+        <h2 className="days-title">Todos tus entrenos</h2>
         <button
           type="button"
           className="days-add"
@@ -670,7 +393,7 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
           <div className="days-first">
             <p className="sum-empty">Aún no hay días registrados.</p>
             <p className="hint sum-handover">
-              «Entrenar», en Hoy, abre la primera sesión. Al cerrarla, aparece aquí con su fecha,
+              «Empezar», arriba, abre la primera sesión. Al cerrarla, aparece aquí con su fecha,
               sus músculos y sus series.
             </p>
           </div>
@@ -684,19 +407,11 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
                   under the rule — the panel that teaches what each cell in the
                   rows below stands for. The week in progress doesn't: it is
                   still filling, and mid-session it is not a reading you use. */}
-              {nuevo ? (
-                <h3 className="toma-cabecera entreno-cabecera">
-                  <span>{week.label}</span>
-                  {week.sets > 0 && <span className="entreno-cabecera-cifra">{week.sets} series</span>}
-                </h3>
-              ) : (
-                <div className="week-head">
-                  <span className="week-label">{week.label}</span>
-                  <span className="week-totals">{weekTotals(week)}</span>
-                </div>
-              )}
-              {!nuevo && week.key !== currentWeek && renderWeekMuscles(week)}
-              {(!nuevo || week.days.length > 0) && renderDays(week, week.key === currentWeek)}
+              <h3 className="toma-cabecera entreno-cabecera">
+                <span>{week.label}</span>
+                {week.sets > 0 && <span className="entreno-cabecera-cifra">{week.sets} series</span>}
+              </h3>
+              {week.days.length > 0 && renderDays(week)}
             </div>
           ))}
           {history.months.filter((m) => m.open).map((month) => (
@@ -721,30 +436,6 @@ export default function Days({ onOpenWorkout, titulo = 'Historial', anidada = fa
           )}
         </>
       )}
-
-      {diaAbierto != null && days && (() => {
-        const orden = [...days].sort((a, b) => (a.date < b.date ? 1 : -1))
-        const i = orden.findIndex((d) => d.id === diaAbierto)
-        if (i < 0) return null
-        return (
-          <DiaDetalle
-            day={orden[i]}
-            desde={desdeDia.current}
-            prev={orden[i + 1] ?? null}
-            next={orden[i - 1] ?? null}
-            onPick={(d) => setDiaAbierto(d.id)}
-            onClose={() => setDiaAbierto(null)}
-            onOpenWorkout={(id, seed) => {
-              setDiaAbierto(null)
-              onOpenWorkout(id, seed)
-            }}
-            onDelete={async (id) => {
-              setDiaAbierto(null)
-              await handleDeleteDay(id)
-            }}
-          />
-        )
-      })()}
 
       {backfill && (
         <div className="sheet-scrim" onClick={closeSheets}>

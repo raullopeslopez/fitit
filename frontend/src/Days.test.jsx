@@ -19,10 +19,10 @@ function benchSet(overrides = {}) {
   }
 }
 
-// Deleting a day is the one action left without a control of its own: press and
-// hold a day to reach it. Real timers, because the press is timed on one.
+// Repetir y borrar el día salen al mantener pulsada la fila del entreno (14C).
+// Real timers, because the press is timed on one.
 async function longPressDay(container) {
-  const block = container.querySelector('.day-block')
+  const block = container.querySelector('.entreno-fila')
   fireEvent.pointerDown(block)
   await new Promise((resolve) => setTimeout(resolve, 700))
   fireEvent.pointerUp(block)
@@ -36,6 +36,8 @@ describe('Days', () => {
     api.listExercises.mockResolvedValue([])
   })
 
+  // 14C: una fila por entreno, con la fecha en columna a la izquierda y sus
+  // series a la derecha.
   it('lists days with their workouts', async () => {
     api.listDays.mockResolvedValue([
       {
@@ -45,36 +47,16 @@ describe('Days', () => {
       },
       { id: 1, date: '2026-07-15', workouts: [{ id: 4, name: 'Legs', sets: [] }] },
     ])
-    const { container } = render(<Days onOpenWorkout={() => {}} />)
+    render(<Days onOpenWorkout={() => {}} />)
 
-    // The stamp is set in the left gutter, one token per line.
-    expect(await screen.findByText('JUE 16')).toBeInTheDocument()
-    expect(screen.getAllByText('JUL')).toHaveLength(2)
-    expect(screen.getByText('Push')).toBeInTheDocument()
-    expect(screen.getByText('Legs')).toBeInTheDocument()
-    // `series` spelled out on every row was the same word repeated down the
-    // column; the count keeps a unit, abbreviated.
-    expect(container.querySelector('.day-session-count').textContent).toBe('2 SER')
+    const push = await screen.findByRole('button', { name: /^Push, jue 16/ })
+    expect(push).toHaveTextContent('JUE')
+    expect(push).toHaveTextContent('16')
+    expect(push).toHaveTextContent('2 series')
+    expect(screen.getByRole('button', { name: /^Legs, mié 15/ })).toBeInTheDocument()
   })
 
-  // Los pasos del teléfono van bajo las sesiones del día que los tiene. Un día
-  // sin fila no tiene dato: no sale cifra, y nunca un «0 pasos».
-  it('shows the day’s steps, and nothing on a day without them', async () => {
-    api.listDays.mockResolvedValue([
-      { id: 2, date: '2026-07-16', workouts: [{ id: 5, name: 'Push', sets: [] }] },
-      { id: 1, date: '2026-07-15', workouts: [{ id: 4, name: 'Legs', sets: [] }] },
-    ])
-    api.getSteps.mockResolvedValue([{ date: '2026-07-16', steps: 8432 }])
-    const { container } = render(<Days onOpenWorkout={() => {}} />)
-
-    expect(await screen.findByText('8.432 pasos')).toBeInTheDocument()
-    expect(api.getSteps).toHaveBeenCalledWith('2026-07-15', '2026-07-16')
-    expect(container.querySelectorAll('.day-steps')).toHaveLength(1)
-  })
-
-  // "How much have I done this week" was answerable only by counting rows. A
-  // mono rule per week — no new surface, one line of type — turns a scroll into
-  // a report, and gives the ruled entries the section rhythm they lacked.
+  // Cada semana es un grupo con su cabecera y sus series a la derecha.
   it('groups the list by week, with each week’s totals', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-08-08T12:00:00'))
@@ -92,12 +74,8 @@ describe('Days', () => {
       const { container } = render(<Days onOpenWorkout={() => {}} />)
 
       await screen.findByText('ESTA SEMANA')
-      const heads = [...container.querySelectorAll('.week-head')].map((h) => h.textContent)
-      // Every week is totalled the same way, the one you are in included. It
-      // used to report its position instead ("DÍA 6 DE 7") because the volume
-      // block hung off that rule; the block lives on Progreso now, so the rule
-      // goes back to counting what the list under it holds.
-      expect(heads).toEqual(['ESTA SEMANA2 DÍAS · 3 SERIES', 'SEMANA ANTERIOR1 DÍA · 1 SERIE'])
+      const heads = [...container.querySelectorAll('.entreno-cabecera')].map((h) => h.textContent)
+      expect(heads).toEqual(['ESTA SEMANA3 series', 'SEMANA ANTERIOR1 series'])
     } finally {
       vi.useRealTimers()
     }
@@ -135,8 +113,8 @@ describe('Days', () => {
       // Nothing of the block's copy is left behind either.
       expect(screen.queryByText('La zona es la de cada músculo, no la misma para todos.')).toBeNull()
       // The week's rule is immediately followed by the day it heads.
-      const head = container.querySelector('.week-head')
-      const firstDay = container.querySelector('.day-block')
+      const head = container.querySelector('.entreno-cabecera')
+      const firstDay = container.querySelector('.entreno-fila')
       expect(head.compareDocumentPosition(firstDay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     } finally {
       vi.useRealTimers()
@@ -198,13 +176,11 @@ describe('Days', () => {
       const { container } = render(<Days onOpenWorkout={() => {}} />)
 
       await screen.findByText('SEMANA ANTERIOR')
-      expect([...container.querySelectorAll('.week-label')].map((l) => l.textContent)).toEqual([
-        'ESTA SEMANA',
-        'SEMANA ANTERIOR',
-      ])
+      const heads = [...container.querySelectorAll('.entreno-cabecera')]
+      expect(heads.map((h) => h.firstChild.textContent)).toEqual(['ESTA SEMANA', 'SEMANA ANTERIOR'])
       // With nothing in it there is nothing to total, so the rule carries the
       // week's name and stops there.
-      expect(container.querySelector('.week-totals').textContent).toBe('')
+      expect(heads[0].querySelector('.entreno-cabecera-cifra')).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -225,57 +201,9 @@ describe('Days', () => {
     }
   })
 
-  // Only trained days exist in the list, so a four-day gap and a single rest day
-  // drew the same thing: two adjacent rules. The cadence of a week is the point
-  // of grouping it, and it can't be read if the silence isn't drawn.
-  it('names the days you did not train, inside the current week', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-08-08T12:00:00'))
-    try {
-      api.listDays.mockResolvedValue([
-        { id: 3, date: '2026-08-08', workouts: [{ id: 7, name: 'Pull', sets: [benchSet()] }] },
-        { id: 2, date: '2026-08-06', workouts: [{ id: 6, name: 'Push', sets: [benchSet()] }] },
-        { id: 1, date: '2026-08-03', workouts: [{ id: 5, name: 'Pierna', sets: [benchSet()] }] },
-      ])
-      const { container } = render(<Days onOpenWorkout={() => {}} />)
-
-      await screen.findByText('Pull')
-      await waitFor(() => {
-        expect([...container.querySelectorAll('.day-rest')].map((r) => r.textContent)).toEqual([
-          // One day off is named; a run of them is counted.
-          'VIE · DESCANSO',
-          '2 DÍAS SIN ENTRENAR',
-        ])
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  // History doesn't need it: a rest day matters while the week is still yours
-  // to fill, and past weeks would be mostly hairline.
-  it('leaves older weeks without rest markers', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-08-08T12:00:00'))
-    try {
-      api.listDays.mockResolvedValue([
-        { id: 2, date: '2026-07-24', workouts: [{ id: 6, name: 'Push', sets: [benchSet()] }] },
-        { id: 1, date: '2026-07-21', workouts: [{ id: 5, name: 'Pierna', sets: [benchSet()] }] },
-      ])
-      const { container } = render(<Days onOpenWorkout={() => {}} />)
-
-      await screen.findByText('Push')
-      expect(container.querySelectorAll('.day-rest').length).toBe(0)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  // Today carried three cues for one fact — accent hairline, ink date and a HOY
-  // chip — and the chip added a third line to the gutter, so today's row stood
-  // taller than every other. The hairline and the ink stay; the attention goes
-  // to the one state the list could not express: the session still running.
-  it('stamps the running session EN CURSO instead of badging today', async () => {
+  // La sesión que sigue abierta dice «en curso» donde las demás dicen lo que
+  // duraron: sólo una de las dos cosas es verdad a la vez.
+  it('stamps the running session «en curso» instead of a length', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-08-08T12:00:00'))
     try {
@@ -289,11 +217,8 @@ describe('Days', () => {
       const { container } = render(<Days onOpenWorkout={() => {}} />)
 
       await screen.findByText('Pull')
-      expect(container.querySelector('.day-live').textContent).toContain('EN CURSO')
-      expect(container.querySelector('.today-badge')).toBeNull()
+      expect(container.querySelector('.entreno-fila-cifras').textContent).toBe('en curso1 serie')
       expect(screen.queryByText('HOY')).not.toBeInTheDocument()
-      // The stamp and the duration share a slot; only one of them is ever true.
-      expect(container.querySelector('.day-session-len')).toBeNull()
     } finally {
       vi.useRealTimers()
     }
@@ -330,7 +255,9 @@ describe('Days', () => {
     await screen.findByText('Push')
     // Total minutes with a prime, so a column of them keeps one width and stays
     // a number. `1h 05` lives on the session header, not here.
-    expect(container.querySelector('.day-session-len').textContent).toBe('65′')
+    const cifras = container.querySelector('.entreno-fila-cifras').children
+    expect(cifras[0].textContent).toBe('65′')
+    expect(cifras[1].textContent).toBe('2 series')
   })
 
   // A session with one set, or one typed in days later, has no length the
@@ -346,8 +273,9 @@ describe('Days', () => {
     const { container } = render(<Days onOpenWorkout={() => {}} />)
 
     await screen.findByText('Push')
-    expect(container.querySelector('.day-session-count').textContent).toBe('1 SER')
-    expect(container.querySelector('.day-session-len')).toBeNull()
+    const cifras = container.querySelector('.entreno-fila-cifras').children
+    expect(cifras[0].textContent).toBe('')
+    expect(cifras[1].textContent).toBe('1 serie')
   })
 
   // Días already has the whole workout, sets included — hand it over so Entreno
@@ -363,50 +291,6 @@ describe('Days', () => {
     expect(onOpen).toHaveBeenCalledWith(4, { ...workout, date: '2026-07-15' })
   })
 
-  // Marcador: cada día entrenado de esta semana dice también lo que comiste.
-  it('un día de esta semana dice sus kcal, y una sin medir es «—»', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-07-16T12:00:00'))
-    try {
-      api.listDays.mockResolvedValue([
-        { id: 2, date: '2026-07-15', workouts: [{ id: 5, name: 'Push', sets: [] }] },
-        { id: 3, date: '2026-07-16', workouts: [{ id: 6, name: 'Pull', sets: [] }] },
-      ])
-      api.getFoodDay.mockImplementation(async (d) => ({ totals: { kcal: d === '2026-07-15' ? 2140.4 : null } }))
-      render(<Days onOpenWorkout={() => {}} />)
-      expect(await screen.findByText('2.140 kcal')).toBeInTheDocument()
-      expect(screen.getByText('— kcal')).toBeInTheDocument()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  // Marcador: la fecha abre la ficha del día — su entreno por ejercicios y su
-  // comida — y desde ahí se salta al día de al lado.
-  it('la fecha abre la ficha del día, con su entreno y su comida', async () => {
-    const press = { kind: 'strength', exercise_name: 'Press banca', muscle_group: 'Pecho' }
-    api.listDays.mockResolvedValue([
-      { id: 2, date: '2026-07-15', workouts: [{ id: 5, name: 'Push', sets: [{ id: 1, ...press, weight: 80, reps: 8 }, { id: 2, ...press, weight: 80, reps: 7 }] }] },
-      { id: 1, date: '2026-07-13', workouts: [{ id: 4, name: 'Pull', sets: [] }] },
-    ])
-    api.getFoodDay.mockResolvedValue({
-      totals: { kcal: 2410, protein: 152 },
-      entries: [{ id: 9, meal_slot: 'comida', food_name: 'Lentejas', kcal: 780 }],
-    })
-    const onOpen = vi.fn()
-    render(<Days onOpenWorkout={onOpen} />)
-
-    await userEvent.click(await screen.findByRole('button', { name: /^Ver el día .* 15 JUL/ }))
-    const ficha = await screen.findByRole('dialog', { name: 'Miércoles 15' })
-    expect(ficha).toHaveTextContent('Press banca')
-    expect(ficha).toHaveTextContent('80 × 8 · 80 × 7')
-    expect(await screen.findByText('Lentejas')).toBeInTheDocument()
-    expect(ficha).toHaveTextContent('2.410')
-
-    await userEvent.click(within(ficha).getByRole('button', { name: /LUN 13/ }))
-    expect(await screen.findByRole('dialog', { name: 'Lunes 13' })).toBeInTheDocument()
-  })
-
   // Una sesión sin nombre se llama por sus músculos, como en su cabecera.
   it('names an unnamed session after its muscles', async () => {
     const sq = { kind: 'strength', exercise_name: 'Sentadilla', muscle_group: 'Cuádriceps' }
@@ -419,7 +303,7 @@ describe('Days', () => {
     ])
     render(<Days onOpenWorkout={() => {}} />)
 
-    expect(await screen.findByText('Cuádriceps', { selector: '.day-session-name' })).toBeInTheDocument()
+    expect(await screen.findByText('Cuádriceps', { selector: '.puerta-nombre' })).toBeInTheDocument()
   })
 
   // Historial es para mirar: empezar el entreno vive en Hoy (?Entrenar?).
@@ -522,43 +406,25 @@ describe('Days', () => {
     expect(screen.queryByRole('button', { name: /^borrar día$/i })).not.toBeInTheDocument()
   })
 
-  // Repeating today's session into today is starting a second workout on a day
-  // you already trained — the exact thing the CTA exists to prevent.
-  it('keeps the repeat glyph off the session already running', async () => {
+  // Repetir el entreno que sigue abierto hoy sería empezar un segundo entreno
+  // el mismo día: su hoja sólo ofrece borrar.
+  it('keeps «Repetir» off the session already running', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-07-16T12:00:00'))
     try {
       api.listDays.mockResolvedValue([
         { id: 2, date: '2026-07-16', workouts: [{ id: 5, name: 'Push', sets: [benchSet()] }] },
-        { id: 1, date: '2026-07-15', workouts: [{ id: 4, name: 'Legs', sets: [benchSet()] }] },
       ])
       const { container } = render(<Days onOpenWorkout={() => {}} />)
 
       await screen.findByText('Push')
-      expect(screen.queryByRole('button', { name: /repetir Push/i })).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /repetir Legs/i })).toBeInTheDocument()
-      // Its column is still reserved, so the set counts stay one column.
-      expect(container.querySelector('.day-repeat-empty')).not.toBeNull()
+      await longPressDay(container)
+      const hoja = await screen.findByRole('dialog', { name: 'Acciones del entreno' })
+      expect(within(hoja).queryByRole('button', { name: 'Repetir' })).not.toBeInTheDocument()
+      expect(within(hoja).getByRole('button', { name: 'Borrar día' })).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
-  })
-
-  // The chevron was a `<span>` outside the row's own button, so the one glyph
-  // that said "go in here" was the only dead pixel on the row — and it sat
-  // flush, 0px, against a 44px button that creates today's session. Aiming at
-  // it did nothing on a tap and opened the delete sheet on a hold. The row is
-  // the way in; the right edge now means exactly one thing.
-  it('leaves the row’s right edge to the repeat glyph alone', async () => {
-    api.listDays.mockResolvedValue([
-      { id: 7, date: '2026-07-15', workouts: [{ id: 4, name: 'Legs', sets: [benchSet()] }] },
-    ])
-    const { container } = render(<Days onOpenWorkout={() => {}} />)
-
-    await screen.findByText('Legs')
-    expect(container.querySelector('.day-chevron')).toBeNull()
-    // The tappable row and the repeat button, and nothing else on the line.
-    expect(container.querySelectorAll('.day-session-row > *').length).toBe(2)
   })
 
   // The fastest session to log is one already written down — so it stops being
@@ -583,10 +449,11 @@ describe('Days', () => {
       },
     ])
     api.createWorkout.mockResolvedValue({ id: 12, date: '2026-07-24', name: 'Pull', sets: [] })
-    render(<Days onOpenWorkout={onOpen} />)
+    const { container } = render(<Days onOpenWorkout={onOpen} />)
     await screen.findByText('Pull')
 
-    await userEvent.click(screen.getByRole('button', { name: /repetir Pull/i }))
+    await longPressDay(container)
+    await userEvent.click(await screen.findByRole('button', { name: 'Repetir' }))
 
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(12, expect.objectContaining({ id: 12 })))
     expect(api.createWorkout).toHaveBeenCalledWith(
@@ -599,14 +466,11 @@ describe('Days', () => {
     })
   })
 
-  // The group rides on every set, so the list draws its breakdown from the one
-  // response it already has — no second request, no name map to keep in step.
-  //
-  // «Espalda +2» decía cuál era el grupo principal y escondía los otros dos tras
-  // una cifra que nadie sabía leer. Diez celdas fijas, una por músculo y siempre
-  // en el mismo sitio: se encienden las que trabajaste, más cuantas más series,
-  // y bajando la lista se ve qué semana tocó qué sin leer un nombre.
-  it('shows the session’s muscles as ten fixed cells', async () => {
+  // Bajo el nombre, hasta tres músculos con su punto de color, del más
+  // trabajado al menos.
+  it('names up to three muscles of the session, most worked first', async () => {
+    const de = (n, grupo, desde) =>
+      Array.from({ length: n }, (_, i) => benchSet({ id: desde + i, muscle_group: grupo }))
     api.listDays.mockResolvedValue([
       {
         id: 2,
@@ -615,17 +479,7 @@ describe('Days', () => {
           {
             id: 5,
             name: 'Pull',
-            sets: [
-              ...Array.from({ length: 10 }, (_, i) =>
-                benchSet({ id: 100 + i, muscle_group: 'Espalda' }),
-              ),
-              ...Array.from({ length: 6 }, (_, i) =>
-                benchSet({ id: 200 + i, muscle_group: 'Bíceps' }),
-              ),
-              ...Array.from({ length: 4 }, (_, i) =>
-                benchSet({ id: 300 + i, muscle_group: 'Core' }),
-              ),
-            ],
+            sets: [...de(10, 'Espalda', 100), ...de(6, 'Bíceps', 200), ...de(4, 'Core', 300), ...de(1, 'Hombro', 400)],
           },
         ],
       },
@@ -633,27 +487,14 @@ describe('Days', () => {
     const { container } = render(<Days onOpenWorkout={() => {}} />)
 
     await screen.findByText('Pull')
-    const cells = await waitFor(() => {
-      const found = container.querySelectorAll('.day-cells .day-cell')
-      expect(found).toHaveLength(10)
-      return found
-    })
-    // Canonical order, every row the same: the position is the muscle.
-    expect([...cells].map((c) => c.dataset.sets)).toEqual([
-      '0', '10', '0', '0', '0', '0', '0', '6', '0', '4',
-    ])
-    // A screen reader gets the names the colours stand for, biggest first.
-    expect(container.querySelector('.day-cells').getAttribute('aria-label')).toBe(
-      'Espalda 10, Bíceps 6, Core 4',
-    )
-    expect(container.querySelector('.day-parts')).toBeNull()
-    expect(container.querySelector('.day-seam')).toBeNull()
+    const musculos = [...container.querySelectorAll('.entreno-musculo-nombre')].map((m) => m.textContent)
+    expect(musculos).toEqual(['Espalda', 'Bíceps', 'Core'])
     expect(api.listExercises).not.toHaveBeenCalled()
   })
 
-  // Las celdas son de músculos. El cardio y lo que no lleva grupo siguen en la
-  // cuenta de series, pero no encienden ninguna celda.
-  it('keeps cardio and untagged sets in the count, out of the cells', async () => {
+  // El cardio y lo que no lleva grupo cuentan como series, pero no son
+  // músculos.
+  it('keeps cardio and untagged sets in the count, out of the muscles', async () => {
     api.listDays.mockResolvedValue([
       {
         id: 2,
@@ -674,10 +515,8 @@ describe('Days', () => {
     const { container } = render(<Days onOpenWorkout={() => {}} />)
 
     await screen.findByText('Varios')
-    await waitFor(() => expect(container.querySelector('.day-cells')).not.toBeNull())
-    const lit = [...container.querySelectorAll('.day-cell')].filter((c) => c.dataset.sets !== '0')
-    expect(lit.map((c) => c.dataset.group)).toEqual(['Pecho'])
-    expect(container.querySelector('.day-session-count').textContent).toBe('3 SER')
+    expect([...container.querySelectorAll('.entreno-musculo-nombre')].map((m) => m.textContent)).toEqual(['Pecho'])
+    expect(container.querySelector('.entreno-fila-cifras').lastChild.textContent).toBe('3 series')
   })
 
   it('leaves an empty session with no breakdown at all', async () => {
@@ -691,48 +530,7 @@ describe('Days', () => {
     const { container } = render(<Days onOpenWorkout={() => {}} />)
 
     await screen.findByText('Vacío')
-    expect(container.querySelector('.day-cells')).toBeNull()
-  })
-
-  // Una semana cerrada se resume una vez, bajo su regla: las diez celdas con su
-  // nombre y sus series. Es lo que enseña qué sitio es cada músculo para leer
-  // las filas de debajo. La semana en curso no lo lleva: se está llenando, y
-  // mientras entrenas no es una lectura que vayas a usar.
-  it('totals a finished week per muscle, and not the one in progress', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-08-08T12:00:00'))
-    try {
-      api.listDays.mockResolvedValue([
-        { id: 3, date: '2026-08-08', workouts: [{ id: 7, name: 'Pull', sets: [benchSet({ muscle_group: 'Espalda' })] }] },
-        {
-          id: 2,
-          date: '2026-08-02',
-          workouts: [
-            {
-              id: 6,
-              name: 'Push',
-              sets: [benchSet({ muscle_group: 'Pecho' }), benchSet({ id: 11, muscle_group: 'Pecho' })],
-            },
-          ],
-        },
-      ])
-      const { container } = render(<Days onOpenWorkout={() => {}} />)
-
-      await screen.findByText('Push')
-      const panels = container.querySelectorAll('.week-muscles')
-      expect(panels).toHaveLength(1)
-      expect(panels[0].closest('.week').querySelector('.week-label').textContent).toBe(
-        'SEMANA ANTERIOR',
-      )
-      const names = [...panels[0].querySelectorAll('.wm-name')].map((n) => n.textContent)
-      expect(names).toEqual(['PEC', 'ESP', 'CUÁ', 'GLÚ', 'FEM', 'GEM', 'HOM', 'BÍC', 'TRÍ', 'COR'])
-      // Un músculo sin series no tiene cifra: la celda vacía ya lo dice.
-      expect([...panels[0].querySelectorAll('.wm-count')].map((n) => n.textContent)).toEqual([
-        '2', '', '', '', '', '', '', '', '', '',
-      ])
-    } finally {
-      vi.useRealTimers()
-    }
+    expect(container.querySelector('.entreno-musculos')).toBeNull()
   })
 
   // Con un año dentro, la lista entera eran cientos de filas del mismo peso. Lo
@@ -794,28 +592,6 @@ describe('Days', () => {
       await userEvent.click(julio)
       await userEvent.click(screen.getByRole('button', { name: /13–19 JUL/ }))
       expect(screen.getByText('Legs')).toBeInTheDocument()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  // Today keeps two cues and no chip: its date in ink, and a heavier accent
-  // hairline over the block. Both ride things the row already had.
-  it('marks today’s block without adding a line to it', async () => {
-    // Only fake Date — testing-library's async queries poll via real timers.
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-07-16T12:00:00'))
-    try {
-      api.listDays.mockResolvedValue([
-        { id: 2, date: '2026-07-16', workouts: [{ id: 5, name: 'Push', sets: [] }] },
-        { id: 1, date: '2026-07-15', workouts: [{ id: 4, name: 'Legs', sets: [] }] },
-      ])
-      render(<Days onOpenWorkout={() => {}} />)
-
-      const todayHeading = await screen.findByText('JUE 16')
-      const pastHeading = screen.getByText('MIÉ 15')
-      expect(todayHeading.closest('.day-block')).toHaveClass('is-today')
-      expect(pastHeading.closest('.day-block')).not.toHaveClass('is-today')
     } finally {
       vi.useRealTimers()
     }

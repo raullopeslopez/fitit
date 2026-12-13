@@ -5,7 +5,7 @@ import { formatAmount, formatMacro, measureLabel, slotLabel } from './food.js'
 
 // Comida con el diseño nuevo (E4.2, #474; docs/rediseno.md §4). Las piezas que
 // se eligieron en el canvas «Sistema de diseño Fitit» el 2026-12-12 y que
-// DESIGN.md describe en «Diseño nuevo: Comida»: el número con la fase bajo el
+// DESIGN.md describe en «El sistema» → «Comida»: el número con la fase bajo el
 // título y una raya del día (C), la semana con cada día contra su objetivo
 // (C), la toma en dos líneas (A) y lo de siempre en una fila (B).
 

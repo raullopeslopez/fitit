@@ -155,14 +155,6 @@ export const MEAL_SLOTS = [
   { key: 'snack', label: 'Snack' },
 ]
 
-// Lo que pesa una comida del plan, sumando sus ingredientes: es lo que se
-// sirve, no un nutriente. `null` si el plan no trae cantidades.
-export function planEntryAmountGrams(entrada) {
-  const items = entrada?.items ?? []
-  if (!items.length || items.some((i) => i.grams == null)) return null
-  return items.reduce((total, i) => total + i.grams, 0)
-}
-
 // Una entrada puede no llevar comida asignada — registrar algo no puede
 // obligarte a decidir cuándo lo comiste. Tiene grupo propio, al final.
 export function slotLabel(key) {
@@ -210,31 +202,6 @@ export function inferMealSlot(moment = new Date()) {
   if (hour < 17) return 'comida'
   if (hour < 21) return 'snack'
   return 'cena'
-}
-
-// Cuánto de la barra de proteína pintar, en un [0, 100] que nunca se sale de
-// la barra ni cuando te pasas del objetivo. `null` cuando no hay objetivo:
-// una barra sin meta no mide nada, y dibujarla en 0 diría lo contrario.
-export function proteinProgress(eaten, target) {
-  if (target == null || target <= 0) return null
-  return Math.max(0, Math.min(100, Math.round(((eaten ?? 0) / target) * 100)))
-}
-
-// Cuánto de una barra de macro está cumplido, y si el objetivo ya se cerró.
-//
-// Es geometría, no aritmética nutricional: el reparto de un ancho en dos
-// tramos. Lo que se resta —cuánto falta— lo resta el servidor (`restante`, en
-// `nutrition.py`), que es donde vive la regla de los nulos.
-//
-// `null` sin objetivo, por lo mismo que `proteinProgress`: una barra sin meta
-// no mide nada, y pintarla al 0% diría que no has comido.
-export function macroBar(eaten, target) {
-  const done = proteinProgress(eaten, target)
-  if (done == null) return null
-  // `done` va recortado a [0, 100] porque es un ancho, y una barra no se sale de
-  // su caja. `percent` no se recorta porque es una **cifra**: pasarse del
-  // objetivo es un dato del día, y esconderlo tras un 100% sería contarlo mal.
-  return { done, closed: done >= 100, percent: Math.round(((eaten ?? 0) / target) * 100) }
 }
 
 export function unknownNote(unknown = {}) {
@@ -347,35 +314,4 @@ export function kcalFromMacros(macros = {}) {
 export function withoutEntry(total, value) {
   if (total == null || value == null) return null
   return round2(total - value)
-}
-
-// Las entradas de un mismo plato, juntas.
-//
-// Registrar unas lentejas escribe **una entrada por ingrediente** —es lo que
-// mantiene vivos repesar, corregir un ingrediente y el subtotal por comida—,
-// y sin agrupar eso se lee como cinco alimentos sueltos que no recuerdas haber
-// registrado. Agrupa sólo entradas **consecutivas**: el diario tiene un orden
-// y reordenarlo para juntar dos raciones de la misma comida movería filas bajo
-// el pulgar.
-//
-// Una entrada suelta sale en su propio grupo con `dish_id` a `null`, para que
-// quien lo pinte no tenga que distinguir dos formas.
-export function agruparPorPlato(entries, dishNames = {}) {
-  const grupos = []
-  for (const entry of entries) {
-    const id = entry.dish_id ?? null
-    const ultimo = grupos[grupos.length - 1]
-    if (id !== null && ultimo && ultimo.dish_id === id) {
-      ultimo.entries.push(entry)
-      continue
-    }
-    grupos.push({
-      dish_id: id,
-      // `null` cuando el plato todavía no ha cargado: sin nombre no se pinta
-      // cabecera, que es mejor que pintar una vacía.
-      name: id === null ? null : (dishNames[id] ?? null),
-      entries: [entry],
-    })
-  }
-  return grupos
 }

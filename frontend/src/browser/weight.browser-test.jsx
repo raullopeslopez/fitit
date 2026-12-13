@@ -11,23 +11,40 @@
 //      modo que medir la tinta de la clase mide la del guion.
 //   2. **Que quepa en un móvil de 430 px** y que el botón flotante llegue a los
 //      44 px de área táctil que DESIGN.md exige a todo control.
-//   3. **Que el botón flotante no tape `Salir`.** Flota sobre la lista, y lo
-//      último de la columna tiene que poder subir por encima de él.
+//   3. **Que la barra flotante no tape `Salir`.** Desde E4.6 el peso vive en
+//      Resumen → Cuerpo y `Salir` en Tú, sin botón flotante; lo que flota
+//      sobre Tú es la barra de pestañas, y lo último de la columna tiene que
+//      poder subir por encima de ella.
 import { expect, test } from 'vitest'
 
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+
 import { settle } from './geometry.js'
-import { mountPerfil } from './screen.jsx'
+import { mountApp } from './screen.jsx'
 
 const rgb = (el) => getComputedStyle(el).color
 
+// Resumen → Cuerpo, con el peso ya pintado.
+async function mountCuerpo() {
+  const view = await mountApp()
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: /^Resumen$/ }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: /Cuerpo/ }, { timeout: 5000 }))
+  await vi.waitFor(() => expect(document.querySelector('.weight-kg')?.textContent).toBe('78,9'), {
+    timeout: 5000,
+  })
+  await settle()
+  return view
+}
+
 test('la cifra del peso lleva la tinta de la pantalla, no la de una nota', async () => {
-  const { container, restore } = await mountPerfil()
+  const { container, restore } = await mountCuerpo()
   try {
-    await settle()
     const figura = container.querySelector('.weight-kg')
-    // El título de una sección es la tinta de la pantalla, resuelta por el
-    // navegador en el tema que esté puesto.
-    const titulo = container.querySelector('.perfil-seccion h2')
+    // El título de la pantalla es su tinta, resuelta por el navegador en el
+    // tema que esté puesto.
+    const titulo = container.querySelector('h1')
     const sello = container.querySelector('.weight-stamp')
 
     expect(figura).toBeTruthy()
@@ -39,9 +56,8 @@ test('la cifra del peso lleva la tinta de la pantalla, no la de una nota', async
 })
 
 test('la cabecera cabe en el móvil y el botón flotante se puede tocar', async () => {
-  const { container, restore } = await mountPerfil()
+  const { container, restore } = await mountCuerpo()
   try {
-    await settle()
     const card = container.querySelector('.weight-card')
     const fab = document.querySelector('.ui-fab')
 
@@ -57,17 +73,18 @@ test('la cabecera cabe en el móvil y el botón flotante se puede tocar', async 
   }
 })
 
-test('al final de la pantalla, Salir queda por encima del botón flotante', async () => {
-  const { container, restore } = await mountPerfil()
+test('al final de Tú, Salir queda por encima de la barra flotante', async () => {
+  const { container, restore } = await mountApp()
   try {
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /^Tú$/ }, { timeout: 5000 }))
+    const salir = await screen.findByRole('button', { name: 'Salir' }, { timeout: 5000 })
     await settle()
     window.scrollTo(0, document.documentElement.scrollHeight)
     await settle()
-    const salir = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Salir')
-    const fab = document.querySelector('.ui-fab').getBoundingClientRect()
-    const rect = salir.getBoundingClientRect()
-
-    expect(rect.bottom).toBeLessThanOrEqual(fab.top)
+    const barra = document.querySelector('.bottom-nav').getBoundingClientRect()
+    expect(container.contains(salir)).toBe(true)
+    expect(salir.getBoundingClientRect().bottom).toBeLessThanOrEqual(barra.top)
   } finally {
     restore()
   }

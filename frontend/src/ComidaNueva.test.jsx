@@ -108,7 +108,7 @@ beforeEach(() => {
 
 describe('Comida con el diseño nuevo: arriba, la fase y un número', () => {
   it('«Comida», la fase debajo y lo que queda, sin las faltas de cada macro', async () => {
-    render(<Comida nuevo />)
+    render(<Comida />)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
     expect(screen.getByText('Bajar')).toHaveClass('comida-fase')
@@ -123,14 +123,14 @@ describe('Comida con el diseño nuevo: arriba, la fase y un número', () => {
   })
 
   it('tocar el número abre el desglose', async () => {
-    render(<Comida nuevo />)
+    render(<Comida />)
     await userEvent.click(await screen.findByRole('button', { name: 'Ver las cifras del día' }))
     expect(await screen.findByText('Tu día en cifras')).toBeInTheDocument()
   })
 
   it('pasado del objetivo, «kcal por encima», sin rojo', async () => {
     api.getFoodDay.mockResolvedValue(dia({ totals: { ...VACIO, kcal: 2608 }, remaining_kcal: -39 }))
-    render(<Comida nuevo />)
+    render(<Comida />)
     const numero = await screen.findByRole('button', {
       name: 'Ver las cifras del día',
     })
@@ -139,7 +139,7 @@ describe('Comida con el diseño nuevo: arriba, la fase y un número', () => {
 
   it('sin objetivo, lo comido y nada más', async () => {
     api.getFoodDay.mockResolvedValue(dia({ target_kcal: null, remaining_kcal: null, goal: null }))
-    render(<Comida nuevo />)
+    render(<Comida />)
     const numero = await screen.findByRole('button', {
       name: 'Ver las cifras del día',
     })
@@ -150,7 +150,7 @@ describe('Comida con el diseño nuevo: arriba, la fase y un número', () => {
 
   it('NULL no es 0: unas kcal que no se saben se escriben «—»', async () => {
     api.getFoodDay.mockResolvedValue(dia({ totals: VACIO, remaining_kcal: null }))
-    render(<Comida nuevo />)
+    render(<Comida />)
     const numero = await screen.findByRole('button', {
       name: 'Ver las cifras del día',
     })
@@ -160,7 +160,7 @@ describe('Comida con el diseño nuevo: arriba, la fase y un número', () => {
 
 describe('la semana: cada día contra su objetivo', () => {
   it('siete días, hoy marcado; tocar uno lleva a él', async () => {
-    render(<Comida nuevo />)
+    render(<Comida />)
     const semana = await screen.findByRole('group', { name: 'Esta semana' })
     const dias = await within(semana).findAllByRole('button')
     expect(dias).toHaveLength(7)
@@ -173,7 +173,7 @@ describe('la semana: cada día contra su objetivo', () => {
 
   it('un día sin nada apuntado no es un día de cero', async () => {
     api.getFoodWeek.mockResolvedValue([{ ...SEMANA[0], kcal: null }, ...SEMANA.slice(1)])
-    render(<Comida nuevo />)
+    render(<Comida />)
     const semana = await screen.findByRole('group', { name: 'Esta semana' })
     const [primero] = await within(semana).findAllByRole('button')
     expect(primero.getAttribute('aria-label')).toMatch(/sin datos/)
@@ -183,7 +183,7 @@ describe('la semana: cada día contra su objetivo', () => {
 describe('las tomas: icono de su familia, nombre corto y sólo la medida', () => {
   it('cabecera sin kcal, y en la fila el nombre corto y los gramos', async () => {
     api.getFoodDay.mockResolvedValue(dia({ entries: [entrada()] }))
-    render(<Comida nuevo />)
+    render(<Comida />)
 
     const fila = await screen.findByRole('button', {
       name: /Contramuslo de pollo/,
@@ -221,7 +221,7 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
         ],
       }),
     )
-    render(<Comida nuevo />)
+    render(<Comida />)
     expect(await screen.findByRole('button', { name: /Aceite de oliva/ })).toHaveTextContent('Aceite de oliva2 cdas')
     expect(screen.getByRole('button', { name: /Patata nueva/ })).toHaveTextContent('Patata nueva≈ 340 g')
   })
@@ -238,13 +238,13 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
         ],
       }),
     )
-    render(<Comida nuevo />)
+    render(<Comida />)
     const fila = await screen.findByRole('button', { name: /Evocasein 2.0/ })
     expect(fila.querySelector('.toma-icono')).toHaveClass('familia-sin')
   })
 
   it('«Entrenar» ya no está en Comida: su sitio es la pestaña Entreno', async () => {
-    render(<Comida nuevo onTrain={() => {}} />)
+    render(<Comida />)
     await screen.findByRole('heading', { level: 1, name: 'Comida' })
     expect(screen.queryByRole('button', { name: /Entrenar/ })).not.toBeInTheDocument()
   })
@@ -254,7 +254,7 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
   beforeEach(() => api.habitualFoods.mockResolvedValue([EVOCASEIN, LECHE]))
 
   it('en el desayuno vacío, una fila con lo de siempre y «Apuntar»: un toque', async () => {
-    render(<Comida nuevo />)
+    render(<Comida />)
     const fila = await screen.findByRole('group', {
       name: 'Lo de siempre en desayuno',
     })
@@ -281,7 +281,7 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
   })
 
   it('tocar la fila despliega cada alimento, apuntable por separado', async () => {
-    render(<Comida nuevo />)
+    render(<Comida />)
     const fila = await screen.findByRole('group', {
       name: 'Lo de siempre en desayuno',
     })
@@ -298,14 +298,14 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
 
   it('no sale si la comida ya tiene algo', async () => {
     api.getFoodDay.mockResolvedValue(dia({ entries: [entrada({ meal_slot: 'desayuno' })] }))
-    render(<Comida nuevo />)
+    render(<Comida />)
     await screen.findByRole('button', { name: /Contramuslo de pollo/ })
     expect(screen.queryByRole('group', { name: 'Lo de siempre en desayuno' })).not.toBeInTheDocument()
   })
 
   it('ni lo que ya está apuntado hoy, aunque fuera en otra comida (desde el chat)', async () => {
     api.getFoodDay.mockResolvedValue(dia({ entries: [entrada({ food_id: 13639, meal_slot: 'snack' })] }))
-    render(<Comida nuevo />)
+    render(<Comida />)
     const fila = await screen.findByRole('group', {
       name: 'Lo de siempre en desayuno',
     })
@@ -315,7 +315,7 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
 
   it('en un día pasado no hay previsto', async () => {
     api.getFoodDay.mockImplementation(async (iso) => dia({ date: iso }))
-    render(<Comida nuevo />)
+    render(<Comida />)
     await screen.findByRole('group', { name: 'Lo de siempre en desayuno' })
     const semana = screen.getByRole('group', { name: 'Esta semana' })
     await userEvent.click(within(semana).getAllByRole('button')[2])

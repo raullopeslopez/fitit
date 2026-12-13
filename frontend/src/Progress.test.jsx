@@ -40,6 +40,10 @@ const retagDialog = () =>
 const findRetagDialog = () =>
   screen.findByRole('dialog', { name: /^(Mover|Quitar el grupo de) / })
 
+// Las tres secciones a la vez: cada detalle del diseño nuevo monta una, y
+// aquí se prueban juntas.
+const TODAS = ['ejercicio', 'musculos', 'cuerpo']
+
 describe('Progress', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -56,27 +60,17 @@ describe('Progress', () => {
   // going — stacked in one scroll. Now one at a time, behind a tab each, so the
   // one you came for fills the screen instead of sharing it.
   describe('las secciones', () => {
-    // Marcador: Ejercicio · Músculos · Cuerpo, ahora seguidas en un scroll. Las
-    // píldoras son el índice: marcan dónde estás y saltan a cada una.
-    it('reparte Progreso en Ejercicio, Músculos y Cuerpo, con Ejercicio arriba', async () => {
-      render(<Progress />)
-      const nav = screen.getByRole('navigation', { name: 'Progreso' })
-      const pildoras = within(nav).getAllByRole('button')
-      expect(pildoras.map((t) => t.textContent)).toEqual(['Ejercicio', 'Músculos', 'Cuerpo'])
-      expect(within(nav).getByRole('button', { name: 'Ejercicio' })).toHaveAttribute('aria-current', 'true')
-    })
-
     // El titular de la sección ya dice «Ejercicio»: la etiqueta del buscador
     // queda para el lector de pantalla, no se pinta otra vez debajo.
     it('no repite «Ejercicio» bajo su titular', async () => {
-      render(<Progress />)
+      render(<Progress partes={TODAS} />)
       expect(screen.getByLabelText('Ejercicio')).toBeInTheDocument()
       expect(screen.getByText('Ejercicio', { selector: 'label' })).toHaveClass('visually-hidden')
     })
 
     it('enseña las tres a la vez, en ese orden', async () => {
       api.listDays.mockResolvedValue(BENCH_DAYS)
-      const { container } = render(<Progress />)
+      const { container } = render(<Progress partes={TODAS} />)
       await waitFor(() => expect(container.querySelector('.sum-card')).not.toBeNull())
       const ejercicio = screen.getByLabelText('Ejercicio')
       const series = container.querySelector('.sum-card')
@@ -86,17 +80,17 @@ describe('Progress', () => {
       expect(series.compareDocumentPosition(peso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
 
-    // La cifra norte, bajo el titular y antes del índice: se ve al abrir, sin
-    // bajar hasta Cuerpo. Un solo pedido sirve a la línea y a la tarjeta.
-    it('dice los días cuidados de este mes bajo el titular, antes del índice', async () => {
+    // La cifra norte, arriba: se ve al abrir Cuerpo. Un solo pedido sirve a la
+    // línea y a la tarjeta.
+    it('dice los días cuidados de este mes arriba, antes que el peso', async () => {
       const hoy = new Date()
       const mes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`
       api.getCaredDays.mockResolvedValue({ days: [`${mes}-01`, `${mes}-02`] })
-      render(<Progress />)
+      render(<Progress partes={TODAS} />)
       const linea = await screen.findByText('días cuidados este mes')
       await waitFor(() => expect(linea.closest('p')).toHaveTextContent(/^\s*\d+\s*días cuidados este mes$/))
-      const nav = screen.getByRole('navigation', { name: 'Progreso' })
-      expect(linea.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const peso = document.querySelector('.weight-card')
+      expect(linea.compareDocumentPosition(peso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(api.getCaredDays).toHaveBeenCalledTimes(1)
     })
   })
@@ -104,7 +98,7 @@ describe('Progress', () => {
   // "Mejores marcas" was a leaderboard of your own lifts, and it answered a
   // question nobody was asking twice. Evolución shows the climb instead.
   it('has no best-marks leaderboard', async () => {
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     await waitFor(() => expect(api.listDays).toHaveBeenCalled())
     expect(screen.queryByText(/mejores marcas/i)).not.toBeInTheDocument()
@@ -113,7 +107,7 @@ describe('Progress', () => {
   it('draws the climb of a lift from its real records', async () => {
     api.listExercises.mockResolvedValue([{ id: 1, name: 'Press banca', muscle_group: 'Pecho' }])
     api.listDays.mockResolvedValue(BENCH_DAYS)
-    const { container } = render(<Progress initialTab="evolucion" />)
+    const { container } = render(<Progress partes={TODAS} />)
 
     expect(await screen.findByRole('heading', { name: 'Evolución' })).toBeInTheDocument()
     // Three sessions, three records — the 80 × 6 back-off is not one of them.
@@ -159,7 +153,7 @@ describe('Progress', () => {
         ],
       },
     ])
-    const { container } = render(<Progress initialTab="evolucion" />)
+    const { container } = render(<Progress partes={TODAS} />)
 
     // Opens on Curl Predicador (only lift with more than one set).
     await charted('Curl Predicador Máq.')
@@ -189,7 +183,7 @@ describe('Progress', () => {
       { id: 2, name: 'Sentadilla', muscle_group: 'Cuádriceps' },
     ])
     api.listDays.mockResolvedValue(BENCH_DAYS)
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     const card = (await screen.findByRole('heading', { name: 'Evolución' })).closest('.card')
     expect(card.querySelector('.muscle-chips')).not.toBeNull()
@@ -208,7 +202,7 @@ describe('Progress', () => {
       { id: 4, date: '2026-07-25', workouts: [{ id: 4, sets: [bench(7, 82.5, 6)] }] },
       ...BENCH_DAYS,
     ])
-    const { container } = render(<Progress initialTab="evolucion" />)
+    const { container } = render(<Progress partes={TODAS} />)
 
     await charted('Press banca')
     const line = container.querySelector('svg.chart polyline')
@@ -219,7 +213,7 @@ describe('Progress', () => {
   it('leads with the heaviest set, not an estimated 1RM', async () => {
     api.listExercises.mockResolvedValue([{ id: 1, name: 'Press banca', muscle_group: 'Pecho' }])
     api.listDays.mockResolvedValue(BENCH_DAYS)
-    const { container } = render(<Progress initialTab="evolucion" />)
+    const { container } = render(<Progress partes={TODAS} />)
 
     await charted('Press banca')
     expect(screen.getByText('Serie más pesada')).toBeInTheDocument()
@@ -234,7 +228,7 @@ describe('Progress', () => {
       { id: 4, date: '2026-07-25', workouts: [{ id: 4, sets: [bench(7, 82.5, 6)] }] },
       ...BENCH_DAYS,
     ])
-    const { container } = render(<Progress initialTab="evolucion" />)
+    const { container } = render(<Progress partes={TODAS} />)
 
     await charted('Press banca')
     const stats = [...container.querySelectorAll('.evo-stat')].map((s) => s.textContent)
@@ -246,7 +240,7 @@ describe('Progress', () => {
   it('lists the records newest first, each with what it added', async () => {
     api.listExercises.mockResolvedValue([{ id: 1, name: 'Press banca', muscle_group: 'Pecho' }])
     api.listDays.mockResolvedValue(BENCH_DAYS)
-    const { container } = render(<Progress initialTab="evolucion" />)
+    const { container } = render(<Progress partes={TODAS} />)
 
     await charted('Press banca')
     expect(screen.getByRole('heading', { name: 'Marcas' })).toBeInTheDocument()
@@ -260,7 +254,7 @@ describe('Progress', () => {
   it('draws the line with no grid behind it', async () => {
     api.listExercises.mockResolvedValue([{ id: 1, name: 'Press banca', muscle_group: 'Pecho' }])
     api.listDays.mockResolvedValue(BENCH_DAYS)
-    const { container } = render(<Progress initialTab="evolucion" />)
+    const { container } = render(<Progress partes={TODAS} />)
 
     await charted('Press banca')
     expect(container.querySelectorAll('svg.chart line')).toHaveLength(0)
@@ -289,7 +283,7 @@ describe('Progress', () => {
     })
 
     it('leads with the most reps, not 0 kg', async () => {
-      const { container } = render(<Progress initialTab="evolucion" />)
+      const { container } = render(<Progress partes={TODAS} />)
 
       await charted('Fondos')
       expect(screen.getByText('Más repeticiones')).toBeInTheDocument()
@@ -300,7 +294,7 @@ describe('Progress', () => {
     })
 
     it('draws the reps, so the line moves', async () => {
-      const { container } = render(<Progress initialTab="evolucion" />)
+      const { container } = render(<Progress partes={TODAS} />)
 
       await charted('Fondos')
       const ys = container
@@ -313,7 +307,7 @@ describe('Progress', () => {
     })
 
     it('writes the marks in reps', async () => {
-      const { container } = render(<Progress initialTab="evolucion" />)
+      const { container } = render(<Progress partes={TODAS} />)
 
       await charted('Fondos')
       const rows = [...container.querySelectorAll('.evo-mark')].map((r) => r.textContent)
@@ -324,7 +318,7 @@ describe('Progress', () => {
   it('says how much the climb was worth, and since when', async () => {
     api.listExercises.mockResolvedValue([{ id: 1, name: 'Press banca', muscle_group: 'Pecho' }])
     api.listDays.mockResolvedValue(BENCH_DAYS)
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     expect(await screen.findByText('+5 kg')).toBeInTheDocument()
     expect(screen.getByText(/desde julio/i)).toBeInTheDocument()
@@ -353,7 +347,7 @@ describe('Progress', () => {
         ],
       },
     ])
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     // Bench Press is logged more often, so it charts without any typing, and
     // the charted lift is named once — by the card it titles.
@@ -378,7 +372,7 @@ describe('Progress', () => {
         ],
       },
     ])
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     // A chip per muscle that has exercises — the picker's, inside the form.
     const chips = await screen.findAllByRole('button', { name: /pecho/i })
@@ -408,7 +402,7 @@ describe('Progress', () => {
       },
     ])
     api.getExerciseHistory.mockResolvedValue([{ date: '2026-07-16', one_rm: 93.3 }])
-    const { container } = render(<Progress initialTab="evolucion" />)
+    const { container } = render(<Progress partes={TODAS} />)
 
     const chart = await waitFor(() => {
       const svg = container.querySelector('svg.chart')
@@ -428,7 +422,7 @@ describe('Progress', () => {
       { id: 1, name: 'Press banca', muscle_group: 'Pecho' },
       { id: 2, name: 'Sentadilla', muscle_group: 'Cuádriceps' },
     ])
-    const { container } = render(<Progress initialTab="evolucion" />)
+    const { container } = render(<Progress partes={TODAS} />)
 
     await screen.findByRole('button', { name: /pecho/i })
     expect(container.querySelector('.lift-chips')).toBeNull()
@@ -450,7 +444,7 @@ describe('Progress', () => {
 
     it('finds an exercise from part of its name', async () => {
       api.listExercises.mockResolvedValue(exercises)
-      render(<Progress initialTab="evolucion" />)
+      render(<Progress partes={TODAS} />)
 
       await userEvent.type(await screen.findByLabelText('Ejercicio'), 'gemelo')
 
@@ -464,7 +458,7 @@ describe('Progress', () => {
     // "Máq." is not something anyone types with the accent on a phone keyboard.
     it('ignores accents and case', async () => {
       api.listExercises.mockResolvedValue(exercises)
-      render(<Progress initialTab="evolucion" />)
+      render(<Progress partes={TODAS} />)
 
       await userEvent.type(await screen.findByLabelText('Ejercicio'), 'MAQ')
       expect(await screen.findByRole('button', { name: /Gemelo Máq\./i })).toBeInTheDocument()
@@ -474,7 +468,7 @@ describe('Progress', () => {
     // has none", when the truth is there is no such exercise.
     it('says a name matches nothing, rather than blaming the data', async () => {
       api.listExercises.mockResolvedValue(exercises)
-      render(<Progress initialTab="evolucion" />)
+      render(<Progress partes={TODAS} />)
 
       await userEvent.type(await screen.findByLabelText('Ejercicio'), 'Sentadilla{enter}')
 
@@ -488,7 +482,7 @@ describe('Progress', () => {
   // active chip. The box searches; the title and the chip say where you are.
   it('empties the search box once it has charted what you picked', async () => {
     api.listExercises.mockResolvedValue([{ id: 7, name: 'Press banca', muscle_group: 'Pecho' }])
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     const box = await screen.findByLabelText('Ejercicio')
     await userEvent.type(box, 'Press banca')
@@ -502,7 +496,7 @@ describe('Progress', () => {
   // alone demand a second tap on a button was two paths for one job.
   it('charts a known lift the moment you pick it, with no second tap', async () => {
     api.listExercises.mockResolvedValue([{ id: 7, name: 'Press banca', muscle_group: 'Pecho' }])
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     await userEvent.type(await screen.findByLabelText('Ejercicio'), 'Press banca')
 
@@ -514,7 +508,7 @@ describe('Progress', () => {
   it('el periodo recorta la gráfica, y sin sesiones en él lo dice', async () => {
     api.listExercises.mockResolvedValue([{ id: 7, name: 'Press banca', muscle_group: 'Pecho' }])
     api.listDays.mockResolvedValue(BENCH_DAYS)
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
     await userEvent.type(await screen.findByLabelText('Ejercicio'), 'Press banca')
     await charted('Press banca')
 
@@ -540,7 +534,7 @@ describe('Progress', () => {
     ])
     api.listDays.mockResolvedValue(BENCH_DAYS)
     api.mergeExercise.mockResolvedValue({ id: 8, name: 'Press de banca' })
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
     await userEvent.type(await screen.findByLabelText('Ejercicio'), 'Press banca')
     await charted('Press banca')
 
@@ -554,7 +548,7 @@ describe('Progress', () => {
   // the ones on the exercise card: rare, and they were sitting in the content.
   it('folds the corrections away until you reach for them', async () => {
     api.listExercises.mockResolvedValue([{ id: 7, name: 'Press banca', muscle_group: 'Pecho' }])
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     await userEvent.type(await screen.findByLabelText('Ejercicio'), 'Press banca')
     await charted('Press banca')
@@ -577,7 +571,7 @@ describe('Progress', () => {
   // en la hoja —quien navega con teclado o lector está dentro—, no en el campo.
   it('abrir la hoja no levanta el teclado', async () => {
     api.listExercises.mockResolvedValue([{ id: 7, name: 'Press banca', muscle_group: 'Pecho' }])
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     await userEvent.type(await screen.findByLabelText('Ejercicio'), 'Press banca')
     await charted('Press banca')
@@ -605,7 +599,7 @@ describe('Progress', () => {
         ],
       },
     ])
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     const csv = await screen.findByRole('button', { name: /exportar csv/i })
     expect(csv).not.toHaveClass('secondary')
@@ -631,7 +625,7 @@ describe('Progress', () => {
     ])
     api.getExerciseHistory.mockResolvedValue([{ date: '2026-07-16', one_rm: 93.3 }])
     api.setExerciseMuscle.mockResolvedValue({ id: 7, name: 'Press banca', muscle_group: 'Hombro' })
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     await userEvent.click(await screen.findByRole('button', { name: /editar ejercicio/i }))
     const select = screen.getByLabelText(/grupo muscular/i)
@@ -671,7 +665,7 @@ describe('Progress', () => {
       ])
       api.listDays.mockResolvedValue(PRESS_DAYS)
       api.getExerciseHistory.mockResolvedValue([{ date: '2026-07-16', one_rm: 93.3 }])
-      render(<Progress initialTab="evolucion" />)
+      render(<Progress partes={TODAS} />)
       await userEvent.click(await screen.findByRole('button', { name: /editar ejercicio/i }))
       return screen.getByLabelText(/grupo muscular/i)
     }
@@ -743,7 +737,7 @@ describe('Progress', () => {
           ],
         },
       ])
-      render(<Progress initialTab="evolucion" />)
+      render(<Progress partes={TODAS} />)
 
       await charted('Press banca')
       const chip = screen.getByRole('button', { name: /sin grupo/i })
@@ -758,7 +752,7 @@ describe('Progress', () => {
       api.listExercises.mockResolvedValue([
         { id: 7, name: 'Press banca', muscle_group: 'Pecho', set_count: 2 },
       ])
-      render(<Progress initialTab="evolucion" />)
+      render(<Progress partes={TODAS} />)
 
       await waitFor(() => expect(api.listExercises).toHaveBeenCalled())
       expect(screen.queryByRole('button', { name: /sin grupo/i })).not.toBeInTheDocument()
@@ -784,7 +778,7 @@ describe('Progress', () => {
     ])
     api.getExerciseHistory.mockResolvedValue([{ date: '2026-07-16', one_rm: 93.3 }])
     api.renameExercise.mockResolvedValue({ id: 7, name: 'Press de banca', muscle_group: 'Pecho' })
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     await charted('Press banca')
     await userEvent.click(screen.getByRole('button', { name: /editar ejercicio/i }))
@@ -822,7 +816,7 @@ describe('Progress', () => {
         ],
       },
     ])
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     expect(await screen.findByText(/no hay datos para graficar/i)).toBeInTheDocument()
     // The card is titled and renameable even with nothing to chart.
@@ -853,7 +847,7 @@ describe('Progress', () => {
         ],
       },
     ])
-    render(<Progress initialTab="series" />)
+    render(<Progress partes={TODAS} />)
 
     expect(await screen.findByText(/ritmo por músculo/i)).toBeInTheDocument()
     // Consistency scoring is gone: it never said anything about training.
@@ -889,7 +883,7 @@ describe('Progress', () => {
     // thing on it — under the calendar, the chart and the picker.
     it('vive en Músculos', async () => {
       api.listDays.mockResolvedValue(SUMMER)
-      const { container } = render(<Progress />)
+      const { container } = render(<Progress partes={TODAS} />)
 
       await screen.findByText('Esta semana')
       expect(container.querySelector('#prog-musculos .sum-head')).not.toBeNull()
@@ -966,7 +960,7 @@ describe('Progress', () => {
         // Sunday: 20–26 jul is closed. Core 22 and Pecho 12 are in; Espalda 6
         // and Hombro 2 are under.
         api.listDays.mockResolvedValue(bands({ Core: 22, Pecho: 12, Espalda: 6, Hombro: 2 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-tally-n').textContent).toBe('2')
@@ -982,7 +976,7 @@ describe('Progress', () => {
 
       it('lists what a closed week left short, biggest gap first, and nothing that was in', async () => {
         api.listDays.mockResolvedValue(bands({ Core: 22, Pecho: 12, Espalda: 6, Hombro: 2 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(itemsOf(container, 'Cerró bajo zona')).toEqual([
@@ -1003,7 +997,7 @@ describe('Progress', () => {
       it('calls a running week pending, and does not judge it', async () => {
         vi.setSystemTime(new Date(2026, 6, 22, 12)) // Wednesday
         api.listDays.mockResolvedValue(bands({ Pecho: 2 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(itemsOf(container, 'Pendiente')).toEqual([['Pecho', '4']])
@@ -1021,7 +1015,7 @@ describe('Progress', () => {
         api.listDays.mockResolvedValue(
           bands({ Espalda: 1, Hombro: 2, Bíceps: 3, Gemelo: 4, Cuádriceps: 5 }),
         )
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(itemsOf(container, 'Pendiente')).toEqual([
@@ -1035,7 +1029,7 @@ describe('Progress', () => {
 
       it('names the muscles past their ceiling apart, by how far past', async () => {
         api.listDays.mockResolvedValue(bands({ Hombro: 30, Pecho: 12 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(itemsOf(container, 'Por encima del máximo')).toEqual([['Hombro', '+5']])
@@ -1052,7 +1046,7 @@ describe('Progress', () => {
           { id: 1, date: '2026-07-22', workouts: [{ id: 1, sets: many(3, 'Pecho', 1) }] },
           { id: 2, date: '2026-07-15', workouts: [{ id: 2, sets: many(4, 'Core', 40) }] },
         ])
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(itemsOf(container, 'Cerró bajo zona')).toEqual([['Pecho', '3']])
@@ -1062,7 +1056,7 @@ describe('Progress', () => {
 
       it('says so when nothing is owed', async () => {
         api.listDays.mockResolvedValue(bands({ Pecho: 12 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-allgood').textContent).toBe('Todo cerró en zona.')
@@ -1075,7 +1069,7 @@ describe('Progress', () => {
       // and all ten it is over by came from the chest.
       it('does not call a muscle over its ceiling on volume the chest did', async () => {
         api.listDays.mockResolvedValue(pressWeek(20, 10))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(itemsOf(container, 'Por encima del máximo')).toBeNull()
@@ -1089,7 +1083,7 @@ describe('Progress', () => {
       // presses print 10 against a floor of 8 — without one direct set.
       it('still asks for a muscle that only ever appeared as somebody else', async () => {
         api.listDays.mockResolvedValue(pressWeek(20, 10))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(itemsOf(container, 'Cerró bajo zona')).toContainEqual(['Hombro', '8'])
@@ -1107,7 +1101,7 @@ describe('Progress', () => {
     describe('the ten rows', () => {
       it('stay folded until asked for', async () => {
         api.listDays.mockResolvedValue(SUMMER)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-detail').hidden).toBe(true)
@@ -1121,7 +1115,7 @@ describe('Progress', () => {
 
       it('draw every band where its sets are, on one shared axis', async () => {
         api.listDays.mockResolvedValue(bands({ Femoral: 5, Hombro: 5 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         // Femoral 4–12 and Hombro 8–25 on a 25-set axis.
@@ -1139,7 +1133,7 @@ describe('Progress', () => {
       // enough for the second. A floor of zero gets no rule at all.
       it('mark the minimum, and only where there is one', async () => {
         api.listDays.mockResolvedValue(bands({ Femoral: 5, Core: 3 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(pctOf(rowOf(container, 'Femoral').querySelector('.sum-min'), 'left')).toBe(16)
@@ -1151,7 +1145,7 @@ describe('Progress', () => {
       // draw a bar past its own band.
       it('shift the band by the share other lifts put on the row', async () => {
         api.listDays.mockResolvedValue(pressWeek(20, 10))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         const row = rowOf(container, 'Tríceps')
@@ -1163,7 +1157,7 @@ describe('Progress', () => {
 
       it('widen the axis when a count runs past it', async () => {
         api.listDays.mockResolvedValue(bands({ Cuádriceps: 32 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(pctOf(rowOf(container, 'Cuádriceps').querySelector('.sum-bar'), 'width')).toBeCloseTo(
@@ -1181,7 +1175,7 @@ describe('Progress', () => {
       // something are the ones the eye should land on.
       it('ink only the bars outside their band, once the week can be judged', async () => {
         api.listDays.mockResolvedValue(bands({ Pecho: 12, Espalda: 6, Hombro: 30 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         const cls = (g) => rowOf(container, g).querySelector('.sum-bar').className
@@ -1195,7 +1189,7 @@ describe('Progress', () => {
       it('hold a running shortfall back, never an excess', async () => {
         vi.setSystemTime(new Date(2026, 6, 22, 12)) // Wednesday
         api.listDays.mockResolvedValue(bands({ Espalda: 6, Hombro: 30 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         const cls = (g) => rowOf(container, g).querySelector('.sum-bar').className
@@ -1206,7 +1200,7 @@ describe('Progress', () => {
 
       it('label each row with what it owes or what it is over by', async () => {
         api.listDays.mockResolvedValue(bands({ Core: 22, Pecho: 12, Espalda: 6, Hombro: 30 }))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(statesByName(container)).toEqual({
@@ -1225,7 +1219,7 @@ describe('Progress', () => {
           { id: 1, date: '2026-07-22', workouts: [{ id: 1, sets: many(3, 'Pecho', 1) }] },
           { id: 2, date: '2026-07-15', workouts: [{ id: 2, sets: many(4, 'Core', 40) }] },
         ])
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(rowOf(container, 'Core').querySelector('.sum-bar')).toBeNull()
@@ -1238,7 +1232,7 @@ describe('Progress', () => {
         api.listDays.mockResolvedValue([
           { id: 1, date: '2026-07-22', workouts: [{ id: 1, sets: many(1, 'Core', 1) }] },
         ])
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(rowOf(container, 'Core').querySelector('.sum-bar')).not.toBeNull()
@@ -1247,7 +1241,7 @@ describe('Progress', () => {
 
       it('spell out what the band and the rule are', async () => {
         api.listDays.mockResolvedValue(SUMMER)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-ref').textContent).toBe(
@@ -1262,7 +1256,7 @@ describe('Progress', () => {
     // too — the reference is per week and always was.
     it('states the gap in the same unit the row prints', async () => {
       api.listDays.mockResolvedValue(SUMMER)
-      const { container } = render(<Progress />)
+      const { container } = render(<Progress partes={TODAS} />)
 
       await openMonth()
       await screen.findByText('Julio')
@@ -1274,7 +1268,7 @@ describe('Progress', () => {
 
     it('breaks a month down into sets per muscle', async () => {
       api.listDays.mockResolvedValue(SUMMER)
-      const { container } = render(<Progress />)
+      const { container } = render(<Progress partes={TODAS} />)
 
       await openMonth()
       expect(await screen.findByText('Julio')).toBeInTheDocument()
@@ -1284,7 +1278,7 @@ describe('Progress', () => {
 
     it('switches to the week, which counts sets rather than averaging them', async () => {
       api.listDays.mockResolvedValue(SUMMER)
-      const { container } = render(<Progress />)
+      const { container } = render(<Progress partes={TODAS} />)
 
       expect(await screen.findByText('Esta semana')).toBeInTheDocument()
       expect(screen.getByText(/2 entrenos · 5 series/)).toBeInTheDocument()
@@ -1293,7 +1287,7 @@ describe('Progress', () => {
 
     it('walks back through the periods, and stops at both ends', async () => {
       api.listDays.mockResolvedValue(SUMMER)
-      render(<Progress />)
+      render(<Progress partes={TODAS} />)
 
       await screen.findByText('Esta semana')
       expect(screen.getByRole('button', { name: /periodo siguiente/i })).toBeDisabled()
@@ -1305,7 +1299,7 @@ describe('Progress', () => {
 
     it('names the column its figures are in, in the unit they are in', async () => {
       api.listDays.mockResolvedValue(SUMMER)
-      const { container } = render(<Progress />)
+      const { container } = render(<Progress partes={TODAS} />)
 
       await screen.findByText('Esta semana')
       expect([...container.querySelectorAll('.sum-collab')].map((c) => c.textContent)).toEqual([
@@ -1317,7 +1311,7 @@ describe('Progress', () => {
     })
 
     it('says nothing at all when there is nothing logged', async () => {
-      render(<Progress />)
+      render(<Progress partes={TODAS} />)
 
       await waitFor(() => expect(api.listDays).toHaveBeenCalled())
       expect(screen.queryByRole('button', { name: /^mes$/i })).not.toBeInTheDocument()
@@ -1337,7 +1331,7 @@ describe('Progress', () => {
 
       it('has no switch on the card any more', async () => {
         api.listDays.mockResolvedValue(SUMMER)
-        render(<Progress />)
+        render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(screen.queryByRole('button', { name: /descarga/i })).toBeNull()
@@ -1347,7 +1341,7 @@ describe('Progress', () => {
         // One trained week of 3 quad sets behind it, so the deload asks for 1.
         api.listDays.mockResolvedValue([quads(3, '2026-06-10', 1), quads(3, '2026-07-22', 40)])
         markDeload()
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         const row = rowOf(container, 'Cuádriceps')
@@ -1363,7 +1357,7 @@ describe('Progress', () => {
       it('calls nothing short', async () => {
         api.listDays.mockResolvedValue([quads(3, '2026-06-10', 1), quads(1, '2026-07-22', 40)])
         markDeload()
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-state.is-short')).toBeNull()
@@ -1374,7 +1368,7 @@ describe('Progress', () => {
       it('says what the week is for, and where it is switched', async () => {
         api.listDays.mockResolvedValue(SUMMER)
         markDeload()
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-ref').textContent).toBe(
@@ -1386,7 +1380,7 @@ describe('Progress', () => {
       it('only applies to the week it was put on', async () => {
         api.listDays.mockResolvedValue(SUMMER)
         markDeload()
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         await userEvent.click(screen.getByRole('button', { name: 'Periodo anterior' }))
@@ -1397,7 +1391,7 @@ describe('Progress', () => {
       it('does not reach the month', async () => {
         api.listDays.mockResolvedValue(SUMMER)
         markDeload()
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await openMonth()
         await screen.findByText('Julio')
@@ -1421,7 +1415,7 @@ describe('Progress', () => {
 
       it('says it once, with the volume and what it is short of', async () => {
         api.listDays.mockResolvedValue(SHORT)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
         await screen.findByText('Esta semana')
 
         await back()
@@ -1434,7 +1428,7 @@ describe('Progress', () => {
 
       it('lists nothing as owed', async () => {
         api.listDays.mockResolvedValue(SHORT)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
         await screen.findByText('Esta semana')
 
         await back()
@@ -1448,7 +1442,7 @@ describe('Progress', () => {
           week(2, '2026-07-08', 20),
           week(1, '2026-07-01', 20),
         ])
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
         await screen.findByText('Esta semana')
 
         await back()
@@ -1463,7 +1457,7 @@ describe('Progress', () => {
           week(2, '2026-07-08', 20),
           week(1, '2026-07-01', 20),
         ])
-        render(<Progress />)
+        render(<Progress partes={TODAS} />)
         await screen.findByText('Esta semana')
 
         await back()
@@ -1473,7 +1467,7 @@ describe('Progress', () => {
       it('stays out of the way of a deload', async () => {
         localStorage.setItem('fitit_deload_weeks', JSON.stringify(['2026-07-13']))
         api.listDays.mockResolvedValue(SHORT)
-        render(<Progress />)
+        render(<Progress partes={TODAS} />)
         await screen.findByText('Esta semana')
 
         await back()
@@ -1485,7 +1479,7 @@ describe('Progress', () => {
     it('needs no caveat about the week being unfinished', async () => {
       vi.setSystemTime(new Date(2026, 6, 22, 12)) // Wednesday
       api.listDays.mockResolvedValue(SUMMER)
-      render(<Progress />)
+      render(<Progress partes={TODAS} />)
 
       await screen.findByText('Esta semana')
       expect(screen.queryByText(/en curso — la referencia/)).not.toBeInTheDocument()
@@ -1502,7 +1496,7 @@ describe('Progress', () => {
       it('leads with the day of the week you are on, not the days you trained', async () => {
         vi.setSystemTime(new Date(2026, 6, 22, 12)) // Wednesday
         api.listDays.mockResolvedValue(SUMMER)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         // "3 de 7 días" sat last and muted beside "2 entrenos", where it reads
@@ -1515,7 +1509,7 @@ describe('Progress', () => {
 
       it('says nothing once the week is closed', async () => {
         api.listDays.mockResolvedValue(SUMMER) // Sunday 26 jul: 20–26 is over
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         // A finished week's counts mean exactly what they say, and the nav
@@ -1534,7 +1528,7 @@ describe('Progress', () => {
       // marker can scope forward all it likes.
       it('prints the month counts at the rate the rows are printed', async () => {
         api.listDays.mockResolvedValue(SUMMER)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await openMonth()
         await screen.findByText('Julio')
@@ -1551,7 +1545,7 @@ describe('Progress', () => {
       // strongest of the three, so the prose goes.
       it('never says "media" in words when the figures carry the unit', async () => {
         api.listDays.mockResolvedValue(SUMMER)
-        render(<Progress />)
+        render(<Progress partes={TODAS} />)
 
         await openMonth()
         await screen.findByText('Julio')
@@ -1564,7 +1558,7 @@ describe('Progress', () => {
         api.listDays.mockResolvedValue([
           { id: 1, date: '2026-08-01', workouts: [{ id: 1, sets: [bench(1, 60, 8)] }] },
         ])
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await openMonth()
         await screen.findByText('Agosto')
@@ -1582,7 +1576,7 @@ describe('Progress', () => {
       it('gives a closed month its span, not the word "media"', async () => {
         vi.setSystemTime(new Date(2026, 7, 10, 12)) // 10 aug, so July is closed
         api.listDays.mockResolvedValue(SUMMER)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await openMonth()
         await screen.findByText('Agosto')
@@ -1611,7 +1605,7 @@ describe('Progress', () => {
           ],
         },
       ])
-      render(<Progress />)
+      render(<Progress partes={TODAS} />)
 
       expect(await screen.findByText(/1 serie sin músculo asignado/i)).toBeInTheDocument()
     })
@@ -1653,7 +1647,7 @@ describe('Progress', () => {
 
       it('no dibuja nueve carriles pidiendo series', async () => {
         api.listDays.mockResolvedValue(LAST_WEEK)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelectorAll('.sum-row')).toHaveLength(0)
@@ -1662,7 +1656,7 @@ describe('Progress', () => {
 
       it('dice una vez que la semana todavía está en blanco', async () => {
         api.listDays.mockResolvedValue(LAST_WEEK)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-empty').textContent).toBe(
@@ -1677,7 +1671,7 @@ describe('Progress', () => {
       // to "what should today be".
       it('entrega el cierre de la semana anterior', async () => {
         api.listDays.mockResolvedValue(LAST_WEEK)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-handover').textContent).toBe(
@@ -1695,7 +1689,7 @@ describe('Progress', () => {
         api.listDays.mockResolvedValue([
           { id: 1, date: '2026-07-22', workouts: [{ id: 1, sets: setsOf({ Pecho: 12 }, 500) }] },
         ])
-        render(<Progress />)
+        render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(screen.getByText('Todo cerró en zona.')).toBeInTheDocument()
@@ -1709,7 +1703,7 @@ describe('Progress', () => {
           { id: 2, date: '2026-07-22', workouts: [{ id: 2, sets: setsOf({ Pecho: 12 }, 500) }] },
           { id: 1, date: '2026-07-08', workouts: [{ id: 1, sets: setsOf({ Pecho: 12 }, 700) }] },
         ])
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         // ‹ twice: 20–26 jul has work, 13–19 jul has none.
@@ -1725,7 +1719,7 @@ describe('Progress', () => {
       // never logged a set.
       it('una cuenta nueva ve una frase, no una semana', async () => {
         api.listDays.mockResolvedValue([])
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         expect(await screen.findByText('Todavía no hay series registradas.')).toBeInTheDocument()
         expect(container.querySelectorAll('.sum-row')).toHaveLength(0)
@@ -1748,7 +1742,7 @@ describe('Progress', () => {
       // second claim on a screen that already cannot support the first one.
       it('un /days que falla no es una cuenta nueva', async () => {
         api.listDays.mockRejectedValue(new Error('offline'))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await waitFor(() => expect(api.listDays).toHaveBeenCalled())
         expect(screen.queryByText('Todavía no hay series registradas.')).toBeNull()
@@ -1762,10 +1756,10 @@ describe('Progress', () => {
       // before the answer is in is the one thing worse than reporting nothing.
       it('no llama vacía una cuenta que todavía está cargando', async () => {
         api.listDays.mockReturnValue(new Promise(() => {}))
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         expect(container.querySelector('.sum-empty')).toBeNull()
-        expect(screen.getByRole('navigation', { name: 'Progreso' })).toBeInTheDocument() // the screen still draws
+        expect(screen.getByLabelText('Ejercicio')).toBeInTheDocument() // the screen still draws
       })
 
       // A muscle at zero holds its row — but it only held it for one week, so
@@ -1776,7 +1770,7 @@ describe('Progress', () => {
           { id: 2, date: '2026-07-22', workouts: [{ id: 2, sets: setsOf({ Pecho: 8 }, 500) }] },
           { id: 1, date: '2026-07-01', workouts: [{ id: 1, sets: setsOf({ Espalda: 10 }, 700) }] },
         ])
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         // ‹ once: 20–26 jul, where Pecho trained and Espalda has been quiet for
@@ -1847,7 +1841,7 @@ describe('Progress', () => {
 
       it('no dibuja nueve carriles a cero sobre una semana en la que entrenaste', async () => {
         api.listDays.mockResolvedValue(CARDIO)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelectorAll('.sum-row')).toHaveLength(0)
@@ -1856,7 +1850,7 @@ describe('Progress', () => {
 
       it('dice qué pasó de verdad, y lo dice una sola vez', async () => {
         api.listDays.mockResolvedValue(CARDIO)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-empty').textContent).toBe(
@@ -1869,7 +1863,7 @@ describe('Progress', () => {
 
       it('conserva las cuentas: algo se registró', async () => {
         api.listDays.mockResolvedValue(CARDIO)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-sub').textContent).toBe(
@@ -1879,7 +1873,7 @@ describe('Progress', () => {
 
       it('entrega el cierre de la semana anterior, como cualquier semana sin filas', async () => {
         api.listDays.mockResolvedValue(CARDIO)
-        const { container } = render(<Progress />)
+        const { container } = render(<Progress partes={TODAS} />)
 
         await screen.findByText('Esta semana')
         expect(container.querySelector('.sum-handover').textContent).toBe(
@@ -1906,7 +1900,7 @@ describe('Progress', () => {
       },
     ]
     api.listDays.mockResolvedValue(days)
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     await userEvent.click(await screen.findByRole('button', { name: /exportar csv/i }))
     expect(downloadCsv).toHaveBeenCalledWith(days)
@@ -1917,7 +1911,7 @@ describe('Progress', () => {
   it('shows an empty state when a known lift has no history', async () => {
     api.listExercises.mockResolvedValue([{ id: 1, name: 'Squat', muscle_group: 'Cuádriceps' }])
     api.getExerciseHistory.mockResolvedValue([])
-    render(<Progress initialTab="evolucion" />)
+    render(<Progress partes={TODAS} />)
 
     await userEvent.type(screen.getByLabelText('Ejercicio'), 'Squat{enter}')
 
@@ -1938,7 +1932,7 @@ describe('Progress', () => {
     ]
 
     async function openFixes() {
-      render(<Progress initialTab="evolucion" />)
+      render(<Progress partes={TODAS} />)
       await charted('Fondo')
       await userEvent.click(screen.getByRole('button', { name: /editar ejercicio/i }))
     }

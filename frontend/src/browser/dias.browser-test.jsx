@@ -1,8 +1,11 @@
-// Días, medido donde se pinta. Marcador (DESIGN.md): titular de pantalla a 54,
-// el nombre de cada entreno como titular de fila, y los músculos en la paleta
-// del lienzo — pastel sobre Carbón, la versión honda sobre Tiza — con la celda
-// vacía rellena de raya en vez de un contorno.
+// Los entrenos de la pestaña Entreno, medidos donde se pintan (DESIGN.md →
+// «Entreno», fila 14C): la fecha en columna con el número en Mono, el nombre
+// como nombre de fila, un punto de 8 px por músculo en su color, y los músculos
+// en la paleta del lienzo — pastel sobre oscuro, la versión honda sobre claro.
 import { afterEach } from 'vitest'
+
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 import { mountApp } from './screen.jsx'
 import { clearForcedTheme, forceTheme, parseColor, settle } from './geometry.js'
@@ -22,7 +25,9 @@ const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 
 async function mountDias() {
   await mountApp()
-  await vi.waitFor(() => expect(document.querySelector('.day-session-name')).not.toBeNull(), {
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: /^Entreno$/ }, { timeout: 5000 }))
+  await vi.waitFor(() => expect(document.querySelector('.entreno-fila')).not.toBeNull(), {
     timeout: 5000,
   })
   await settle()
@@ -42,23 +47,25 @@ const MUSCULOS = [
   ['core', '#E8E2D0', '#7D776A'],
 ]
 
-describe('Días en Marcador', () => {
-  it('«Historial» es titular de pantalla en Bricolage 800 a 54 px', async () => {
+describe('la fila de entreno', () => {
+  it('«Todos tus entrenos» va en la letra del sistema, no en Bricolage', async () => {
     await mountDias()
     const titulo = document.querySelector('.days-title')
-    expect(titulo.textContent).toBe('Historial')
-    const estilo = getComputedStyle(titulo)
-    expect(estilo.fontSize).toBe('54px')
-    expect(estilo.fontWeight).toBe('800')
-    expect(estilo.fontFamily).toContain('Bricolage Grotesque')
+    expect(titulo.textContent).toBe('Todos tus entrenos')
+    const familia = getComputedStyle(titulo).fontFamily
+    expect(familia).toContain('-apple-system')
+    expect(familia).not.toContain('Bricolage')
   })
 
-  it('el nombre del entreno es titular de fila', async () => {
+  it('el nombre es nombre de fila, y el día del mes va en Mono', async () => {
     await mountDias()
-    const estilo = getComputedStyle(document.querySelector('.day-session-name'))
-    expect(estilo.fontSize).toBe('18.4px')
-    expect(estilo.fontWeight).toBe('800')
-    expect(estilo.fontFamily).toContain('Bricolage Grotesque')
+    const fila = document.querySelector('.entreno-fila')
+    const nombre = getComputedStyle(fila.querySelector('.puerta-nombre'))
+    expect(nombre.fontSize).toBe('17px')
+    expect(nombre.fontWeight).toBe('600')
+    const num = getComputedStyle(fila.querySelector('.entreno-fecha-num'))
+    expect(num.fontFamily).toContain('Geist Mono')
+    expect(num.fontSize).toBe('17px')
   })
 
   it('los músculos van en pastel sobre Carbón y en su versión honda sobre Tiza', async () => {
@@ -75,15 +82,19 @@ describe('Días en Marcador', () => {
     }
   })
 
-  it('una celda sin series es raya rellena, no un contorno', async () => {
+  it('cada músculo lleva un punto de 8 px en su color', async () => {
     await mountDias()
     for (const theme of ['light', 'dark']) {
       forceTheme(theme)
       await settle()
-      const vacia = document.querySelector('.day-cell.is-empty')
-      const estilo = getComputedStyle(vacia)
-      expect(estilo.boxShadow, theme).toBe('none')
-      expect(rgb(parseColor(estilo.backgroundColor)), theme).toEqual(rgb(token('--border')))
+      const punto = document.querySelector('.entreno-fila .entreno-punto')
+      const caja = punto.getBoundingClientRect()
+      expect(caja.width, theme).toBe(8)
+      expect(caja.height, theme).toBe(8)
+      // Uno de los colores de la paleta, no la tinta ni el gris.
+      const color = rgb(parseColor(getComputedStyle(punto).backgroundColor))
+      const paleta = MUSCULOS.map((m) => rgb(token(`--m-${m[0]}`)))
+      expect(paleta, theme).toContainEqual(color)
     }
   })
 })

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
@@ -59,8 +59,19 @@ function foto() {
 
 async function abrirCamara() {
   render(<Comida />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Añadir a desayuno' }))
+  await userEvent.click(await botonAnadir('desayuno'))
   await userEvent.click(screen.getByRole('button', { name: 'Abrir la cámara' }))
+}
+
+
+// Se entra a añadir por «Otra cosa…», al pie de cada comida (E4.2).
+async function botonAnadir(slot) {
+  const grupo = await waitFor(() => {
+    const g = document.querySelector(`.toma-grupo[data-slot="${slot}"]`)
+    if (!g) throw new Error(`no está la comida ${slot}`)
+    return g
+  })
+  return within(grupo).getByRole('button', { name: 'Otra cosa…' })
 }
 
 describe('Comida dentro del APK', () => {

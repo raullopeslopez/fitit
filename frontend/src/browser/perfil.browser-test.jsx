@@ -1,7 +1,6 @@
-// Perfil, medido donde se pinta. Marcador (DESIGN.md): titular de pantalla a
-// 54, las secciones sin tarjeta y nombradas por un sello, los selectores en
-// píldora con la opción elegida en tinta, y sin el peso, que vive en Progreso
-// → Cuerpo.
+// Tú, medido donde se pinta: titular de pantalla en la letra del sistema, las
+// secciones sin tarjeta y nombradas por un sello, los selectores en píldora con
+// la opción elegida en tinta, y sin el peso, que vive en Resumen → Cuerpo.
 import { afterEach } from 'vitest'
 
 import { screen } from '@testing-library/react'
@@ -40,15 +39,14 @@ async function mountPerfil() {
   await settle()
 }
 
-describe('Perfil en Marcador', () => {
-  it('«Tú» es titular de pantalla en Bricolage 800 a 54 px', async () => {
+describe('Tú', () => {
+  it('«Tú» es titular de pantalla en la letra del sistema, no en Bricolage', async () => {
     await mountPerfil()
     const titulo = document.querySelector('.perfil-title')
     expect(titulo.textContent).toBe('Tú')
-    const estilo = getComputedStyle(titulo)
-    expect(estilo.fontSize).toBe('54px')
-    expect(estilo.fontWeight).toBe('800')
-    expect(estilo.fontFamily).toContain('Bricolage Grotesque')
+    const familia = getComputedStyle(titulo).fontFamily
+    expect(familia).toContain('-apple-system')
+    expect(familia).not.toContain('Bricolage')
   })
 
   it('las secciones no son tarjetas, y las nombra un sello', async () => {

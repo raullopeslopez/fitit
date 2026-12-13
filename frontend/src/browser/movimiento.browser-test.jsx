@@ -1,7 +1,7 @@
 // El movimiento del lienzo «Movimiento», medido donde se pinta: la hoja entra
 // en 320 ms y frena, un botón se hunde en 120 ms, y abrir una pantalla es un
 // fundido de 8 px — nada más se mueve sin que lo toques.
-import { screen } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { mountApp, mountComida, mountEntreno } from './screen.jsx'
@@ -19,6 +19,17 @@ async function arrastrar(el, y0, y1) {
   for (let y = y0 + 20; y <= y1; y += 20) lanzar('touchmove', y, [toque(y)])
   lanzar('touchend', y1, [])
   await espera(16)
+}
+
+
+// Se entra a añadir por «Otra cosa…», al pie de cada comida (E4.2).
+async function botonAnadir(slot) {
+  const grupo = await waitFor(() => {
+    const g = document.querySelector(`.toma-grupo[data-slot="${slot}"]`)
+    if (!g) throw new Error(`no está la comida ${slot}`)
+    return g
+  })
+  return within(grupo).getByRole('button', { name: 'Otra cosa…' })
 }
 
 describe('Movimiento', () => {
@@ -74,7 +85,7 @@ describe('Movimiento', () => {
     it('suben al abrir y bajan al cerrar', async () => {
       await mountComida()
       const user = userEvent.setup()
-      await user.click(screen.getByRole('button', { name: 'Añadir a desayuno' }))
+      await user.click(await botonAnadir('desayuno'))
       const pantalla = document.querySelector('.food-screen')
       expect(getComputedStyle(pantalla).animationName).toBe('mov-pantalla-sube')
       expect(getComputedStyle(pantalla).animationDuration).toBe('0.32s')
@@ -137,27 +148,6 @@ describe('Movimiento', () => {
       await espera(260)
       expect(document.querySelector('.sheet-scrim.is-saliendo')).toBeNull()
     })
-  })
-
-  it('abrir un día: el título crece desde su fecha, y volver lo devuelve', async () => {
-    await mountApp()
-    await userEvent.setup().click(await screen.findByRole('button', { name: /Historial/ }))
-    await vi.waitFor(() => expect(document.querySelector('.day-date-btn')).not.toBeNull(), { timeout: 5000 })
-    await settle()
-    const fecha = document.querySelector('.day-date-btn').firstElementChild.getBoundingClientRect()
-    await userEvent.setup().click(document.querySelector('.day-date-btn'))
-    const titulo = document.querySelector('.dia-titulo')
-    const [crece] = titulo.getAnimations()
-    expect(crece.effect.getTiming().duration).toBe(320)
-    crece.pause()
-    crece.currentTime = 0
-    expect(titulo.getBoundingClientRect().top).toBeCloseTo(fecha.top, 0)
-    crece.finish()
-    await settle()
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Volver a Historial' }))
-    expect(document.querySelector('.food-screen.dia')).not.toBeNull()
-    await espera(260)
-    expect(document.querySelector('.food-screen.dia')).toBeNull()
   })
 
   it('mantener pulsado + repite cada 120 ms, y el click de soltar no suma otro', async () => {

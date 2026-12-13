@@ -52,9 +52,9 @@ los tamaños mínimos). Es la fuente; lo que se sirve se genera desde ahí.
   cambia la marca, se vuelve a correr.
 
 ## Typography
-> **Desde 2026-10-18 los titulares son Bricolage Grotesque** (ver **Marcador**). Lo que
-> sigue sobre Space Grotesk queda como historia; Geist y Geist Mono no cambian.
-> **Con «Diseño nuevo» encendido manda la base común** (sección *Diseño nuevo*): letra del sistema, cifras en Geist Mono.
+> **Desde 2026-12-12 manda el sistema** (sección **El sistema: base común**): letra del
+> sistema para todo el texto, cifras en Geist Mono. Lo que sigue sobre Space Grotesk, y
+> Bricolage en **Marcador**, queda como historia.
 
 All three faces are free (Google Fonts) and share an engineered/technical feel.
 - **Display/Hero:** Space Grotesk — headings, workout names. Weights 600/700, tracking -0.01 to -0.03em.
@@ -106,10 +106,10 @@ All three faces are free (Google Fonts) and share an engineered/technical feel.
   (`.chart-point-label`, `.chart-tick`), where the test can see it.
 
 ## Color
-> **Desde 2026-10-18 los valores son los de Marcador** (más abajo): neutros Carbón/Hueso
-> y Tiza/Carbón, récord en oro, rojo nuevo. El razonamiento de este apartado (una sola
-> acción en ámbar, tinta sobre el ámbar, ámbar-como-texto más hondo en claro) sigue.
-> **Con «Diseño nuevo» encendido manda la base común** (sección *Diseño nuevo*): fondos y grupos de iOS, un acento y los iconos con color por familia.
+> **Desde 2026-12-12 los valores son los del sistema** (sección **El sistema: base
+> común**): fondos y grupos de iOS, un acento y los iconos con color por familia; récord en
+> oro y rojo de Marcador. El razonamiento de este apartado (una sola acción en ámbar,
+> tinta sobre el ámbar, ámbar-como-texto más hondo en claro) sigue.
 
 - **Approach:** restrained — monochrome instrument palette + a single "effort" accent.
   Color is rare and meaningful. Dark-first (gyms, night, OLED); full light mode too.
@@ -726,14 +726,37 @@ tiempo sigue la misma regla del ámbar.
   disparo el mismo día ni un reintento repiten el aviso. Si no la abres, la tarjeta
   espera en Comida; insistir sería regañar.
 
-## Diseño nuevo: base común (desde 2026-12-12)
-Lienzo «Sistema de diseño Fitit», elegido por el usuario el 2026-12-12 (E4.1, #473) entre
-dos o tres opciones por pieza: **letra del sistema con las cifras en Geist Mono**, **un
-solo acento y los iconos con color por familia**, **listas agrupadas de iOS** y **barra
-flotante de iOS**. Vale con el ajuste **«Diseño nuevo»** encendido (Tú); apagado, la app
-sigue exactamente como dice Marcador. Donde choca con Marcador manda esto; lo que no dice,
+## El sistema: base común (desde 2026-12-12)
+**Es el sistema de la app.** Lienzo «Sistema de diseño Fitit», elegido por el usuario el
+2026-12-12 (E4.1, #473) entre dos o tres opciones por pieza: **letra del sistema con las
+cifras en Geist Mono**, **un solo acento y los iconos con color por familia**, **listas
+agrupadas de iOS** y **barra flotante de iOS**. Se probó detrás del ajuste «Diseño nuevo»
+(Tú, por dispositivo) y desde E4.6 (#478) es el único: el ajuste y el diseño de antes se
+quitaron. Donde choca con lo anterior (Marcador, Sistema v2) manda esto; lo que no dice,
 sigue (récord en oro, `--danger`, nada legible bajo Label, una cifra Display por
-pantalla, colores de músculo). Cada apartado (E4.2–E4.5) añade aquí sus piezas al cerrarse.
+pantalla, colores de músculo). Debajo, las piezas que eligió cada apartado (E4.2–E4.5).
+
+### Principios
+Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 y §2b).
+
+1. **Fitit decide; tú corriges.** Lo probable ya viene puesto —la medida, lo de siempre, la
+   talla—. Es la regla de los mínimos toques de CLAUDE.md llevada a las decisiones: el caso
+   normal cuesta un toque y corregir es la excepción.
+2. **Lo esencial primero; el detalle al tocar.** Una cifra a la vista por pantalla; el
+   desglose, detrás de ella («1646 kcal quedan» abre «Tu día en cifras»).
+3. **Hechos, sin juicio.** Colores neutros: nada rojo por pasarse, ni verde por cumplir, ni
+   rachas, ni «vas bien». Nada recuerda lo que no se ha hecho. `--danger` es para errores y
+   para borrar, nunca para un dato.
+4. **Tocar abre, cerrar guarda, todo se deshace.** Sin «Guardar» y sin diálogos para lo que
+   tiene «Deshacer». La confirmación, sólo para lo irreversible, donde es la decisión.
+5. **La explicación, si la pides.** Una ⓘ que se abre en su sitio; nunca un aviso, un banner
+   ni una notificación de «he aprendido».
+6. **La fase es el contexto.** Lo que se mide se lee respecto a la fase en curso (Bajar,
+   Mantener, Subir) y se compara con las anteriores, no con un ideal.
+7. **Animación con propósito.** Se anima para explicar de dónde viene algo y adónde va, nunca
+   para decorar: muelles que se pueden interrumpir, 200–350 ms, nada espera a una animación,
+   háptica ligera al confirmar y nunca al navegar, y con «Reducir movimiento» todo pasa a
+   fundido o a nada. Las pestañas no se deslizan.
 
 ### Tipografía
 - **Texto: la letra del sistema**, `-apple-system, BlinkMacSystemFont, system-ui, Roboto,
@@ -801,7 +824,7 @@ pantalla, colores de músculo). Cada apartado (E4.2–E4.5) añade aquí sus pie
 ### Comida (E4.2, desde 2026-12-12)
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
 Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempreB`,
-`ComidaFamilias`). Sólo con «Diseño nuevo» encendido; la app sigue abriendo en Comida.
+`ComidaFamilias`). La app abre en Comida.
 
 - **Arriba (11C).** Título «Comida» y debajo la fase en `--muted` («Bajar» / «Mantener» /
   «Subir»). Luego la cifra en Mono y su palabra: «1898 kcal quedan», «39 kcal por encima»
@@ -834,8 +857,8 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
 
 ### Entreno (E4.4, desde 2026-12-12)
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
-Fitit», tableros `EntrenoFilaC`, `EntrenoSeguirB`, `EntrenoListasC`; #476). Sólo con
-«Diseño nuevo» encendido. Código: `EntrenoNuevo.jsx`, la fila en `Days.jsx` (`nuevo`),
+Fitit», tableros `EntrenoFilaC`, `EntrenoSeguirB`, `EntrenoListasC`; #476). Código:
+`EntrenoNuevo.jsx`, la fila en `Days.jsx`,
 estilos `.seguir*` y `.entreno-*`. La pantalla completa del entreno (`Workout`) no cambia.
 
 - **Arriba, sin subtítulo.** El h1 «Entreno» y nada repetido debajo (se fue la cabecera
@@ -894,8 +917,7 @@ Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). 
 
 ### Resumen y la fase (E4.5, desde 2026-12-12)
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
-Fitit», tableros `ResumenPuertasB`, `ResumenConocerteB`, `TuFaseC`). Sólo con «Diseño
-nuevo» encendido.
+Fitit», tableros `ResumenPuertasB`, `ResumenConocerteB`, `TuFaseC`).
 
 - **Las fases se llaman Bajar, Mantener y Volumen** en toda la app (Comida, Resumen, Tú y
   la hoja del objetivo). «Subir» y «Ganar» se retiran: un concepto, un nombre.
@@ -921,7 +943,13 @@ nuevo» encendido.
 - **La raya entre filas** va en un `::before` desde donde empieza el texto (68 px con
   icono, 16 sin él), no en una sombra interior: la sombra tapaba la raya.
 
-## Marcador (desde 2026-10-18)
+## Marcador (2026-10-18 – 2026-12-12)
+> **Queda como historia desde 2026-12-12**, igual que Space Grotesk: lo sustituye **El
+> sistema: base común** (arriba). Sigue vigente sólo lo que el sistema no dice y aquí se
+> decidió: el récord en oro (`--pr`), el rojo de borrar (`--danger`), la paleta de
+> músculos y «total o partes, no los dos». Bricolage, Tiza/Carbón, «sin tarjetas», las
+> bandas a sangre y la barra de cinco pestañas se fueron con el diseño de antes.
+
 Sistema del lienzo «Fitit sin tarjetas» (página *Sistema de diseño*), aprobado por el
 usuario el 2026-10-18 con cuatro decisiones: **piel primero, navegación después**,
 **Bricolage** para titulares, **comidas sin color**, **récord en oro**. Manda sobre lo
@@ -1111,6 +1139,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-12 | El sistema nuevo es el único: fuera el ajuste «Diseño nuevo» y el diseño de antes | E4.6 (#478). Probado por el usuario con sus datos detrás del ajuste por dispositivo de Tú → Apariencia, y dado por bueno. La base común y lo de cada apartado (E4.2–E4.5) pasan a ser el sistema; Marcador queda como historia, como Space Grotesk. Se borran la barra de cinco pestañas (Hoy · Semana · Historial · Progreso · Tú), la entrada lateral al cambiar de pestaña, el marcador de Hoy y su tira, la banda «Entrenar», los siete puntos, «Ahora», la ficha del día de Historial y la línea «Calcula tu objetivo» de Hoy, con sus estilos. Lo guardado del ajuste se borra al abrir. Los siete principios de docs/rediseno.md §2 y §2b entran en «El sistema → Principios». Toques: los mismos que con el ajuste encendido. |
 | 2026-12-12 | Base común del diseño nuevo: sistema + Geist Mono, un acento con iconos por familia, listas agrupadas, barra flotante iOS | E4.1 (#473). Elegida en el lienzo «Sistema de diseño Fitit» entre 2–3 opciones por pieza (tipografía C; color, superficies y barra A). Se lee con la letra del teléfono y las cifras se quedan en Mono, la firma del instrumento; sale Bricolage. El mandarina sigue siendo el único acento; el color por familia del icono es la tercera excepción, y la de comidas sigue retirada. Listas agrupadas en vez de «sin tarjetas», y con ellas el fondo gris de iOS y el negro en oscuro. Barra flotante con las cuatro pestañas nombradas. El tinte de la pestaña activa baja al 12 % para pasar AA en oscuro. Todo bajo el interruptor «Diseño nuevo»: apagado, Marcador. Toques: los mismos. |
 | 2026-12-11 | Hoy: el marcador arriba, siempre; deshace «sin cifras mientras cumples» | Usuario: «la app es poco usable en la pantalla de registro, sobre todo no se ven las macros». Con plan, Hoy no enseñaba ni una cifra del día y saber cuánta proteína faltaba no se podía; sin plan, costaba abrir «Macros del día». Aprobó la maqueta del lienzo «Hoy: las macros, a la vista» («me gusta, impleméntalo»): el marcador va entre los siete puntos y lo que toca, con plan y sin él; al bajar se pega como tira, y el desglose por comida va en una hoja al tocarlo («total o partes, no los dos»). Contradice a propósito la decisión del 2026-10-18 (Comida v4) y la del pliegue de PR F. La fibra sale de la cabecera: no tiene objetivo. Toques: ver macros, 0; desglose, 1; apuntar lo previsto, 1 (igual). |
 | 2026-10-24 | Tú: las hojas de un dato guardan al cerrarse, sin «Cancelar / Guardar» | Petición del usuario, por el principio de los mínimos toques («ni Guardar cuando salir ya guarda»). Altura, Año de nacimiento, Peso meta y Meta de pasos se portan como el editor de ejercicio y la hoja «Nombre del entreno»: el fondo, Atrás e Intro guardan; salir sin cambios no manda nada. Sexo guarda y cierra al tocar el chip (de 3 toques a 2). Vacío es `null`, nunca cero, como siempre; lo ilegible deja de contar como vacío (antes un «1,7,5» borraba la altura) y, como lo fuera de rango, no se guarda: la primera salida se queda con la frase («Escribe un número.», «Entre 30 y 300 kg.», «Entre 1.000 y 100.000 pasos.») y la segunda cierra dejando lo que había. «Tu objetivo» conserva «Guardar» y «Aceptar». |

@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { MEASURES, TALLAS, formatAmount, gramosDeOtraMedida, measureLabel } from './food.js'
 
-// La hoja de editar una toma (E4.3, #475; docs/rediseno.md §5), sólo con
-// «Diseño nuevo». Elegido en el canvas «Sistema de diseño Fitit» el
+// La hoja de editar una toma (E4.3, #475; docs/rediseno.md §5). Elegido en el canvas «Sistema de diseño Fitit» el
 // 2026-12-12: − / + en círculos neutros (5C), tallas en segmentado a todo el
 // ancho (6A), la ⓘ se abre debajo, en la hoja (7A), y «Deshacer» en un aviso
 // oscuro sobre la barra (8A).

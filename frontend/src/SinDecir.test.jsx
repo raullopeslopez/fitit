@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import SinDecir, { notaSinDecir, pendientes } from './SinDecir.jsx'
+import SinDecir, { pendientes } from './SinDecir.jsx'
 
 // Miércoles 23: ayer es el martes 22 y anteayer el lunes 21, la misma semana.
 const HOY = '2026-09-23'
@@ -35,28 +35,6 @@ describe('pendientes', () => {
   it('sólo lo sin decir de ayer y anteayer, de lo más reciente a lo más viejo', () => {
     const lista = pendientes([PLAN], HOY)
     expect(lista.map((e) => e.id)).toEqual([1, 3])
-  })
-})
-
-describe('notaSinDecir', () => {
-  it('nombra lo que falta de un día pasado', () => {
-    expect(notaSinDecir([fila({ slot: 'cena' })], '2026-09-22', HOY)).toBe(
-      'Cena sin decir: este total no es el del día.',
-    )
-    expect(
-      notaSinDecir([fila({ slot: 'comida' }), fila({ id: 2, slot: 'cena' })], '2026-09-22', HOY),
-    ).toBe('Comida y cena sin decir: este total no es el del día.')
-  })
-
-  it('«No sé» también cuenta como sin decir en el total', () => {
-    expect(notaSinDecir([fila({ status: 'unknown' })], '2026-09-22', HOY)).toBe(
-      'Cena sin decir: este total no es el del día.',
-    )
-  })
-
-  it('hoy o con todo dicho no dice nada', () => {
-    expect(notaSinDecir([fila({ log_date: HOY })], HOY, HOY)).toBeNull()
-    expect(notaSinDecir([fila({ status: 'skipped' })], '2026-09-22', HOY)).toBeNull()
   })
 })
 

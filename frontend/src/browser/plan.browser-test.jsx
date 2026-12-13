@@ -1,5 +1,6 @@
-// Plan, medido donde se pinta. Marcador (DESIGN.md): sin tarjetas — el titular
-// de pantalla a 54, la semana se elige en una píldora con la opción en tinta, la
+// Semana y compra (Comida → «Semana y compra»), medida donde se pinta. Viene de
+// Marcador y el rediseño no la tocó, salvo la letra (DESIGN.md → «El sistema»):
+// sin tarjetas — el titular de pantalla, la semana se elige en una píldora con la opción en tinta, la
 // tira y los días sin caja, y «Cómo va la semana» es un aviso en oro, no una
 // tarjeta tonal. Todo eso es color y geometría: jsdom no lo ve.
 import { afterEach } from 'vitest'
@@ -56,16 +57,15 @@ const conPlan = () => {
   ]
 }
 
-describe('Plan en Marcador', () => {
+describe('Semana y compra', () => {
   // Las dos semanas van seguidas: cada una abre con su titular de sección y su
   // rango en sello a la derecha.
   it('«Semana» es titular de pantalla, y cada semana lleva su rango a la derecha', async () => {
     await mountPlan({ routes: conPlan() })
     const titulo = document.querySelector('.plan-title')
     const estilo = getComputedStyle(titulo)
-    expect(estilo.fontSize).toBe('54px')
-    expect(estilo.fontWeight).toBe('800')
-    expect(estilo.fontFamily).toContain('Bricolage Grotesque')
+    expect(estilo.fontFamily).toContain('-apple-system')
+    expect(estilo.fontFamily).not.toContain('Bricolage')
     const sello = document.querySelector('#semana-esta .seccion-head .card-eyebrow').getBoundingClientRect()
     const t = document.querySelector('#semana-esta .seccion-titulo').getBoundingClientRect()
     expect(sello.left).toBeGreaterThan(t.right)

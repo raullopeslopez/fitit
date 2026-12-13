@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import App from './App.jsx'
@@ -31,6 +31,13 @@ vi.mock('./offline.js', async (original) => ({
   stopNativeQueue: vi.fn(),
 }))
 
+const DIA_VACIO = {
+  date: '2026-07-15',
+  entries: [],
+  totals: { kcal: null, protein: null, fat: null, carbs: null, fiber: null },
+  unknown: { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 },
+}
+
 // Lo que Perfil pide al abrirse, con respuestas tranquilas.
 function stubPerfil() {
   api.weightTrend.mockResolvedValue({ kg: null, weigh_ins: 0, up_to: null })
@@ -46,6 +53,12 @@ describe('App', () => {
     // are about navigation, so the quiet answer is the right one — but it has
     // to be a promise, or the auto-mock hands the effect an undefined.
     api.recentlyTrained.mockResolvedValue([])
+    // La app abre en Comida: lo que pide, con respuestas tranquilas.
+    api.getFoodDay.mockResolvedValue(DIA_VACIO)
+    api.frequentFoods.mockResolvedValue([])
+    api.habitualFoods.mockResolvedValue([])
+    api.getFoodWeek.mockResolvedValue([])
+    api.listDishes.mockResolvedValue([])
   })
 
   // En el APK la cola la envía el nativo, también con la app cerrada, y para eso
@@ -148,18 +161,23 @@ describe('App', () => {
         unknown: { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 },
       })
       api.frequentFoods.mockResolvedValue([])
+      api.habitualFoods.mockResolvedValue([])
+      api.getFoodWeek.mockResolvedValue([])
+      stubPerfil()
       render(<App />)
+      // Desde otra pestaña, para que se vea que la orden la cambia.
+      await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
       await vi.waitFor(() => expect(launch.listener).toBeTypeOf('function'))
 
       act(() => launch.listener({ action }))
 
-      expect(await screen.findByRole('button', { name: 'Añadir a desayuno' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Hoy' })).toHaveAttribute('aria-current', 'page')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
     })
 
     // «review», el aviso de la revisión semanal: la revisión vive al planificar
-    // la semana que viene, que ahora está en su propia pestaña.
-    it('«review» abre Plan, en la semana que viene', async () => {
+    // la semana que viene, en Comida → Semana y compra.
+    it('«review» abre Semana y compra, en la semana que viene', async () => {
       setToken('tok')
       api.listDays.mockResolvedValue([])
       api.getPlan.mockResolvedValue(null)
@@ -172,7 +190,25 @@ describe('App', () => {
       act(() => launch.listener({ action: 'review' }))
 
       expect(await screen.findByRole('button', { name: 'La que viene' })).toHaveAttribute('aria-current', 'true')
-      expect(screen.getByRole('button', { name: 'Semana' })).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
+    })
+
+    // Al salir del entreno empezado desde el widget se vuelve a Entreno, que es
+    // donde vive «Empezar»: Comida ya no tiene «Entrenar».
+    it('al salir del entreno del widget, vuelves a Entreno', async () => {
+      setToken('tok')
+      api.listDays.mockResolvedValue([])
+      api.createWorkout.mockResolvedValue({ id: 12, date: todayISO(), name: null, sets: [] })
+      api.getWorkout.mockResolvedValue({ id: 12, date: todayISO(), name: null, sets: [] })
+      render(<App />)
+      await vi.waitFor(() => expect(launch.listener).toBeTypeOf('function'))
+
+      act(() => launch.listener({ action: 'start' }))
+      expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+      await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Entreno' })).toHaveAttribute('aria-current', 'page')
     })
 
     it('sin sesión no escucha: la orden espera a que entres', () => {
@@ -212,147 +248,6 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: /entrar/i })).toBeInTheDocument()
   })
 
-  it('opens a workout from the days view and can go back', async () => {
-    setToken('tok')
-    api.listDays.mockResolvedValue([
-      {
-        id: 1,
-        date: '2026-07-15',
-        // The API nests the day's date on each workout too; the seed handed to
-        // Entreno needs it to render its header before the fetch lands.
-        workouts: [{ id: 4, date: '2026-07-15', name: 'Legs', sets: [] }],
-      },
-    ])
-    api.getWorkout.mockResolvedValue({ id: 4, date: '2026-07-15', name: 'Legs', sets: [] })
-    api.listExercises.mockResolvedValue([])
-    render(<App />)
-
-    // Historial -> open a workout
-    await userEvent.click(await screen.findByRole('button', { name: 'Historial' }))
-    await userEvent.click(await screen.findByRole('button', { name: /^Legs/ }))
-    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
-
-    // back to the days view via the bottom nav
-    await userEvent.click(screen.getByRole('button', { name: 'Historial' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Historial' })).toBeInTheDocument()
-  })
-
-  it('reaches Comida from the bottom nav and comes back', async () => {
-    setToken('tok')
-    api.listDays.mockResolvedValue([])
-    api.listExercises.mockResolvedValue([])
-    api.getFoodDay.mockResolvedValue({
-      date: '2026-07-15',
-      entries: [],
-      totals: { kcal: null, protein: null, fat: null, carbs: null, fiber: null },
-      unknown: { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 },
-    })
-    api.frequentFoods.mockResolvedValue([])
-    render(<App />)
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Hoy' }))
-    // Los raíles de comida: la pantalla ya no tiene un botón de añadir al pie.
-    expect(await screen.findByRole('button', { name: 'Añadir a desayuno' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hoy' })).toHaveAttribute('aria-current', 'page')
-
-    await userEvent.click(screen.getByRole('button', { name: 'Historial' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Historial' })).toBeInTheDocument()
-  })
-
-  // Plan sale de Comida: registrar y planificar son dos trabajos, y la lista de
-  // la compra se abre en el súper, no tres toques dentro de una tarjeta.
-  it('Semana es su propia pestaña, entre Hoy e Historial', async () => {
-    setToken('tok')
-    api.listDays.mockResolvedValue([])
-    api.getPlan.mockResolvedValue(null)
-    api.listDishes.mockResolvedValue([])
-    api.getTargetProfile.mockResolvedValue({})
-    render(<App />)
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Semana' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Semana' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Semana' })).toHaveAttribute('aria-current', 'page')
-  })
-
-  // Lienzo «Movimiento → cambiar de pestaña»: la barra es una fila, así que la
-  // pantalla nueva entra por el lado de la pestaña tocada.
-  it('la pantalla entra por el lado de la pestaña que tocas', async () => {
-    setToken('tok')
-    api.listDays.mockResolvedValue([])
-    api.getPlan.mockResolvedValue(null)
-    api.listDishes.mockResolvedValue([])
-    api.getTargetProfile.mockResolvedValue({})
-    const { container } = render(<App />)
-    const main = () => container.querySelector('.app-main')
-
-    await screen.findByRole('navigation', { name: 'Navegación principal' })
-    expect(main()).not.toHaveAttribute('data-dir')
-
-    await userEvent.click(screen.getByRole('button', { name: 'Historial' }))
-    expect(main()).toHaveAttribute('data-dir', 'adelante')
-
-    await userEvent.click(screen.getByRole('button', { name: 'Semana' }))
-    expect(main()).toHaveAttribute('data-dir', 'atras')
-
-    // Volver a tocar la pestaña en la que estás no mueve nada.
-    await userEvent.click(screen.getByRole('button', { name: 'Semana' }))
-    expect(main()).toHaveAttribute('data-dir', 'atras')
-  })
-
-  // Lo que se fija una vez (objetivo, reparto, reglas, peso, preferencias de
-  // Entreno) sale de Comida y de Entreno y vive aquí.
-  it('Tú es la última pestaña, y la cabecera ya no lleva «Salir»', async () => {
-    setToken('tok')
-    api.listDays.mockResolvedValue([])
-    stubPerfil()
-    render(<App />)
-
-    const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
-    expect(
-      [...nav.querySelectorAll('button')].map((b) => b.lastChild.textContent.trim()),
-    ).toEqual(['Hoy', 'Semana', 'Historial', 'Progreso', 'Tú'])
-    expect(screen.queryByRole('button', { name: /^salir$/i })).not.toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Tú' }))
-    expect(await screen.findByRole('heading', { name: 'Tu objetivo' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Tú' })).toHaveAttribute('aria-current', 'page')
-  })
-
-  // Hoy es la primera pestaña y la que abre la app; «Entrenar» te mete en el
-  // entreno de hoy en un toque, igual que «Empezar entreno» del widget.
-  it('abre en Hoy, y «Entrenar» empieza el entreno de hoy', async () => {
-    setToken('tok')
-    api.listDays.mockResolvedValue([])
-    api.listExercises.mockResolvedValue([])
-    api.createWorkout.mockResolvedValue({ id: 12, date: foodDayIso(), name: null, sets: [] })
-    api.getWorkout.mockResolvedValue({ id: 12, date: foodDayIso(), name: null, sets: [] })
-    render(<App />)
-
-    expect(await screen.findByRole('button', { name: 'Hoy' })).toHaveAttribute('aria-current', 'page')
-    await userEvent.click(await screen.findByRole('button', { name: /^Entrenar$/ }))
-
-    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
-    expect(api.createWorkout).toHaveBeenCalledTimes(1)
-  })
-
-  // Una sola puerta al entreno: «Entrenar» no pasa por Historial, que es sólo
-  // para mirar. Al salir del entreno vuelves a Hoy, de donde viniste.
-  it('al salir del entreno empezado desde Hoy, vuelves a Hoy y no a Historial', async () => {
-    setToken('tok')
-    api.listDays.mockResolvedValue([])
-    api.listExercises.mockResolvedValue([])
-    api.createWorkout.mockResolvedValue({ id: 12, date: foodDayIso(), name: null, sets: [] })
-    api.getWorkout.mockResolvedValue({ id: 12, date: foodDayIso(), name: null, sets: [] })
-    render(<App />)
-
-    await userEvent.click(await screen.findByRole('button', { name: /^Entrenar$/ }))
-    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
-    await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
-
-    expect(await screen.findByRole('button', { name: 'Hoy' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.queryByRole('heading', { name: 'Historial' })).not.toBeInTheDocument()
-  })
-
   // Reopening the app between sets used to land on Días — a tap and a fetch
   // away from the set you were about to log. The open workout is the state you
   // were in, so it survives the relaunch.
@@ -375,7 +270,7 @@ describe('App', () => {
     api.listExercises.mockResolvedValue([])
     render(<App />)
 
-    expect(await screen.findByRole('button', { name: /^Entrenar$/ })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
     expect(api.getWorkout).not.toHaveBeenCalled()
   })
 
@@ -388,7 +283,7 @@ describe('App', () => {
     api.listExercises.mockResolvedValue([])
     render(<App />)
 
-    expect(await screen.findByRole('button', { name: /^Entrenar$/ })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
   })
 
@@ -421,7 +316,7 @@ describe('App', () => {
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Entrenar$/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
     vi.useRealTimers()
   })
 
@@ -444,7 +339,7 @@ describe('App', () => {
       screen.getByRole('button', { name: /empezar a registrar ya/i }).click()
       await vi.advanceTimersByTimeAsync(10)
     })
-    expect(screen.getByRole('button', { name: /^Entrenar$/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
     vi.useRealTimers()
   })
 
@@ -463,14 +358,219 @@ describe('App', () => {
     api.listExercises.mockResolvedValue([])
     const { unmount } = render(<App />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Historial' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }))
     await userEvent.click(await screen.findByRole('button', { name: /^Legs/ }))
     await screen.findByLabelText('Ejercicio')
-    await userEvent.click(screen.getByRole('button', { name: 'Historial' }))
-    await screen.findByRole('heading', { level: 1, name: 'Historial' })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
+    await screen.findByRole('heading', { level: 1, name: 'Entreno' })
     unmount()
 
     render(<App />)
-    expect(await screen.findByRole('button', { name: /^Entrenar$/ })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+  })
+})
+
+describe('las cuatro pestañas', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.resetAllMocks()
+    api.recentlyTrained.mockResolvedValue([])
+    api.getFoodDay.mockResolvedValue(DIA_VACIO)
+    api.frequentFoods.mockResolvedValue([])
+    api.habitualFoods.mockResolvedValue([])
+    api.getFoodWeek.mockResolvedValue([])
+    api.listDishes.mockResolvedValue([])
+    launch.listener = null
+    api.listDays.mockResolvedValue([])
+    api.listExercises.mockResolvedValue([])
+    api.weightTrend.mockResolvedValue({ kg: null, weigh_ins: 0, up_to: null })
+    api.getTargetProfile.mockResolvedValue({})
+    api.getTargetProposal.mockResolvedValue(null)
+    api.getPlan.mockResolvedValue(null)
+    api.getReview.mockResolvedValue({ due: false })
+    setToken('tok')
+  })
+
+  // La app abre en Comida (elegido el 2026-12-12, #474). «Entrenar» ya no
+  // está en Comida: su sitio es la pestaña Entreno, a un toque de la barra.
+  it('abre en Comida, sin «Entrenar»; entrenar está en la pestaña Entreno', async () => {
+    api.createWorkout.mockResolvedValue({ id: 12, date: foodDayIso(), name: null, sets: [] })
+    api.getWorkout.mockResolvedValue({ id: 12, date: foodDayIso(), name: null, sets: [] })
+    render(<App />)
+
+    expect(await screen.findByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Entrenar$/ })).not.toBeInTheDocument()
+
+    // Desde la pestaña, empezar (o seguir) cuesta un toque (E4.4: «Empezar»).
+    await userEvent.click(screen.getByRole('button', { name: 'Entreno' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Empezar' }))
+
+    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+    // Entreno ocupa la pantalla, como siempre: sin barra.
+    expect(document.querySelector('.container')).toHaveClass('is-workout')
+  })
+
+  it('Resumen: una puerta por dominio', async () => {
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Resumen' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Resumen' })).toBeInTheDocument()
+    const puertas = screen.getByRole('list', { name: 'Tus apartados' })
+    expect(within(puertas).getAllByRole('button').map((b) => b.querySelector('.puerta-nombre').textContent)).toEqual([
+      'Entreno',
+      'Comida',
+      'Cuerpo',
+    ])
+
+    await userEvent.click(within(puertas).getByRole('button', { name: /^Entreno/ }))
+    expect(screen.getByRole('button', { name: 'Entreno' })).toHaveAttribute('aria-current', 'page')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Resumen' }))
+    await userEvent.click(within(screen.getByRole('list', { name: 'Tus apartados' })).getByRole('button', { name: /^Comida/ }))
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('la puerta Cuerpo abre el peso, los pasos y los días cuidados, y vuelve', async () => {
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Resumen' }))
+    await userEvent.click(within(screen.getByRole('list', { name: 'Tus apartados' })).getByRole('button', { name: /^Cuerpo/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cuerpo' })).toBeInTheDocument()
+    expect(document.getElementById('prog-cuerpo')).toBeInTheDocument()
+    expect(document.getElementById('prog-ejercicio')).not.toBeInTheDocument()
+    // Sigue siendo Resumen: es su detalle.
+    expect(screen.getByRole('button', { name: 'Resumen' })).toHaveAttribute('aria-current', 'page')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Volver a Resumen' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Resumen' })).toBeInTheDocument()
+  })
+
+  it('Entreno (E4.4): seguir o empezar, por músculo, récords y todos tus entrenos', async () => {
+    const legs = (id, date, weight) => ({
+      id,
+      date,
+      workouts: [
+        {
+          id: id * 10,
+          date,
+          name: 'Legs',
+          sets: [{ id, exercise_name: 'Sentadilla', muscle_group: 'Cuádriceps', kind: 'strength', weight, reps: 5, set_index: 1, secondary_groups: [] }],
+        },
+      ],
+    })
+    api.listDays.mockResolvedValue([legs(2, '2026-07-15', 90), legs(1, '2026-07-08', 80)])
+    api.getWorkout.mockResolvedValue({ id: 20, date: '2026-07-15', name: 'Legs', sets: [] })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
+    // El «Entreno» de debajo del título (la cabecera de la cuadrícula) ya no está.
+    expect(screen.getAllByRole('heading', { name: 'Entreno' })).toHaveLength(1)
+    expect(await screen.findByRole('button', { name: 'Empezar' })).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Por músculo' })).toBeInTheDocument()
+    expect(document.getElementById('prog-ejercicio')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Todos tus entrenos' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Anotar otra fecha' })).toBeInTheDocument()
+
+    // Un músculo abre su detalle (series, ritmo con su calendario) y se vuelve.
+    await userEvent.click(screen.getByRole('button', { name: 'Ver los 10' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Por músculo' })).toBeInTheDocument()
+    expect(document.getElementById('prog-musculos')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Entreno' })).toHaveAttribute('aria-current', 'page')
+    await userEvent.click(screen.getByRole('button', { name: 'Volver a Entreno' }))
+
+    // El récord abre su ejercicio: evolución, marcas y su editor.
+    await userEvent.click(await screen.findByRole('button', { name: /^Sentadilla/ }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ejercicio' })).toBeInTheDocument()
+    expect(document.getElementById('prog-ejercicio')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Volver a Entreno' }))
+
+    // Un entreno de la lista se abre y, al salir, vuelves a Entreno.
+    await userEvent.click(await screen.findByRole('button', { name: /^Legs, mié 15/ }))
+    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
+    expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
+  })
+
+  it('Comida: «Semana y compra» abre la semana del plan, y vuelve', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { level: 1, name: 'Comida' })
+    await userEvent.click(screen.getByRole('button', { name: /^Semana y compra/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Semana' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Esta semana' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Volver a Comida' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+  })
+
+  it('tocar la pestaña en la que estás vuelve a su raíz', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { level: 1, name: 'Comida' })
+    await userEvent.click(screen.getByRole('button', { name: /^Semana y compra/ }))
+    await screen.findByRole('heading', { level: 1, name: 'Semana' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Comida' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+  })
+
+  it('Tú: tu objetivo, tus datos y los ajustes', async () => {
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
+    expect(await screen.findByRole('heading', { name: 'Tu objetivo' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Apariencia' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^salir$/i })).toBeInTheDocument()
+  })
+
+  it('al cambiar de pestaña no hay entrada lateral', async () => {
+    const { container } = render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
+    expect(container.querySelector('.app-main')).not.toHaveAttribute('data-dir')
+  })
+})
+
+// E4.6 (#478): el ajuste «Diseño nuevo» ya no existe. Lo que quedara guardado
+// en el dispositivo no cambia nada y se borra.
+describe('sin el ajuste «Diseño nuevo»', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.resetAllMocks()
+    api.recentlyTrained.mockResolvedValue([])
+    api.getFoodDay.mockResolvedValue(DIA_VACIO)
+    api.frequentFoods.mockResolvedValue([])
+    api.habitualFoods.mockResolvedValue([])
+    api.getFoodWeek.mockResolvedValue([])
+    api.listDishes.mockResolvedValue([])
+    api.listDays.mockResolvedValue([])
+    stubPerfil()
+    setToken('tok')
+  })
+
+  it('la barra es siempre Resumen · Entreno · Comida · Tú', async () => {
+    render(<App />)
+    const nav = await screen.findByRole('navigation', { name: 'Navegación principal' })
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent.trim())).toEqual([
+      'Resumen',
+      'Entreno',
+      'Comida',
+      'Tú',
+    ])
+  })
+
+  it.each(['on', 'off'])('lo guardado («%s») se ignora y se borra', async (valor) => {
+    localStorage.setItem('fitit_diseno_nuevo', valor)
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(localStorage.getItem('fitit_diseno_nuevo')).toBeNull()
+  })
+
+  it('Tú ya no tiene la fila «Diseño nuevo»', async () => {
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
+    expect(await screen.findByRole('heading', { name: 'Apariencia' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Diseño nuevo' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Diseño nuevo')).not.toBeInTheDocument()
   })
 })

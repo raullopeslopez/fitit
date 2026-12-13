@@ -63,7 +63,7 @@ describe('placeholders de carga', () => {
 
       expect(screen.getByText('Aún no hay días registrados.')).toBeInTheDocument()
       expect(
-        screen.getByText(/«Entrenar», en Hoy, abre la primera sesión/),
+        screen.getByText(/«Empezar», arriba, abre la primera sesión/),
       ).toBeInTheDocument()
       // La semana en la que estás no se calla ni cuando no hay nada dentro.
       expect(screen.getByText('ESTA SEMANA')).toBeInTheDocument()
@@ -93,10 +93,10 @@ describe('placeholders de carga', () => {
 
     it('reserva la tarjeta de Músculos en vez de dejar la pantalla en blanco', async () => {
       api.listDays.mockImplementation(never)
-      const { container } = render(<Progress />)
+      const { container } = render(<Progress partes={['musculos']} />)
       await tick(SHOW_AFTER_MS + 20)
 
-      // Músculos, bajo Ejercicio, reserva su tarjeta mientras llega el log.
+      // Músculos reserva su tarjeta mientras llega el log.
       expect(screen.getByText('Series por músculo')).toBeInTheDocument()
       // La forma de la tarjeta de verdad: la cifra con su medidor y una lista
       // corta debajo. Ningún número inventado: sólo bloques.

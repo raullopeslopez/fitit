@@ -40,30 +40,6 @@ export function pendientes(planes, hoy) {
     )
 }
 
-/**
- * La línea que avisa, en un día pasado, de que su total no es el del día:
- * «Cena sin decir: este total no es el del día.» `null` si no hay nada que
- * decir — hoy, o con todo dicho.
- *
- * Avisa en vez de borrar el total: lo apuntado es un dato, y cambiarlo por una
- * raya escondería lo que sí se sabe. Lo que no se sabe es que esté completo.
- */
-export function notaSinDecir(filas, dayIso, hoy) {
-  if (dayIso >= hoy) return null
-  const faltan = filas
-    // «No sé» dice la comida, pero el total sigue sin ser el del día.
-    .filter((e) => e.status == null || e.status === 'unknown')
-    .sort((a, b) => ORDEN.indexOf(a.slot) - ORDEN.indexOf(b.slot))
-    .map((e) => NOMBRE[e.slot] ?? e.slot)
-  if (faltan.length === 0) return null
-  const lista =
-    faltan.length === 1
-      ? faltan[0]
-      : `${faltan.slice(0, -1).join(', ')} y ${faltan.at(-1).toLowerCase()}`
-  const frase = lista.charAt(0).toUpperCase() + lista.slice(1).toLowerCase()
-  return `${frase} sin decir: este total no es el del día.`
-}
-
 function rotulo(entrada, hoy) {
   const dia = entrada.log_date === diaAntes(hoy, 1) ? 'Ayer' : 'Anteayer'
   return `${dia} · ${NOMBRE[entrada.slot] ?? entrada.slot}`

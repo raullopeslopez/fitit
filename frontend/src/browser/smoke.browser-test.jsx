@@ -5,8 +5,8 @@
 // verde de al lado no significa nada.
 import { afterEach } from 'vitest'
 
-import { mountEntreno, mountProgreso } from './screen.jsx'
-import { clearForcedTheme, forceTheme } from './geometry.js'
+import { mountApp, mountEntreno, mountProgreso } from './screen.jsx'
+import { clearForcedTheme, forceTheme, settle } from './geometry.js'
 
 afterEach(() => clearForcedTheme())
 
@@ -23,24 +23,27 @@ describe('el banco de navegador', () => {
   })
 
   it('la barra de pestañas es fija, está delante y no es inert', async () => {
-    await mountEntreno()
+    // Fuera del entreno: dentro, la barra se retira (DESIGN.md → «Entreno»).
+    await mountApp()
+    await vi.waitFor(() => expect(document.querySelector('nav.bottom-nav')).not.toBeNull(), { timeout: 5000 })
+    await settle()
     const nav = document.querySelector('nav.bottom-nav')
     const cs = getComputedStyle(nav)
     expect(cs.position).toBe('fixed')
     expect(Number(cs.zIndex)).toBe(10)
     expect(nav.hasAttribute('inert')).toBe(false)
-    // Pegada al pie del viewport: es contra este canto contra el que se mide
-    // «debajo de la barra».
-    expect(nav.getBoundingClientRect().bottom).toBeCloseTo(window.innerHeight, 0)
+    // Flota a 26 px del pie del viewport: es contra este canto contra el que se
+    // mide «debajo de la barra».
+    expect(nav.getBoundingClientRect().bottom).toBeCloseTo(window.innerHeight - 26, 0)
   })
 
   it('el tema se puede fijar en los dos sentidos, leyendo la hoja de verdad', async () => {
     await mountEntreno()
     const bg = () => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
     forceTheme('dark')
-    expect(bg()).toBe('#101113')
+    expect(bg()).toBe('#000000')
     forceTheme('light')
-    expect(bg()).toBe('#f5f3ee')
+    expect(bg()).toBe('#f2f2f7')
   })
 
   it('Progreso llega con la gráfica dibujada y su puerta al editor', async () => {

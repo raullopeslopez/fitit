@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 
 import { generatePlan, getShoppingList, getTargetProfile } from './api.js'
 import EsperaIA from './EsperaIA.jsx'
-import { HUECOS_HOY } from './HoyComida.jsx'
 import { conMiles } from './Objetivo.jsx'
 import { CambiarPlato, DIAS, Fila, delDia, diasDe, motivo } from './Plan.jsx'
 import { slotLabel } from './food.js'
+
+// Las cuatro comidas, en el orden en que se comen.
+const HUECOS_HOY = ['desayuno', 'comida', 'snack', 'cena']
 
 // Comida simple, fase 4 (lienzo, fila Premium · Semana y El domingo). La semana
 // de un vistazo —siete días por cuatro comidas— y el día elegido debajo, donde

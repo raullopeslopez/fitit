@@ -31,7 +31,7 @@ it('abre Energía desde Hoy y simula la cena con una lectura GET en el teléfono
 
   try {
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: /^Hoy$/ }))
+    await user.click(await screen.findByRole('button', { name: /^Comida$/ }))
     const trigger = await screen.findByRole('button', { name: /Energía del día/ })
     expect(trigger.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
     await act(async () => page.getByRole('button', { name: /Energía del día/ }).click())
