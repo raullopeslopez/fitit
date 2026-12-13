@@ -736,6 +736,28 @@ quitaron. Donde choca con lo anterior (Marcador, Sistema v2) manda esto; lo que 
 sigue (récord en oro, `--danger`, nada legible bajo Label, una cifra Display por
 pantalla, colores de músculo). Debajo, las piezas que eligió cada apartado (E4.2–E4.5).
 
+### Principios
+Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 y §2b).
+
+1. **Fitit decide; tú corriges.** Lo probable ya viene puesto —la medida, lo de siempre, la
+   talla—. Es la regla de los mínimos toques de CLAUDE.md llevada a las decisiones: el caso
+   normal cuesta un toque y corregir es la excepción.
+2. **Lo esencial primero; el detalle al tocar.** Una cifra a la vista por pantalla; el
+   desglose, detrás de ella («1646 kcal quedan» abre «Tu día en cifras»).
+3. **Hechos, sin juicio.** Colores neutros: nada rojo por pasarse, ni verde por cumplir, ni
+   rachas, ni «vas bien». Nada recuerda lo que no se ha hecho. `--danger` es para errores y
+   para borrar, nunca para un dato.
+4. **Tocar abre, cerrar guarda, todo se deshace.** Sin «Guardar» y sin diálogos para lo que
+   tiene «Deshacer». La confirmación, sólo para lo irreversible, donde es la decisión.
+5. **La explicación, si la pides.** Una ⓘ que se abre en su sitio; nunca un aviso, un banner
+   ni una notificación de «he aprendido».
+6. **La fase es el contexto.** Lo que se mide se lee respecto a la fase en curso (Bajar,
+   Mantener, Subir) y se compara con las anteriores, no con un ideal.
+7. **Animación con propósito.** Se anima para explicar de dónde viene algo y adónde va, nunca
+   para decorar: muelles que se pueden interrumpir, 200–350 ms, nada espera a una animación,
+   háptica ligera al confirmar y nunca al navegar, y con «Reducir movimiento» todo pasa a
+   fundido o a nada. Las pestañas no se deslizan.
+
 ### Tipografía
 - **Texto: la letra del sistema**, `-apple-system, BlinkMacSystemFont, system-ui, Roboto,
   sans-serif` (Roboto en el APK). Sin Bricolage ni Geist Sans; Geist Mono se queda para las cifras.
@@ -1117,7 +1139,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
-| 2026-12-12 | El sistema nuevo es el único: fuera el ajuste «Diseño nuevo» y el diseño de antes | E4.6 (#478). Probado por el usuario con sus datos detrás del ajuste por dispositivo de Tú → Apariencia, y dado por bueno. La base común y lo de cada apartado (E4.2–E4.5) pasan a ser el sistema; Marcador queda como historia, como Space Grotesk. Se borran la barra de cinco pestañas (Hoy · Semana · Historial · Progreso · Tú), la entrada lateral al cambiar de pestaña, el marcador de Hoy y su tira, la banda «Entrenar», los siete puntos, «Ahora», la ficha del día de Historial y la línea «Calcula tu objetivo» de Hoy, con sus estilos. Lo guardado del ajuste se borra al abrir. Toques: los mismos que con el ajuste encendido. |
+| 2026-12-12 | El sistema nuevo es el único: fuera el ajuste «Diseño nuevo» y el diseño de antes | E4.6 (#478). Probado por el usuario con sus datos detrás del ajuste por dispositivo de Tú → Apariencia, y dado por bueno. La base común y lo de cada apartado (E4.2–E4.5) pasan a ser el sistema; Marcador queda como historia, como Space Grotesk. Se borran la barra de cinco pestañas (Hoy · Semana · Historial · Progreso · Tú), la entrada lateral al cambiar de pestaña, el marcador de Hoy y su tira, la banda «Entrenar», los siete puntos, «Ahora», la ficha del día de Historial y la línea «Calcula tu objetivo» de Hoy, con sus estilos. Lo guardado del ajuste se borra al abrir. Los siete principios de docs/rediseno.md §2 y §2b entran en «El sistema → Principios». Toques: los mismos que con el ajuste encendido. |
 | 2026-12-12 | Base común del diseño nuevo: sistema + Geist Mono, un acento con iconos por familia, listas agrupadas, barra flotante iOS | E4.1 (#473). Elegida en el lienzo «Sistema de diseño Fitit» entre 2–3 opciones por pieza (tipografía C; color, superficies y barra A). Se lee con la letra del teléfono y las cifras se quedan en Mono, la firma del instrumento; sale Bricolage. El mandarina sigue siendo el único acento; el color por familia del icono es la tercera excepción, y la de comidas sigue retirada. Listas agrupadas en vez de «sin tarjetas», y con ellas el fondo gris de iOS y el negro en oscuro. Barra flotante con las cuatro pestañas nombradas. El tinte de la pestaña activa baja al 12 % para pasar AA en oscuro. Todo bajo el interruptor «Diseño nuevo»: apagado, Marcador. Toques: los mismos. |
 | 2026-12-11 | Hoy: el marcador arriba, siempre; deshace «sin cifras mientras cumples» | Usuario: «la app es poco usable en la pantalla de registro, sobre todo no se ven las macros». Con plan, Hoy no enseñaba ni una cifra del día y saber cuánta proteína faltaba no se podía; sin plan, costaba abrir «Macros del día». Aprobó la maqueta del lienzo «Hoy: las macros, a la vista» («me gusta, impleméntalo»): el marcador va entre los siete puntos y lo que toca, con plan y sin él; al bajar se pega como tira, y el desglose por comida va en una hoja al tocarlo («total o partes, no los dos»). Contradice a propósito la decisión del 2026-10-18 (Comida v4) y la del pliegue de PR F. La fibra sale de la cabecera: no tiene objetivo. Toques: ver macros, 0; desglose, 1; apuntar lo previsto, 1 (igual). |
 | 2026-10-24 | Tú: las hojas de un dato guardan al cerrarse, sin «Cancelar / Guardar» | Petición del usuario, por el principio de los mínimos toques («ni Guardar cuando salir ya guarda»). Altura, Año de nacimiento, Peso meta y Meta de pasos se portan como el editor de ejercicio y la hoja «Nombre del entreno»: el fondo, Atrás e Intro guardan; salir sin cambios no manda nada. Sexo guarda y cierra al tocar el chip (de 3 toques a 2). Vacío es `null`, nunca cero, como siempre; lo ilegible deja de contar como vacío (antes un «1,7,5» borraba la altura) y, como lo fuera de rango, no se guarda: la primera salida se queda con la frase («Escribe un número.», «Entre 30 y 300 kg.», «Entre 1.000 y 100.000 pasos.») y la segunda cierra dejando lo que había. «Tu objetivo» conserva «Guardar» y «Aceptar». |
