@@ -1,0 +1,529 @@
+"""Qué alimentos podrían responder a una pregunta: el motor de candidatos (#421).
+
+«¿Qué meriendo con proteína?» empieza aquí: una lista corta de alimentos de
+verdad que pasan **todos** los filtros, cada uno diciendo de dónde viene, qué no
+se sabe de él y si ya lo conoces. Después la ordena el ranking (#422) y el chat
+compone alternativas con cantidades (#423). Decisiones y contrato:
+`docs/descubrimiento.md`.
+
+Reglas que este módulo hace cumplir:
+
+- **Filtrar antes de ordenar, y en SQL.** Todo filtro que la base puede
+  comprobar va en la consulta; el orden de aquí es provisional (lo tuyo y lo
+  que comes primero) y sólo sirve para que el corte sea estable.
+- **Un nulo no pasa un filtro sobre él.** Pedir «≥ 10 g de proteína» con la
+  proteína desconocida no es un sí; cuántos se quedaron fuera por eso se dice
+  (`excluded_unknown`). Fuera del filtro, el nulo sale como `null`, nunca `0`.
+- **Una restricción expresa es un filtro duro.** Nunca se relaja para llenar la
+  lista: si no queda nada, se dice por qué.
+- **Sin categoría no es «no es de esta familia».** El catálogo comercial no
+  tiene familia; ahí la familia cae al nombre y el candidato lo dice
+  (`matched_by = 'name'`). Nada se clasifica con un modelo.
+- **No escribe nada.** Ni diario, ni alimentos, ni despensa.
+- **Ni LLM ni web.** Sólo la base.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import and_, case, exists, false, func, not_, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer, noload
+
+from .despensa import alimentos_en_casa
+from .food_groups import FAMILIAS, familia
+from .food_search import _sin_repetidos, _word_matches, query_words
+from .models import Food, FoodPackage, LogEntry, visible_foods
+from .naming import fold_exercise_name as fold
+from .nutrition import food_log_date
+from .product_identity import brand_terms, identity_of, state_of
+
+DEFAULT_K = 10
+MAX_K = 30
+MAX_BATCH = 3
+# Cuántas filas se traen para quitar repetidos y cortar en k. Con los filtros ya
+# aplicados en SQL, trescientas sobran: el baseline (#420) da < 10 ms con el
+# catálogo de producción entero.
+SCAN = 300
+WINDOW_DAYS = 28
+
+Mode = Literal["habitual", "hibrido", "descubrimiento"]
+Nutrient = Literal["kcal", "protein", "fat", "carbs", "fiber"]
+NUTRIENTS: tuple[str, ...] = ("kcal", "protein", "fat", "carbs", "fiber")
+_COLUMN = {
+    "kcal": Food.kcal_100g,
+    "protein": Food.protein_100g,
+    "fat": Food.fat_100g,
+    "carbs": Food.carbs_100g,
+    "fiber": Food.fiber_100g,
+}
+
+# El nombre de una familia en lo que no tiene clasificación. Es la caída por
+# texto de `docs/descubrimiento.md` §4.2: imprecisa a propósito hacia el lado
+# seguro (excluir «leche de avena» con «lactosa» es mejor que dejar pasar un
+# yogur), y el candidato dice siempre que casó por el nombre.
+FAMILY_WORDS: dict[str, tuple[str, ...]] = {
+    "lacteo": (
+        "leche",
+        "yogur",
+        "queso",
+        "skyr",
+        "kefir",
+        "cuajada",
+        "requeson",
+        "nata",
+        "mantequilla",
+        "batido",
+        "natillas",
+        "flan",
+        "petit",
+    ),
+    "carne": (
+        "pollo",
+        "pavo",
+        "ternera",
+        "cerdo",
+        "lomo",
+        "jamon",
+        "cordero",
+        "conejo",
+        "chorizo",
+        "salchicha",
+        "hamburguesa",
+        "carne",
+        "pechuga",
+    ),
+    "pescado": (
+        "pescado",
+        "atun",
+        "salmon",
+        "merluza",
+        "bacalao",
+        "sardina",
+        "caballa",
+        "boqueron",
+        "gamba",
+        "langostino",
+        "mejillon",
+        "calamar",
+        "pulpo",
+        "surimi",
+    ),
+    "huevo": ("huevo", "clara", "tortilla"),
+    "frutos_secos": (
+        "almendra",
+        "nuez",
+        "nueces",
+        "avellana",
+        "cacahuete",
+        "pistacho",
+        "anacardo",
+        "pipa",
+        "semilla",
+    ),
+    "legumbre": ("lenteja", "garbanzo", "alubia", "judia", "soja", "guisante", "hummus"),
+    "cereal": ("arroz", "pasta", "avena", "macarron", "espagueti", "cuscus", "quinoa", "cereal"),
+    "fruta": (
+        "manzana",
+        "platano",
+        "naranja",
+        "pera",
+        "fresa",
+        "uva",
+        "kiwi",
+        "melocoton",
+        "fruta",
+    ),
+    "verdura": (
+        "lechuga",
+        "tomate",
+        "espinaca",
+        "brocoli",
+        "calabacin",
+        "pimiento",
+        "verdura",
+        "ensalada",
+    ),
+    "tuberculo": ("patata", "boniato", "batata"),
+}
+
+# Restricciones que se saben comprobar por familia, además de por nombre. Lo que
+# no está aquí («cerdo», «gluten») se comprueba sólo por nombre y lo dice.
+RESTRICTIONS: dict[str, str] = {
+    "lactosa": "lacteo",
+    "lacteo": "lacteo",
+    "lacteos": "lacteo",
+    "leche": "lacteo",
+    "carne": "carne",
+    "pescado": "pescado",
+    "marisco": "pescado",
+    "huevo": "huevo",
+    "huevos": "huevo",
+    "frutos secos": "frutos_secos",
+    "legumbre": "legumbre",
+    "legumbres": "legumbre",
+}
+
+Family = Literal[tuple(FAMILIAS)]  # type: ignore[valid-type]
+
+
+class Range(BaseModel):
+    min: float | None = Field(default=None, ge=0)
+    max: float | None = Field(default=None, ge=0)
+
+
+class DiscoverIn(BaseModel):
+    """Una pregunta. Todos los filtros son opcionales y se combinan con «y»."""
+
+    mode: Mode = "hibrido"
+    per_100g: dict[Nutrient, Range] = Field(default_factory=dict)
+    protein_per_100kcal_min: float | None = Field(default=None, ge=0)
+    family: Family | None = None
+    like: str | None = Field(default=None, min_length=1, max_length=80)
+    brand: str | None = Field(default=None, min_length=1, max_length=60)
+    state: Literal["raw", "cooked", "cold_cut"] | None = None
+    has_package: bool | None = None
+    exclude: list[str] = Field(default_factory=list, max_length=10)
+    meal_slot: Literal["desayuno", "comida", "cena", "snack"] | None = None
+    window_days: int = Field(default=WINDOW_DAYS, ge=7, le=90)
+    k: int = Field(default=DEFAULT_K, ge=1, le=MAX_K)
+
+
+class DiscoverBatchIn(BaseModel):
+    """Varias preguntas a la vez, con un solo límite para todas."""
+
+    queries: list[DiscoverIn] = Field(min_length=1, max_length=MAX_BATCH)
+
+    @model_validator(mode="after")
+    def _one_limit(self):
+        total = sum(q.k for q in self.queries)
+        if total > MAX_K:
+            raise ValueError(f"the batch asks for {total} candidates; at most {MAX_K} in all")
+        return self
+
+
+class Per100gOut(BaseModel):
+    kcal: float | None
+    protein: float | None
+    fat: float | None
+    carbs: float | None
+    fiber: float | None
+
+
+class CandidateOut(BaseModel):
+    food_id: int
+    name: str
+    brand: str | None
+    kind: Literal["product", "generic"]
+    mine: bool
+    provenance: str  # ciqual | off | manual | chat | ...
+    source_kind: str | None
+    per_100g: Per100gOut
+    basis: str | None  # la base de las cifras (`nutrient_basis` o `kcal_basis`)
+    family: str | None
+    matched_by: Literal["family", "name"] | None
+    state: str | None
+    package_grams: float | None
+    novelty: Literal["known", "new_to_you"]
+    times_eaten: int
+    last_eaten: date | None
+    availability: Literal["known", "probable", "unknown"]
+    restriction_check: Literal["passed", "name_only"] | None
+    uncertainty: list[str]
+
+
+class DiscoverOut(BaseModel):
+    candidates: list[CandidateOut]
+    passed_filters: int
+    excluded_unknown: dict[str, int]
+    reasons: list[str]
+
+
+class DiscoverBatchOut(BaseModel):
+    results: list[DiscoverOut]
+
+
+@dataclass
+class _History:
+    times: int = 0
+    last: date | None = None
+    this_week: bool = False
+    last_week: bool = False
+
+
+@dataclass
+class _Exclusion:
+    families: set[str] = field(default_factory=set)
+    words: set[str] = field(default_factory=set)
+    all_known: bool = True
+
+
+def _exclusion(terms: list[str]) -> _Exclusion:
+    out = _Exclusion()
+    for term in terms:
+        folded = fold(term).strip()
+        if not folded:
+            continue
+        fam = RESTRICTIONS.get(folded)
+        if fam is None:
+            out.all_known = False
+            out.words.update(w for forms in query_words(folded) for w in forms)
+        else:
+            out.families.add(fam)
+            out.words.update(FAMILY_WORDS[fam])
+    return out
+
+
+def _name_has(words) -> object:
+    return or_(*(Food.name_folded.contains(w) for w in words)) if words else false()
+
+
+def _family_clause(fam: str):
+    """Exacta donde hay clasificación; por nombre sólo donde no la hay. Un
+    alimento de CIQUAL clasificado en otro subgrupo no es de esta familia,
+    se llame como se llame."""
+    return or_(
+        Food.subgroup_code.in_(FAMILIAS[fam]),
+        and_(Food.subgroup_code.is_(None), _name_has(FAMILY_WORDS[fam])),
+    )
+
+
+def _base_filters(user_id: int, q: DiscoverIn, excl: _Exclusion) -> list:
+    """Los filtros que no son de cifras: quién lo ve, qué es y qué se excluye."""
+    where = [visible_foods(user_id)]
+    if q.family:
+        where.append(_family_clause(q.family))
+    if q.like:
+        where.extend(_word_matches(forms) for forms in query_words(fold(q.like)))
+    if q.brand:
+        said = fold(q.brand)
+        where.append(
+            or_(
+                *(Food.brand_folded.contains(t) for t in brand_terms(q.brand)),
+                Food.retailer_folded.contains(said),
+            )
+        )
+    if q.has_package is not None:
+        packaged = or_(
+            Food.package_grams.is_not(None),
+            exists().where(FoodPackage.food_id == Food.id),
+        )
+        where.append(packaged if q.has_package else not_(packaged))
+    if excl.families:
+        codes = [c for fam in excl.families for c in FAMILIAS[fam]]
+        # `subgroup_code IS NULL` pasa: sin clasificar no es «es lácteo»; lo
+        # que lo delate lo coge el nombre, justo debajo.
+        where.append(or_(Food.subgroup_code.is_(None), Food.subgroup_code.not_in(codes)))
+    if excl.words:
+        where.append(not_(_name_has(excl.words)))
+        where.append(
+            or_(
+                Food.brand_folded.is_(None),
+                not_(or_(*(Food.brand_folded.contains(w) for w in excl.words))),
+            )
+        )
+    return where
+
+
+def _nutrient_filters(q: DiscoverIn) -> list:
+    """Cada límite exige la cifra: una comparación con `NULL` no es cierta en
+    SQL, pero se escribe el `IS NOT NULL` para que nadie tenga que saberlo."""
+    where = []
+    for name, rng in q.per_100g.items():
+        col = _COLUMN[name]
+        if rng.min is None and rng.max is None:
+            continue
+        where.append(col.is_not(None))
+        if rng.min is not None:
+            where.append(col >= rng.min)
+        if rng.max is not None:
+            where.append(col <= rng.max)
+    if q.protein_per_100kcal_min is not None:
+        where += [
+            Food.protein_100g.is_not(None),
+            Food.kcal_100g > 0,
+            Food.protein_100g * 100 >= q.protein_per_100kcal_min * Food.kcal_100g,
+        ]
+    return where
+
+
+def _filtered_nutrients(q: DiscoverIn) -> list[str]:
+    names = [n for n, r in q.per_100g.items() if r.min is not None or r.max is not None]
+    if q.protein_per_100kcal_min is not None:
+        names += [n for n in ("protein", "kcal") if n not in names]
+    return names
+
+
+async def _history(session, user_id: int, q: DiscoverIn, today: date) -> dict[int, _History]:
+    since = today - timedelta(days=q.window_days - 1)
+    week = today - timedelta(days=6)
+    prev = today - timedelta(days=13)
+    stmt = (
+        select(
+            LogEntry.food_id,
+            func.count(),
+            func.max(LogEntry.log_date),
+            func.sum(case((LogEntry.log_date >= week, 1), else_=0)),
+            func.sum(case((and_(LogEntry.log_date >= prev, LogEntry.log_date < week), 1), else_=0)),
+        )
+        .where(
+            LogEntry.user_id == user_id,
+            LogEntry.food_id.is_not(None),
+            LogEntry.log_date >= since,
+            LogEntry.log_date <= today,
+            *([LogEntry.meal_slot == q.meal_slot] if q.meal_slot else []),
+        )
+        .group_by(LogEntry.food_id)
+    )
+    return {
+        food_id: _History(times, last, bool(this_w), bool(last_w))
+        for food_id, times, last, this_w, last_w in (await session.execute(stmt)).all()
+    }
+
+
+def _matched_by(food: Food, q: DiscoverIn) -> str | None:
+    if not q.family:
+        return None
+    return "family" if familia(food.subgroup_code) == q.family else "name"
+
+
+def _candidate(food, q, excl, history, at_home) -> CandidateOut:
+    h = history.get(food.id, _History())
+    per = Per100gOut(
+        kcal=food.kcal_100g,
+        protein=food.protein_100g,
+        fat=food.fat_100g,
+        carbs=food.carbs_100g,
+        fiber=food.fiber_100g,
+    )
+    fam = familia(food.subgroup_code)
+    uncertainty = [f"{n}_unknown" for n in NUTRIENTS if getattr(per, n) is None]
+    if food.subgroup_code is None:
+        uncertainty.append("family_unknown")
+    if food.needs_review:
+        uncertainty.append("needs_review")
+    if food.kcal_estimated:
+        uncertainty.append("kcal_estimated")
+    if food.id in at_home:
+        availability = "known"
+    elif h.this_week and h.last_week:
+        availability = "probable"
+    else:
+        availability = "unknown"
+    restriction = None
+    if q.exclude:
+        # Comprobada de verdad sólo si todas las restricciones se saben por
+        # familia y el alimento la tiene; si no, sólo se miró el nombre.
+        restriction = "passed" if excl.all_known and food.subgroup_code is not None else "name_only"
+    return CandidateOut(
+        food_id=food.id,
+        name=food.name,
+        brand=food.brand,
+        kind=identity_of(food).kind,
+        mine=food.user_id is not None,
+        provenance=food.source,
+        source_kind=food.source_kind,
+        per_100g=per,
+        basis=food.nutrient_basis or food.kcal_basis,
+        family=fam,
+        matched_by=_matched_by(food, q),
+        state=state_of(food)[0],
+        package_grams=food.package_grams,
+        novelty="known" if h.times else "new_to_you",
+        times_eaten=h.times,
+        last_eaten=h.last,
+        availability=availability,
+        restriction_check=restriction,
+        uncertainty=uncertainty,
+    )
+
+
+async def discover(
+    session: AsyncSession, user_id: int, q: DiscoverIn, *, today: date | None = None
+) -> DiscoverOut:
+    today = today or food_log_date(datetime.now(UTC))
+    history = await _history(session, user_id, q, today)
+    known = sorted(history)
+    reasons: list[str] = []
+
+    if q.mode == "habitual" and not known:
+        return DiscoverOut(
+            candidates=[], passed_filters=0, excluded_unknown={}, reasons=["no_history_in_window"]
+        )
+
+    excl = _exclusion(q.exclude)
+    base = _base_filters(user_id, q, excl)
+    if q.mode == "habitual":
+        base.append(Food.id.in_(known))
+    elif q.mode == "descubrimiento" and known:
+        base.append(Food.id.not_in(known))
+    where = and_(*base, *_nutrient_filters(q))
+
+    # Lo que comes y lo tuyo, delante: sin ranking todavía (#422), es lo que
+    # evita que el corte de `SCAN` deje fuera tu propio repertorio.
+    order = []
+    if known and q.mode == "hibrido":
+        order.append(case((Food.id.in_(known), 0), else_=1))
+    order += [Food.user_id.is_(None), func.length(Food.name_folded), Food.name_folded, Food.id]
+    rows = list(
+        (
+            await session.execute(
+                select(Food)
+                .options(defer(Food.nutrients_json), noload(Food.packages))
+                .where(where)
+                .order_by(*order)
+                .limit(SCAN)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if q.state:
+        # El estado se deriva al leer (`state_of`): en la base es nulo en todo el
+        # catálogo comercial. Estricto: un estado desconocido no pasa.
+        rows = [f for f in rows if state_of(f)[0] == q.state]
+        passed = len(rows)
+        if passed == SCAN:
+            reasons.append("count_capped")
+    else:
+        passed = (
+            await session.execute(select(func.count()).select_from(Food).where(where))
+        ).scalar_one()
+
+    excluded_unknown: dict[str, int] = {}
+    filtered = _filtered_nutrients(q)
+    if filtered:
+        counts = (
+            await session.execute(
+                select(
+                    *(func.sum(case((_COLUMN[n].is_(None), 1), else_=0)) for n in filtered)
+                ).where(and_(*base))
+            )
+        ).one()
+        excluded_unknown = {n: int(c or 0) for n, c in zip(filtered, counts) if c}
+
+    rows = _sin_repetidos(rows)
+    at_home = await alimentos_en_casa(session, user_id) if rows else set()
+    candidates = [_candidate(f, q, excl, history, at_home) for f in rows[: q.k]]
+    if not candidates:
+        reasons.append("nothing_passed_filters")
+    elif len(candidates) < q.k:
+        reasons.append("fewer_than_k")
+    return DiscoverOut(
+        candidates=candidates,
+        passed_filters=passed,
+        excluded_unknown=excluded_unknown,
+        reasons=reasons,
+    )
+
+
+async def discover_batch(
+    session: AsyncSession, user_id: int, batch: DiscoverBatchIn, *, today: date | None = None
+) -> DiscoverBatchOut:
+    return DiscoverBatchOut(
+        results=[await discover(session, user_id, q, today=today) for q in batch.queries]
+    )

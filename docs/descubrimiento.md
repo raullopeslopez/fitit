@@ -65,7 +65,7 @@ Medido el 2026-12-13 contra producción (sólo lectura) y contra un Postgres 16 
 
 | Modo | Universo de candidatos | Por defecto |
 |---|---|---|
-| `habitual` | Lo comido en los últimos 28 días, más tus platos | no |
+| `habitual` | Lo comido en los últimos 28 días (tus platos se suman en #423) | no |
 | `hibrido` | Lo habitual más lo del catálogo que encaja, mezclados por el ranking | **sí** |
 | `descubrimiento` | Lo que **no** has comido en 28 días: primero el catálogo y después, sólo en #424, fuera | no |
 
@@ -174,66 +174,99 @@ también lo del catálogo). Es una pista y no una promesa. Con la despensa vací
 
 ## 5. Contrato
 
-Un servicio, `app/food_discovery.py`, que usan igual REST
-(`GET /foods/discover`) y MCP (`discover_foods`, #423). **No escribe nada**: ni diario,
-ni catálogo, ni despensa. Un test lo fija por los dos lados.
+Dos capas. **Los candidatos** (#421, construido) son alimentos que pasan los filtros,
+con sus cifras por 100 g. **Las alternativas** (#422 ranking, #423 cantidades y la
+herramienta MCP `discover_foods`) los ordenan y los convierten en algo que se cuenta
+(«un skyr de 150 g»), con las kcal de esa cantidad calculadas por `nutrition.py`.
 
-Petición:
+### 5.1 Candidatos — `app/food_discovery.py` (#421)
+
+`POST /foods/discover` y `POST /foods/discover/batch`. Son `POST` porque la pregunta
+lleva rangos y listas, pero **no escriben nada**: un escenario cuenta filas antes y
+después, y un test comprueba que todas las sentencias son `SELECT`.
+
+Petición (todo opcional; los filtros se combinan con «y»):
 
 ```json
 {
-  "mode": "hibrido",                       // habitual | hibrido | descubrimiento
-  "meal_slot": "snack",                    // opcional
-  "goals": {                               // todos opcionales; por cantidad propuesta
-    "kcal": {"max": 250},
-    "protein_g": {"min": 20},
-    "protein_per_100kcal": {"min": 8}
-  },
-  "like": "lácteo",                        // opcional: familia o palabras
-  "exclude": ["lactosa", "cerdo"],         // restricciones expresas: filtro duro
-  "k": 10                                  // 1..30, por defecto 10
+  "mode": "hibrido",                         // habitual | hibrido | descubrimiento
+  "per_100g": {"protein": {"min": 10}, "kcal": {"max": 150}},
+  "protein_per_100kcal_min": 8,
+  "family": "lacteo",                        // las de food_groups.FAMILIAS
+  "like": "yogur",                           // palabras, como la búsqueda
+  "brand": "Mercadona",                      // marca o cadena (marca blanca incluida)
+  "state": "cold_cut",                       // raw | cooked | cold_cut; estricto
+  "has_package": true,
+  "exclude": ["lactosa", "cerdo"],           // restricciones expresas: filtro duro
+  "meal_slot": "snack",                      // el historial, sólo de esa comida
+  "window_days": 28,                         // 7..90
+  "k": 10                                    // 1..30
 }
 ```
 
-Respuesta compacta, unos 250 bytes por candidato (2,4 kB con k=10):
+El lote es `{"queries": [...]}`, con 3 preguntas como máximo y **un solo límite**: la
+suma de sus `k` no pasa de 30. Por encima, 422 y no un recorte silencioso.
+
+Respuesta (unos 500 bytes por candidato):
 
 ```json
 {
   "candidates": [{
     "food_id": 3410, "name": "Skyr natural", "brand": "Hacendado",
-    "amount": {"measure": "unidad", "count": 1, "grams": 150, "source": "package"},
-    "nutrients": {"kcal": 95, "protein": 16.5, "fat": 0.3, "carbs": 6.0},
-    "family": "lácteos", "matched_by": "family",
-    "novelty": "known",                    // known | new_to_you
-    "availability": "probable",            // known | probable | unknown
-    "provenance": "off",                   // ciqual | off | manual | chat
-    "uncertainty": [],                     // p. ej. ["fiber_unknown", "amount_estimated"]
-    "restriction_check": "passed",         // passed | unknown
-    "reasons": ["high_protein_density", "eaten_weekly"]
+    "kind": "product", "mine": false,
+    "provenance": "off", "source_kind": null,
+    "per_100g": {"kcal": 63, "protein": 11, "fat": 0.2, "carbs": 4, "fiber": null},
+    "basis": null,
+    "family": null, "matched_by": "name",     // family | name | null si no se pidió familia
+    "state": null, "package_grams": 150,
+    "novelty": "known", "times_eaten": 4, "last_eaten": "2026-12-11",
+    "availability": "probable",              // known | probable | unknown
+    "restriction_check": "name_only",        // passed | name_only | null sin restricciones
+    "uncertainty": ["fiber_unknown", "family_unknown"]
   }],
-  "considered": 412,                       // tras filtrar, antes del corte
-  "limits": {"k": 10, "max_k": 30},
-  "unknown_reasons": []                    // por qué podría haber menos de k
+  "passed_filters": 17,                      // antes de quitar repetidos y cortar en k
+  "excluded_unknown": {"protein": 1},        // fuera sólo por no saberse esa cifra
+  "reasons": []                              // no_history_in_window | nothing_passed_filters | fewer_than_k | count_capped
 }
 ```
 
-- **Límites**: `k` 10 por defecto y 30 como máximo. Por encima de 30 se responde 422,
-  no se recorta en silencio.
-- **Cantidad práctica**: con `measure` y `count`, sacada de la moda de `/frequent`,
-  del formato del paquete o de tu medida, en ese orden. Sólo si no hay ninguna, en
-  gramos y con `amount_estimated`.
-- **Ranking**: es determinista. Con los mismos datos sale el mismo orden; el último
-  desempate es `food_id`.
-- Las alternativas (hasta 3) las **compone el chat** a partir de los candidatos. El
-  backend no llama a ningún LLM ni a la web en los modos internos.
+Cómo resuelve cada cosa:
+
+- **Familia**: exacta en lo clasificado (`subgroup_code`); **sólo** en lo que no tiene
+  clasificación (`subgroup_code IS NULL`) cae al nombre (`FAMILY_WORDS`). Un alimento de
+  CIQUAL clasificado en otro subgrupo no es de la familia, se llame como se llame.
+- **Restricciones**: las que se saben por familia (`RESTRICTIONS`: lactosa, lácteo,
+  carne, pescado, huevo, frutos secos, legumbre) excluyen la familia y su vocabulario
+  en el nombre y la marca. Las demás («cerdo», «gluten») sólo por nombre.
+  `restriction_check` es `passed` sólo si todas se saben por familia y el alimento
+  está clasificado; si no, `name_only`. El vocabulario se equivoca hacia excluir de
+  más: «leche de avena» sale de «lactosa».
+- **Estado**: se deriva al leer (`state_of`), porque en la base es nulo en todo lo
+  comercial. Por eso se filtra después de la consulta y no en SQL, y un estado
+  desconocido no pasa.
+- **Orden provisional** (lo sustituye #422): en híbrido, lo que comes primero; después
+  lo tuyo, el nombre corto y `food_id`. Es determinista.
+- **Repetidos**: `food_search._sin_repetidos`, la misma regla que la búsqueda. El
+  mismo código de barras sale una vez y es el tuyo; dos variantes siguen siendo dos.
+- **Consultas**: cinco fijas, sea cual sea k (historial, filas, recuento, nulos
+  excluidos y despensa). Sin `nutrients_json` y sin cargar formatos.
+
+### 5.2 Alternativas (#422, #423)
+
+Hasta 3 alternativas que **compone el chat** a partir de los candidatos. Cada una con
+cantidad práctica (`measure` y `count`, sacada de la moda de `/frequent`, del formato
+del paquete o de tu medida, en ese orden; si no hay ninguna, gramos con
+`amount_estimated`), kcal y macros de esa cantidad, y el motivo. Lo comido en los
+últimos 3 días baja en el orden pero no sale. El backend no llama a ningún LLM ni a la
+web en los modos internos. Escenarios: `food_discovery_alternatives.feature`.
 
 ## 6. Métricas y objetivos iniciales
 
 | Métrica | Objetivo inicial | Cómo se mide |
 |---|---|---|
-| p95 del motor, caliente | ≤ 500 ms (prototipo: < 10 ms) | `bench_discovery`, y en #421 contra `fitit_dev` |
+| p95 del motor, caliente | ≤ 500 ms (motor de #421: 13–86 ms, §9) | `bench_discovery` |
 | Llamadas MCP de lectura, caso interno | ≤ 3 tras el contexto (`get_day` + `discover_foods` + `preview_food`) | escenario de #426 |
-| Tamaño de respuesta | ≤ 3 kB con k=10, ≤ 8 kB con k=30 | test de contrato |
+| Tamaño de respuesta | REST de candidatos: unos 5 kB con k=10 y 15 kB con k=30, medido. La forma compacta del MCP (#423): ≤ 3 kB con k=10 | `bench_discovery`; test de contrato en #423 |
 | Búsquedas web y LLM del backend en modos internos | 0 | test que falla si se llama a la red |
 | Resolución interna | % de peticiones con ≥ 3 candidatos sin salir fuera | `mcp_operations` / feedback (#426) |
 | Aceptación | % de propuestas registradas en 24 h. No implica consumo | entradas con origen en una propuesta (#425) |
@@ -244,15 +277,49 @@ que #421 mida la versión real en Neon. El coste está en la red y en las llamad
 
 ## 7. Escenarios
 
-Los escenarios de aceptación están en
-`backend/tests/features/food_discovery.feature`. Los conecta #421 con sus pasos; hasta
-entonces ningún test los recoge. Cubren la merienda alta en proteína, la sustitución
-de un lácteo, la cena rápida, el usuario sin historial, las restricciones expresas, los
-nulos y los productos sin familia, los duplicados, el aislamiento entre usuarios, los
-límites y que nada escribe.
+- `backend/tests/features/food_discovery.feature`: los candidatos (#421). Son 23
+  escenarios y están en verde. Cubren filtros combinados, familia exacta o por nombre,
+  marca o cadena, los tres modos, el usuario sin historial, la disponibilidad,
+  restricciones por familia o sólo por nombre, la falta de resultados explicada sin
+  relajar nada, los nulos, los duplicados y las variantes, producto frente a
+  genérico, el aislamiento entre usuarios, los límites, el lote, el orden estable y
+  que nada escribe.
+- `backend/tests/features/food_discovery_alternatives.feature`: la merienda con
+  cantidad contable, la cena que mezcla lo conocido con algo nuevo, y lo de ayer que
+  baja sin salir. Los conectan #422 y #423; hasta entonces ningún test los recoge.
+- `backend/tests/test_food_discovery_queries.py`: número de consultas, sin
+  `nutrients_json`, sólo `SELECT`.
+- `backend/tests/pg/test_discovery_pg.py`: lo mismo contra Postgres con 11.000 filas,
+  incluido el `EXPLAIN ANALYZE`.
 
 ## 8. Toques
 
 No hay pantalla: es el chat. En el caso normal («¿qué meriendo con proteína?») son
 **cero toques en la app**: una frase y tres llamadas de lectura. Registrar una
 alternativa sigue siendo `preview_food` + `log_food`, como hoy. No sube nada.
+
+## 9. El motor contra la baseline (#421)
+
+`bench_discovery` con el motor real, en el mismo Postgres 16 local y con la misma
+siembra (n = 50, caliente):
+
+| Llamada | p50 ms | p95 ms | candidatos | bytes |
+|---|---:|---:|---:|---:|
+| prototipo de #420, híbrido k=10 | 5,6 | 7,0 | 10 | 2.450 |
+| motor `habitual` k=10 | 10,3 | 12,7 | 10 | 5.030 |
+| motor `habitual` k=30 | 7,4 | 9,2 | 26 | 12.912 |
+| motor `hibrido` k=10 | 30,2 | 69,1 | 10 | 5.043 |
+| motor `hibrido` k=30 | 26,5 | 70,3 | 30 | 14.869 |
+| motor `descubrimiento` k=10 | 27,1 | 72,2 | 10 | 4.984 |
+| motor `descubrimiento` k=30 | 34,7 | 85,5 | 30 | 14.755 |
+
+El motor cuesta de 5 a 10 veces lo que el prototipo, porque hace cinco consultas en vez
+de una y trae 300 filas enteras para quitar repetidos en Python. Aun así está a una
+sexta parte del objetivo. **No se añade ningún índice**: el `EXPLAIN ANALYZE` con
+11.000 filas (`tests/pg`) resuelve la consulta en milisegundos con un recorrido
+secuencial. Lo primero que se tocaría, si hiciera falta, es `SCAN` (300 filas), no la
+base.
+
+La respuesta es el doble de grande que la compacta prevista, porque lleva procedencia,
+identidad e incertidumbre por candidato. Es lo que necesita la app. El chat, que paga
+por cada byte, recibe la forma compacta de #423.
