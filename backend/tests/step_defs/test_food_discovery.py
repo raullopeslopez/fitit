@@ -459,3 +459,135 @@ def then_same_order(answers):
 def then_unchanged(world, answer):
     assert answer["candidates"]
     assert _counts(world) == world["before"]
+
+
+# --- Ranking (#422) ------------------------------------------------------------------
+
+
+@given(parsers.re(r'I have eaten "(?P<name>[^"]+)" on (?P<n>\d+) days? in the last four weeks'))
+def given_eaten_on_days(world, name, n):
+    # Desde hace cuatro días: lo de los tres últimos es «reciente» y baja.
+    _eat(world, name, [4 + 3 * i for i in range(int(n))])
+
+
+@given(parsers.parse('I ate "{name}" sixty days ago'))
+def given_eaten_sixty_days_ago(world, name):
+    _eat(world, name, [60])
+
+
+@given(parsers.parse('I have eaten "{name}" yesterday and ten days ago'))
+def given_eaten_yesterday(world, name):
+    _eat(world, name, [1, 10])
+
+
+@given(
+    parsers.parse(
+        'the shared catalogue has "{name}" with {kcal:g} kcal and {protein:g} g of protein '
+        "and nothing else known per 100 g"
+    )
+)
+def given_sparse(world, name, kcal, protein):
+    async def add(s):
+        s.add(
+            Food(
+                name=name,
+                name_folded=fold(name),
+                source="ciqual",
+                kcal_100g=kcal,
+                protein_100g=protein,
+            )
+        )
+
+    _run(world, add)
+
+
+@given(
+    parsers.parse(
+        "the shared catalogue has {n:d} dairy foods with {kcal:g} kcal and {protein:g} g of protein per 100 g"
+    )
+)
+def given_dairy_many(world, n, kcal, protein):
+    for i in range(n):
+        _catalogue(world, f"Requesón {i}", family="dairy", kcal=kcal, protein=protein)
+
+
+def _buy(world, name, days_ago):
+    food_id = _food_id(world, name)
+    today = food_log_date(datetime.now(UTC))
+
+    async def add(s):
+        s.add(
+            PantryItem(
+                user_id=world["uid"],
+                food_id=food_id,
+                grams=500,
+                bought_on=today - timedelta(days=days_ago),
+            )
+        )
+
+    _run(world, add)
+
+
+@given(parsers.parse('I bought "{name}" two days ago'))
+def given_bought_recently(world, name):
+    _buy(world, name, 2)
+
+
+@given(parsers.parse('I bought "{name}" twenty days ago'))
+def given_bought_long_ago(world, name):
+    _buy(world, name, 20)
+
+
+@then(parsers.re(r"the order is (?P<names>.+)$"))
+def then_order(answer, names):
+    expected = [n.strip().strip('"') for n in names.split(", ")]
+    got = [n for n in _names(answer) if n in expected]
+    assert got == expected, _names(answer)
+
+
+@then(parsers.parse('"{name}" says "{reason}"'))
+def then_says(answer, name, reason):
+    assert reason in _one(answer, name)["reasons"]
+
+
+@then("the first three include one I know and one that is new to me")
+def then_mixed(answer):
+    top = {c["novelty"] for c in answer["candidates"][:3]}
+    assert {"known", "new_to_you"} <= top, answer["candidates"][:3]
+
+
+@then(parsers.parse('"{name}" is not eaten lately'))
+def then_not_lately(answer, name):
+    assert _one(answer, name)["novelty"] == "not_recently"
+
+
+@then(parsers.parse('"{first}" comes before "{second}"'))
+def then_before(answer, first, second):
+    names = _names(answer)
+    assert names.index(first) < names.index(second), names
+
+
+@then("the first two candidates are of different families")
+def then_varied(answer):
+    a, b = answer["candidates"][:2]
+    assert a["family"] != b["family"], (a["name"], b["name"])
+
+
+@then(parsers.parse('"{name}" is known to be at home'))
+def then_at_home(answer, name):
+    assert _one(answer, name)["availability"] == "known"
+
+
+@then(parsers.parse('"{name}" availability is unknown'))
+def then_availability_unknown(answer, name):
+    assert _one(answer, name)["availability"] == "unknown"
+
+
+@then(parsers.parse('the answer was ordered by "{version}"'))
+def then_version(answer, version):
+    assert answer["ranking"] == version
+
+
+@then("every candidate has at least one reason")
+def then_reasons(answer):
+    assert all(c["reasons"] for c in answer["candidates"])

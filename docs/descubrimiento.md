@@ -219,14 +219,16 @@ Respuesta (unos 500 bytes por candidato):
     "basis": null,
     "family": null, "matched_by": "name",     // family | name | null si no se pidió familia
     "state": null, "package_grams": 150,
-    "novelty": "known", "times_eaten": 4, "last_eaten": "2026-12-11",
+    "novelty": "known", "times_eaten": 4, "last_eaten": "2026-12-11",   // known | not_recently | new_to_you
     "availability": "probable",              // known | probable | unknown
     "restriction_check": "name_only",        // passed | name_only | null sin restricciones
-    "uncertainty": ["fiber_unknown", "family_unknown"]
+    "uncertainty": ["fiber_unknown", "family_unknown"],
+    "reasons": ["eaten_often", "eaten_weekly", "data_incomplete"]   // §10
   }],
   "passed_filters": 17,                      // antes de quitar repetidos y cortar en k
   "excluded_unknown": {"protein": 1},        // fuera sólo por no saberse esa cifra
-  "reasons": []                              // no_history_in_window | nothing_passed_filters | fewer_than_k | count_capped
+  "reasons": [],                             // no_history_in_window | nothing_passed_filters | fewer_than_k | count_capped
+  "ranking": "ranking/1"
 }
 ```
 
@@ -244,8 +246,9 @@ Cómo resuelve cada cosa:
 - **Estado**: se deriva al leer (`state_of`), porque en la base es nulo en todo lo
   comercial. Por eso se filtra después de la consulta y no en SQL, y un estado
   desconocido no pasa.
-- **Orden provisional** (lo sustituye #422): en híbrido, lo que comes primero; después
-  lo tuyo, el nombre corto y `food_id`. Es determinista.
+- **Orden**: el del ranking (§10). La consulta sólo decide qué filas entran en las
+  300 que se ordenan: en híbrido lo que comes, después lo tuyo y lo que tiene más
+  cifras.
 - **Repetidos**: `food_search._sin_repetidos`, la misma regla que la búsqueda. El
   mismo código de barras sale una vez y es el tuyo; dos variantes siguen siendo dos.
 - **Consultas**: cinco fijas, sea cual sea k (historial, filas, recuento, nulos
@@ -256,15 +259,14 @@ Cómo resuelve cada cosa:
 Hasta 3 alternativas que **compone el chat** a partir de los candidatos. Cada una con
 cantidad práctica (`measure` y `count`, sacada de la moda de `/frequent`, del formato
 del paquete o de tu medida, en ese orden; si no hay ninguna, gramos con
-`amount_estimated`), kcal y macros de esa cantidad, y el motivo. Lo comido en los
-últimos 3 días baja en el orden pero no sale. El backend no llama a ningún LLM ni a la
+`amount_estimated`), kcal y macros de esa cantidad, y el motivo. El backend no llama a ningún LLM ni a la
 web en los modos internos. Escenarios: `food_discovery_alternatives.feature`.
 
 ## 6. Métricas y objetivos iniciales
 
 | Métrica | Objetivo inicial | Cómo se mide |
 |---|---|---|
-| p95 del motor, caliente | ≤ 500 ms (motor de #421: 13–86 ms, §9) | `bench_discovery` |
+| p95 del motor, caliente | ≤ 500 ms (con ranking: 8–99 ms, §10) | `bench_discovery` |
 | Llamadas MCP de lectura, caso interno | ≤ 3 tras el contexto (`get_day` + `discover_foods` + `preview_food`) | escenario de #426 |
 | Tamaño de respuesta | REST de candidatos: unos 5 kB con k=10 y 15 kB con k=30, medido. La forma compacta del MCP (#423): ≤ 3 kB con k=10 | `bench_discovery`; test de contrato en #423 |
 | Búsquedas web y LLM del backend en modos internos | 0 | test que falla si se llama a la red |
@@ -284,9 +286,15 @@ que #421 mida la versión real en Neon. El coste está en la red y en las llamad
   relajar nada, los nulos, los duplicados y las variantes, producto frente a
   genérico, el aislamiento entre usuarios, los límites, el lote, el orden estable y
   que nada escribe.
+- Los 10 escenarios del ranking (#422) en el mismo archivo: lo habitual por
+  frecuencia, el descubrimiento por encaje, el usuario nuevo sin castigo, la mezcla de
+  híbrido, «nunca» antes que «hace tiempo», lo de los 3 últimos días abajo, las cifras
+  que faltan, la variedad, la despensa caducada y los motivos.
+- `backend/tests/unit/test_discovery_ranking.py`: el ranking sin base. Los tres modos
+  sobre los mismos candidatos, la estabilidad frente al orden de entrada, que los pesos
+  suman 1 y que no castiga a quien no tiene historial.
 - `backend/tests/features/food_discovery_alternatives.feature`: la merienda con
-  cantidad contable, la cena que mezcla lo conocido con algo nuevo, y lo de ayer que
-  baja sin salir. Los conectan #422 y #423; hasta entonces ningún test los recoge.
+  cantidad contable. La conecta #423; hasta entonces ningún test la recoge.
 - `backend/tests/test_food_discovery_queries.py`: número de consultas, sin
   `nutrients_json`, sólo `SELECT`.
 - `backend/tests/pg/test_discovery_pg.py`: lo mismo contra Postgres con 11.000 filas,
@@ -323,3 +331,71 @@ base.
 La respuesta es el doble de grande que la compacta prevista, porque lleva procedencia,
 identidad e incertidumbre por candidato. Es lo que necesita la app. El chat, que paga
 por cada byte, recibe la forma compacta de #423.
+
+## 10. Ranking (#422)
+
+`app/discovery_ranking.py`, versión `ranking/1`. Ordena los candidatos que ya pasaron
+todos los filtros y todas las restricciones: **ordenar no es filtrar**, y nada de aquí
+saca a nadie de la lista.
+
+### Señales
+
+Cada una vale de 0 a 1 y sale de datos que el candidato ya enseña.
+
+| Señal | Qué mide | Sin datos |
+|---|---|---|
+| encaje | Cuánto pasa de cada límite pedido: `exceso / (exceso + límite)`. Pasar el doble vale 0,5, y no satura: 21 g y 11 g no empatan. | Sin límites, 0,5 para todos |
+| calidad | La fracción de cifras conocidas, −0,3 si está por revisar y −0,2 si las kcal son estimadas | — |
+| familiaridad | Las veces que lo has comido en la ventana, relativas a lo que más comes | 0 para todos: sin historial no hay castigo |
+| novedad | Nunca comido 1, comido pero no en la ventana 0,5, comido en la ventana 0 | — |
+| disponibilidad | Comprado en los últimos 14 días 1, comido cada semana 0,6, el resto 0 | 0 |
+
+### Pesos por modo (suman 1)
+
+| | encaje | calidad | familiaridad | novedad | disponibilidad |
+|---|---:|---:|---:|---:|---:|
+| `habitual` | 0,25 | 0,10 | 0,50 | 0 | 0,15 |
+| `hibrido` | 0,30 | 0,10 | 0,25 | 0,25 | 0,10 |
+| `descubrimiento` | 0,45 | 0,20 | 0 | 0,30 | 0,05 |
+
+### Correcciones
+
+- **Lo reciente**: lo comido hoy, ayer o anteayer resta 0,40. Baja, pero no sale.
+- **Variedad**: se elige en orden, y cada candidato de una familia ya elegida pierde 0,15
+  por cada uno de ella que haya arriba. Sin familia, cuenta la primera palabra del
+  nombre («yogur», «skyr»).
+- **Mezcla en híbrido**: mientras arriba sólo haya conocidos, o sólo nuevos, el otro
+  tipo gana 0,10. Con eso los tres primeros traen al menos uno de cada, si existen.
+- **Desempate**: a igual puntuación, `food_id`. El orden no depende del orden de
+  entrada; hay un test que baraja los candidatos.
+
+### Qué sale
+
+La puntuación **no sale**: no hay ningún número que parezca un consejo clínico. Sale el
+orden, la versión (`ranking`) y los motivos de cada candidato (`reasons`). Son códigos
+cortos que la app y el chat traducen, y cada uno se comprueba con un campo que ya está
+en la respuesta:
+
+`fits_goals`, `eaten_often`, `eaten_before`, `new_to_you`, `not_eaten_lately`,
+`bought_recently`, `eaten_weekly`, `data_incomplete`, `eaten_recently` y, si no hay
+otro, `passes_filters`.
+
+Ni precio, ni stock, ni alérgenos: no están en la base y no se inventan.
+
+### Coste
+
+`bench_discovery`, el mismo Postgres local y la misma siembra que en §9:
+
+| Llamada | p50 ms | p95 ms | antes (§9) p95 |
+|---|---:|---:|---:|
+| `habitual` k=10 | 6,5 | 7,9 | 12,7 |
+| `habitual` k=30 | 8,9 | 10,4 | 9,2 |
+| `hibrido` k=10 | 58,4 | 88,8 | 69,1 |
+| `hibrido` k=30 | 55,4 | 94,5 | 70,3 |
+| `descubrimiento` k=10 | 54,7 | 91,9 | 72,2 |
+| `descubrimiento` k=30 | 55,0 | 99,3 | 85,5 |
+
+Ordenar las 300 filas, con la variedad elegida una a una, añade unos 20 ms en los
+modos que traen muchas. El peor caso sigue a una quinta parte del objetivo.
+
+Cambiar un peso o una corrección es cambiar `VERSION`.

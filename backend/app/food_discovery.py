@@ -34,6 +34,7 @@ from sqlalchemy import and_, case, exists, false, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, noload
 
+from . import discovery_ranking as ranking
 from .despensa import alimentos_en_casa
 from .food_groups import FAMILIAS, familia
 from .food_search import _sin_repetidos, _word_matches, query_words
@@ -228,12 +229,13 @@ class CandidateOut(BaseModel):
     matched_by: Literal["family", "name"] | None
     state: str | None
     package_grams: float | None
-    novelty: Literal["known", "new_to_you"]
+    novelty: Literal["known", "not_recently", "new_to_you"]
     times_eaten: int
     last_eaten: date | None
     availability: Literal["known", "probable", "unknown"]
     restriction_check: Literal["passed", "name_only"] | None
     uncertainty: list[str]
+    reasons: list[str] = Field(default_factory=list)  # por qué está aquí (#422)
 
 
 class DiscoverOut(BaseModel):
@@ -241,6 +243,7 @@ class DiscoverOut(BaseModel):
     passed_filters: int
     excluded_unknown: dict[str, int]
     reasons: list[str]
+    ranking: str = ranking.VERSION
 
 
 class DiscoverBatchOut(BaseModel):
@@ -249,7 +252,8 @@ class DiscoverBatchOut(BaseModel):
 
 @dataclass
 class _History:
-    times: int = 0
+    times: int = 0  # en la ventana
+    ever: bool = False
     last: date | None = None
     this_week: bool = False
     last_week: bool = False
@@ -359,13 +363,16 @@ def _filtered_nutrients(q: DiscoverIn) -> list[str]:
 
 
 async def _history(session, user_id: int, q: DiscoverIn, today: date) -> dict[int, _History]:
+    """Todo lo que has comido, agrupado: cuántas veces en la ventana y si alguna
+    vez. Sin límite inferior de fecha a propósito: «no en la ventana» y «nunca»
+    son dos novedades distintas (#422). Una sola consulta agregada."""
     since = today - timedelta(days=q.window_days - 1)
     week = today - timedelta(days=6)
     prev = today - timedelta(days=13)
     stmt = (
         select(
             LogEntry.food_id,
-            func.count(),
+            func.sum(case((LogEntry.log_date >= since, 1), else_=0)),
             func.max(LogEntry.log_date),
             func.sum(case((LogEntry.log_date >= week, 1), else_=0)),
             func.sum(case((and_(LogEntry.log_date >= prev, LogEntry.log_date < week), 1), else_=0)),
@@ -373,14 +380,13 @@ async def _history(session, user_id: int, q: DiscoverIn, today: date) -> dict[in
         .where(
             LogEntry.user_id == user_id,
             LogEntry.food_id.is_not(None),
-            LogEntry.log_date >= since,
             LogEntry.log_date <= today,
             *([LogEntry.meal_slot == q.meal_slot] if q.meal_slot else []),
         )
         .group_by(LogEntry.food_id)
     )
     return {
-        food_id: _History(times, last, bool(this_w), bool(last_w))
+        food_id: _History(int(times or 0), True, last, bool(this_w), bool(last_w))
         for food_id, times, last, this_w, last_w in (await session.execute(stmt)).all()
     }
 
@@ -433,7 +439,7 @@ def _candidate(food, q, excl, history, at_home) -> CandidateOut:
         matched_by=_matched_by(food, q),
         state=state_of(food)[0],
         package_grams=food.package_grams,
-        novelty="known" if h.times else "new_to_you",
+        novelty="known" if h.times else ("not_recently" if h.ever else "new_to_you"),
         times_eaten=h.times,
         last_eaten=h.last,
         availability=availability,
@@ -447,7 +453,7 @@ async def discover(
 ) -> DiscoverOut:
     today = today or food_log_date(datetime.now(UTC))
     history = await _history(session, user_id, q, today)
-    known = sorted(history)
+    known = sorted(fid for fid, h in history.items() if h.times)
     reasons: list[str] = []
 
     if q.mode == "habitual" and not known:
@@ -463,12 +469,20 @@ async def discover(
         base.append(Food.id.not_in(known))
     where = and_(*base, *_nutrient_filters(q))
 
-    # Lo que comes y lo tuyo, delante: sin ranking todavía (#422), es lo que
-    # evita que el corte de `SCAN` deje fuera tu propio repertorio.
+    # El orden de la consulta sólo decide qué entra en las `SCAN` filas que se
+    # ordenan de verdad (`discovery_ranking`): lo que comes y lo tuyo primero,
+    # y después lo que tiene más cifras.
     order = []
     if known and q.mode == "hibrido":
         order.append(case((Food.id.in_(known), 0), else_=1))
-    order += [Food.user_id.is_(None), func.length(Food.name_folded), Food.name_folded, Food.id]
+    completeness = sum(case((_COLUMN[n].is_(None), 0), else_=1) for n in NUTRIENTS)
+    order += [
+        Food.user_id.is_(None),
+        completeness.desc(),
+        func.length(Food.name_folded),
+        Food.name_folded,
+        Food.id,
+    ]
     rows = list(
         (
             await session.execute(
@@ -508,7 +522,9 @@ async def discover(
 
     rows = _sin_repetidos(rows)
     at_home = await alimentos_en_casa(session, user_id) if rows else set()
-    candidates = [_candidate(f, q, excl, history, at_home) for f in rows[: q.k]]
+    candidates = _ranked([_candidate(f, q, excl, history, at_home) for f in rows], rows, q, today)[
+        : q.k
+    ]
     if not candidates:
         reasons.append("nothing_passed_filters")
     elif len(candidates) < q.k:
@@ -519,6 +535,48 @@ async def discover(
         excluded_unknown=excluded_unknown,
         reasons=reasons,
     )
+
+
+def _goals(q: DiscoverIn) -> ranking.Goals:
+    return ranking.Goals(
+        per_100g={
+            n: (r.min, r.max)
+            for n, r in q.per_100g.items()
+            if r.min is not None or r.max is not None
+        },
+        protein_per_100kcal_min=q.protein_per_100kcal_min,
+    )
+
+
+def _group(c: CandidateOut) -> str:
+    """Para la variedad: la familia, y si no se sabe, la primera palabra del
+    nombre («yogur», «skyr»), que es lo que hace que dos productos se repitan."""
+    return c.family or "w:" + (fold(c.name).split() or [""])[0]
+
+
+def _ranked(candidates: list[CandidateOut], rows: list[Food], q: DiscoverIn, today: date):
+    foods = {f.id: f for f in rows}
+    scored = [
+        ranking.Scored(
+            food_id=c.food_id,
+            group=_group(c),
+            per_100g=c.per_100g.model_dump(),
+            times_eaten=c.times_eaten,
+            last_eaten=c.last_eaten,
+            novelty=c.novelty,
+            availability=c.availability,
+            needs_review=bool(foods[c.food_id].needs_review),
+            kcal_estimated=bool(foods[c.food_id].kcal_estimated),
+        )
+        for c in candidates
+    ]
+    by_id = {c.food_id: c for c in candidates}
+    out = []
+    for s in ranking.rank(scored, mode=q.mode, goals=_goals(q), today=today):
+        c = by_id[s.food_id]
+        c.reasons = list(s.reasons)
+        out.append(c)
+    return out
 
 
 async def discover_batch(
