@@ -65,7 +65,7 @@ Medido el 2026-12-13 contra producción (sólo lectura) y contra un Postgres 16 
 
 | Modo | Universo de candidatos | Por defecto |
 |---|---|---|
-| `habitual` | Lo comido en los últimos 28 días (tus platos se suman en #423) | no |
+| `habitual` | Lo comido en los últimos 28 días (los platos, todavía no: §5.2) | no |
 | `hibrido` | Lo habitual más lo del catálogo que encaja, mezclados por el ranking | **sí** |
 | `descubrimiento` | Lo que **no** has comido en 28 días: primero el catálogo y después, sólo en #424, fuera | no |
 
@@ -254,21 +254,72 @@ Cómo resuelve cada cosa:
 - **Consultas**: cinco fijas, sea cual sea k (historial, filas, recuento, nulos
   excluidos y despensa). Sin `nutrients_json` y sin cargar formatos.
 
-### 5.2 Alternativas (#422, #423)
+### 5.2 Alternativas — `app/food_alternatives.py` (#423)
 
-Hasta 3 alternativas que **compone el chat** a partir de los candidatos. Cada una con
-cantidad práctica (`measure` y `count`, sacada de la moda de `/frequent`, del formato
-del paquete o de tu medida, en ese orden; si no hay ninguna, gramos con
-`amount_estimated`), kcal y macros de esa cantidad, y el motivo. El backend no llama a ningún LLM ni a la
-web en los modos internos. Escenarios: `food_discovery_alternatives.feature`.
+`discover_foods` en el chat (`readOnlyHint`) y `POST /foods/discover/alternatives` en la
+app: la misma función y la misma respuesta (un escenario compara las dos). Va en lotes,
+`{"queries": [...]}`, hasta 3 preguntas cuyos `k` suman como mucho 30. Por defecto 6
+alternativas por pregunta, para que el chat componga hasta tres. Cada pregunta admite
+lo mismo que §5.1 y además **límites por cantidad** (`per_amount`: «≤ 250 kcal, ≥ 15 g
+de proteína»), que se aplican antes de cortar y con las cifras de Fitit.
+
+```json
+{
+  "ranking": "ranking/1",
+  "results": [{
+    "alternatives": [{
+      "food_id": 3410, "name": "Skyr natural", "brand": "Hacendado",
+      "amount": {"measure": "unidad", "count": 1, "grams": 150, "source": "package"},
+      "nutrients": {"kcal": 94.5, "protein": 16.5, "fat": 0.3, "carbs": 6.0},
+      "per_100g": {"kcal": 63, "protein": 11, "fat": 0.2, "carbs": 4},
+      "provenance": "off", "novelty": "new_to_you", "availability": "unknown",
+      "restriction_check": null, "reasons": ["fits_goals", "new_to_you"],
+      "uncertainty": ["family_unknown"],
+      "preview_item": {"food_id": 3410, "grams": 150}
+    }],
+    "passed_filters": 17, "excluded_unknown": {"amount": 1}, "reasons": []
+  }]
+}
+```
+
+**La cantidad** (`app/discovery_amounts.py`) sale de, por este orden:
+
+1. la tuya: la moda de los últimos 90 días, con su medida si fue una («2 cda»), y de
+   esa comida si se pidió una;
+2. una unidad del envase según la etiqueta (`food_packages.unit_grams`);
+3. la ración por defecto del alimento;
+4. el envase entero si es de una vez (hasta 250 g: un yogur, una lata pequeña).
+
+Si no hay ninguna, `amount` es `null` con `amount_unknown`, y el chat estima como en
+cualquier registro (regla 5). **No se inventa ninguna cantidad.** Las macros las
+calcula `nutrition.macros_de`, la misma cuenta que `calcular_nutrientes` sin los
+micronutrientes, porque el motor no carga `nutrients_json`. Pesado con hueso, no hay
+macros aquí (`weighed_with_bone`): las pone `preview_food`.
+
+**`preview_item`** va tal cual a `preview_food`, que es quien da las cifras finales; un
+escenario comprueba que coinciden. Va en gramos, así que si se registra desde ahí la
+entrada queda en gramos aunque la cantidad viniera de una medida.
+
+**Tamaño**: con 6 alternativas, por debajo de 3.000 bytes en JSON compacto. Hay un
+escenario que lo fija. El cliente MCP recibe además el mismo contenido como texto.
+
+**Las instrucciones** del agente ganan la regla 21. Una pregunta de qué comer es una
+sugerencia: ni registro ni plan. El caso normal se resuelve con `get_day` (si importa
+lo que queda), una llamada a `discover_foods` con todo y `preview_food`. Como mucho tres
+alternativas, cada una con una cantidad que se cuenta, las cifras de Fitit y su motivo.
+«Probablemente en casa» sólo con `availability` known o probable. Nunca se relajan los
+límites ni las exclusiones, y se registra sólo cuando el usuario dice que se lo comió.
+
+**Fuera de #423**: tus platos como alternativa. Tienen otra forma (ingredientes, no un
+`food_id`) y no los pide la issue; quedan para cuando se vea que hacen falta.
 
 ## 6. Métricas y objetivos iniciales
 
 | Métrica | Objetivo inicial | Cómo se mide |
 |---|---|---|
 | p95 del motor, caliente | ≤ 500 ms (con ranking: 8–99 ms, §10) | `bench_discovery` |
-| Llamadas MCP de lectura, caso interno | ≤ 3 tras el contexto (`get_day` + `discover_foods` + `preview_food`) | escenario de #426 |
-| Tamaño de respuesta | REST de candidatos: unos 5 kB con k=10 y 15 kB con k=30, medido. La forma compacta del MCP (#423): ≤ 3 kB con k=10 | `bench_discovery`; test de contrato en #423 |
+| Llamadas MCP de lectura, caso interno | ≤ 3 tras el contexto (`get_day` + `discover_foods` + `preview_food`), así lo pide la regla 21 | con un cliente real, tras desplegar (#426) |
+| Tamaño de respuesta | REST de candidatos: unos 5 kB con k=10 y 15 kB con k=30, medido. `discover_foods`: < 3 kB con las 6 por defecto | `bench_discovery`; escenario «The answer stays small» |
 | Búsquedas web y LLM del backend en modos internos | 0 | test que falla si se llama a la red |
 | Resolución interna | % de peticiones con ≥ 3 candidatos sin salir fuera | `mcp_operations` / feedback (#426) |
 | Aceptación | % de propuestas registradas en 24 h. No implica consumo | entradas con origen en una propuesta (#425) |
@@ -293,8 +344,11 @@ que #421 mida la versión real en Neon. El coste está en la red y en las llamad
 - `backend/tests/unit/test_discovery_ranking.py`: el ranking sin base. Los tres modos
   sobre los mismos candidatos, la estabilidad frente al orden de entrada, que los pesos
   suman 1 y que no castiga a quien no tiene historial.
-- `backend/tests/features/food_discovery_alternatives.feature`: la merienda con
-  cantidad contable. La conecta #423; hasta entonces ningún test la recoge.
+- `backend/tests/features/food_discovery_alternatives.feature` (#423): 11 escenarios,
+  en verde. La herramienta de sólo lectura, el envase de una vez como unidad, la
+  cantidad que repites, la medida que repites, ninguna cantidad inventada, los límites
+  por cantidad, la previsualización con las mismas cifras sin escribir, la paridad
+  entre app y chat, el lote, el tamaño y que no sale a la red.
 - `backend/tests/test_food_discovery_queries.py`: número de consultas, sin
   `nutrients_json`, sólo `SELECT`.
 - `backend/tests/pg/test_discovery_pg.py`: lo mismo contra Postgres con 11.000 filas,

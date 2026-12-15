@@ -6,9 +6,11 @@ no se usan.
 """
 
 import asyncio
+from datetime import date
 
 from sqlalchemy import event
 
+from app.food_alternatives import AlternativesBatchIn, alternatives
 from app.food_discovery import DiscoverIn, discover
 from app.models import Food
 from app.naming import fold_exercise_name as fold
@@ -66,3 +68,36 @@ def test_nothing_is_written(db_sessionmaker):
     asyncio.run(sembrar_catalogo(db_sessionmaker))
     _, sql = _discover_logging_sql(db_sessionmaker, DiscoverIn(exclude=["lactosa"]))
     assert all(s.lstrip().upper().startswith("SELECT") for s in sql)
+
+
+def test_alternatives_query_count_does_not_grow_with_k(db_sessionmaker):
+    """Las alternativas añaden tres consultas fijas (lo tuyo, las unidades del
+    envase, las raciones), no una por alimento."""
+    _seed(db_sessionmaker, 40)
+
+    def run(k):
+        async def go():
+            statements = []
+            async with db_sessionmaker() as session:
+                engine = session.bind.sync_engine
+
+                def log(conn, cursor, statement, *args):
+                    statements.append(statement)
+
+                event.listen(engine, "before_cursor_execute", log)
+                try:
+                    batch = AlternativesBatchIn(
+                        queries=[{"per_100g": {"protein": {"min": 10}}, "k": k}]
+                    )
+                    out = await alternatives(session, 1, batch, today=date(2026, 12, 15))
+                finally:
+                    event.remove(engine, "before_cursor_execute", log)
+            return out, statements
+
+        return asyncio.run(go())
+
+    small, sql_small = run(2)
+    big, sql_big = run(30)
+    assert (len(small.results[0].alternatives), len(big.results[0].alternatives)) == (2, 30)
+    assert len(sql_small) == len(sql_big) == 8
+    assert all(s.lstrip().upper().startswith("SELECT") for s in sql_big)
