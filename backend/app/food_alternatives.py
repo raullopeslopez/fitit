@@ -21,6 +21,7 @@ no pasan: se cuentan en `excluded_unknown` («amount» o el nutriente).
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, date, datetime
 from typing import Literal
 
@@ -42,6 +43,22 @@ from .food_discovery import (
 from .nutrition import food_log_date, macros_de
 
 DEFAULT_ALTERNATIVES = 6
+
+# Una línea por pregunta, sólo con recuentos: la única huella de una lectura que
+# no escribe nada. Sin nombres ni texto del usuario. Es lo que #426 cuenta en los
+# logs para medir cuántas preguntas se resuelven dentro.
+log = logging.getLogger(
+    __name__
+)  # bajo «app»: el único árbol que llega a Render (main._configure_logging)
+
+# Salir de Fitit (#424). Lo decide Fitit, lo hace el chat: el backend no busca en
+# la web. Con menos de `ENOUGH_INTERNAL` alternativas (o menos de las pedidas, si
+# se pidieron menos) dentro, el chat puede buscar fuera, con este presupuesto por
+# recomendación. Es un objetivo del agente, no un control: Fitit no ve las
+# búsquedas de un cliente externo (docs/descubrimiento.md §11).
+ENOUGH_INTERNAL = 3
+MAX_EXTERNAL_SEARCHES = 2
+MAX_EXTERNAL_PRODUCTS = 3
 MACROS = ("kcal", "protein", "fat", "carbs")
 
 
@@ -50,6 +67,9 @@ class AlternativesIn(DiscoverIn):
 
     per_amount: dict[Nutrient, Range] = Field(default_factory=dict)
     k: int = Field(default=DEFAULT_ALTERNATIVES, ge=1, le=MAX_K)
+    # «never»: el usuario no quiere que se busque fuera; «requested»: lo pidió;
+    # «if_needed»: sólo si dentro no hay bastante.
+    external: Literal["never", "if_needed", "requested"] = "if_needed"
 
 
 class AlternativesBatchIn(BaseModel):
@@ -98,11 +118,44 @@ class AlternativeOut(BaseModel):
     preview_item: PreviewItem | None
 
 
+class ExternalSearchOut(BaseModel):
+    """Si el chat puede buscar fuera de Fitit para esta pregunta, por qué, y con
+    qué presupuesto. Sin permiso, el presupuesto es `null`."""
+
+    allowed: bool
+    reason: Literal[
+        "habitual_mode", "not_permitted", "requested", "few_internal_candidates", "enough_internal"
+    ]
+    max_searches: int | None = None
+    max_products: int | None = None
+
+
+def external_search(q: "AlternativesIn", found: int) -> ExternalSearchOut:
+    if q.mode == "habitual":
+        # Lo habitual es lo que ya comes: fuera no hay nada tuyo.
+        return ExternalSearchOut(allowed=False, reason="habitual_mode")
+    if q.external == "never":
+        return ExternalSearchOut(allowed=False, reason="not_permitted")
+    if q.external == "requested":
+        reason = "requested"
+    elif found < min(ENOUGH_INTERNAL, q.k):
+        reason = "few_internal_candidates"
+    else:
+        return ExternalSearchOut(allowed=False, reason="enough_internal")
+    return ExternalSearchOut(
+        allowed=True,
+        reason=reason,
+        max_searches=MAX_EXTERNAL_SEARCHES,
+        max_products=MAX_EXTERNAL_PRODUCTS,
+    )
+
+
 class AlternativesResult(BaseModel):
     alternatives: list[AlternativeOut]
     passed_filters: int
     excluded_unknown: dict[str, int]
     reasons: list[str]
+    external_search: ExternalSearchOut
 
 
 class AlternativesOut(BaseModel):
@@ -179,12 +232,22 @@ async def alternatives_for(
             out.append(alt)
             if len(out) == q.k:
                 break
-    return AlternativesResult(
+    result = AlternativesResult(
         alternatives=out,
         passed_filters=pool.passed,
         excluded_unknown=unknown,
         reasons=_cut_reasons(pool.reasons, len(out), q.k),
+        external_search=external_search(q, len(out)),
     )
+    log.info(
+        "discover mode=%s k=%d found=%d passed=%d external=%s",
+        q.mode,
+        q.k,
+        len(result.alternatives),
+        result.passed_filters,
+        result.external_search.reason,
+    )
+    return result
 
 
 async def alternatives(
