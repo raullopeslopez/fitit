@@ -13,6 +13,7 @@ from .routers import (
     body_weight,
     cuidados,
     days,
+    discover,
     dishes,
     energy,
     exercises,
@@ -127,6 +128,7 @@ app.include_router(days.router, dependencies=[Depends(get_current_user)])
 app.include_router(workouts.router, dependencies=[Depends(get_current_user)])
 app.include_router(exercises.router, dependencies=[Depends(get_current_user)])
 app.include_router(foods.router, dependencies=[Depends(get_current_user)])
+app.include_router(discover.router, dependencies=[Depends(get_current_user)])
 app.include_router(food_log.router, dependencies=[Depends(get_current_user)])
 app.include_router(body_weight.router, dependencies=[Depends(get_current_user)])
 app.include_router(steps.router, dependencies=[Depends(get_current_user)])

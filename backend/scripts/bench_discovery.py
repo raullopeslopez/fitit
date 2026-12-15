@@ -6,12 +6,12 @@ usuario con 31 días de diario (220 entradas, ~107 alimentos distintos), más ot
 usuario con alimentos propios que no deben aparecer. Mide:
 
 - `search_foods` tal como está hoy, de referencia;
-- un **prototipo** de la consulta de candidatos de #421 (filtrar en SQL antes de
+- el **motor** de #421 (`app/food_discovery.discover`), en sus tres modos;
+- el **prototipo** de #420 con el que se fijó la baseline (filtrar en SQL antes de
   ordenar, excluir lo comido hace poco, top-k), en sus tres modos;
 - el tamaño de una respuesta compacta con k = 10 y k = 30.
 
-Es un prototipo para fijar el orden de magnitud, no el motor: #421 lo
-sustituye y vuelve a medir. **Borra el esquema**: nunca contra una base con
+El prototipo se queda para comparar con la baseline de #420. **Borra el esquema**: nunca contra una base con
 datos reales.
 
     uv run python -m scripts.bench_discovery --database-url postgresql+asyncpg://...
@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import food_search
 from app.auth import hash_password
+from app.food_discovery import DiscoverIn, discover
 from app.models import Food, LogEntry, User, visible_foods
 from app.naming import fold_exercise_name as fold
 
@@ -207,10 +208,22 @@ async def main(url, n):
 
         return run
 
+    def engine_run(mode, k):
+        q = DiscoverIn(mode=mode, protein_per_100kcal_min=8, k=k)
+
+        async def run(_):
+            async with sm() as session:
+                return await discover(session, uid, q, today=TODAY)
+
+        return run
+
     results = {"search_foods (palabra suelta)": await timed(n, search)}
     for mode in ("habitual", "hibrido", "descubrimiento"):
         for k in (10, 30):
-            results[f"candidatos {mode} k={k}"] = await timed(n, candidates(mode, k))
+            results[f"prototipo {mode} k={k}"] = await timed(n, candidates(mode, k))
+    for mode in ("habitual", "hibrido", "descubrimiento"):
+        for k in (10, 30):
+            results[f"motor {mode} k={k}"] = await timed(n, engine_run(mode, k))
 
     async with sm() as session:
         stmt = candidates_stmt(uid, mode="hibrido", min_protein_per_100kcal=8, k=10)
@@ -232,13 +245,18 @@ async def main(url, n):
         )
     await engine.dispose()
 
+    report(results, plan)
+
+
+def report(results, plan):
     print(f"{'llamada':36} {'n':>4} {'p50 ms':>8} {'p95 ms':>8} {'filas':>6} {'bytes':>7}")
     for name, (samples, out) in results.items():
-        size = (
-            len(json.dumps([compact(r) for r in out], ensure_ascii=False))
-            if "candidatos" in name
-            else 0
-        )
+        if name.startswith("motor"):
+            size, out = len(out.model_dump_json()), out.candidates
+        elif name.startswith("prototipo"):
+            size = len(json.dumps([compact(r) for r in out], ensure_ascii=False))
+        else:
+            size = 0
         print(
             f"{name:36} {len(samples):>4} {statistics.median(samples):>8.1f} "
             f"{pct(samples, 95):>8.1f} {len(out):>6} {size or '':>7}"
