@@ -228,6 +228,19 @@ def when_protein(world, protein, excl):
 
 
 @when(
+    parsers.parse("I ask for foods with at least {ratio:g} g of protein per 100 kcal"),
+    target_fixture="answer",
+)
+def when_protein_ratio(world, ratio):
+    return _ask(world, {"protein_per_100kcal_min": ratio})
+
+
+@then(parsers.parse('"{name}" is a candidate'))
+def then_candidate(answer, name):
+    assert name in [c["name"] for c in answer["candidates"]]
+
+
+@when(
     parsers.parse(
         "I ask for foods with at least {protein:g} g of protein and at most {kcal:g} kcal per 100 g"
     ),

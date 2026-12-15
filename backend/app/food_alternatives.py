@@ -51,6 +51,8 @@ DEFAULT_ALTERNATIVES = 6
 # Una línea por pregunta, sólo con recuentos: la única huella de una lectura que
 # no escribe nada. Sin nombres ni texto del usuario. Es lo que #426 cuenta en los
 # logs para medir cuántas preguntas se resuelven dentro.
+AMOUNT_WINDOW = 30  # candidatas que se miran sin límites por cantidad
+
 log = logging.getLogger(
     __name__
 )  # bajo «app»: el único árbol que llega a Render (main._configure_logging)
@@ -254,19 +256,29 @@ async def alternatives_for(
     prefs = prefs if prefs is not None else await _preferences(session, user_id)
     q, mode_from = _with_preferences(q, prefs)
     pool = await _pool(session, user_id, q, today)
-    # Sin límites por cantidad basta con las k primeras; con ellos hay que
-    # mirarlas todas antes de cortar, o se cortaría antes de filtrar.
-    considered = pool.candidates if q.per_amount else pool.candidates[: q.k]
+    # Con límites por cantidad hay que mirarlas todas antes de cortar, o se
+    # cortaría antes de filtrar. Sin ellos, una ventana más ancha que k: lo que se
+    # puede contar va antes que lo que no tiene cantidad (#426), y para subir algo
+    # contable hay que haberlo mirado.
+    considered = pool.candidates if q.per_amount else pool.candidates[: max(q.k * 3, AMOUNT_WINDOW)]
     foods = [pool.foods[c.food_id] for c in considered]
     amounts = await practical_amounts(session, user_id, foods, meal_slot=q.meal_slot, today=today)
     unknown = dict(pool.excluded_unknown)
-    out = []
-    for c in considered:
-        alt = _alternative(c, pool.foods[c.food_id], amounts.get(c.food_id))
-        if _passes(alt, q.per_amount, unknown):
-            out.append(alt)
-            if len(out) == q.k:
-                break
+    passing = [
+        alt
+        for c in considered
+        if _passes(
+            alt := _alternative(c, pool.foods[c.food_id], amounts.get(c.food_id)),
+            q.per_amount,
+            unknown,
+        )
+    ]
+    # Orden estable: dentro de cada grupo manda el ranking. Sin cantidad no se
+    # quita: sigue ahí, con su incertidumbre, si no hay otra cosa.
+    passing.sort(key=lambda a: a.amount is None)
+    if q.mode == "hibrido":
+        passing = ranking.mix_top(passing, lambda a: a.novelty == "known")
+    out = passing[: q.k]
     result = AlternativesResult(
         alternatives=out,
         passed_filters=pool.passed,

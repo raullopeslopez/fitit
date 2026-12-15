@@ -155,6 +155,18 @@ Feature: Candidate foods for a question
     When I ask for foods with at least 1 g of protein per 100 g
     Then the first three include one I know and one that is new to me
 
+  Scenario: Hybrid keeps one I know in the first three even when new foods fit better
+    Given I have eaten "Pechuga de pavo" yesterday and ten days ago
+    And the shared catalogue has 5 more foods with 40 g of protein per 100 g
+    When I ask for foods with at least 1 g of protein per 100 g
+    Then the first three include one I know and one that is new to me
+
+  Scenario: Protein per 100 kcal ignores foods with almost no calories
+    Given the shared catalogue has "Bicarbonato" with 0.4 kcal and 0.1 g of protein per 100 g
+    When I ask for foods with at least 8 g of protein per 100 kcal
+    Then "Bicarbonato" is not a candidate
+    And "Skyr natural" is a candidate
+
   Scenario: Never eaten comes before eaten long ago, in discovery
     Given I ate "Skyr natural" sixty days ago
     When I ask for foods to discover with at least 5 g of protein per 100 g

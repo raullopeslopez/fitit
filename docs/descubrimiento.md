@@ -324,7 +324,7 @@ límites ni las exclusiones, y se registra sólo cuando el usuario dice que se l
 |---|---|---|
 | p95 del motor, caliente | ≤ 500 ms (con ranking: 8–99 ms, §10) | `bench_discovery` |
 | Llamadas MCP de lectura, caso interno | ≤ 3 tras el contexto (`get_day` + `discover_foods` + `preview_food`), así lo pide la regla 21 | con un cliente real, tras desplegar (#426) |
-| Tamaño de respuesta | REST de candidatos: unos 5 kB con k=10 y 15 kB con k=30, medido. `discover_foods`: < 3 kB con las 6 por defecto | `bench_discovery`; escenario «The answer stays small» |
+| Tamaño de respuesta | REST de candidatos: unos 5 kB con k=10 y 15 kB con k=30, medido. `discover_foods`: < 3,2 kB con las 6 por defecto (era 3 kB; subió en #426 al ir primero las que traen cantidad, que pesan más porque traen lo útil) | `bench_discovery`; escenario «The answer stays small» |
 | Búsquedas web y LLM del backend en modos internos | 0 | test que falla si se llama a la red |
 | Resolución interna | % de peticiones con `external_search.reason = enough_internal` | respuestas de `discover_foods` (#426) |
 | Aceptación | % de propuestas registradas en 24 h. No implica consumo | entradas con origen en una propuesta (#425) |
@@ -635,3 +635,23 @@ conector refrescado, y va en la validación de #426:
    y, si viene al caso, lo dice con `excluded_by_notes`.
 4. Elegir una de tres y no las otras → las notas no cambian.
 
+
+## 13. Validación con un cliente real (#426)
+
+Primera prueba en producción, sólo lectura (2026-12-15): «¿qué meriendo con proteína?»
+cabe en 3 llamadas y ~3,5 kB, y `habitual` acierta. Pero el modo por defecto no servía,
+y se corrigieron tres cosas:
+
+- **Híbrido no mezclaba.** Las 6 alternativas eran nuevas: lo comido en los últimos tres
+  días resta 0,40, y `MIX_BONUS` (0,10) no lo compensaba frente a lo nuevo con mejor
+  encaje. Ahora `mix_top` reserva la tercera plaza: si hay de las dos clases y arriba
+  sólo hay una, la mejor de la otra sube ahí. Vale para los candidatos (app) y para las
+  alternativas (chat).
+- **Proteína por 100 kcal con casi cero kcal.** El bicarbonato (0,1 g / 0,4 kcal) daba
+  25 y salía como merienda. El filtro exige ahora `RATIO_MIN_KCAL` = 20 kcal/100 g.
+- **Alternativas sin cantidad arriba.** La mitad venía con `amount_unknown`. Ahora lo
+  que se puede contar va antes (orden estable dentro de cada grupo), mirando al menos
+  30 candidatas; lo que no tiene cantidad sigue, detrás, si no hay otra cosa.
+
+Queda abierto: `availability` sale `unknown` también en lo que se come a menudo; está por
+revisar si es la regla de «cada semana» o el dato.

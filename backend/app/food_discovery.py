@@ -50,6 +50,11 @@ MAX_BATCH = 3
 # aplicados en SQL, trescientas sobran: el baseline (#420) da < 10 ms con el
 # catálogo de producción entero.
 SCAN = 300
+# Por debajo, «proteína por 100 kcal» es un cociente entre casi-ceros: el
+# bicarbonato (0,1 g / 0,4 kcal) daba 25 y salía como merienda proteica (#426).
+# 20 kcal deja fuera especias, caldos y aditivos y no toca nada que se coma por
+# su proteína (la clara de huevo, lo más magro, tiene ~48).
+RATIO_MIN_KCAL = 20
 WINDOW_DAYS = 28
 
 Mode = Literal["habitual", "hibrido", "descubrimiento"]
@@ -349,7 +354,7 @@ def _nutrient_filters(q: DiscoverIn) -> list:
     if q.protein_per_100kcal_min is not None:
         where += [
             Food.protein_100g.is_not(None),
-            Food.kcal_100g > 0,
+            Food.kcal_100g >= RATIO_MIN_KCAL,
             Food.protein_100g * 100 >= q.protein_per_100kcal_min * Food.kcal_100g,
         ]
     return where

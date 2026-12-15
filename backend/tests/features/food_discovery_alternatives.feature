@@ -44,6 +44,11 @@ Feature: Alternatives the chat can offer
     Then the alternatives are "Skyr natural"
     And the answer says 1 food was left out for an unknown amount
 
+  Scenario: An alternative I can count comes before one without an amount
+    Given the shared catalogue has "Bacalao salado, seco" with 206 kcal and 47.6 g of protein per 100 g
+    When the chat asks for alternatives with at least 10 g of protein per 100 g
+    Then every alternative with an amount comes before any without one
+
   Scenario: Each alternative can be previewed as it is, and previewing writes nothing
     When the chat asks for alternatives with at least 10 g of protein per 100 g
     And the chat previews the alternative "Skyr natural" as offered
@@ -63,7 +68,7 @@ Feature: Alternatives the chat can offer
   Scenario: The answer stays small
     Given the shared catalogue has 20 more foods with 20 g of protein per 100 g
     When the chat asks for alternatives with at least 10 g of protein per 100 g
-    Then the answer has 6 alternatives and is under 3000 bytes
+    Then the answer has 6 alternatives and is under 3200 bytes
 
   Scenario: Asking reaches nothing outside Fitit
     Given nothing outside Fitit can be reached

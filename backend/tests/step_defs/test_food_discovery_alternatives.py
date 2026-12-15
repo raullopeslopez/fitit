@@ -302,6 +302,13 @@ def then_small(answer, n, size):
     assert len(wire.encode()) < size, len(wire.encode())
 
 
+@then("every alternative with an amount comes before any without one")
+def then_amount_first(answer):
+    has = [a["amount"] is not None for a in _alts(answer)]
+    assert False in has and True in has, has
+    assert has == sorted(has, reverse=True), [(a["name"], a["amount"]) for a in _alts(answer)]
+
+
 @then("there are alternatives")
 def then_some(answer):
     assert _alts(answer)

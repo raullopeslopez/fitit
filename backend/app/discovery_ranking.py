@@ -192,4 +192,24 @@ def rank(candidates: list[Scored], *, mode: str, goals: Goals, today: date) -> l
         chosen.append(best)
         groups[best.group] = groups.get(best.group, 0) + 1
         kinds.add(best.novelty == "known")
-    return chosen
+    return mix_top(chosen, lambda c: c.novelty == "known") if mode == "hibrido" else chosen
+
+
+MIX_TOP = 3  # las que el chat enseña: híbrido tiene que mezclar ahí, no más abajo
+
+
+def mix_top(items: list, known) -> list:
+    """Híbrido mezcla en las `MIX_TOP` primeras: si hay de las dos clases (lo que
+    comes y lo nuevo) y arriba sólo hay una, la mejor de la otra sube a la última
+    plaza. Un empujón en la puntuación no bastaba (#426): lo comido en los últimos
+    tres días resta 0,40 y lo nuevo con mejor encaje se llevaba las tres. Reservar
+    el hueco es determinista y se explica en una frase; el orden del resto no se toca."""
+    top = items[:MIX_TOP]
+    if len(items) <= MIX_TOP or len({known(x) for x in top}) == 2:
+        return items
+    missing = not known(top[0])
+    rest = items[MIX_TOP - 1 :]
+    pick = next((x for x in rest if known(x) == missing), None)
+    if pick is None:
+        return items
+    return [*items[: MIX_TOP - 1], pick, *(x for x in rest if x is not pick)]
