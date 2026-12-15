@@ -1,6 +1,7 @@
 """Pasos de food_discovery_alternatives.feature: `discover_foods` en el chat y en REST (#423)."""
 
 import json
+import uuid
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -17,7 +18,7 @@ from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixture
     today,
 )
 
-from app.models import ExternalIdentity, Food, LogEntry
+from app.models import ExternalIdentity, Food, LogEntry, User
 from app.naming import fold_exercise_name as fold
 
 scenarios("../features/food_discovery_alternatives.feature")
@@ -392,3 +393,80 @@ def then_logged(caplog, answer):
     lines = [r.getMessage() for r in caplog.records if r.name == "app.food_alternatives"]
     assert lines == ["discover mode=hibrido k=6 found=1 passed=1 external=few_internal_candidates"]
     assert "Pechuga" not in lines[0]
+
+
+# --- Preferencias (#425) ---------------------------------------------------------------
+
+
+def _set_notes(chat, notes, user_id=None):
+    async def put(session):
+        user = await session.get(User, user_id or chat.user_id)
+        user.profile_notes = notes
+
+    chat.db(put)
+
+
+@given(P('my notes say "{notes:Q}"'))
+def given_notes(chat, notes):
+    _set_notes(chat, notes.replace("\\n", "\n"))
+
+
+@given(P('another user\'s notes say "{notes:Q}"'))
+def given_other_notes(chat, notes):
+    async def add(session):
+        other = User(username="otra", password_hash="x", profile_notes=notes.replace("\\n", "\n"))
+        session.add(other)
+
+    chat.db(add)
+
+
+@given(P('writing is granted to client "{client_id:Q}"'))
+def given_write_grant(chat, client_id):
+    chat.grant(client_id, access="write")
+
+
+@when(P('the chat saves my notes as "{notes:Q}"'))
+def when_save_notes(chat, notes):
+    chat.call("save_notes", request_id=uuid.uuid4().hex, notes=notes.replace("\\n", "\n"))
+    assert not chat.result.get("isError"), chat.result
+
+
+@when("the chat asks for alternatives without saying a mode", target_fixture="answer")
+def when_no_mode(chat):
+    return _ask(chat, {})
+
+
+@when("the chat asks for habitual alternatives", target_fixture="answer")
+def when_habitual(chat):
+    return _ask(chat, {"mode": "habitual"})
+
+
+@when(P('the chat asks for alternatives excluding "{term:Q}"'), target_fixture="answer")
+def when_excluding(chat, term):
+    return _ask(chat, {"exclude": [term]})
+
+
+@then(
+    parsers.re(
+        r'the answer used mode "(?P<mode>\w+)", (?P<origin>by default|from my notes|from the request)$'
+    )
+)
+def then_mode(answer, mode, origin):
+    source = {"by default": "default", "from my notes": "notes", "from the request": "request"}
+    result = answer["results"][0]
+    assert (result["mode"], result["mode_from"]) == (mode, source[origin]), result
+
+
+@then(P('"{name:Q}" is not among them'))
+def then_absent(answer, name):
+    assert name not in [a["name"] for a in _alts(answer)]
+
+
+@then(P('"{name:Q}" is among them'))
+def then_present(answer, name):
+    _alt(answer, name)
+
+
+@then(P('the answer says "{term:Q}" was left out by my notes'))
+def then_by_notes(answer, term):
+    assert answer["results"][0]["excluded_by_notes"] == [term]

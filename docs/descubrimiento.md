@@ -282,6 +282,11 @@ de proteína»), que se aplican antes de cortar y con las cifras de Fitit.
 }
 ```
 
+Desde #425 cada resultado dice además con qué modo se contestó y de dónde salió
+(`"mode": "hibrido", "mode_from": "default"`; o `request`, o `notes`) y qué apartaron
+tus notas (`"excluded_by_notes": ["sardinas"]`). Ver §12. En las alternativas (chat y app) `mode` ya no tiene
+valor por defecto en la pregunta: si no lo dice, decide §12.
+
 **La cantidad** (`app/discovery_amounts.py`) sale de, por este orden:
 
 1. la tuya: la moda de los últimos 90 días, con su medida si fue una («2 cda»), y de
@@ -536,3 +541,97 @@ repetidas.
 
   Con eso se cuenta cuántas preguntas se resolvieron dentro, cuántas permitieron salir
   y cuántas altas vinieron después. No basta para saber cuántas búsquedas hubo.
+
+## 12. Preferencias y aprendizaje explícito (#425)
+
+### Qué se aprende y qué no
+
+Sólo lo que dices. Dos cosas, las dos sobre las sugerencias:
+
+- **El modo** que prefieres: habitual, híbrido o descubrimiento. Sin elegir, híbrido.
+- **Lo que no quieres que te sugiera**, como filtro duro, igual que `exclude`.
+
+Lo que **no** se aprende, a propósito:
+
+- **No elegir no es rechazar.** De tres alternativas te comes una; las otras dos no
+  dicen nada. Contarlas como rechazo hundiría lo nuevo en dos semanas.
+- **«Hoy no» no es «nunca».** Un rechazo con motivo del momento (no tengo, no me
+  apetece) no se guarda. Sólo «no me sugieras X».
+- **Aceptar no es comer.** «Vale, me tomo el skyr» no apunta nada. Lo que te comes lo
+  dice el diario, y el diario ya alimenta la familiaridad (§10): es la única señal
+  de «me gusta» que el motor usa, y es la buena, porque es lo que pasó.
+- **Nada de perfiles sensibles.** Que no comas algo no dice nada de alergias, salud
+  ni religión, y no se deduce. Si tú dices una alergia, va como «No sugerir» porque
+  la dijiste tú, no como diagnóstico.
+
+### Dónde vive: en las notas, sin tabla nueva
+
+La issue pedía probar primero si las notas del perfil (`save_notes`/`get_profile`,
+`users.profile_notes`) bastan antes de crecer el esquema. Bastan, con una condición:
+que `discover_foods` las lea él mismo. Si el chat tuviera que llamar a `get_profile`
+antes de cada sugerencia, el caso normal pasaría de tres lecturas (`get_day`,
+`discover_foods`, `preview_food`) a cuatro, y `get_profile` es la lectura más pesada
+de todas (hábitos de 8 semanas, platos, plan). Así que las notas llevan dos líneas con
+forma fija, que el chat escribe con `save_notes` (regla 23) y Fitit lee
+(`app/discovery_prefs.py`):
+
+```
+Sugerencias: descubrimiento
+No sugerir: sardinas, kéfir
+```
+
+- Mayúsculas, tildes y un punto final dan igual. Cualquier otra forma («creo que le
+  gusta lo nuevo») **no cuenta como elegida**: una preferencia a medias no debe actuar
+  como si la hubieras dicho. Hay un escenario que lo fija.
+- Si una línea se repite, vale la última. Una línea `Sugerencias:` que no se entiende
+  deja el modo sin elegir (híbrido), no el de antes.
+- «No sugerir» admite hasta 10 términos y se aplica como `exclude`: familias
+  («lácteos») o palabras del nombre.
+
+**Lo que pides ahora manda** sobre las notas para esa pregunta: «hoy algo de siempre»
+es `mode: habitual` aunque tus notas digan descubrimiento. Las exclusiones sólo
+suman: las de las notas se añaden a las de la pregunta y ninguna quita otra.
+
+Cuesta una consulta por llamada (la columna `profile_notes`), no una por pregunta:
+el test de consultas pasa de 8 a 9.
+
+### Lo que las notas ya resuelven sin código nuevo
+
+| Requisito de la issue | Cómo queda |
+|---|---|
+| Aislamiento y autorización | `profile_notes` es una columna del usuario que llama; un escenario comprueba que las notas de otro no cambian tus sugerencias. |
+| Idempotencia | `save_notes` ya lleva `request_id`. |
+| Rectificación | Se reescribe la línea; `save_notes` reemplaza las notas enteras. |
+| Retención | La de las notas: hasta que las cambias. No hay histórico de propuestas. |
+| Consumo ficticio | No existe: no se guarda ninguna aceptación. |
+| Deducido como confirmado | La regla 23 prohíbe escribir una línea que no dijiste, y una línea con otra forma no se lee. |
+
+### Lo que se queda fuera, y cuándo volvería
+
+No hay registro de propuestas ni de rechazos, ni ids de propuesta. Sin aceptaciones
+guardadas no hay nada que conciliar con el consumo, y `report_feedback` sigue siendo
+para fallos de la herramienta, no para gustos.
+
+Volvería a abrirse si el piloto enseña alguna de estas cosas:
+
+- El chat escribe mal las líneas (otra forma, o las pierde al reescribir las notas):
+  se vería como `mode_from: default` con notas que dicen otra cosa.
+- Hacen falta más de 10 exclusiones, o las notas se acercan a sus 2.000 caracteres.
+- Hace falta medir aceptación (cuántas sugerencias acaban en el diario): eso pide ids
+  de propuesta y es una decisión de #426, no de aquí.
+
+### El piloto
+
+Lo que está probado aquí es el lado de Fitit: los escenarios de
+`food_discovery_alternatives.feature` (8 de #425) y los unitarios de
+`tests/unit/test_discovery_prefs.py`. El lado del chat, que escriba las líneas sólo
+cuando las dices y que no lea `get_profile` para sugerir, pide el cliente real con el
+conector refrescado, y va en la validación de #426:
+
+1. «Prefiero que me sugieras cosas nuevas» → `save_notes` con `Sugerencias:
+   descubrimiento` y el resto de notas intacto.
+2. «¿Qué meriendo?» → `discover_foods` sin `mode`, contesta con `mode_from: notes`.
+3. «No me sugieras sardinas» → línea `No sugerir`; la siguiente sugerencia no las trae
+   y, si viene al caso, lo dice con `excluded_by_notes`.
+4. Elegir una de tres y no las otras → las notas no cambian.
+
