@@ -78,6 +78,22 @@ def calcular_nutrientes(food, grams: float) -> dict:
     return result
 
 
+def macros_de(food, grams: float) -> dict:
+    """Las macros de `grams` de `food`, sin micronutrientes.
+
+    `calcular_nutrientes` con sólo las cinco claves: para quien trae el alimento
+    sin `nutrients_json` (el descubrimiento lo deja fuera de la consulta) y no
+    quiere arrastrarlo para tirarlo. Misma cuenta, mismo redondeo.
+    """
+    if grams is None or grams <= 0:
+        raise ValueError("grams must be greater than zero")
+    factor = grams / 100.0
+    return {
+        field: _scale(getattr(food, f"{field}_100g", None), factor, _MACRO_PLACES)
+        for field in NUTRIENTS
+    }
+
+
 def escalar_nutrientes(entry, *, old_grams: float, new_grams: float) -> dict:
     """Re-weigh an already-frozen entry without going back to `foods`.
 
@@ -651,6 +667,7 @@ def hidrato_del_entreno(pendientes, hora: float) -> dict[str, float]:
 # está aquí: pesar en crudo y elegir el alimento crudo sigue siendo lo correcto.
 
 BASES_KCAL = ("as_sold", "edible", "unknown")
+
 
 def gramos_comestibles(grams: float, refuse_pct: float) -> float:
     """Lo que queda de `grams` al quitarle el `refuse_pct` % de hueso."""

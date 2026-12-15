@@ -1,0 +1,298 @@
+"""Pasos de food_discovery_alternatives.feature: `discover_foods` en el chat y en REST (#423)."""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import httpx
+from pytest_bdd import given, parsers, scenarios, then, when
+from sqlalchemy import select
+from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixtures
+    ISSUER,
+    SUBJECT,
+    P,
+    chat,
+    signing_key,
+    today,
+)
+
+from app.models import ExternalIdentity, Food, LogEntry
+from app.naming import fold_exercise_name as fold
+
+scenarios("../features/food_discovery_alternatives.feature")
+
+FAMILY_CODE = {"dairy": "0502", "meat": "0402"}
+PROTEIN_10 = {"per_100g": {"protein": {"min": 10}}}
+
+
+# --- Given ---------------------------------------------------------------------------
+
+
+@given("my chat account is linked to my Fitit diary")
+def given_linked(chat):
+    async def add(session):
+        session.add(ExternalIdentity(issuer=ISSUER, subject=SUBJECT, user_id=chat.user_id))
+
+    chat.db(add)
+
+
+@given(P('reading is granted to client "{client_id:Q}"'))
+def given_read_grant(chat, client_id):
+    chat.grant(client_id, access="read")
+
+
+def _catalogue(chat, name, *, brand=None, family=None, kcal, protein, package=None):
+    async def add(session):
+        session.add(
+            Food(
+                name=name,
+                name_folded=fold(name),
+                brand=brand,
+                brand_folded=fold(brand) if brand else None,
+                source="off" if brand else "ciqual",
+                kcal_100g=kcal,
+                protein_100g=protein,
+                fat_100g=1.0,
+                carbs_100g=5.0,
+                fiber_100g=0.0,
+                subgroup_code=FAMILY_CODE.get(family),
+                package_grams=package,
+            )
+        )
+
+    chat.db(add)
+
+
+@given(
+    parsers.re(
+        r'the shared catalogue has "(?P<name>[^"]+)"(?: from "(?P<brand>[^"]+)")?'
+        r"(?: in the (?P<family>dairy|meat) family)? with (?P<kcal>[\d.]+) kcal and "
+        r"(?P<protein>[\d.]+) g of protein per 100 g(?: in pots of (?P<pot>[\d.]+) g)?$"
+    )
+)
+def given_catalogue(chat, name, brand, family, kcal, protein, pot):
+    _catalogue(
+        chat,
+        name,
+        brand=brand,
+        family=family,
+        kcal=float(kcal),
+        protein=float(protein),
+        package=float(pot) if pot else None,
+    )
+
+
+@given(
+    parsers.parse(
+        "the shared catalogue has {n:d} more foods with {protein:g} g of protein per 100 g"
+    )
+)
+def given_many(chat, n, protein):
+    for i in range(n):
+        _catalogue(chat, f"Proteico {i:02d}", kcal=150, protein=protein, package=100)
+
+
+def _food_id(chat, name):
+    async def get(session):
+        return (await session.execute(select(Food.id).where(Food.name == name))).scalar_one()
+
+    return chat.db(get)
+
+
+def _log(chat, name, grams, days_ago, measure=None, count=None):
+    food_id = _food_id(chat, name)
+
+    async def add(session):
+        for d in days_ago:
+            session.add(
+                LogEntry(
+                    user_id=chat.user_id,
+                    logged_at=datetime.now(UTC) - timedelta(days=d),
+                    log_date=today() - timedelta(days=d),
+                    food_id=food_id,
+                    food_name_snapshot=name,
+                    grams=grams,
+                    measure=measure,
+                    measure_count=count,
+                )
+            )
+
+    chat.db(add)
+
+
+@given(P('I have logged {a:g} g of "{name:Q}" on {n:d} days and {b:g} g on 1 day'))
+def given_usual(chat, a, name, n, b):
+    _log(chat, name, a, [4 + i for i in range(n)])
+    _log(chat, name, b, [10])
+
+
+@given(P('I have logged {count:g} "{measure:Q}" of "{name:Q}" weighing {grams:g} g on {n:d} days'))
+def given_measure(chat, count, measure, name, grams, n):
+    _log(chat, name, grams, [4 + i for i in range(n)], measure=measure, count=count)
+
+
+@given("nothing outside Fitit can be reached")
+def given_offline(monkeypatch):
+    async def refuse(*args, **kwargs):
+        raise AssertionError("discover_foods tried to reach the network")
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", refuse)
+
+
+# --- When ----------------------------------------------------------------------------
+
+
+def _ask(chat, *queries):
+    chat.call("discover_foods", queries=list(queries))
+    return chat.content()
+
+
+@when("the chat lists its tools")
+def when_list(chat):
+    chat.tools = {t["name"]: t for t in chat.rpc("tools/list", {})["tools"]}
+
+
+@when(
+    "the chat asks for alternatives with at least 10 g of protein per 100 g",
+    target_fixture="answer",
+)
+def when_protein(chat):
+    return _ask(chat, PROTEIN_10)
+
+
+@when("the chat asks for alternatives without filters", target_fixture="answer")
+def when_unfiltered(chat):
+    return _ask(chat, {})
+
+
+@when(
+    parsers.parse(
+        "the chat asks for alternatives of at most {kcal:g} kcal and at least {protein:g} g of protein"
+    ),
+    target_fixture="answer",
+)
+def when_per_amount(chat, kcal, protein):
+    return _ask(chat, {"per_amount": {"kcal": {"max": kcal}, "protein": {"min": protein}}})
+
+
+@when(P('the chat previews the alternative "{name:Q}" as offered'), target_fixture="preview")
+def when_preview(chat, answer, name):
+    alt = _alt(answer, name)
+    chat.call("preview_food", items=[alt["preview_item"]])
+    return chat.content()
+
+
+@when("the app asks for the same alternatives", target_fixture="app_answer")
+def when_app(chat):
+    resp = chat.web.post("/api/foods/discover/alternatives", json={"queries": [PROTEIN_10]})
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+@when(
+    "the chat asks in one call for dairy alternatives and meat alternatives",
+    target_fixture="answer",
+)
+def when_batch(chat):
+    return _ask(chat, {"family": "lacteo"}, {"family": "carne"})
+
+
+# --- Then ----------------------------------------------------------------------------
+
+
+def _alts(answer, i=0):
+    return answer["results"][i]["alternatives"]
+
+
+def _alt(answer, name, i=0):
+    rows = [a for a in _alts(answer, i) if a["name"] == name]
+    assert rows, f"{name} is not in {[a['name'] for a in _alts(answer, i)]}"
+    return rows[0]
+
+
+@then(P('"{name:Q}" is among them, marked read-only'))
+def then_tool(chat, name):
+    assert name in chat.tools, sorted(chat.tools)
+    assert chat.tools[name]["annotations"]["readOnlyHint"] is True
+
+
+@then(P('"{name:Q}" is offered as {count:g} "{measure:Q}" of {grams:g} g, from its package'))
+def then_package(answer, name, count, measure, grams):
+    amount = _alt(answer, name)["amount"]
+    assert amount == {"measure": measure, "count": count, "grams": grams, "source": "package"}
+
+
+@then(P('"{name:Q}" is offered as {grams:g} g, as I usually have it'))
+def then_usual_grams(answer, name, grams):
+    amount = _alt(answer, name)["amount"]
+    assert amount == {"measure": None, "count": None, "grams": grams, "source": "usual"}
+
+
+@then(P('"{name:Q}" is offered as {count:g} "{measure:Q}" of {grams:g} g, as I usually have it'))
+def then_usual_measure(answer, name, count, measure, grams):
+    amount = _alt(answer, name)["amount"]
+    assert amount == {"measure": measure, "count": count, "grams": grams, "source": "usual"}
+
+
+@then(P('"{name:Q}" brings {kcal:g} kcal and {protein:g} g of protein'))
+def then_brings(answer, name, kcal, protein):
+    n = _alt(answer, name)["nutrients"]
+    assert (n["kcal"], n["protein"]) == (kcal, protein)
+
+
+@then(P('"{name:Q}" has no amount, and says the amount is unknown'))
+def then_no_amount(answer, name):
+    alt = _alt(answer, name)
+    assert alt["amount"] is None and alt["nutrients"] is None and alt["preview_item"] is None
+    assert "amount_unknown" in alt["uncertainty"]
+
+
+@then(P('"{name:Q}" still has its figures per 100 g'))
+def then_per_100g(answer, name):
+    assert _alt(answer, name)["per_100g"]["kcal"] == 120
+
+
+@then(parsers.re(r"the alternatives are (?P<names>.+)$"))
+def then_alternatives(answer, names):
+    expected = {n.strip().strip('"') for n in names.replace(" and ", ", ").split(", ")}
+    assert {a["name"] for a in _alts(answer)} == expected
+
+
+@then(parsers.parse("the answer says {n:d} food was left out for an unknown amount"))
+def then_amount_unknown(answer, n):
+    assert answer["results"][0]["excluded_unknown"].get("amount") == n
+
+
+@then("the preview has the same kcal as the alternative")
+def then_preview_kcal(answer, preview):
+    (line,) = preview["lines"]
+    assert line["kcal"] == _alt(answer, "Skyr natural")["nutrients"]["kcal"]
+
+
+@then("my diary is still empty")
+def then_empty(chat):
+    assert chat.entries() == []
+
+
+@then("both answers are the same")
+def then_same(answer, app_answer):
+    assert app_answer == answer
+
+
+@then(P('the first answer has "{a:Q}" and the second "{b:Q}"'))
+def then_batch(answer, a, b):
+    assert a in {x["name"] for x in _alts(answer, 0)}
+    assert b in {x["name"] for x in _alts(answer, 1)}
+    assert b not in {x["name"] for x in _alts(answer, 0)}
+
+
+@then(parsers.parse("the answer has {n:d} alternatives and is under {size:d} bytes"))
+def then_small(answer, n, size):
+    assert len(_alts(answer)) == n
+    # Lo que viaja: JSON compacto, sin los espacios que `json.dumps` añade por defecto.
+    wire = json.dumps(answer, ensure_ascii=False, separators=(",", ":"))
+    assert len(wire.encode()) < size, len(wire.encode())
+
+
+@then("there are alternatives")
+def then_some(answer):
+    assert _alts(answer)

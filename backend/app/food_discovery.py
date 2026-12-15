@@ -448,18 +448,24 @@ def _candidate(food, q, excl, history, at_home) -> CandidateOut:
     )
 
 
-async def discover(
-    session: AsyncSession, user_id: int, q: DiscoverIn, *, today: date | None = None
-) -> DiscoverOut:
-    today = today or food_log_date(datetime.now(UTC))
+@dataclass
+class _Pool:
+    """Todos los candidatos ya ordenados, antes de cortar en k."""
+
+    candidates: list[CandidateOut]
+    foods: dict[int, Food]
+    passed: int
+    excluded_unknown: dict[str, int]
+    reasons: list[str]
+
+
+async def _pool(session: AsyncSession, user_id: int, q: DiscoverIn, today: date) -> _Pool:
     history = await _history(session, user_id, q, today)
     known = sorted(fid for fid, h in history.items() if h.times)
     reasons: list[str] = []
 
     if q.mode == "habitual" and not known:
-        return DiscoverOut(
-            candidates=[], passed_filters=0, excluded_unknown={}, reasons=["no_history_in_window"]
-        )
+        return _Pool([], {}, 0, {}, ["no_history_in_window"])
 
     excl = _exclusion(q.exclude)
     base = _base_filters(user_id, q, excl)
@@ -522,18 +528,28 @@ async def discover(
 
     rows = _sin_repetidos(rows)
     at_home = await alimentos_en_casa(session, user_id) if rows else set()
-    candidates = _ranked([_candidate(f, q, excl, history, at_home) for f in rows], rows, q, today)[
-        : q.k
-    ]
-    if not candidates:
-        reasons.append("nothing_passed_filters")
-    elif len(candidates) < q.k:
-        reasons.append("fewer_than_k")
+    ranked = _ranked([_candidate(f, q, excl, history, at_home) for f in rows], rows, q, today)
+    return _Pool(ranked, {f.id: f for f in rows}, passed, excluded_unknown, reasons)
+
+
+def _cut_reasons(reasons: list[str], got: int, k: int) -> list[str]:
+    if not got and "no_history_in_window" not in reasons:
+        return [*reasons, "nothing_passed_filters"]
+    if 0 < got < k:
+        return [*reasons, "fewer_than_k"]
+    return reasons
+
+
+async def discover(
+    session: AsyncSession, user_id: int, q: DiscoverIn, *, today: date | None = None
+) -> DiscoverOut:
+    pool = await _pool(session, user_id, q, today or food_log_date(datetime.now(UTC)))
+    candidates = pool.candidates[: q.k]
     return DiscoverOut(
         candidates=candidates,
-        passed_filters=passed,
-        excluded_unknown=excluded_unknown,
-        reasons=reasons,
+        passed_filters=pool.passed,
+        excluded_unknown=pool.excluded_unknown,
+        reasons=_cut_reasons(pool.reasons, len(candidates), q.k),
     )
 
 

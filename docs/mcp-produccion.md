@@ -50,3 +50,22 @@ esquema y las migraciones de Fitit sólo en `public`.
 9. **Aceptación,** la de la fase 1 con los dos clientes: sin permiso no se ve nada;
    con lectura, `get_day` lee tu día real; con escritura, apunta y deshace lo suyo. Y
    lo apuntado por el chat aparece en la app del móvil.
+
+## Cuando sale una herramienta nueva
+
+Los clientes guardan la lista de herramientas (`tools/list`) al conectar y no la
+vuelven a pedir solos. Tras desplegar una herramienta nueva (por ejemplo
+`discover_foods`, #423), o una instrucción nueva en `INSTRUCTIONS`:
+
+1. **Comprobar el servidor**: `tools/list` contra `<origen>/mcp` con un token de
+   lectura tiene que listarla, con `readOnlyHint: true` si sólo lee. El test
+   `tests/test_mcp.py::test_it_lists_the_food_tools_of_phase_1` fija la lista entera.
+2. **En Claude y en ChatGPT**: hacer que el conector de Fitit vuelva a pedir la lista.
+   Desconectarlo y volverlo a conectar en los ajustes de conectores del cliente lo
+   consigue siempre; si el cliente ofrece un botón de actualizar, también vale. La ruta
+   exacta de los menús cambia con cada versión del cliente: no está verificada aquí.
+   Una conversación ya abierta sigue con la lista vieja, así que hay que empezar una
+   nueva.
+3. **Aceptación**: en la conversación nueva, pedir algo que sólo esa herramienta
+   resuelva («¿qué meriendo con proteína?») y comprobar que la llama y que no escribe
+   nada en el diario.

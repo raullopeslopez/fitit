@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..repeated import most_repeated as _most_repeated
 from ..auth import get_current_user
 from ..config import settings
 from ..db import get_session
@@ -40,6 +41,7 @@ from ..my_measures import reset_user_portion, set_user_portion
 from ..naming import fold_exercise_name as fold
 from ..nutrition import NUTRIENTS, grams_beyond_100, kcal_disagreement
 from .. import food_search
+
 # Lo de buscar vive en `app/food_search.py`, compartido con el chat; estos
 # nombres se siguen importando desde aquí (`scripts/check_catalogue.py`).
 from ..food_search import (  # noqa: F401
@@ -272,7 +274,9 @@ async def add_food(
         source_note=source_note,
         source_kind=source_kind,
         mcp_operation_id=mcp_operation_id,
-        **dict(zip(("group_code", "subgroup_code"), _codigos_de_familia(payload.familia), strict=True)),
+        **dict(
+            zip(("group_code", "subgroup_code"), _codigos_de_familia(payload.familia), strict=True)
+        ),
     )
     # Otro tuyo con la misma identidad es el mismo producto (#409): ni la app ni
     # el chat lo dan de alta dos veces (la app, desde el 2026-12-08).
@@ -392,7 +396,9 @@ def _net_grams(grams: float | None, source: str | None) -> list[PackageIn]:
     """El envase de siempre (`package_grams`) como formato: neto, en gramos."""
     if grams is None:
         return []
-    return [PackageIn(net_quantity=grams, net_unit="g", source=source if source in SOURCES else None)]
+    return [
+        PackageIn(net_quantity=grams, net_unit="g", source=source if source in SOURCES else None)
+    ]
 
 
 def _package_rows(packages: list[PackageIn]) -> list[FoodPackage]:
@@ -403,9 +409,7 @@ def _package_rows(packages: list[PackageIn]) -> list[FoodPackage]:
 def shopping_grams(packages: list[FoodPackage]) -> float | None:
     """El envase que cuenta la lista de la compra: el primer formato en gramos.
     Un volumen no es masa, y sin ninguno se compra al peso."""
-    return next(
-        (p.net_quantity for p in packages if p.net_unit == "g" and p.net_quantity), None
-    )
+    return next((p.net_quantity for p in packages if p.net_unit == "g" and p.net_quantity), None)
 
 
 def _portion_rows(portions, food_id: int) -> list[Portion]:
@@ -743,7 +747,9 @@ async def frequent_foods(
     return out
 
 
-def _del_repertorio(food: Food, rows: list[LogEntry], meal_slot: str | None = None, times: int | None = None) -> FrequentFoodOut:
+def _del_repertorio(
+    food: Food, rows: list[LogEntry], meal_slot: str | None = None, times: int | None = None
+) -> FrequentFoodOut:
     """Un alimento del repertorio desde sus entradas, de la más nueva a la más vieja."""
     # La cantidad que más repites, con su medida si fue una: «2 cdas» se
     # repite como «2 cdas», no como los 30 g que pesan.
@@ -844,20 +850,6 @@ async def habitual_foods(
         item.short_name, item.familia = tomas[food_id]
         out.append(item)
     return out
-
-
-def _most_repeated(values):
-    """El valor que más se repite; a igualdad, el de la entrada más reciente.
-
-    El desempate no es un detalle: con 80, 80 y 200 g la moda es 80 —la
-    cantidad que de verdad usas—, pero con 80 y 200 las dos empatan y lo último
-    que hiciste es la mejor apuesta. `values` llega ya de la más nueva a la más
-    vieja, así que el primer máximo que encuentra es el más reciente.
-    """
-    counts: dict[object, int] = {}
-    for value in values:
-        counts[value] = counts.get(value, 0) + 1
-    return max(counts, key=lambda value: counts[value])
 
 
 USUAL_AMOUNTS = 3
@@ -1252,9 +1244,7 @@ async def fix_food(
     if "barcode" in fields:
         new_barcode = fields.pop("barcode") or None
         if new_barcode:
-            await _refuse_a_taken_barcode(
-                session, user_id, new_barcode, except_food_id=food.id
-            )
+            await _refuse_a_taken_barcode(session, user_id, new_barcode, except_food_id=food.id)
         food.barcode = new_barcode
     _replace_lists(food, fields, payload)
     _olvidar_la_fuente_si_cambian_las_cifras(food, fields)
@@ -1268,9 +1258,7 @@ async def fix_food(
     # entero, todos sus días (`app/recompute.py`). Revisado, vuelve a congelar.
     recomputed = None
     if formats_only:
-        record_change(
-            session, food, user_id, "correct", before, mcp_operation_id=mcp_operation_id
-        )
+        record_change(session, food, user_id, "correct", before, mcp_operation_id=mcp_operation_id)
         return None
     if food.needs_review:
         recomputed = await _redo_entries(session, user_id, food)

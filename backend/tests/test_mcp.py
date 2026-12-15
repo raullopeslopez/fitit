@@ -144,6 +144,7 @@ def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
         "correct_measure",
         "correct_sets",
         "create_food",
+        "discover_foods",
         "edit_entry",
         "find_barcode",
         "get_activity",

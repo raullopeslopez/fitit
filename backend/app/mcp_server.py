@@ -38,6 +38,7 @@ from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import mcp_activity, mcp_food, mcp_plan, openfoodfacts
+from .food_alternatives import AlternativesBatchIn, AlternativesIn, AlternativesOut, alternatives
 from .activity import ActivityBlockIn, activity_date
 from .activity_sets import CorrectionIn, ExerciseSetsIn, SetsResult
 from .activity_read import ActivityRange, ActivityReadRefused, read_activity
@@ -115,6 +116,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 19. Energy (`energy` in get_day/get_days): what is left of the target is not a deficit, and being over the target is not a surplus. Speak of a real surplus or deficit only from `balance_kcal`, as the range it is, and when it is null say why (`warnings`) instead of working one out. Exercise never adds kcal to the target and is never something to eat back; the target only changes when the user accepts a new one in the app. `scenario` answers "if the day ended now and I spent what I usually spend": what was eaten so far minus the usual expenditure. It is not a forecast of today and not the real balance: say it as a condition ("if the day ended now…"), never add today's activity to it (the usual expenditure already contains the usual activity) and never suggest eating the activity kcal back. Say where the usual expenditure comes from (`reference_source`: measured from the user's own data, or a formula) and, when there is `reference_weight`, which weight it used and from what date. When `scenario.kcal` is null, say why from `unknown_reasons` (no entries yet is not "0 eaten"; an entry with unknown kcal makes it unknown, not a floor) instead of working one out. "Te quedan X" comes only from `target_remaining_kcal`. A past day closes for `balance_kcal` only when the intake is declared or inferred complete (`intake_completeness`: the plan with every meal said, or three meals without a plan); when it does not, `warnings` says why.
     `energy.projection` (or `day.projection` in preview_food) estimates a full civil day. Give projected expenditure and balance as ranges conditional on only the recorded activity and the scenario's food, including the previewed meal when applicable. State the reading time (`window.as_of`) and applicable assumptions, gaps and reasons. Say when meals may still be missing from the diary. A null means unknown, while zero steps can be measured. Accumulated expenditure is unknown while the food day is open because daily totals do not establish intraday coverage.
 20. When the user tells you sets with their load and reps ("press banca 60x10, 70x8"), log them with log_sets: one entry per exercise with its sets in order, each with the reps and, if said, the load and its unit (never assume kg; with no load said, send none: it is not 0). They join a session by its workout_id (get_activity lists them) or open a new one; when Fitit says the day already has a workout, ask which, as in rule 18. When Fitit says an exercise is unclear, ask the user which of the listed ones it is and send its exercise_id, or new_exercise: true if it is a different one; never pick for them. To fix or take back sets the chat logged, use correct_sets; sets logged in the app are fixed in the app. To read the sets of a session, call get_activity with with_sets: true.
+21. When the user asks what they could eat ("¿qué meriendo con proteína?", "algo para cenar rápido", "cámbiame el yogur por otra cosa"), it is a suggestion, not a log and not a plan. Read get_day first when the answer depends on what is left of today (rule 19: "te quedan" only from `target_remaining_kcal`), then call discover_foods once, with every question in it: the user's limits per 100 g or per amount, their exclusions in `exclude` (a hard filter, never relaxed), and the mode ("hibrido" unless they ask for what they always eat or for something new). Offer at most three alternatives, each as an amount they can count (its `amount`, or rule 5 when it is null) with Fitit's kcal and protein for it, its brand, and its reason in a few words; say "probably at home" only for `availability` known or probable, never that it is in stock. To show the exact numbers of one or a combination, call preview_food with their `preview_item`s; that is all the reading the normal case needs (get_day, discover_foods, preview_food). Log only when the user says they ate it (rule 2). When nothing comes back, say why from `reasons` and `excluded_unknown` instead of loosening their limits; outside Fitit's catalogue, rule 7 still applies.
 """
 
 Day = Annotated[
@@ -212,6 +214,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
 
     caller = Caller(issuer)
     _register_tools(server, sessionmaker, caller)
+    _register_discovery(server, sessionmaker, caller)
     _register_activity_tools(server, sessionmaker, caller)
     _register_sets_tools(server, sessionmaker, caller)
     _register_barcode_tools(server, sessionmaker, caller)
@@ -285,6 +288,44 @@ def _food_day_up_to_today(day: date | None, today: date) -> date:
             f"({today.isoformat()}; it starts at 04:00 Madrid time)."
         )
     return day
+
+
+def _register_discovery(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
+    """Recomendaciones (#419): aparte para que `_register_tools` no crezca más."""
+
+    @server.tool(annotations=READS)
+    async def discover_foods(
+        queries: Annotated[
+            list[AlternativesIn],
+            Field(
+                min_length=1,
+                max_length=3,
+                description="One question per item, at most 3; their `k` add up to 30 at most.",
+            ),
+        ],
+    ) -> AlternativesOut:
+        """Foods the user could eat, for a question like "a high-protein snack": read-only (rule 21).
+
+        Each question filters (per 100 g: `per_100g`, `protein_per_100kcal_min`;
+        per amount: `per_amount`; `family`, `like`, `brand`, `state`,
+        `has_package`; `exclude` for what the user says they cannot or will not
+        eat: a hard filter) and picks a `mode`: "habitual" (what they eat),
+        "hibrido" (default: known and new) or "descubrimiento" (new to them).
+        `meal_slot` reads the history of that meal only.
+
+        Each alternative comes ranked, with an `amount` to count ("unidad",
+        "cda", their usual grams; null when unknown: then estimate it as in
+        rule 5), `nutrients` for that amount computed by Fitit, its figures
+        `per_100g`, `novelty`, `availability` (known: bought in the last 14
+        days; probable: eaten every week; unknown otherwise, never "in stock"),
+        `reasons` and `uncertainty`. `preview_item` goes as is into
+        preview_food. `excluded_unknown` counts what was left out only because
+        a figure or the amount is unknown. Nothing is logged or saved.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            batch = AlternativesBatchIn(queries=queries)
+            return await alternatives(session, user_id, batch, today=food_log_date(now_in_diary()))
 
 
 def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
@@ -380,7 +421,9 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             user_id, _ = await caller.reader(session)
             now = now_in_diary()
             moment = mcp_food.moment_for(day, now)
-            return await mcp_food.preview_items(session, user_id, items, meal_slot, moment, as_of=now)
+            return await mcp_food.preview_items(
+                session, user_id, items, meal_slot, moment, as_of=now
+            )
 
     @server.tool(
         annotations=ToolAnnotations(
@@ -424,7 +467,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             Field(
                 gt=0,
                 le=50,
-                description="How many of the entry's own measure (\"2 cda\", \"1 plato\"), "
+                description='How many of the entry\'s own measure ("2 cda", "1 plato"), '
                 "for an entry with a measure: it stays that measure and each one weighs what "
                 "it weighed. Not with grams or pieces.",
             ),
@@ -433,7 +476,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             Literal["small", "normal", "large"] | None,
             Field(
                 description="That measure a bit smaller or bigger, just this once "
-                "(\"una cucharada colmada\", \"el vaso más lleno\"). Not with grams or pieces."
+                '("una cucharada colmada", "el vaso más lleno"). Not with grams or pieces.'
             ),
         ] = None,
         estimated: Annotated[
@@ -501,7 +544,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             Field(
                 min_length=1,
                 max_length=300,
-                description="Where the figures come from: \"product label\", or the URL of "
+                description='Where the figures come from: "product label", or the URL of '
                 "the brand's or the supermarket's page you read them on.",
             ),
         ] = None,
@@ -528,8 +571,8 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             Field(
                 gt=0,
                 le=openfoodfacts.PACKAGE_MAX_GRAMS,
-                description="Grams in one package as it is sold (\"una lata\" of 80 g, "
-                "\"el paquete de 500 g\", a pack of 4 x 125 g is 500), for the shopping "
+                description='Grams in one package as it is sold ("una lata" of 80 g, '
+                '"el paquete de 500 g", a pack of 4 x 125 g is 500), for the shopping '
                 "list. Net weight from the label, not drained. With a barcode Open Food "
                 "Facts knows in grams, Fitit takes its package size instead.",
             ),
@@ -540,7 +583,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 gt=0,
                 le=openfoodfacts.PACKAGE_MAX_GRAMS,
                 description="Drained weight of one package in grams, only if the label "
-                "says it (\"peso escurrido 240 g\").",
+                'says it ("peso escurrido 240 g").',
             ),
         ] = None,
         package_units: Annotated[
@@ -552,7 +595,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             Field(
                 description='What the figures per 100 g are of: "net" (the content as '
                 'packed) or "drained" (the drained product), only if the label says it. '
-                "Leave out if unsure: Fitit will not turn \"half a jar\" into grams until "
+                'Leave out if unsure: Fitit will not turn "half a jar" into grams until '
                 "someone says it."
             ),
         ] = None,
@@ -599,7 +642,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         per: Annotated[
             Literal["100g", "100ml"] | None,
             Field(
-                description='Whether the figures are per 100 g or per 100 ml, as the '
+                description="Whether the figures are per 100 g or per 100 ml, as the "
                 'source says ("100ml" for most drinks). Leave out if unsure.'
             ),
         ] = None,
@@ -659,7 +702,9 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         kg: Annotated[float, Field(description="The user's body weight in kg, as they said it.")],
         day: Annotated[
             date | None,
-            Field(description="The day they weighed (YYYY-MM-DD), up to 7 days ago. Omit for today."),
+            Field(
+                description="The day they weighed (YYYY-MM-DD), up to 7 days ago. Omit for today."
+            ),
         ] = None,
     ) -> WeightOut:
         """Log the user's body weight for a day. One per day: a second one corrects it.
@@ -1015,6 +1060,7 @@ def _register_days_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
             days = await mcp_food.with_energy(session, user_id, read.days, as_of=now)
             return read.model_copy(update={"days": days})
 
+
 def _register_correction_tools(
     server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller
 ) -> None:
@@ -1070,7 +1116,7 @@ def _register_correction_tools(
         per: Annotated[
             Literal["100g", "100ml"] | None,
             Field(
-                description='Whether the figures are per 100 g or per 100 ml, as the '
+                description="Whether the figures are per 100 g or per 100 ml, as the "
                 'source says ("100ml" for most drinks). Leave out if unsure.'
             ),
         ] = None,
@@ -1082,7 +1128,7 @@ def _register_correction_tools(
                 "product page. With `id` (from search_foods) only the fields you give "
                 "change; without `id` it updates the format with the same net_quantity, "
                 "or adds a new one, which needs `source` and should carry `reference` "
-                "(the URL or \"etiqueta de la bolsa\"). `units` is how many the package "
+                '(the URL or "etiqueta de la bolsa"). `units` is how many the package '
                 "says it holds, never a count from a photo; `unit_grams` only if the "
                 "label declares the weight of one unit. `confirmed: true` only after the "
                 "user's OK. Formats you leave out stay as they are.",
