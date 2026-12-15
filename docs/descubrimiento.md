@@ -321,7 +321,7 @@ límites ni las exclusiones, y se registra sólo cuando el usuario dice que se l
 | Llamadas MCP de lectura, caso interno | ≤ 3 tras el contexto (`get_day` + `discover_foods` + `preview_food`), así lo pide la regla 21 | con un cliente real, tras desplegar (#426) |
 | Tamaño de respuesta | REST de candidatos: unos 5 kB con k=10 y 15 kB con k=30, medido. `discover_foods`: < 3 kB con las 6 por defecto | `bench_discovery`; escenario «The answer stays small» |
 | Búsquedas web y LLM del backend en modos internos | 0 | test que falla si se llama a la red |
-| Resolución interna | % de peticiones con ≥ 3 candidatos sin salir fuera | `mcp_operations` / feedback (#426) |
+| Resolución interna | % de peticiones con `external_search.reason = enough_internal` | respuestas de `discover_foods` (#426) |
 | Aceptación | % de propuestas registradas en 24 h. No implica consumo | entradas con origen en una propuesta (#425) |
 | Coste del LLM externo | **desconocido**: no es observable sin instrumentar el cliente | se marca así, no se estima |
 
@@ -453,3 +453,86 @@ Ordenar las 300 filas, con la variedad elegida una a una, añade unos 20 ms en l
 modos que traen muchas. El peor caso sigue a una quinta parte del objetivo.
 
 Cambiar un peso o una corrección es cambiar `VERSION`.
+
+## 11. Fuera de Fitit (#424)
+
+Fitit **no busca en la web**: ni scraper, ni proveedor nuevo, ni llamadas desde el
+backend. Quien busca es el chat. Fitit decide **cuándo puede** y le da un presupuesto.
+
+### Cuándo
+
+Cada pregunta de `discover_foods` lleva `external`: `never` (el usuario no quiere),
+`if_needed` (por defecto) o `requested` (lo pidió). La respuesta trae
+`external_search`:
+
+| Caso | `allowed` | `reason` |
+|---|---|---|
+| Modo `habitual` | no | `habitual_mode`: lo que ya comes no está fuera, ni aunque se pida |
+| `external: never` | no | `not_permitted` |
+| `external: requested` | sí | `requested` |
+| Menos de 3 alternativas dentro (o menos de las pedidas, si se pidieron menos) | sí | `few_internal_candidates` |
+| Si no | no | `enough_internal` |
+
+Con permiso, el presupuesto es **2 búsquedas y 3 productos por recomendación**
+(`max_searches`, `max_products`). Sin permiso, los dos son `null`.
+
+### Cómo (regla 22 del agente)
+
+Antes de buscar fuera, `search_foods`: puede que ya esté. Cada producto se identifica
+primero por su código de barras (`find_barcode`) y después por nombre, marca y variante
+en la web del fabricante o del súper, o en su etiqueta. Nunca en agregadores: además de
+la regla, `create_food` los rechaza por dominio. Las unidades sólo cuentan si el envase
+las declara, y lo estimado se dice con «≈». Las exclusiones del usuario valen también
+fuera.
+
+Darlo de alta sigue la regla 7 sin cambios:
+- **con código**, las cifras de Open Food Facts y entra revisado;
+- **sin código**, las cifras se enseñan con su fuente, se espera el «vale» y entra
+  revisado (`user_confirmed`);
+- **sin el «vale»**, entra provisional (`needs_review`).
+
+`create_food` ya rechaza un producto que tienes (`same_identity`). Mejorar uno que
+existe es `correct_food` (reglas 14 y 17), no un alta nueva. Si la evidencia no basta,
+el chat lo dice y no escribe nada.
+
+### Reutilizar: por qué no hay caché nueva
+
+Lo **encontrado** ya se reutiliza sin caché: lo que el chat da de alta queda en tu
+catálogo con su fuente (`source_note`, `source_kind`) y su fecha de revisión
+(`verified_at`). La siguiente pregunta lo encuentra dentro, y si con eso ya hay
+bastante, `external_search` dice `enough_internal`. El escenario «What was found
+outside once is inside the next time» lo comprueba: la segunda vez son 0 búsquedas
+fuera.
+
+Lo **no encontrado** (una búsqueda que no dio nada) es lo único que una caché nueva
+añadiría. No compensa hoy, por cuatro razones:
+
+- Hace falta una tabla y una herramienta de **escritura** nueva para que el chat apunte
+  sus búsquedas fallidas, y el chat tendría que acordarse de usarla.
+- Una búsqueda fallida depende de las palabras, del momento y del buscador del cliente.
+  Su clave es frágil, y un TTL corto la hace casi siempre caducada.
+- Mezclarla entre usuarios filtraría qué busca cada uno. Por usuario, con un solo
+  usuario activo y sin datos de cuántas búsquedas se repiten, no hay ahorro que medir.
+- **Invalidar por cambio de producto** ya lo hace el catálogo: un alimento se corrige
+  encima (`correct_food`, `recompute`), no caduca.
+
+Se revisa si `mcp_feedback` o la observación de #426 muestran búsquedas fallidas
+repetidas.
+
+### Lo que Fitit no puede ver ni garantizar
+
+- **Las búsquedas del cliente**: Claude y ChatGPT buscan en la web con sus propias
+  herramientas. Fitit no ve cuántas hicieron ni qué leyeron. El presupuesto es una
+  instrucción, no un límite que se pueda hacer cumplir.
+- **Su coste en tokens**: no es observable sin instrumentar el cliente. Se marca como
+  desconocido, no se estima.
+- **Lo que sí queda en Fitit**:
+  - Cada alta del chat, en la base (`food_changes`, `mcp_operations`, con su fuente).
+  - Cada pregunta a `discover_foods`, en el log de Render (no en la base: es una
+    lectura). Es una línea con sólo recuentos y la decisión, sin nombres ni texto del
+    usuario, por ejemplo `discover mode=hibrido k=6 found=1 passed=1
+    external=few_internal_candidates`. Va bajo el logger `app`, el único que
+    `main._configure_logging` saca a stdout.
+
+  Con eso se cuenta cuántas preguntas se resolvieron dentro, cuántas permitieron salir
+  y cuántas altas vinieron después. No basta para saber cuántas búsquedas hubo.

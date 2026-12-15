@@ -69,3 +69,36 @@ Feature: Alternatives the chat can offer
     Given nothing outside Fitit can be reached
     When the chat asks for alternatives with at least 10 g of protein per 100 g
     Then there are alternatives
+
+  # --- Fuera de Fitit (#424) -----------------------------------------------------------
+
+  Scenario: Habitual never sends the chat outside, even when asked
+    Given I have logged 200 g of "Pechuga de pavo" on 3 days and 100 g on 1 day
+    When the chat asks for habitual alternatives, ready to look outside
+    Then the chat may not look outside Fitit, because "habitual_mode"
+
+  Scenario: With enough inside, the chat stays inside
+    When the chat asks for alternatives without filters
+    Then the chat may not look outside Fitit, because "enough_internal"
+
+  Scenario: With too few inside, the chat may look outside, within a budget
+    When the chat asks for alternatives with at least 15 g of protein per 100 g
+    Then the chat may look outside Fitit, because "few_internal_candidates"
+    And the budget is 2 searches and 3 products
+    And the logs count the question without naming any food
+
+  Scenario: The user can rule it out
+    When the chat asks for alternatives with at least 15 g of protein per 100 g, without looking outside
+    Then the chat may not look outside Fitit, because "not_permitted"
+
+  Scenario: The user can ask for it
+    When the chat asks for alternatives without filters, ready to look outside
+    Then the chat may look outside Fitit, because "requested"
+
+  Scenario: What was found outside once is inside the next time
+    When the chat asks for 2 alternatives with at least 15 g of protein per 100 g
+    Then the chat may look outside Fitit, because "few_internal_candidates"
+    When the product found outside is saved as "Batido proteico" with 70 kcal and 15 g of protein per 100 g in bottles of 250 g
+    And the chat asks for 2 alternatives with at least 15 g of protein per 100 g
+    Then "Batido proteico" is offered as 1 "unidad" of 250 g, from its package
+    And the chat may not look outside Fitit, because "enough_internal"

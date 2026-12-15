@@ -1,9 +1,11 @@
 """Pasos de food_discovery_alternatives.feature: `discover_foods` en el chat y en REST (#423)."""
 
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 from sqlalchemy import select
 from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixtures
@@ -19,6 +21,12 @@ from app.models import ExternalIdentity, Food, LogEntry
 from app.naming import fold_exercise_name as fold
 
 scenarios("../features/food_discovery_alternatives.feature")
+
+
+@pytest.fixture(autouse=True)
+def _discover_logs(caplog):
+    caplog.set_level(logging.INFO, logger="app.food_alternatives")
+
 
 FAMILY_CODE = {"dairy": "0502", "meat": "0402"}
 PROTEIN_10 = {"per_100g": {"protein": {"min": 10}}}
@@ -296,3 +304,91 @@ def then_small(answer, n, size):
 @then("there are alternatives")
 def then_some(answer):
     assert _alts(answer)
+
+
+# --- Fuera de Fitit (#424) -------------------------------------------------------------
+
+
+@when("the chat asks for habitual alternatives, ready to look outside", target_fixture="answer")
+def when_habitual_external(chat):
+    return _ask(chat, {"mode": "habitual", "external": "requested"})
+
+
+@when(
+    "the chat asks for alternatives with at least 15 g of protein per 100 g",
+    target_fixture="answer",
+)
+def when_protein_15(chat):
+    return _ask(chat, {"per_100g": {"protein": {"min": 15}}})
+
+
+@when(
+    "the chat asks for alternatives with at least 15 g of protein per 100 g, without looking outside",
+    target_fixture="answer",
+)
+def when_protein_15_never(chat):
+    return _ask(chat, {"per_100g": {"protein": {"min": 15}}, "external": "never"})
+
+
+@when(
+    "the chat asks for alternatives without filters, ready to look outside", target_fixture="answer"
+)
+def when_unfiltered_requested(chat):
+    return _ask(chat, {"external": "requested"})
+
+
+@when(
+    "the chat asks for 2 alternatives with at least 15 g of protein per 100 g",
+    target_fixture="answer",
+)
+def when_two(chat):
+    return _ask(chat, {"per_100g": {"protein": {"min": 15}}, "k": 2})
+
+
+@when(
+    P(
+        'the product found outside is saved as "{name:Q}" with {kcal:g} kcal and {protein:g} g '
+        "of protein per 100 g in bottles of {grams:g} g"
+    )
+)
+def when_saved(chat, name, kcal, protein, grams):
+    # Por la única puerta de lo tuyo (`POST /foods`), como lo haría `create_food`.
+    resp = chat.web.post(
+        "/api/foods",
+        json={
+            "name": name,
+            "brand": "Marca Ficticia",
+            "kcal_100g": kcal,
+            "protein_100g": protein,
+            "fat_100g": 1,
+            "carbs_100g": 3,
+            "package_grams": grams,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+
+@then(P('the chat may not look outside Fitit, because "{reason:Q}"'))
+def then_stay_inside(answer, reason):
+    ext = answer["results"][0]["external_search"]
+    assert (ext["allowed"], ext["reason"]) == (False, reason), ext
+    assert ext["max_searches"] is None and ext["max_products"] is None
+
+
+@then(P('the chat may look outside Fitit, because "{reason:Q}"'))
+def then_may_go_out(answer, reason):
+    ext = answer["results"][0]["external_search"]
+    assert (ext["allowed"], ext["reason"]) == (True, reason), ext
+
+
+@then(parsers.parse("the budget is {searches:d} searches and {products:d} products"))
+def then_budget(answer, searches, products):
+    ext = answer["results"][0]["external_search"]
+    assert (ext["max_searches"], ext["max_products"]) == (searches, products)
+
+
+@then("the logs count the question without naming any food")
+def then_logged(caplog, answer):
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.food_alternatives"]
+    assert lines == ["discover mode=hibrido k=6 found=1 passed=1 external=few_internal_candidates"]
+    assert "Pechuga" not in lines[0]
