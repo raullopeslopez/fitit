@@ -130,3 +130,64 @@ Feature: Candidate foods for a question
     Given I have eaten "Pechuga de pavo" twice in the last four weeks
     When I ask for foods with at least 5 g of protein per 100 g
     Then my diary, the foods and my pantry are unchanged
+
+  # --- Ranking (#422) ---------------------------------------------------------------
+
+  Scenario: Habitual puts what I eat most first
+    Given I have eaten "Pechuga de pavo" on 3 days in the last four weeks
+    And I have eaten "Yogur griego" on 1 day in the last four weeks
+    When I ask for habitual foods
+    Then the order is "Pechuga de pavo", "Yogur griego"
+    And "Pechuga de pavo" says "eaten_often"
+
+  Scenario: Discovery puts what fits best first
+    When I ask for foods to discover with at least 5 g of protein per 100 g
+    Then the order is "Pechuga de pavo", "Skyr natural", "Queso fresco batido"
+    And "Pechuga de pavo" says "fits_goals"
+
+  Scenario: A new user is not penalised for having no history
+    When I ask for foods with at least 5 g of protein per 100 g
+    Then the order is "Pechuga de pavo", "Skyr natural", "Queso fresco batido"
+
+  Scenario: Hybrid mixes what I know with something new
+    Given I have eaten "Yogur griego" on 3 days in the last four weeks
+    And I have eaten "Queso fresco batido" on 3 days in the last four weeks
+    When I ask for foods with at least 1 g of protein per 100 g
+    Then the first three include one I know and one that is new to me
+
+  Scenario: Never eaten comes before eaten long ago, in discovery
+    Given I ate "Skyr natural" sixty days ago
+    When I ask for foods to discover with at least 5 g of protein per 100 g
+    Then "Skyr natural" is not eaten lately
+    And "Queso fresco batido" comes before "Skyr natural"
+
+  Scenario: What I ate in the last three days goes down, not out
+    Given I have eaten "Pechuga de pavo" yesterday and ten days ago
+    And I have eaten "Yogur griego" on 1 day in the last four weeks
+    When I ask for habitual foods
+    Then the order is "Yogur griego", "Pechuga de pavo"
+    And "Pechuga de pavo" says "eaten_recently"
+
+  Scenario: A food with figures missing goes below an equal one with them all
+    Given the shared catalogue has "Pavo sin datos" with 105 kcal and 21 g of protein and nothing else known per 100 g
+    When I ask for foods to discover with at least 5 g of protein per 100 g
+    Then "Pechuga de pavo" comes before "Pavo sin datos"
+    And "Pavo sin datos" says "data_incomplete"
+
+  Scenario: Variety: the same family does not fill the top
+    Given the shared catalogue has 3 dairy foods with 100 kcal and 25 g of protein per 100 g
+    When I ask for foods to discover with at least 5 g of protein per 100 g
+    Then the first two candidates are of different families
+
+  Scenario: Only a recent purchase counts as at home
+    Given I bought "Queso fresco batido" two days ago
+    And I bought "Yogur griego" twenty days ago
+    When I ask for foods in the dairy family
+    Then "Queso fresco batido" is known to be at home
+    And "Yogur griego" availability is unknown
+    And "Queso fresco batido" comes before "Yogur griego"
+
+  Scenario: The answer says which ranking ordered it, and every candidate why
+    When I ask for foods with at least 5 g of protein per 100 g
+    Then the answer was ordered by "ranking/1"
+    And every candidate has at least one reason
