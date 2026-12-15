@@ -72,7 +72,8 @@ def test_nothing_is_written(db_sessionmaker):
 
 def test_alternatives_query_count_does_not_grow_with_k(db_sessionmaker):
     """Las alternativas añaden tres consultas fijas (lo tuyo, las unidades del
-    envase, las raciones), no una por alimento."""
+    envase, las raciones), no una por alimento; y una por llamada para tus notas
+    (#425), no una por pregunta."""
     _seed(db_sessionmaker, 40)
 
     def run(k):
@@ -99,5 +100,6 @@ def test_alternatives_query_count_does_not_grow_with_k(db_sessionmaker):
     small, sql_small = run(2)
     big, sql_big = run(30)
     assert (len(small.results[0].alternatives), len(big.results[0].alternatives)) == (2, 30)
-    assert len(sql_small) == len(sql_big) == 8
+    assert len(sql_small) == len(sql_big) == 9
+    assert sum("profile_notes" in s for s in sql_big) == 1
     assert all(s.lstrip().upper().startswith("SELECT") for s in sql_big)

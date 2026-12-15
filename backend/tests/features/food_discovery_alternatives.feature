@@ -102,3 +102,50 @@ Feature: Alternatives the chat can offer
     And the chat asks for 2 alternatives with at least 15 g of protein per 100 g
     Then "Batido proteico" is offered as 1 "unidad" of 250 g, from its package
     And the chat may not look outside Fitit, because "enough_internal"
+
+  # --- Preferencias (#425): las que dije, en mis notas; nada deducido ----------------
+
+  Scenario: Without a saved preference, híbrido
+    When the chat asks for alternatives without saying a mode
+    Then the answer used mode "hibrido", by default
+
+  Scenario: The mode I chose in my notes is used when the chat does not say one
+    Given my notes say "Ceno tarde.\nSugerencias: descubrimiento"
+    When the chat asks for alternatives without saying a mode
+    Then the answer used mode "descubrimiento", from my notes
+
+  Scenario: What I ask for now beats what I chose
+    Given my notes say "Sugerencias: descubrimiento"
+    When the chat asks for habitual alternatives
+    Then the answer used mode "habitual", from the request
+
+  Scenario: I can change it
+    Given my notes say "Sugerencias: habitual"
+    And writing is granted to client "claude"
+    When the chat saves my notes as "Ceno tarde.\nSugerencias: híbrido"
+    And the chat asks for alternatives without saying a mode
+    Then the answer used mode "hibrido", from my notes
+
+  Scenario: A mode written any other way is not taken as chosen
+    Given my notes say "Creo que le gustan las cosas nuevas: descubrimiento"
+    When the chat asks for alternatives without saying a mode
+    Then the answer used mode "hibrido", by default
+
+  Scenario: What I said not to suggest is never suggested
+    Given my notes say "No sugerir: skyr"
+    When the chat asks for alternatives without saying a mode
+    Then "Skyr natural" is not among them
+    And the answer says "skyr" was left out by my notes
+
+  Scenario: My notes add to the exclusions of the question, never loosen them
+    Given my notes say "No sugerir: pavo"
+    When the chat asks for alternatives excluding "skyr"
+    Then "Skyr natural" is not among them
+    And "Pechuga de pavo" is not among them
+    And "Yogur griego" is among them
+
+  Scenario: Someone else's notes do not change my suggestions
+    Given another user's notes say "Sugerencias: habitual\nNo sugerir: skyr"
+    When the chat asks for alternatives without saying a mode
+    Then the answer used mode "hibrido", by default
+    And "Skyr natural" is among them

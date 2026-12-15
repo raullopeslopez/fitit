@@ -26,13 +26,16 @@ from datetime import UTC, date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import discovery_ranking as ranking
+from .discovery_prefs import Preferences, from_notes
 from .discovery_amounts import Amount, practical_amounts
 from .food_discovery import (
     MAX_BATCH,
     MAX_K,
+    Mode,
     CandidateOut,
     DiscoverIn,
     Nutrient,
@@ -40,6 +43,7 @@ from .food_discovery import (
     _cut_reasons,
     _pool,
 )
+from .models import User
 from .nutrition import food_log_date, macros_de
 
 DEFAULT_ALTERNATIVES = 6
@@ -65,6 +69,8 @@ MACROS = ("kcal", "protein", "fat", "carbs")
 class AlternativesIn(DiscoverIn):
     """Una pregunta del chat: la de los candidatos, más límites por cantidad."""
 
+    # Sin modo, el que el usuario eligió en sus notas, y si no eligió, híbrido (#425).
+    mode: Mode | None = None
     per_amount: dict[Nutrient, Range] = Field(default_factory=dict)
     k: int = Field(default=DEFAULT_ALTERNATIVES, ge=1, le=MAX_K)
     # «never»: el usuario no quiere que se busque fuera; «requested»: lo pidió;
@@ -156,6 +162,11 @@ class AlternativesResult(BaseModel):
     excluded_unknown: dict[str, int]
     reasons: list[str]
     external_search: ExternalSearchOut
+    # El modo con que se contestó y de dónde salió; y lo que sus notas apartaron,
+    # para que el chat pueda decir por qué no aparece (#425).
+    mode: Mode
+    mode_from: Literal["request", "notes", "default"]
+    excluded_by_notes: list[str]
 
 
 class AlternativesOut(BaseModel):
@@ -215,9 +226,33 @@ def _passes(alt: AlternativeOut, limits: dict[str, Range], unknown: dict[str, in
     return True
 
 
+def _with_preferences(q: AlternativesIn, prefs: Preferences) -> tuple[AlternativesIn, str]:
+    """La pregunta manda sobre las notas en el modo; en lo que no quiere que se
+    le sugiera, las notas sólo suman: nunca quitan una exclusión de la pregunta."""
+    if q.mode is not None:
+        mode, origin = q.mode, "request"
+    elif prefs.mode is not None:
+        mode, origin = prefs.mode, "notes"
+    else:
+        mode, origin = "hibrido", "default"
+    return q.model_copy(update={"mode": mode, "exclude": [*q.exclude, *prefs.avoid]}), origin
+
+
+async def _preferences(session: AsyncSession, user_id: int) -> Preferences:
+    notes = await session.scalar(select(User.profile_notes).where(User.id == user_id))
+    return from_notes(notes)
+
+
 async def alternatives_for(
-    session: AsyncSession, user_id: int, q: AlternativesIn, *, today: date
+    session: AsyncSession,
+    user_id: int,
+    q: AlternativesIn,
+    *,
+    today: date,
+    prefs: Preferences | None = None,
 ) -> AlternativesResult:
+    prefs = prefs if prefs is not None else await _preferences(session, user_id)
+    q, mode_from = _with_preferences(q, prefs)
     pool = await _pool(session, user_id, q, today)
     # Sin límites por cantidad basta con las k primeras; con ellos hay que
     # mirarlas todas antes de cortar, o se cortaría antes de filtrar.
@@ -238,6 +273,9 @@ async def alternatives_for(
         excluded_unknown=unknown,
         reasons=_cut_reasons(pool.reasons, len(out), q.k),
         external_search=external_search(q, len(out)),
+        mode=q.mode,
+        mode_from=mode_from,
+        excluded_by_notes=prefs.avoid,
     )
     log.info(
         "discover mode=%s k=%d found=%d passed=%d external=%s",
@@ -254,6 +292,10 @@ async def alternatives(
     session: AsyncSession, user_id: int, batch: AlternativesBatchIn, *, today: date | None = None
 ) -> AlternativesOut:
     today = today or food_log_date(datetime.now(UTC))
+    prefs = await _preferences(session, user_id)
     return AlternativesOut(
-        results=[await alternatives_for(session, user_id, q, today=today) for q in batch.queries]
+        results=[
+            await alternatives_for(session, user_id, q, today=today, prefs=prefs)
+            for q in batch.queries
+        ]
     )
