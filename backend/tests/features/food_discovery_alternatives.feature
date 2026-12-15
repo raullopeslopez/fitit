@@ -149,3 +149,17 @@ Feature: Alternatives the chat can offer
     When the chat asks for alternatives without saying a mode
     Then the answer used mode "hibrido", by default
     And "Skyr natural" is among them
+
+  # --- Validación (#426): formatos ambiguos ----------------------------------------
+
+  Scenario: Units that weigh differently in two formats are not offered as one unit
+    Given the shared catalogue has "Huevo" with 143 kcal and 12.6 g of protein per 100 g
+    And "Huevo" is sold in a format whose unit weighs 53 g and in another whose unit weighs 63 g
+    When the chat asks for alternatives without filters
+    Then "Huevo" has no amount, and says the amount is unknown
+
+  Scenario: Two formats that agree on the unit are one unit
+    Given the shared catalogue has "Huevo" with 143 kcal and 12.6 g of protein per 100 g
+    And "Huevo" is sold in a format whose unit weighs 63 g and in another whose unit weighs 63 g
+    When the chat asks for alternatives without filters
+    Then "Huevo" is offered as 1 "unidad" of 63 g, from its package

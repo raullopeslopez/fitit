@@ -113,10 +113,17 @@ async def _package_units(session, ids) -> dict[int, Amount]:
             .order_by(FoodPackage.food_id, FoodPackage.id)
         )
     ).all()
-    out = {}
+    # Dos formatos con unidades de distinto peso (huevos M y L) no dicen cuánto
+    # pesa «una unidad»: no se elige uno, se pasa a la siguiente fuente (#426),
+    # igual que `log_food` pregunta en vez de adivinar.
+    weights: dict[int, set[float]] = {}
     for food_id, unit_grams in rows:
-        out.setdefault(food_id, Amount("unidad", 1, unit_grams, "package"))
-    return out
+        weights.setdefault(food_id, set()).add(unit_grams)
+    return {
+        food_id: Amount("unidad", 1, next(iter(ws)), "package")
+        for food_id, ws in weights.items()
+        if len(ws) == 1
+    }
 
 
 async def _portions(session, user_id, ids) -> dict[int, Amount]:

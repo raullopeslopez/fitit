@@ -18,7 +18,7 @@ from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixture
     today,
 )
 
-from app.models import ExternalIdentity, Food, LogEntry, User
+from app.models import ExternalIdentity, Food, FoodPackage, LogEntry, User
 from app.naming import fold_exercise_name as fold
 
 scenarios("../features/food_discovery_alternatives.feature")
@@ -470,3 +470,21 @@ def then_present(answer, name):
 @then(P('the answer says "{term:Q}" was left out by my notes'))
 def then_by_notes(answer, term):
     assert answer["results"][0]["excluded_by_notes"] == [term]
+
+
+# --- Validación (#426) -----------------------------------------------------------------
+
+
+@given(
+    P(
+        '"{name:Q}" is sold in a format whose unit weighs {a:g} g and in another whose unit weighs {b:g} g'
+    )
+)
+def given_two_formats(chat, name, a, b):
+    food_id = _food_id(chat, name)
+
+    async def add(session):
+        for units, grams in ((6, a), (12, b)):
+            session.add(FoodPackage(food_id=food_id, units=units, unit_grams=grams, source="label"))
+
+    chat.db(add)

@@ -291,7 +291,8 @@ valor por defecto en la pregunta: si no lo dice, decide §12.
 
 1. la tuya: la moda de los últimos 90 días, con su medida si fue una («2 cda»), y de
    esa comida si se pidió una;
-2. una unidad del envase según la etiqueta (`food_packages.unit_grams`);
+2. una unidad del envase según la etiqueta (`food_packages.unit_grams`), sólo si todos
+   sus formatos dicen el mismo peso: con huevos M y L no hay «una unidad» (#426);
 3. la ración por defecto del alimento;
 4. el envase entero si es de una vez (hasta 250 g: un yogur, una lata pequeña).
 
