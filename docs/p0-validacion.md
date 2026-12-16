@@ -7,6 +7,53 @@ encadenan varias tareas por el chat y la app, la comprobación de que ningún pr
 escribe en ninguna tabla nueva y la cadena de migraciones. Antes de autorizar
 producción quedan el E2E en `fitit_dev` y el humo de producción de abajo.
 
+## Revalidación sobre `main` (2026-12-16)
+
+Rehecha la auditoría contra los criterios de aceptación de #415 con todo P0 ya en
+`main` (`0d21586`, con #417 y el descubrimiento dentro), en la rama
+`validation/p0-415`. La matriz V1–V33 de abajo seguía en verde; faltaban tres cosas
+que la matriz daba por cubiertas sin un test que las fijara, y ahora lo tienen
+(`e2e` = `backend/tests/test_p0_integracion.py`):
+
+- **Deshacer y corregir entre cuentas por el chat.** Sólo se probaba entre dos
+  clientes de la misma cuenta. `e2e::test_otra_cuenta_no_deshace_ni_corrige_ni_reutiliza_lo_mio_por_el_chat`:
+  el chat de otra persona, con el mismo cliente `claude` y permiso de escritura, no
+  deshace ni corrige mis entradas, no ve mi alimento ni mi día, y mi `request_id` es
+  para ella una petición nueva (la idempotencia es por cuenta).
+- **La medida corregida desde la app con otro peso.** Sólo se probaba confirmándola
+  con el mismo. `e2e::test_medida_corregida_en_la_app_pesa_lo_nuevo_en_el_chat_y_la_app_sin_tocar_lo_apuntado`:
+  `POST /foods/{id}/portions` (250 → 350 g) pesa 350 g cierto en el preview del chat,
+  en `log_food` y en `POST /food-log` con la ración; lo apuntado sigue en 250 g y estimado.
+- **Un preview no escribe en ninguna tabla**, no sólo en las seis de P0.
+  `e2e::test_ningun_preview_ni_lectura_escribe_en_ninguna_tabla_de_la_base` cuenta las
+  filas de todas las tablas del modelo (`Base.metadata`) antes y después de un preview
+  con todo lo de P0, `search_foods`, `find_barcode`, `get_day` y las lecturas REST.
+
+### Criterios de #415 → tests
+
+| Criterio de aceptación | REST (app) | MCP (chat) | Estado |
+|---|---|---|---|
+| Fresco frente a fiambre: inequívoco o candidatos explícitos | `e2e::test_fresco_frente_a_fiambre_de_la_misma_marca` (`GET /foods` trae los dos) | ídem (preview = log); `identity` «Chicken is not logged as a cold cut…», «Between my supermarket's fresh chicken and its cold cut…», «Asking for the cold cut gets the cold cut» | Verde |
+| Medio envase de 360 g = 180 g con origen verificable | `test_food_packages.py::test_a_scanned_package_says_it_came_from_open_food_facts` (el formato y su fuente en `FoodOut`) | `e2e::test_medio_envase_identificado_por_su_codigo_de_punta_a_punta`; `formats` «Half an identified 360 g package is 180 g, from the package» | Verde (ver limitación REST) |
+| Medida estimada reutilizada sigue estimada; corrección explícita sin cambiar el histórico | `e2e::test_medida_corregida_en_la_app…` (**nuevo**); `mcp_food` «Logging in the app with a measure the chat estimated keeps it an estimate» | `e2e::test_medida_estimada_reutilizada_corregida_y_el_historico_intacto`; `mcp_food` «Correcting my cuenco makes later previews weigh the new one», «A one-off 300 g leaves my usual cuenco as it was» | Verde |
+| Aceite y pulverizador sin duplicar grasa de cocción | `test_cooking_rest.py` (10 ml = 9,1 g; seis pulsaciones = 1,5 g; reparto; crudo/cocinado) | `e2e::test_aceite_pulverizador_y_frito_en_una_comida_sin_duplicar_grasa`; `mcp_food` «Oil to cook a fried food that already has its frying fat is not counted twice», «Correcting the calibration weighs the next pulsaciones, not the logged ones» | Verde |
+| Preview no persiste | `e2e::test_ningun_preview_ni_lectura…` (`GET /foods/barcode`, `/foods`, `/food-log`) (**nuevo**) | `e2e::test_ningun_preview_escribe_en_ninguna_tabla`, `e2e::test_ningun_preview_ni_lectura…` (**nuevo**) | Verde |
+| Log = lo previsto e idempotente | — (la app manda gramos; no hay clave de idempotencia en `POST /food-log`) | `e2e` (las cuatro comparan preview y log); `mcp_food` «Repeating a call after a lost reply does not log twice», «The same request id with a different request is refused»; `e2e::test_otra_cuenta…` (idempotencia por cuenta, **nuevo**) | Verde |
+| Deshacer respeta la propiedad | `test_food_isolation.py::test_bob_does_not_see_alices_diary` (`PATCH`/`DELETE /food-log/{id}` de otro → 404) | `mcp_food` «The chat only undoes what this same client logged»; `e2e::test_medio_envase…`; `e2e::test_otra_cuenta…` (`undo_entries` y `edit_entry` entre cuentas, **nuevo**) | Verde |
+| Migraciones y suite de regresión | `unit/test_migrations.py`, `unit/test_food_migration.py`, `unit/test_p0_migrations.py` (SQLite) | — | Verde en SQLite; Postgres pendiente (E2E) |
+| Humo de producción de sólo lectura | — | — | **Pendiente**: necesita despliegue autorizado |
+
+Resultado: `uv run python -m pytest -n auto` → **2776 en verde, 17 omitidos**
+(91 s), `ruff check` limpio. Sin cambios en la app ni en el frontend. **Ningún fallo
+nuevo**: los tres tests pasaron a la primera.
+
+Una observación que no es fallo: pedir por nombre un alimento **del catálogo**
+compartido devuelve `ambiguous` aunque haya un solo candidato, incluso con su nombre
+exacto («Pollo, pechuga, sin piel, cruda»). Es la regla de la voz (`choose_food`):
+sólo se elige solo lo tuyo o lo habitual, y lo del catálogo se confirma por `food_id`.
+Cumple «candidatos explícitos», pero un candidato único que se llama `ambiguous` puede
+confundir al chat; si molesta en el E2E, es una decisión de producto, no de este test.
+
 ## Datos sintéticos
 
 `backend/tests/sinteticos.py`, comprobado por `tests/unit/test_sinteticos.py`
@@ -84,7 +131,7 @@ no se puede probar en este entorno. Abreviaturas:
 | ID | Criterio | Cubierto por | Estado |
 |---|---|---|---|
 | V15 | Equivalencia aprendida en preview y log | Hija: `mcp_food` «The next plate weighs the same, and is still an estimate», «A kept measure weighs the preview and the log alike» | Verde |
-| V16 | Corrección explícita sin tocar el histórico (cuenco 250 → 350) | Hija: `mcp_food` «Correcting my cuenco makes later previews weigh the new one». #415: `e2e::test_medida_estimada_reutilizada_corregida_y_el_historico_intacto` (también por REST) | Verde |
+| V16 | Corrección explícita sin tocar el histórico (cuenco 250 → 350) | Hija: `mcp_food` «Correcting my cuenco makes later previews weigh the new one». #415: `e2e::test_medida_estimada_reutilizada_corregida_y_el_historico_intacto`; por la app, `e2e::test_medida_corregida_en_la_app…` (2026-12-16) | Verde |
 | V17 | Excepción de 300 g no toca la medida | Hija: `mcp_food` «A one-off 300 g leaves my usual cuenco as it was» | Verde |
 | V18 | Olvidar la medida | Hija: `mcp_food` «Forgetting my measure makes Fitit ask for it again», «…falls back to the food's own one», «Forgetting a measure I do not have changes nothing» | Verde |
 | V19 | Aislamiento, idempotencia | Hija: `mcp_food` «Repeating a correction writes it once», «My measure on a catalogue food is mine alone», «Someone else's measure is not mine to forget», «Correcting a measure needs writing» | Verde |
@@ -112,11 +159,11 @@ no se puede probar en este entorno. Abreviaturas:
 
 | ID | Criterio | Cubierto por | Estado |
 |---|---|---|---|
-| V25 | Preview no persiste | Hija: `mcp_food` «A preview says what would be logged…», «A preview with a new measure…keeps nothing», «A preview with a kept measure writes nothing», «Previewing oil writes nothing»; `formats`. #415: `e2e::test_ningun_preview_escribe_en_ninguna_tabla` — once previews (medida nueva, reutilizada, envase, envase desconocido, ml, pulsaciones sin calibrar y estimadas, reparto, crudo/cocinado + grasa, ambigüedad, nombre inexistente) y `find_barcode`/`GET /foods/barcode` sin cambiar `foods`, `portions`, `log_entries`, `food_packages`, `food_changes` ni `mcp_operations` | Verde |
+| V25 | Preview no persiste | Hija: `mcp_food` «A preview says what would be logged…», «A preview with a new measure…keeps nothing», «A preview with a kept measure writes nothing», «Previewing oil writes nothing»; `formats`. #415: `e2e::test_ningun_preview_escribe_en_ninguna_tabla` — once previews (medida nueva, reutilizada, envase, envase desconocido, ml, pulsaciones sin calibrar y estimadas, reparto, crudo/cocinado + grasa, ambigüedad, nombre inexistente) y `find_barcode`/`GET /foods/barcode` sin cambiar `foods`, `portions`, `log_entries`, `food_packages`, `food_changes` ni `mcp_operations`; desde el 2026-12-16 también `e2e::test_ningun_preview_ni_lectura_escribe_en_ninguna_tabla_de_la_base`, sobre **todas** las tablas del modelo | Verde |
 | V26 | Log = preview; idempotencia | Hija: `mcp_food` «Repeating a call after a lost reply does not log twice», «The same request id with a different request is refused». #415: `e2e::test_medio_envase…` (mismo `request_id` → mismo id, una entrada) | Verde |
-| V31 | Deshacer respeta la propiedad | Hija: `mcp_food` «The chat only undoes what this same client logged»; `test_food_isolation.py`. #415: `e2e::test_medio_envase…` (otro cliente no; lo de la app no; el propio sí) | Verde |
+| V31 | Deshacer respeta la propiedad | Hija: `mcp_food` «The chat only undoes what this same client logged»; `test_food_isolation.py`. #415: `e2e::test_medio_envase…` (otro cliente no; lo de la app no; el propio sí); entre cuentas, `e2e::test_otra_cuenta_no_deshace_ni_corrige_ni_reutiliza_lo_mio_por_el_chat` (2026-12-16) | Verde |
 | V32 | Migraciones | `unit/test_migrations.py` (una cabeza, todo alcanzable); `unit/test_food_migration.py` (modelo = migración, nulabilidad); #415: `mig::test_p0_is_one_chain_on_top_of_what_was_there` (`b9d2e6f1a487` → `664353ef9239` → `a6c3e8d1f925` → `fd1089ffe2ad` → `b4d7e2a9c613` → `c2f5a8e1d374`, sin ramas), `mig::test_the_food_migration_list_walks_p0_in_the_same_order`, `mig::test_each_p0_migration_goes_down_and_up_again_keeping_the_rows` (×5, SQLite con filas). **Fuera:** `alembic upgrade head` sobre Postgres con datos (paso 1 del E2E en `fitit_dev`) | Verde en SQLite; Postgres pendiente |
-| V33 | Regresión | `uv run python -m pytest -n auto`: 2130 tests en verde (2103 de la integración, los sintéticos y los 12 de #415). Sin cambio de UI: `npm test` no se toca | Verde |
+| V33 | Regresión | `uv run python -m pytest -n auto`: 2130 tests en verde (2103 de la integración, los sintéticos y los 12 de #415). Sin cambio de UI: `npm test` no se toca. Revalidado el 2026-12-16 sobre `main`: 2776 en verde, 17 omitidos | Verde |
 
 ### Resumen
 
@@ -244,3 +291,9 @@ De producto, recogidas de los informes de #409–#414 (abiertas, no son fallos):
   estimada; el MCP la desmarca.
 - Qué aceite fue para qué plato se dice en la respuesta, no se guarda.
 - No se valida el dígito de control del EAN.
+- `POST /food-log` (la app) no apunta por envase («medio bote») ni lleva clave de
+  idempotencia: la app manda gramos o una ración y no reintenta. El medio envase y la
+  idempotencia sólo existen por el chat; por REST se valida que el formato y su fuente
+  lleguen en `FoodOut`.
+- Pedir por nombre un alimento del catálogo devuelve `ambiguous` aunque sea el único
+  candidato (ver la revalidación de arriba).

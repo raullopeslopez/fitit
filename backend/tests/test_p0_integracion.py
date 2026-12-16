@@ -8,19 +8,26 @@ ninguna de las tablas nuevas a la vez. El chat, la base y el OFF falso son los d
 """
 
 import asyncio
+import time
 import uuid
+
+import jwt
 
 import pytest
 from sqlalchemy import func, select
 
+from app.auth import hash_password
 from app.models import (
+    Base,
     ExternalIdentity,
     Food,
     FoodChange,
     FoodPackage,
     LogEntry,
+    McpGrant,
     McpOperation,
     Portion,
+    User,
 )
 from tests import sinteticos as s
 from tests.step_defs import test_mcp_food as _mcp
@@ -355,3 +362,171 @@ def test_ningun_preview_escribe_en_ninguna_tabla(yo, off):
     _ok(chat, "find_barcode", barcode=s.EAN_GARBANZOS_360)
     assert chat.web.get(f"/api/foods/barcode/{s.EAN_DESCONOCIDO}").status_code == 200
     assert _filas(chat) == antes
+
+
+# --- Ampliación del 2026-12-16: lo que la matriz daba por cubierto sin test ---------
+#
+# La auditoría de #415 sobre `main` (con #417 y el descubrimiento ya dentro) encontró
+# tres huecos: deshacer y corregir entre **cuentas** por el chat (sólo se probaba
+# entre clientes de la misma cuenta), la corrección de la medida desde la **app**
+# con otro peso (sólo se probaba confirmando el mismo) y que un preview no escriba en
+# **ninguna** tabla, no sólo en las seis de P0.
+
+OTRA = "neon-otra"
+
+
+def _rpc_como(chat, sub, tool, **arguments):
+    """Una llamada al chat de otra cuenta: mismo emisor y cliente, otro `sub`."""
+    claims = dict(
+        iss=ISSUER,
+        aud=[_mcp.RESOURCE],
+        sub=sub,
+        exp=int(time.time()) + 600,
+        client_id="claude",
+        scope="openid",
+    )
+    token = jwt.encode(claims, chat.key, algorithm="EdDSA", headers={"kid": "test"})
+    resp = chat.web.post(
+        "/mcp",
+        headers={
+            "Accept": "application/json, text/event-stream",
+            "Authorization": "Bearer " + token,
+        },
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments},
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()["result"]
+
+
+@pytest.fixture()
+def otra(yo):
+    """Otra persona con su propio diario y su chat, con permiso de escritura."""
+
+    async def alta(session):
+        user = User(username="otra", password_hash=hash_password("x"))
+        session.add(user)
+        await session.flush()
+        session.add(ExternalIdentity(issuer=ISSUER, subject=OTRA, user_id=user.id))
+        session.add(McpGrant(issuer=ISSUER, subject=OTRA, client_id="claude", access="write"))
+        return user.id
+
+    return yo.db(alta)
+
+
+def test_otra_cuenta_no_deshace_ni_corrige_ni_reutiliza_lo_mio_por_el_chat(yo, otra):
+    """V31 entre cuentas: el chat de otra persona, con el mismo cliente «claude» y
+    permiso de escritura, no deshace ni corrige mis entradas, no ve mi alimento ni
+    mi día, y mi `request_id` no le devuelve mi respuesta: la idempotencia es por
+    cuenta. Mis entradas quedan como estaban."""
+    chat = yo
+    lentejas = _alta_app(chat, s.LENTEJAS)["id"]
+    rid = _rid()
+    (mia,) = chat.log([s.item_cuenco(lentejas)], request_id=rid)["structuredContent"]["logged"]
+
+    deshacer = _rpc_como(chat, OTRA, "undo_entries", request_id=_rid(), entry_ids=[mia["id"]])
+    assert deshacer["isError"]
+    corregir = _rpc_como(chat, OTRA, "edit_entry", request_id=_rid(), entry_id=mia["id"], grams=1)
+    assert corregir["isError"]
+    assert "not in this diary" in corregir["content"][0]["text"]
+
+    # Mi alimento no existe para ella, ni en el preview ni al apuntar.
+    preview = _rpc_como(chat, OTRA, "preview_food", items=[{"food_id": lentejas, "grams": 100}])
+    assert not preview["isError"]
+    assert preview["structuredContent"]["lines"] == []
+    # El mismo request_id que usé yo es, para ella, una petición nueva.
+    suya = _rpc_como(chat, OTRA, "log_food", request_id=rid, items=[s.item_cuenco(lentejas)])
+    assert not suya["isError"]
+    assert suya["structuredContent"]["logged"] == []
+    # Su chat funciona: apunta del catálogo compartido en su diario, y sólo ve eso.
+    crudo, _ = asyncio.run(s.sembrar_catalogo(chat.sessionmaker))
+    apuntado = _rpc_como(
+        chat, OTRA, "log_food", request_id=_rid(), items=[{"food_id": crudo, "grams": 100}]
+    )
+    assert not apuntado["isError"], apuntado["content"][0]["text"]
+    (suyo,) = apuntado["structuredContent"]["logged"]
+    dia = _rpc_como(chat, OTRA, "get_day")["structuredContent"]
+    assert [e["id"] for e in dia["entries"]] == [suyo["id"]]
+
+    (sigue,) = chat.entries()
+    assert (sigue.id, sigue.grams, sigue.user_id) == (mia["id"], 250, chat.user_id)
+    assert otra != chat.user_id
+
+
+def test_medida_corregida_en_la_app_pesa_lo_nuevo_en_el_chat_y_la_app_sin_tocar_lo_apuntado(yo):
+    """V16 + V20 por la app: el chat estima el cuenco (250 g); corregirlo en la app
+    (`POST /foods/{id}/portions`, 350 g) lo deja cierto; el preview del chat y el
+    registro de la app con esa ración pesan 350 g sin estimar; lo apuntado antes
+    sigue en 250 g y estimado."""
+    chat = yo
+    lentejas = _alta_app(chat, s.LENTEJAS)["id"]
+    (primero,) = chat.log([s.item_cuenco(lentejas)])["structuredContent"]["logged"]
+    assert (primero["grams"], primero["estimated"]) == (250, True)
+
+    resp = chat.web.post(f"/api/foods/{lentejas}/portions", json={"label": "cuenco", "grams": 350})
+    assert resp.status_code == 201, resp.text
+    mia = _mia(chat, lentejas)
+    assert (mia["grams"], mia["estimated"]) == (350, False)
+
+    reutilizado = s.item_cuenco(lentejas, measure_grams=None)
+    (linea,) = _preview(chat, reutilizado)["lines"]
+    (por_chat,) = chat.log([reutilizado])["structuredContent"]["logged"]
+    por_app = chat.web.post(
+        "/api/food-log",
+        json={"food_id": lentejas, "portion_id": mia["id"], "quantity": 1, "logged_at": now_iso()},
+    )
+    assert por_app.status_code == 201, por_app.text
+    for e in (linea, por_chat, por_app.json()):
+        assert e["grams"] == 350
+        assert e["quantity_estimated"] is False
+    assert por_chat["kcal"] == pytest.approx(por_app.json()["kcal"]) == pytest.approx(406)
+
+    por_id = {e["id"]: e for e in chat.web.get("/api/food-log").json()["entries"]}
+    antes = por_id[primero["id"]]
+    assert antes["grams"] == 250
+    assert antes["kcal"] == pytest.approx(primero["kcal"]) == pytest.approx(290)
+    assert antes["quantity_estimated"] is True
+
+
+def _todas(chat):
+    async def contar(session):
+        return {
+            t.name: await session.scalar(select(func.count()).select_from(t))
+            for t in Base.metadata.sorted_tables
+        }
+
+    return chat.db(contar)
+
+
+def test_ningun_preview_ni_lectura_escribe_en_ninguna_tabla_de_la_base(yo, off):
+    """V25 ampliado: no sólo las seis tablas de P0. Un preview con todo lo nuevo, las
+    búsquedas, los códigos y las lecturas del día no cambian el número de filas de
+    **ninguna** tabla del modelo (alias, planes, feedback, operaciones…)."""
+    chat = yo
+    tuyos = s.alta_todos(chat.web, prefix="/api")
+    lentejas, aceite = tuyos["lentejas"]["id"], tuyos["aceite"]["id"]
+    chat.log([s.item_cuenco(lentejas)])
+    off["known"][s.EAN_DESCONOCIDO] = s.ficha_off(s.GARBANZOS_360)
+
+    antes = _todas(chat)
+    _preview(
+        chat,
+        {"food_id": lentejas, "measure": "plato", "count": 1, "measure_grams": 300},
+        s.item_cuenco(lentejas, measure_grams=None),
+        {"food_id": tuyos["garbanzos_360"]["id"], "measure": "envase", "count": 0.5},
+        {"food_id": aceite, "measure": "pulsación", "count": 6, "measure_grams": 0.2},
+        {"food_id": tuyos["pollo_fresco"]["id"], "grams": 150, "weighed": "cooked"},
+        {"food_id": aceite, "ml": 10, "fat_for": [4], "fat_scope": "cooking"},
+        {"name": "pechuga de pollo", "brand": s.MARCA, "grams": 150},
+    )
+    _ok(chat, "search_foods", text="pechuga de pollo", brand=s.MARCA)
+    _ok(chat, "find_barcode", barcode=s.EAN_DESCONOCIDO)
+    _ok(chat, "get_day")
+    assert chat.web.get(f"/api/foods/barcode/{s.EAN_DESCONOCIDO}").status_code == 200
+    assert chat.web.get("/api/foods", params={"q": "pollo"}).status_code == 200
+    assert chat.web.get("/api/food-log").status_code == 200
+    assert _todas(chat) == antes
