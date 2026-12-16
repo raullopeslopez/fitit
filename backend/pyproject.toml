@@ -79,3 +79,4 @@ max-complexity = 10
 "tests/step_defs/test_energy_v2.py" = ["F811"]
 "tests/step_defs/test_mcp_sets.py" = ["F811"]
 "tests/step_defs/test_food_discovery_alternatives.py" = ["F811"]
+"tests/step_defs/test_food_discovery_metrics.py" = ["F811"]

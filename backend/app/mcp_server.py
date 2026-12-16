@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import mcp_activity, mcp_food, mcp_plan, openfoodfacts
 from .food_alternatives import AlternativesBatchIn, AlternativesIn, AlternativesOut, alternatives
+from .discovery_metrics import measure
 from .activity import ActivityBlockIn, activity_date
 from .activity_sets import CorrectionIn, ExerciseSetsIn, SetsResult
 from .activity_read import ActivityRange, ActivityReadRefused, read_activity
@@ -334,7 +335,9 @@ def _register_discovery(server: FastMCP, sessionmaker: async_sessionmaker, calle
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
             batch = AlternativesBatchIn(queries=queries)
-            return await alternatives(session, user_id, batch, today=food_log_date(now_in_diary()))
+            today = food_log_date(now_in_diary())
+            async with measure(session, "mcp") as probe:
+                return probe.answer(await alternatives(session, user_id, batch, today=today))
 
 
 def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller) -> None:
