@@ -18,7 +18,7 @@ from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixture
     today,
 )
 
-from app.models import ExternalIdentity, Food, LogEntry, User
+from app.models import ExternalIdentity, Food, FoodPackage, LogEntry, User
 from app.naming import fold_exercise_name as fold
 
 scenarios("../features/food_discovery_alternatives.feature")
@@ -98,6 +98,16 @@ def given_catalogue(chat, name, brand, family, kcal, protein, pot):
 def given_many(chat, n, protein):
     for i in range(n):
         _catalogue(chat, f"Proteico {i:02d}", kcal=150, protein=protein, package=100)
+
+
+@given(P('"{name:Q}" comes in units of {grams:g} g'))
+def given_unit(chat, name, grams):
+    food_id = _food_id(chat, name)
+
+    async def add(session):
+        session.add(FoodPackage(food_id=food_id, units=1, unit_grams=grams))
+
+    chat.db(add)
 
 
 def _food_id(chat, name):

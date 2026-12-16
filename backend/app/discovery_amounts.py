@@ -8,11 +8,12 @@ De dónde sale la cantidad, en este orden, sin inventar nada:
    días (`repeated.most_repeated`, la misma moda que `/frequent`), con su medida
    si fue una («2 cda»). En la comida pedida, si se pidió una.
 2. **Una unidad del envase** (`package`): el peso de una unidad que declara la
-   etiqueta (`food_packages.unit_grams`, nunca el envase dividido entre unidades).
+   etiqueta (`food_packages.unit_grams`, nunca el envase dividido entre unidades),
+   si cabe en una vez (`serving_cap`).
 3. **Su ración** (`portion`): la porción por defecto del alimento.
 4. **El envase entero, si es de una vez** (`package`): un yogur, una lata
-   pequeña. «De una vez» es hasta `SINGLE_SERVE_MAX_G`; una bolsa de 500 g no lo
-   es, y ahí no hay cantidad.
+   pequeña. «De una vez» es hasta `serving_cap`, y nunca un fiambre; una bolsa
+   de 500 g no lo es, y ahí no hay cantidad.
 
 Si ninguna aplica, **no hay cantidad**: el candidato sale con `amount = null` y
 `amount_unknown`, y el chat estima como en cualquier registro (regla 5). Las
@@ -29,11 +30,34 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import FoodPackage, LogEntry, Portion
+from .product_identity import COLD_CUT, food_words, state_of
 from .repeated import most_repeated
 
 USUAL_WINDOW_DAYS = 90  # la ventana de `/frequent`
 USUAL_SCAN = 1500
-SINGLE_SERVE_MAX_G = 250
+# Cuánto pesa, como mucho, lo que se come de una vez (#426). Con un solo tope de
+# 250 g, un paquete de jamón de 200 g y uno de café de 250 g salían como «1
+# unidad». Por clase, porque un líquido pesa más por toma que un sólido:
+# - Sólido, 150 g: el skyr (150), el yogur (125), las natillas, una lata de
+#   atún (80), una barrita (≤ 60). Por encima —el queso de 200 g, el hummus de
+#   240, las lentejas de 400— el envase es de varias veces.
+# - Bebida, 350 g: una lata (330 ml) o un batido proteico (250-330 ml); un brik
+#   de 1 l no.
+# - Fiambre, nunca el envase entero: viene loncheado para varios bocadillos, y
+#   ni el de 100 g se come de una vez.
+# Una unidad declarada (`unit_grams`) pasa por el mismo tope: una «unidad» de
+# 400 g es un dato de envase, no una ración. Lo que no cabe cae a la ración o a
+# nada; nunca se recorta a un peso que nadie dijo. Lo tuyo (`usual`) y una
+# ración guardada no tienen tope: son cantidades que alguien eligió.
+SOLID_SERVE_MAX_G = 150
+DRINK_SERVE_MAX_G = 350
+# Una bebida se reconoce por su grupo de CIQUAL (06, «Aguas y bebidas») o, en el
+# catálogo comercial, por la primera palabra del nombre: «batido de cacao» es una
+# bebida y «queso fresco batido» no.
+DRINK_GROUP = "06"
+DRINK_WORDS = frozenset(
+    {"batido", "bebida", "zumo", "leche", "refresco", "smoothie", "kefir", "horchata", "nectar"}
+)
 
 
 @dataclass(frozen=True)
@@ -63,10 +87,24 @@ async def practical_amounts(
     portions = await _portions(session, user_id, ids)
     out: dict[int, Amount | None] = {}
     for food in foods:
+        cap = serving_cap(food)
+        unit = units.get(food.id)
+        if unit is not None and not 0 < unit.grams <= cap:
+            unit = None
         out[food.id] = (
-            usual.get(food.id) or units.get(food.id) or portions.get(food.id) or _single_serve(food)
+            usual.get(food.id) or unit or portions.get(food.id) or _single_serve(food, cap)
         )
     return out
+
+
+def serving_cap(food) -> float:
+    """Lo más que pesa una vez de este alimento, según su clase (ver arriba)."""
+    if (getattr(food, "group_code", None) or "").strip() == DRINK_GROUP:
+        return DRINK_SERVE_MAX_G
+    words = food_words(food.name)
+    if words and words[0] in DRINK_WORDS:
+        return DRINK_SERVE_MAX_G
+    return SOLID_SERVE_MAX_G
 
 
 async def _usual(session, user_id, ids, meal_slot, today) -> dict[int, Amount]:
@@ -138,8 +176,10 @@ async def _portions(session, user_id, ids) -> dict[int, Amount]:
     return out
 
 
-def _single_serve(food) -> Amount | None:
+def _single_serve(food, cap: float) -> Amount | None:
+    if state_of(food)[0] == COLD_CUT:
+        return None
     grams = food.package_grams
-    if grams is not None and 0 < grams <= SINGLE_SERVE_MAX_G:
+    if grams is not None and 0 < grams <= cap:
         return Amount("unidad", 1, grams, "package")
     return None

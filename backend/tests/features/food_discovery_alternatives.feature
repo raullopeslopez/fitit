@@ -22,6 +22,33 @@ Feature: Alternatives the chat can offer
     Then "Skyr natural" is offered as 1 "unidad" of 150 g, from its package
     And "Skyr natural" brings 94.5 kcal and 16.5 g of protein
 
+  Scenario: A package too big for one serving is not offered as one unit
+    Given the shared catalogue has "Queso de cabra" from "Hacendado" with 300 kcal and 20 g of protein per 100 g in pots of 200 g
+    When the chat asks for alternatives with at least 10 g of protein per 100 g
+    Then "Queso de cabra" has no amount, and says the amount is unknown
+
+  Scenario: A pack of cold cuts is never one serving, however small
+    Given the shared catalogue has "Jamón cocido" from "Hacendado" with 101 kcal and 18.6 g of protein per 100 g in pots of 100 g
+    When the chat asks for alternatives with at least 10 g of protein per 100 g
+    Then "Jamón cocido" has no amount, and says the amount is unknown
+
+  Scenario: A unit too big for one serving is not offered either
+    Given the shared catalogue has "Pechuga de pollo" from "Hacendado" with 110 kcal and 23 g of protein per 100 g
+    And "Pechuga de pollo" comes in units of 400 g
+    When the chat asks for alternatives with at least 10 g of protein per 100 g
+    Then "Pechuga de pollo" has no amount, and says the amount is unknown
+
+  Scenario: A package too big for one serving falls back to my usual amount
+    Given the shared catalogue has "Jamón cocido" from "Hacendado" with 101 kcal and 18.6 g of protein per 100 g in pots of 200 g
+    And I have logged 60 g of "Jamón cocido" on 3 days and 100 g on 1 day
+    When the chat asks for alternatives with at least 10 g of protein per 100 g
+    Then "Jamón cocido" is offered as 60 g, as I usually have it
+
+  Scenario: A drink is one serving up to a can
+    Given the shared catalogue has "Batido de cacao" from "Hacendado" with 70 kcal and 10 g of protein per 100 g in pots of 330 g
+    When the chat asks for alternatives with at least 10 g of protein per 100 g
+    Then "Batido de cacao" is offered as 1 "unidad" of 330 g, from its package
+
   Scenario: What I usually have comes in the amount I repeat
     Given I have logged 200 g of "Pechuga de pavo" on 3 days and 100 g on 1 day
     When the chat asks for alternatives with at least 10 g of protein per 100 g

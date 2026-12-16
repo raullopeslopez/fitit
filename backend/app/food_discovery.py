@@ -57,6 +57,36 @@ SCAN = 300
 RATIO_MIN_KCAL = 20
 WINDOW_DAYS = 28
 
+# Lo que no se come solo: ingredientes y ayudas de cocina. La gelatina neutra
+# (89 g de proteína por 100 g) y el café molido pasaban cualquier filtro de
+# proteína y salían como merienda (#426); el umbral de kcal de arriba no los
+# para porque sí tienen calorías. Donde CIQUAL clasifica, manda su grupo 10
+# («Ingredientes y ayudas culinarias»). El catálogo comercial no trae grupo, y
+# ahí decide el nombre, como en `FAMILY_WORDS`: frases que sólo nombran el
+# ingrediente («gelatina neutra», no «gelatina», que también es un postre). El
+# nombre se mira también en lo clasificado: el café molido de CIQUAL está entre
+# las bebidas. Pedirlo por su nombre (`like`) lo devuelve: no se esconde, sólo
+# no se propone.
+INGREDIENT_GROUP = "10"
+INGREDIENT_WORDS: tuple[str, ...] = (
+    "gelatina neutra",
+    "gelatina en polvo",
+    "gelatina en hojas",
+    "hojas de gelatina",
+    "gelatina, seca",
+    "cafe molido",
+    "cafe, molido",
+    "cafe en grano",
+    "cafe soluble",
+    "levadura",
+    "bicarbonato",
+    "curcuma",
+    "pimenton",
+    "especias",
+    "pastilla de caldo",
+    "caldo concentrado",
+)
+
 Mode = Literal["habitual", "hibrido", "descubrimiento"]
 Nutrient = Literal["kcal", "protein", "fat", "carbs", "fiber"]
 NUTRIENTS: tuple[str, ...] = ("kcal", "protein", "fat", "carbs", "fiber")
@@ -301,6 +331,15 @@ def _family_clause(fam: str):
     )
 
 
+def _not_ingredient():
+    """Fuera lo que no se come solo (ver `INGREDIENT_WORDS`). Sin grupo pasa:
+    sin clasificar no es «es ingrediente»; lo que lo delate lo coge el nombre."""
+    return and_(
+        or_(Food.group_code.is_(None), func.trim(Food.group_code) != INGREDIENT_GROUP),
+        not_(_name_has(INGREDIENT_WORDS)),
+    )
+
+
 def _base_filters(user_id: int, q: DiscoverIn, excl: _Exclusion) -> list:
     """Los filtros que no son de cifras: quién lo ve, qué es y qué se excluye."""
     where = [visible_foods(user_id)]
@@ -308,6 +347,8 @@ def _base_filters(user_id: int, q: DiscoverIn, excl: _Exclusion) -> list:
         where.append(_family_clause(q.family))
     if q.like:
         where.extend(_word_matches(forms) for forms in query_words(fold(q.like)))
+    else:
+        where.append(_not_ingredient())
     if q.brand:
         said = fold(q.brand)
         where.append(

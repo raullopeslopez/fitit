@@ -167,6 +167,21 @@ Feature: Candidate foods for a question
     Then "Bicarbonato" is not a candidate
     And "Skyr natural" is a candidate
 
+  Scenario: An ingredient is not something to eat, even with protein to spare
+    Given the shared catalogue has "Gelatina neutra" from "Hacendado" with 357 kcal and 89 g of protein per 100 g
+    And the shared catalogue has "Café molido intenso" from "Hacendado" with 50 kcal and 8.75 g of protein per 100 g
+    And the shared catalogue has "Gelatina, seca" in the culinary ingredients group with 350 kcal and 85 g of protein per 100 g
+    When I ask for foods with at least 8 g of protein per 100 kcal
+    Then "Gelatina neutra" is not a candidate
+    And "Café molido intenso" is not a candidate
+    And "Gelatina, seca" is not a candidate
+    And "Skyr natural" is a candidate
+
+  Scenario: An ingredient I name is still found
+    Given the shared catalogue has "Gelatina neutra" from "Hacendado" with 357 kcal and 89 g of protein per 100 g
+    When I ask for foods like "gelatina"
+    Then "Gelatina neutra" is a candidate
+
   Scenario: Never eaten comes before eaten long ago, in discovery
     Given I ate "Skyr natural" sixty days ago
     When I ask for foods to discover with at least 5 g of protein per 100 g

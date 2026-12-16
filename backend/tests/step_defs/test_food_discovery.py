@@ -115,6 +115,22 @@ def given_catalogue(world, name, brand, family, kcal, protein):
 
 @given(
     parsers.parse(
+        'the shared catalogue has "{name}" in the culinary ingredients group with {kcal:g} kcal '
+        "and {protein:g} g of protein per 100 g"
+    )
+)
+def given_ingredient(world, name, kcal, protein):
+    _catalogue(world, name, kcal=kcal, protein=protein)
+
+    async def classify(s):
+        food = (await s.execute(select(Food).where(Food.name == name))).scalar_one()
+        food.group_code, food.subgroup_code = "10", "1004"
+
+    _run(world, classify)
+
+
+@given(
+    parsers.parse(
         'the shared catalogue has "{name}" from "{brand}" with variant "{variant}" '
         "with {kcal:g} kcal and {protein:g} g of protein per 100 g"
     )
@@ -258,6 +274,11 @@ def when_combined(world, protein, kcal):
 )
 def when_family(world, family, excl):
     return _ask(world, {"family": FAMILY_NAME[family], "exclude": _exclude(excl)})
+
+
+@when(parsers.parse('I ask for foods like "{like}"'), target_fixture="answer")
+def when_like(world, like):
+    return _ask(world, {"like": like})
 
 
 @when(parsers.parse('I ask for foods from "{brand}"'), target_fixture="answer")

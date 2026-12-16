@@ -291,9 +291,11 @@ valor por defecto en la pregunta: si no lo dice, decide §12.
 
 1. la tuya: la moda de los últimos 90 días, con su medida si fue una («2 cda»), y de
    esa comida si se pidió una;
-2. una unidad del envase según la etiqueta (`food_packages.unit_grams`);
+2. una unidad del envase según la etiqueta (`food_packages.unit_grams`), si cabe en una
+   vez;
 3. la ración por defecto del alimento;
-4. el envase entero si es de una vez (hasta 250 g: un yogur, una lata pequeña).
+4. el envase entero si es de una vez: hasta 150 g en sólidos (un yogur, un skyr, una lata
+   de atún) y 350 g en bebidas (una lata, un batido); un fiambre, nunca.
 
 Si no hay ninguna, `amount` es `null` con `amount_unknown`, y el chat estima como en
 cualquier registro (regla 5). **No se inventa ninguna cantidad.** Las macros las
@@ -655,3 +657,20 @@ y se corrigieron tres cosas:
 
 Queda abierto: `availability` sale `unknown` también en lo que se come a menudo; está por
 revisar si es la regla de «cada semana» o el dato.
+
+Repetida tras desplegarlo, dos hallazgos más, corregidos:
+
+- **El envase entero como «una vez».** El café molido (250 g) y el jamón cocido (200 g)
+  salían como «1 unidad»: un solo tope de 250 g era demasiado laxo y `unit_grams` no
+  tenía ninguno. Ahora el tope va por clase (150 g sólidos, 350 g bebidas, el fiambre
+  nunca) y vale también para la unidad declarada. Lo que no cabe cae a tu cantidad o a
+  la ración; si no hay, `amount_unknown`. Nunca se recorta a un peso inventado.
+- **Ingredientes como merienda.** La gelatina neutra (89 g de proteína / 100 g) pasa
+  cualquier filtro de proteína y tiene calorías, así que el umbral de 20 kcal no la para.
+  Fuera de los candidatos lo que no se come solo: el grupo 10 de CIQUAL («Ingredientes y
+  ayudas culinarias») y, en lo que no tiene grupo, nombres que sólo nombran el
+  ingrediente («gelatina neutra», «café molido»…; `INGREDIENT_WORDS`). Pedirlo por su
+  nombre (`like`) lo sigue encontrando.
+
+Las cifras del café molido Hacendado (8,75 g de proteína / 50 kcal por 100 g) vienen así
+de Open Food Facts y parecen del café preparado; no se han tocado.
