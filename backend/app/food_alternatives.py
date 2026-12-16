@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import discovery_metrics as metrics
 from . import discovery_ranking as ranking
 from .discovery_prefs import Preferences, from_notes
 from .discovery_amounts import Amount, practical_amounts
@@ -288,6 +289,17 @@ async def alternatives_for(
         mode=q.mode,
         mode_from=mode_from,
         excluded_by_notes=prefs.avoid,
+    )
+    metrics.note(
+        mode=q.mode,
+        mode_from=mode_from,
+        pool=len(pool.candidates),
+        window=len(considered),
+        passed=pool.passed,
+        returned=len(out),
+        no_amount=sum(a.amount is None for a in out),
+        external=result.external_search.reason,
+        reasons=result.reasons,
     )
     log.info(
         "discover mode=%s k=%d found=%d passed=%d external=%s",

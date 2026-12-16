@@ -539,7 +539,9 @@ repetidas.
     lectura). Es una línea con sólo recuentos y la decisión, sin nombres ni texto del
     usuario, por ejemplo `discover mode=hibrido k=6 found=1 passed=1
     external=few_internal_candidates`. Va bajo el logger `app`, el único que
-    `main._configure_logging` saca a stdout.
+    `main._configure_logging` saca a stdout. Desde #426, además, una línea por llamada
+    con su coste en el servidor (`discovery surface=… sql=… bytes=… ms=…`):
+    `docs/benchmark-descubrimiento.md`.
 
   Con eso se cuenta cuántas preguntas se resolvieron dentro, cuántas permitieron salir
   y cuántas altas vinieron después. No basta para saber cuántas búsquedas hubo.

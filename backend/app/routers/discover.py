@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth import get_current_user
 from ..db import get_session
+from ..discovery_metrics import measure
 from ..food_alternatives import AlternativesBatchIn, AlternativesOut, alternatives
 from ..food_discovery import (
     DiscoverBatchIn,
@@ -30,7 +31,8 @@ async def discover_foods(
     user_id: int = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> DiscoverOut:
-    return await discover(session, user_id, q)
+    async with measure(session, "rest_discover") as probe:
+        return probe.answer(await discover(session, user_id, q))
 
 
 @router.post("/discover/batch", response_model=DiscoverBatchOut)
@@ -39,7 +41,8 @@ async def discover_foods_batch(
     user_id: int = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> DiscoverBatchOut:
-    return await discover_batch(session, user_id, batch)
+    async with measure(session, "rest_batch") as probe:
+        return probe.answer(await discover_batch(session, user_id, batch))
 
 
 @router.post("/discover/alternatives", response_model=AlternativesOut)
@@ -49,4 +52,5 @@ async def discover_alternatives(
     session: AsyncSession = Depends(get_session),
 ) -> AlternativesOut:
     """Lo mismo que `discover_foods` en el chat, para la app: misma función."""
-    return await alternatives(session, user_id, batch)
+    async with measure(session, "rest_alternatives") as probe:
+        return probe.answer(await alternatives(session, user_id, batch))

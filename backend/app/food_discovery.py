@@ -34,6 +34,7 @@ from sqlalchemy import and_, case, exists, false, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, noload
 
+from . import discovery_metrics as metrics
 from . import discovery_ranking as ranking
 from .despensa import alimentos_en_casa
 from .food_groups import FAMILIAS, familia
@@ -591,12 +592,20 @@ async def discover(
 ) -> DiscoverOut:
     pool = await _pool(session, user_id, q, today or food_log_date(datetime.now(UTC)))
     candidates = pool.candidates[: q.k]
-    return DiscoverOut(
+    out = DiscoverOut(
         candidates=candidates,
         passed_filters=pool.passed,
         excluded_unknown=pool.excluded_unknown,
         reasons=_cut_reasons(pool.reasons, len(candidates), q.k),
     )
+    metrics.note(
+        mode=q.mode,
+        pool=len(pool.candidates),
+        passed=pool.passed,
+        returned=len(candidates),
+        reasons=out.reasons,
+    )
+    return out
 
 
 def _goals(q: DiscoverIn) -> ranking.Goals:
