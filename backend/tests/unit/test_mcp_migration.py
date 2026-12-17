@@ -15,7 +15,12 @@ from sqlalchemy import create_engine, inspect, text
 from app.models import Base
 
 VERSIONS = Path(__file__).resolve().parents[2] / "alembic" / "versions"
-MIGRATIONS = ("e3b7c91d4a26_add_external_identities.py", "a7c4e9f2b318_mcp_writes_and_feedback.py")
+MIGRATIONS = (
+    "e3b7c91d4a26_add_external_identities.py",
+    "a7c4e9f2b318_mcp_writes_and_feedback.py",
+    # `mcp_feedback.attempt_id`: la nota apunta a la traza de una importación.
+    "f2c7d84a1b53_feedback_attempt.py",
+)
 TABLES = ("mcp_grants", "mcp_operations", "mcp_feedback")
 
 
@@ -35,7 +40,8 @@ def _run(*, downgrade=False):
             for filename in MIGRATIONS:
                 _load(filename).upgrade()
             if downgrade:
-                _load(MIGRATIONS[-1]).downgrade()
+                for filename in reversed(MIGRATIONS[1:]):
+                    _load(filename).downgrade()
         inspector = inspect(conn)
         tables = set(inspector.get_table_names())
         schema = {

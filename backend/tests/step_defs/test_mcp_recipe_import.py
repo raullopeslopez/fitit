@@ -1,0 +1,717 @@
+"""Pasos de `mcp_recipe_import.feature`: importar recetas desde el chat.
+
+El arnés es el de `test_mcp_food.py` (el chat habla con `/mcp` por la app de
+verdad). Lo que sale a internet se sustituye: YouTube por un `MockTransport`
+que contesta como la Data API v3 y oEmbed, y las webs por un `fetch_page` falso
+que sirve páginas de un diccionario y apunta cuáles se pidieron.
+
+Los vídeos son fixtures escritas a mano. La del caso real (`PHUDLyNWtIA`) copia
+la forma de su descripción —ingredientes sin cantidades, sin enlaces— no su
+texto exacto, que sólo se lee con la clave de producción.
+"""
+
+import json
+import uuid
+from unittest.mock import patch
+
+import httpx
+import pytest
+from pydantic import SecretStr
+from pytest_bdd import given, scenarios, then, when
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from app import recipe_import
+from app.config import settings
+from app.models import Dish, ExternalIdentity, McpFeedback, RecipeImportAttempt
+from app.recipe_page import PageUnreachable
+from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixtures
+    ISSUER,
+    SUBJECT,
+    P,
+    chat,
+    signing_key,
+)
+
+scenarios("../features/mcp_recipe_import.feature")
+
+GOOD_KEY = "good-key"
+BAD_KEY = "bad-key"
+INGREDIENTS = """Mi receta favorita.
+
+Ingredients:
+- A good beef ribeye
+- Butter
+- Instant ramen
+"""
+
+
+class FakeWeb:
+    """YouTube y las webs, como contestan de verdad pero sin red."""
+
+    def __init__(self):
+        self.videos: dict[str, dict] = {
+            recipe_import.SELFTEST_VIDEO_ID: {
+                "title": "Me at the zoo",
+                "channelTitle": "jawed",
+                "description": "",
+            }
+        }
+        self.private: set[str] = set()
+        self.quota_spent = False
+        self.pages: dict[str, tuple[int, str]] = {}
+        self.fetched: list[str] = []
+
+    def youtube(self, request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        if request.url.path.endswith("/oembed"):
+            video_id = params["url"].rsplit("=", 1)[-1]
+            return httpx.Response(401 if video_id in self.private else 404, text="Unauthorized")
+        if params.get("key") == BAD_KEY:
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "code": 400,
+                        "message": "API key not valid. Please pass a valid API key.",
+                        "errors": [{"reason": "badRequest"}],
+                        "details": [{"reason": "API_KEY_INVALID"}],
+                    }
+                },
+            )
+        if self.quota_spent:
+            return httpx.Response(
+                403,
+                json={"error": {"code": 403, "message": "quota", "errors": [{"reason": "quotaExceeded"}]}},
+            )
+        video_id = params["id"]
+        snippet = self.videos.get(video_id)
+        if snippet is None or video_id in self.private:
+            return httpx.Response(200, json={"kind": "youtube#videoListResponse", "items": []})
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    {"id": video_id, "snippet": snippet, "status": {"privacyStatus": "public"}}
+                ]
+            },
+        )
+
+    async def fetch(self, url, *, timeout=None, meta=None, **_):
+        self.fetched.append(url)
+        status, html = self.pages.get(url, (404, ""))
+        if meta is not None:
+            meta.update(status=status, url=url, headers={"content-type": "text/html"})
+        if status != 200:
+            raise PageUnreachable(f"HTTP {status}")
+        return html
+
+
+@pytest.fixture()
+def web():
+    fake = FakeWeb()
+    with (
+        patch.object(recipe_import, "YOUTUBE_TRANSPORT", httpx.MockTransport(fake.youtube)),
+        patch.object(recipe_import, "fetch_page", fake.fetch),
+        patch.object(settings, "youtube_api_key", SecretStr(GOOD_KEY)),
+    ):
+        yield fake
+
+
+# --- Background -----------------------------------------------------------------
+
+
+@given("my chat account is linked to my Fitit diary")
+def given_linked(chat):
+    async def add(session):
+        session.add(ExternalIdentity(issuer=ISSUER, subject=SUBJECT, user_id=chat.user_id))
+
+    chat.db(add)
+
+
+@given(P('the chat calls as client "{client_id:Q}"'))
+def given_client(chat, client_id):
+    chat.client_id = client_id
+
+
+@given(P('writing is granted to client "{client_id:Q}"'))
+def given_write_grant(chat, client_id):
+    chat.grant(client_id)
+
+
+@given("the YouTube key is set")
+def given_key(web):
+    settings.youtube_api_key = SecretStr(GOOD_KEY)
+
+
+@given("the YouTube key is not set")
+def given_no_key(web):
+    settings.youtube_api_key = SecretStr("")
+
+
+@given("the YouTube key is not valid")
+def given_bad_key(web):
+    settings.youtube_api_key = SecretStr(BAD_KEY)
+
+
+@given("YouTube's daily quota is spent")
+def given_quota(web):
+    web.quota_spent = True
+
+
+# --- Ayudas -----------------------------------------------------------------------
+
+
+def _import(chat, url, request_id=None):
+    chat.call("import_recipe", request_id=request_id or uuid.uuid4().hex, url=url)
+    out = chat.content()
+    chat.attempt_id = out["attempt_id"]
+    return out
+
+
+def _rows(datatable):
+    header, *rows = [[c.strip() for c in row] for row in datatable]
+    return [dict(zip(header, row, strict=True)) for row in rows]
+
+
+def _ingredients(datatable):
+    return [
+        {
+            "name": row["ingredient"],
+            "grams": float(row["grams"]),
+            "estimated": row["estimated"] == "yes",
+            "source_text": row["source_text"],
+        }
+        for row in _rows(datatable)
+    ]
+
+
+def _save(chat, name, ingredients, **extra):
+    return chat.call(
+        "save_dish", request_id=uuid.uuid4().hex, name=name, ingredients=ingredients, **extra
+    )
+
+
+def _dishes(chat):
+    async def read(session):
+        rows = await session.scalars(
+            select(Dish).options(selectinload(Dish.ingredients)).where(Dish.user_id == chat.user_id)
+        )
+        return list(rows)
+
+    return chat.db(read)
+
+
+def _attempts(chat):
+    async def read(session):
+        return list(await session.scalars(select(RecipeImportAttempt)))
+
+    return chat.db(read)
+
+
+def _attempt(chat):
+    return next(a for a in _attempts(chat) if a.id == chat.attempt_id)
+
+
+def _recipe_page(fields):
+    node = {
+        "@type": ["Recipe", "NewsArticle"],
+        "name": fields["name"],
+        "recipeYield": fields["recipeYield"],
+        "recipeIngredient": [i.strip() for i in fields["ingredients"].split(";")],
+        "recipeInstructions": [
+            {"@type": "HowToStep", "text": s.strip() + "."}
+            for s in fields["instructions"].split(".")
+            if s.strip()
+        ],
+    }
+    ld = {"@context": "https://schema.org", "@graph": [{"@type": "WebPage"}, node]}
+    return f'<html><head><script type="application/ld+json">{json.dumps(ld)}</script></head></html>'
+
+
+# --- Given: YouTube y webs ----------------------------------------------------------
+
+
+@given(P('the video "{video_id:Q}" is titled "{title:Q}" by "{channel:Q}" with the description:'))
+def given_video_full(web, video_id, title, channel, docstring):
+    web.videos[video_id] = {
+        "title": title,
+        "channelTitle": channel,
+        "description": docstring,
+        "defaultAudioLanguage": "es",
+    }
+
+
+@given(P('the video "{video_id:Q}" has the description:'))
+def given_video(web, video_id, docstring):
+    web.videos[video_id] = {"title": "Receta", "channelTitle": "Canal", "description": docstring}
+
+
+@given(P('the video "{video_id:Q}" has a description listing its ingredients'))
+def given_video_ingredients(web, video_id):
+    web.videos[video_id] = {"title": "Receta", "channelTitle": "Canal", "description": INGREDIENTS}
+
+
+@given(P('the video "{video_id:Q}" is private'))
+def given_private(web, video_id):
+    web.private.add(video_id)
+
+
+@given(
+    P('the page "{url:Q}" publishes its recipe in a @graph with @type ["Recipe", "NewsArticle"]:')
+)
+def given_page_recipe(web, url, datatable):
+    fields = {row[0].strip(): row[1].strip() for row in datatable}
+    web.pages[url] = (200, _recipe_page(fields))
+
+
+@given(P('the page "{url:Q}" has no JSON-LD'))
+def given_page_plain(web, url):
+    web.pages[url] = (200, "<html><body><h1>Arroz</h1><p>Mucho texto.</p></body></html>")
+
+
+@given(P('the page "{url:Q}" answers HTTP {status:d}'))
+def given_page_status(web, url, status):
+    web.pages[url] = (status, "")
+
+
+@given(P('a food "{name:Q}" with {kcal:g} kcal per 100 g'))
+def given_food(chat, name, kcal):
+    chat.create_food(name, kcal)
+
+
+@given(P('the chat imported "{url:Q}"'))
+def given_imported(chat, web, url):
+    _import(chat, url)
+
+
+@given(P('the chat imported "{url:Q}" and saved it as "{name:Q}" with {grams:g} g of "{food:Q}"'))
+def given_imported_saved(chat, web, url, name, grams, food):
+    _import(chat, url)
+    _save(
+        chat,
+        name,
+        [{"name": food, "grams": grams}],
+        import_attempt_id=chat.attempt_id,
+        user_confirmed=True,
+    )
+    chat.content()
+
+
+@given(P('the chat previewed the import as "{name:Q}" with:'))
+@given(P('the chat previewed the import again as "{name:Q}" with:'))
+def given_previewed(chat, name, datatable):
+    chat.call(
+        "preview_dish",
+        name=name,
+        ingredients=_ingredients(datatable),
+        import_attempt_id=chat.attempt_id,
+    )
+    chat.content()
+
+
+# --- When ---------------------------------------------------------------------------
+
+
+@when("the chat lists the tools")
+def when_list_tools(chat):
+    chat.tools = {t["name"]: t for t in chat.rpc("tools/list", {})["tools"]}
+
+
+@when(P('the chat imports "{url:Q}"'))
+def when_import(chat, web, url):
+    chat.call("import_recipe", request_id=uuid.uuid4().hex, url=url)
+
+
+@when(P('the chat imports "{url:Q}" twice with the same request id'))
+def when_import_twice(chat, web, url):
+    request_id = uuid.uuid4().hex
+    chat.answers = [_import(chat, url, request_id), _import(chat, url, request_id)]
+
+
+@when(P('the chat previews the dish "{name:Q}" with:'))
+def when_preview(chat, name, datatable):
+    chat.call("preview_dish", name=name, ingredients=_ingredients(datatable))
+
+
+@when(P('the chat saves the dish "{name:Q}" with {grams:g} g of "{food:Q}" without the user\'s yes'))
+def when_save_no(chat, name, grams, food):
+    _save(chat, name, [{"name": food, "grams": grams}])
+
+
+@when(P('the chat saves the dish "{name:Q}" with {grams:g} g of "{food:Q}" with the user\'s yes'))
+def when_save_yes(chat, name, grams, food):
+    _save(chat, name, [{"name": food, "grams": grams}], user_confirmed=True)
+
+
+@when(P('the chat saves the import as "{name:Q}" with the user\'s yes:'))
+def when_save_import(chat, name, datatable):
+    _save(
+        chat,
+        name,
+        _ingredients(datatable),
+        import_attempt_id=chat.attempt_id,
+        user_confirmed=True,
+    )
+
+
+@when(P('the chat saves "{url:Q}" again as "{name:Q}" with {grams:g} g of "{food:Q}"'))
+def when_save_again(chat, url, name, grams, food):
+    _save(chat, name, [{"name": food, "grams": grams}], source_url=url, user_confirmed=True)
+
+
+@when(
+    P('the chat saves "{url:Q}" again as "{name:Q}" with {grams:g} g of "{food:Q}", replacing it')
+)
+def when_save_replace(chat, url, name, grams, food):
+    _save(
+        chat,
+        name,
+        [{"name": food, "grams": grams}],
+        source_url=url,
+        user_confirmed=True,
+        replace=True,
+    )
+
+
+@when("the chat diagnoses that attempt")
+def when_diagnose(chat):
+    chat.call("diagnose_import", attempt_id=chat.attempt_id)
+
+
+@when(P('the chat diagnoses "{url:Q}" with rerun'))
+def when_diagnose_url(chat, web, url):
+    chat.call("diagnose_import", url=url, rerun=True)
+
+
+@when("the chat asks for the import summary")
+def when_summary(chat):
+    chat.call("diagnose_import", summary=True)
+
+
+@when("the chat runs the import self-test")
+def when_selftest(chat, web):
+    chat.call("diagnose_import", selftest=True)
+
+
+@when("the chat reports a gap about import_recipe for that attempt")
+def when_report(chat):
+    chat.call(
+        "report_feedback",
+        kind="gap",
+        tool="import_recipe",
+        intent="importar un Short",
+        example="no trajo los ingredientes",
+        attempt_id=chat.attempt_id,
+    )
+    chat.content()
+
+
+# --- Then: herramientas ----------------------------------------------------------------
+
+
+@then("import_recipe, preview_dish and diagnose_import are marked read-only")
+def then_read_only(chat):
+    for name in ("import_recipe", "preview_dish", "diagnose_import"):
+        assert chat.tools[name]["annotations"]["readOnlyHint"] is True, name
+
+
+@then("save_dish is marked as writing, not destructive")
+def then_writes(chat):
+    annotations = chat.tools["save_dish"]["annotations"]
+    assert annotations["readOnlyHint"] is False
+    assert annotations["destructiveHint"] is False
+
+
+# --- Then: import_recipe ---------------------------------------------------------------
+
+
+@then(P("the import is {result}"))
+def then_result(chat, result):
+    assert chat.content()["result"] == result, chat.content()
+
+
+@then(P('its source is the YouTube video "{video_id:Q}" at "{canonical:Q}"'))
+def then_youtube_source(chat, video_id, canonical):
+    source = chat.content()["source"]
+    assert source["kind"] == "youtube"
+    assert source["video_id"] == video_id
+    assert source["canonical_url"] == canonical
+
+
+@then(P('its source is the web page "{canonical:Q}"'))
+def then_web_source(chat, canonical):
+    source = chat.content()["source"]
+    assert source["kind"] == "web"
+    assert source["canonical_url"] == canonical
+
+
+@then("it says the description has an ingredient section")
+def then_section(chat):
+    assert chat.content()["has_ingredient_section"] is True
+
+
+@then(P('it brings the description with "{text:Q}"'))
+def then_description(chat, text):
+    assert text in chat.content()["description"]
+
+
+@then("it brings no linked recipe")
+def then_no_linked(chat):
+    assert chat.content()["linked_recipes"] == []
+
+
+@then(P('it says it is already saved as "{name:Q}"'))
+def then_already(chat, name):
+    assert chat.content()["already_saved"]["name"] == name
+
+
+@then(
+    P(
+        'it brings one linked recipe "{name:Q}" for "{yield_text:Q}" with {n:d} ingredients, '
+        'the first "{first:Q}"'
+    )
+)
+def then_linked(chat, name, yield_text, n, first):
+    (recipe,) = chat.content()["linked_recipes"]
+    assert recipe["name"] == name
+    assert recipe["yield_text"] == yield_text
+    assert len(recipe["ingredients"]) == n
+    assert recipe["ingredients"][0] == first
+
+
+@then(P('the linked recipe summarises its steps starting "{start:Q}"'))
+def then_steps(chat, start):
+    assert chat.content()["linked_recipes"][0]["instructions_summary"].startswith(start)
+
+
+@then(P('the page "{url:Q}" was never fetched'))
+def then_not_fetched(web, url):
+    assert url not in web.fetched
+
+
+@then(P('it warns "{code:Q}" for "{url:Q}"'))
+def then_warns(chat, code, url):
+    assert {"code": code, "url": url} in [
+        {"code": w["code"], "url": w["url"]} for w in chat.content()["warnings"]
+    ]
+
+
+@then(P('the import fails with "{code:Q}" and a hint "{word:Q}"'))
+def then_fails(chat, code, word):
+    out = chat.content()
+    assert out["result"] == "error"
+    assert out["error"]["code"] == code, out["error"]
+    assert word.lower() in out["error"]["hint"].lower()
+
+
+@then("both answers have the same attempt id")
+def then_same_attempt(chat):
+    first, second = chat.answers
+    assert first["attempt_id"] == second["attempt_id"]
+
+
+@then(P("there is {n:d} import attempt"))
+def then_attempts(chat, n):
+    assert len(_attempts(chat)) == n
+
+
+# --- Then: preview_dish / save_dish ------------------------------------------------------
+
+
+def _line(chat, food):
+    return next(i for i in chat.content()["ingredients"] if i["food"] == food)
+
+
+@then(
+    P(
+        'the preview has "{food:Q}" at {grams:g} g, {kcal:g} kcal, {estimated}, '
+        'from "{source:Q}"'
+    )
+)
+def then_preview_line(chat, food, grams, kcal, estimated, source):
+    line = _line(chat, food)
+    assert line["grams"] == grams
+    assert line["kcal"] == pytest.approx(kcal)
+    assert line["estimated"] is (estimated == "estimated")
+    assert line["source_text"] == source
+
+
+@then(P("the preview totals {kcal:g} kcal for one serving"))
+def then_total(chat, kcal):
+    assert chat.content()["per_serving"]["kcal"] == pytest.approx(kcal)
+
+
+@then("no dish was saved")
+def then_no_dish(chat):
+    assert _dishes(chat) == []
+
+
+@then("the chat is told it needs the user's yes")
+def then_needs_yes(chat):
+    assert "user's yes" in chat.error()
+
+
+@then(P('the chat is told "{text:Q}" is ambiguous, with "{candidate:Q}" among the candidates'))
+def then_ambiguous(chat, text, candidate):
+    message = chat.error()
+    assert f'"{text}" is ambiguous' in message
+    assert candidate in message
+
+
+@then(P('the dish "{name:Q}" is saved from "{url:Q}"'))
+def then_saved_from(chat, name, url):
+    out = chat.content()
+    assert out["saved"] is True
+    (dish,) = [d for d in _dishes(chat) if d.name == name]
+    assert dish.source_url == url
+    chat.dish = dish
+
+
+@then(P('its "{food:Q}" is {estimated} and comes from "{source:Q}"'))
+def then_dish_line(chat, food, estimated, source):
+    food_id = chat.foods[food]["id"]
+    (line,) = [i for i in chat.dish.ingredients if i.food_id == food_id]
+    assert line.estimated is (estimated == "estimated")
+    assert line.source_text == source
+
+
+@then(P('the profile lists "{name:Q}" among my dishes'))
+def then_profile(chat, name):
+    chat.call("get_profile")
+    assert name in [d["name"] for d in chat.content()["dishes"]]
+
+
+@then(
+    P(
+        "the import attempt is closed as saved, with {n:d} ingredients, {estimated:d} "
+        "estimated and {source:d} from the source"
+    )
+)
+def then_closed(chat, n, estimated, source):
+    attempt = _attempt(chat)
+    assert attempt.saved is True
+    assert attempt.dish_id == chat.dish.id
+    assert (attempt.n_ingredients, attempt.n_estimated, attempt.n_from_source) == (
+        n,
+        estimated,
+        source,
+    )
+
+
+@then(P('the answer is the dish "{name:Q}", {how}'))
+def then_answer(chat, name, how):
+    out = chat.content()
+    assert out["name"] == name
+    if how == "not replaced":
+        assert out["already_saved"] is True
+        assert out["saved"] is False
+    else:
+        assert out["replaced"] is True
+
+
+@then(P("I have {n:d} dish"))
+def then_n_dishes(chat, n):
+    assert len(_dishes(chat)) == n
+
+
+@then(P('the dish "{name:Q}" has {grams:g} g of "{food:Q}"'))
+def then_dish_has(chat, name, grams, food):
+    (dish,) = [d for d in _dishes(chat) if d.name == name]
+    assert [(i.food_id, i.grams) for i in dish.ingredients] == [(chat.foods[food]["id"], grams)]
+
+
+@then(P("the import attempt counts {n:d} ingredient changed by the user"))
+def then_changed(chat, n):
+    chat.content()
+    attempt = _attempt(chat)
+    assert attempt.n_changed_by_user == n
+    assert attempt.n_unresolved_first_try == 0
+
+
+# --- Then: diagnose_import -----------------------------------------------------------------
+
+
+@then(P("the trace has the steps {names}"))
+def then_steps_names(chat, names):
+    steps = [s["name"] for s in chat.content()["attempt"]["steps"]]
+    assert steps[: len(names.split(", "))] == names.split(", ")
+
+
+@then(P('the step {name} is an error "{code:Q}" with HTTP status {status:d}'))
+def then_step_error(chat, name, code, status):
+    (step,) = [s for s in chat.content()["attempt"]["steps"] if s["name"] == name]
+    assert (step["status"], step["code"], step["http_status"]) == ("error", code, status)
+    assert step["domain"] == "blog.example.com"
+
+
+@then(P("the trace says {found:d} link found and {tried:d} tried"))
+def then_links(chat, found, tried):
+    attempt = chat.content()["attempt"]
+    assert (attempt["links_found"], attempt["links_tried"]) == (found, tried)
+
+
+@then(P("it gets {n:d} earlier attempt for that link"))
+def then_earlier(chat, n):
+    assert len(chat.content()["attempts"]) == n
+
+
+@then("the rerun shows the first characters of the description")
+def then_rerun(chat):
+    rerun = chat.content()["rerun"]
+    assert rerun["description_preview"].startswith("Ingredientes: arroz")
+    parse = [s for s in rerun["steps"] if s["name"] == "jsonld_parse"]
+    assert parse and "types" in parse[0]["verbose"]
+
+
+@then(P('the summary counts {n:d} attempts, {ok:d} ok and {errors:d} error "{code:Q}"'))
+def then_summary(chat, n, ok, errors, code):
+    summary = chat.content()["summary"]
+    assert summary["attempts"] == n
+    assert summary["by_result"]["ok"] == ok
+    assert summary["by_result"]["error"] == errors
+    assert summary["errors_by_code"] == {code: errors}
+
+
+@then(P("the summary counts {n:d} attempt never saved"))
+def then_never_saved(chat, n):
+    assert chat.content()["summary"]["never_saved"] == n
+
+
+@then(P('a finding mentions "{text:Q}"'))
+def then_finding(chat, text):
+    assert any(text in f for f in chat.content()["findings"]), chat.content()["findings"]
+
+
+@then("the self-test says the key is missing")
+def then_selftest_missing(chat):
+    test = chat.content()["selftest"]
+    assert test["key_present"] is False
+    assert test["code"] == "API_KEY_MISSING"
+
+
+@then("the self-test says the key is not valid")
+def then_selftest_invalid(chat):
+    test = chat.content()["selftest"]
+    assert test["key_present"] is True
+    assert test["key_valid"] is False
+    assert test["code"] == "API_KEY_INVALID"
+
+
+@then("the self-test says the key works")
+def then_selftest_ok(chat):
+    test = chat.content()["selftest"]
+    assert (test["key_valid"], test["internet"], test["code"]) == (True, True, None)
+
+
+# --- Then: report_feedback -------------------------------------------------------------------
+
+
+@then("the note is about import_recipe and points at that attempt")
+def then_note(chat):
+    async def read(session):
+        return list(await session.scalars(select(McpFeedback)))
+
+    (note,) = chat.db(read)
+    assert note.tool == "import_recipe"
+    assert note.attempt_id == chat.attempt_id
