@@ -43,8 +43,11 @@ POSTERIORES = (
     "a3f8d51c7e20_add_batches.py",
     # `dishes.not_slots`: «Aquí no» (épica de cuatro comidas, fase 5).
     "c5d9a27e81f4_dish_not_slots.py",
+    # `dishes.source_url` / `notes`, `estimated` / `source_text` por
+    # ingrediente y el registro de intentos de importar recetas.
+    "b8e1f3a6c920_recipe_import.py",
 )
-TABLES = ("dishes", "dish_ingredients", "batches")
+TABLES = ("dishes", "dish_ingredients", "batches", "recipe_import_attempts")
 
 
 def _migrated():

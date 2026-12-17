@@ -37,7 +37,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from . import mcp_activity, mcp_food, mcp_plan, openfoodfacts
+from . import mcp_activity, mcp_food, mcp_plan, mcp_recipe, openfoodfacts
 from .food_alternatives import AlternativesBatchIn, AlternativesIn, AlternativesOut, alternatives
 from .discovery_metrics import measure
 from .activity import ActivityBlockIn, activity_date
@@ -120,6 +120,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 21. When the user asks what they could eat ("¿qué meriendo con proteína?", "algo para cenar rápido", "cámbiame el yogur por otra cosa"), it is a suggestion, not a log and not a plan. Read get_day first when the answer depends on what is left of today (rule 19: "te quedan" only from `target_remaining_kcal`), then call discover_foods once, with every question in it: the user's limits per 100 g or per amount, their exclusions in `exclude` (a hard filter, never relaxed), and a `mode` only when they ask for what they always eat ("habitual") or for something new ("descubrimiento") this time: omit it and Fitit uses the one they chose (rule 23). Offer at most three alternatives, each as an amount they can count (its `amount`, or rule 5 when it is null) with Fitit's kcal and protein for it, its brand, and its reason in a few words; say "probably at home" only for `availability` known or probable, never that it is in stock. To show the exact numbers of one or a combination, call preview_food with their `preview_item`s; that is all the reading the normal case needs (get_day, discover_foods, preview_food). Log only when the user says they ate it (rule 2). When nothing comes back, say why from `reasons` and `excluded_unknown` instead of loosening their limits; outside Fitit's catalogue, rule 7 still applies. Looking outside is rule 22.
 22. Looking outside Fitit for something to eat is the exception. Do it only when discover_foods says `external_search.allowed` for that question (never in habitual mode, never when the user said not to), and stay within its budget: at most `max_searches` web searches and `max_products` products looked into for the whole recommendation. Before searching, try search_foods with the name and brand: the product may already be in Fitit. For each product found outside, identify it by its barcode first (find_barcode), then by name, brand and variant on the manufacturer's or the supermarket's own page or its label; never from calorie-counting sites. Count units only when the package declares them, and say "≈" for anything you estimate. Respect the user's exclusions outside too. Show what you found with its source; add it to Fitit only as rule 7 says (with the barcode, or with the user's OK on the figures), never as a guess, and never twice (search_foods first; if it exists with poorer data, rule 14 or 17 corrects it). If the evidence is not enough, say so and add nothing. A product found outside is a suggestion like any other: log it only when the user says they ate it.
 23. The user's suggestion preferences live in your notes (save_notes), as two lines Fitit reads: "Sugerencias: habitual", "Sugerencias: híbrido" or "Sugerencias: descubrimiento" for the mode, and "No sugerir: sardinas, kéfir" for what never to suggest. Write them only with what the user said about suggestions ("prefiero cosas nuevas", "no me sugieras sardinas"), keep the rest of the notes as they were, and tell them what you noted; to change one, rewrite that line. Never write one you deduced: not choosing an alternative is not rejecting it, "hoy no" is not "nunca", and not eating something says nothing about allergies or health. Accepting a suggestion is not eating it: only a log says they ate it (rule 21). discover_foods says which mode it used and where it came from (`mode`, `mode_from`) and what the notes left out (`excluded_by_notes`); say it when it explains the answer. What the user asks for now wins over the notes for that question, and their exclusions only add up, never loosen.
+24. When the user shares a recipe link (a YouTube Short, a blog) to keep it ("guárdala"), call import_recipe, propose the dish for one serving from its text with estimated amounts marked, show it with preview_dish and save it with save_dish once they say yes. If the import fails or looks wrong, diagnose_import with its attempt_id says where.
 """
 
 Day = Annotated[
@@ -226,6 +227,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
     _register_correction_tools(server, sessionmaker, caller)
     _register_plan_tools(server, sessionmaker, caller)
     _register_shopping_tools(server, sessionmaker, caller)
+    _register_recipe_tools(server, sessionmaker, caller)
     return server
 
 
@@ -778,6 +780,14 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             str | None,
             Field(max_length=500, description="What was missing, or what you propose."),
         ] = None,
+        attempt_id: Annotated[
+            str | None,
+            Field(
+                max_length=32,
+                description="When the note is about a recipe import: the attempt_id "
+                "import_recipe returned, so the note points at its trace.",
+            ),
+        ] = None,
     ) -> FeedbackOut:
         """Leave a note when Fitit falls short, so the app can improve. The owner reviews them.
 
@@ -796,6 +806,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
                 intent=intent,
                 detail=detail,
                 example=example,
+                attempt_id=attempt_id,
             )
             await session.commit()
             return FeedbackOut(id=note.id, status=note.status, occurrences=note.occurrences)
@@ -1461,4 +1472,198 @@ def _register_shopping_tools(
             user_id, _ = await caller.reader(session)
             return await mcp_plan.shopping_list(
                 session, user_id, food_log_date(now_in_diary()), week
+            )
+
+
+def _register_recipe_tools(
+    server: FastMCP, sessionmaker: async_sessionmaker, caller: Caller
+) -> None:
+    """Importar recetas desde un enlace (docs/importar-recetas.md)."""
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
+    async def import_recipe(
+        request_id: RequestId,
+        url: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=2048,
+                description="The recipe's link as the user shared it: a YouTube video or "
+                "Short (any form of its link) or a web page.",
+            ),
+        ],
+    ) -> mcp_recipe.ImportOut:
+        """Read a recipe from a link the user shared («guárdala»). Fitit brings the text;
+        you read it.
+
+        For a YouTube video it brings the title and the description, and any recipe a
+        link in the description publishes; for a web page, the recipe it publishes.
+        Then propose the dish for ONE serving and show it with preview_dish:
+        - never add an ingredient the text does not mention;
+        - an amount the text does not give, estimate it for one serving and mark that
+          ingredient `estimated` (most videos list ingredients without amounts);
+        - if the source gives servings or a yield, divide by them; if it does not and
+          you cannot tell, ask the user how many it serves;
+        - keep each ingredient's own line from the text as `source_text`.
+        Show the user the preview with Fitit's numbers and wait for their OK before
+        save_dish, with this `attempt_id`. `already_saved` means the user already has a
+        dish from this recipe. With an `error`, do what its `hint` says; if something
+        looks wrong, diagnose_import with the attempt_id explains where it failed.
+        Saves no dish.
+        """
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.reader(session)
+            return await mcp_recipe.import_recipe(session, user_id, client_id, request_id, url)
+
+    DishName = Annotated[str, Field(min_length=1, max_length=160, description="The dish's name.")]
+    Ingredients = Annotated[
+        list[mcp_recipe.RecipeIngredientIn],
+        Field(
+            min_length=1,
+            max_length=30,
+            description="The recipe for ONE serving, matched like log_food. Mark what you "
+            "estimated with `estimated` and keep the recipe's line in `source_text`.",
+        ),
+    ]
+    Fixed = Annotated[
+        bool,
+        Field(
+            description="A dish the user cooks for pleasure and eats as it is: its grams are "
+            "never scaled in the plan (same as plan_dish).",
+        ),
+    ]
+    SourceUrl = Annotated[
+        str | None,
+        Field(max_length=2048, description="The recipe's link. Taken from the attempt if omitted."),
+    ]
+    AttemptId = Annotated[
+        str | None, Field(max_length=32, description="The attempt_id import_recipe returned.")
+    ]
+    Notes = Annotated[
+        str | None,
+        Field(max_length=500, description="The steps in short, or the tricks that matter."),
+    ]
+
+    @server.tool(annotations=READS)
+    async def preview_dish(
+        name: DishName,
+        ingredients: Ingredients,
+        fixed: Fixed = False,
+        source_url: SourceUrl = None,
+        import_attempt_id: AttemptId = None,
+        notes: Notes = None,
+    ) -> mcp_recipe.DishPreview:
+        """Show a dish as Fitit would save it, without saving it or planning it.
+
+        Each ingredient comes back with its food_id, grams, figures and whether it is
+        estimated, and the dish adds up per serving (null when a figure is unknown,
+        never zero). An ambiguous or missing ingredient comes back in `unresolved`
+        with its candidates: resolve it before save_dish. Show the user a table with
+        each ingredient's grams, which are estimated (≈) and the kcal and protein per
+        serving, then wait for their OK.
+        """
+        spec = mcp_recipe.DishSpec(
+            name=name,
+            ingredients=ingredients,
+            fixed=fixed,
+            source_url=source_url,
+            import_attempt_id=import_attempt_id,
+            notes=notes,
+        )
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_recipe.preview_dish(session, user_id, spec)
+
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        )
+    )
+    async def save_dish(
+        request_id: RequestId,
+        name: DishName,
+        ingredients: Ingredients,
+        fixed: Fixed = False,
+        source_url: SourceUrl = None,
+        import_attempt_id: AttemptId = None,
+        notes: Notes = None,
+        user_confirmed: Annotated[
+            bool,
+            Field(
+                description="True only when the user saw the preview with Fitit's amounts and "
+                "said yes. Without it nothing is saved."
+            ),
+        ] = False,
+        replace: Annotated[
+            bool,
+            Field(
+                description="The user already has a dish from this recipe and wants it "
+                "corrected with these ingredients. Without it, that dish is returned as is."
+            ),
+        ] = False,
+    ) -> mcp_recipe.DishSaved:
+        """Save a dish the user accepted as one of their dishes, without planning it.
+
+        Send what the preview showed, each ingredient by its food_id. It keeps which
+        amounts were estimated, each ingredient's line from the recipe and the
+        recipe's link. A recipe already saved gives that dish back unless `replace`.
+        With an ingredient Fitit cannot pin down nothing is saved and you are told its
+        candidates. The dish is in get_profile from then on and plan_dish can put it in
+        a meal by its dish_id. Tell the user it is saved.
+        """
+        spec = mcp_recipe.DishSpec(
+            name=name,
+            ingredients=ingredients,
+            fixed=fixed,
+            source_url=source_url,
+            import_attempt_id=import_attempt_id,
+            notes=notes,
+        )
+        async with sessionmaker() as session:
+            user_id, client_id = await caller.writer(session)
+            return await mcp_recipe.save_dish(
+                session, user_id, client_id, request_id, spec, user_confirmed, replace
+            )
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
+    async def diagnose_import(
+        attempt_id: Annotated[
+            str | None, Field(max_length=32, description="One attempt: its trace, step by step.")
+        ] = None,
+        url: Annotated[
+            str | None, Field(max_length=2048, description="The last attempts of this link.")
+        ] = None,
+        rerun: Annotated[
+            bool,
+            Field(
+                description="With url: read it again now, verbose (headers, the first "
+                "characters, the JSON-LD types found). It does not count as an import."
+            ),
+        ] = False,
+        summary: Annotated[
+            bool, Field(description="Aggregate of the last `days`: what fails and where.")
+        ] = False,
+        days: Annotated[int, Field(ge=1, le=90)] = 30,
+        selftest: Annotated[
+            bool,
+            Field(description="Check the server's set-up: the YouTube key, quota and internet."),
+        ] = False,
+    ) -> mcp_recipe.Diagnosis:
+        """Explain why a recipe import went wrong, or how imports are going. Ask one thing.
+
+        `findings` says it in short sentences: tell the user the cause in plain words.
+        Use it when import_recipe fails or brings something odd; `summary` every so
+        often decides what to improve.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_recipe.diagnose(
+                session,
+                user_id,
+                attempt_id=attempt_id,
+                url=url,
+                rerun=rerun,
+                summary=summary,
+                days=days,
+                selftest=selftest,
             )

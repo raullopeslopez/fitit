@@ -73,6 +73,100 @@ def read_recipe(html: str) -> RecipeData | None:
     )
 
 
+@dataclass
+class RecipeDetails:
+    """Lo que `import_recipe` enseña al chat de una receta publicada: lo mismo
+    que `RecipeData` y, además, cómo lo dice la página (`yield_text`) y sus
+    pasos resumidos. Aparte de `RecipeData` para no cambiar lo que ya leen las
+    ideas."""
+
+    name: str | None
+    yield_text: str | None
+    ingredients: list[str] = field(default_factory=list)
+    instructions_summary: str | None = None
+
+
+# Los pasos son para que el chat entienda la receta, no para copiarla entera.
+INSTRUCTIONS_MAX = 500
+
+
+def read_recipe_details(html: str) -> RecipeDetails | None:
+    """La receta de `html` con su rendimiento en texto y sus pasos, o `None`.
+
+    El mismo nodo que elegiría `read_recipe`."""
+    recipes = [
+        node for block in _json_ld_blocks(html) for node in _nodes(block) if _is_recipe(node)
+    ]
+    if not recipes:
+        return None
+    chosen = next((r for r in recipes if _ingredients(r)), recipes[0])
+    name = chosen.get("name")
+    return RecipeDetails(
+        name=_clean(name) if isinstance(name, str) else None,
+        yield_text=_yield_text(chosen.get("recipeYield")),
+        ingredients=_ingredients(chosen),
+        instructions_summary=_summary(chosen.get("recipeInstructions")),
+    )
+
+
+def jsonld_summary(html: str) -> tuple[int, list[str]]:
+    """Cuántos bloques JSON-LD se pueden leer y qué `@type` traen, para el
+    diagnóstico: distingue «no hay JSON-LD» de «hay, pero no es una receta»."""
+    blocks = list(_json_ld_blocks(html))
+    types: list[str] = []
+    for block in blocks:
+        for node in _nodes(block):
+            kind = node.get("@type")
+            for k in kind if isinstance(kind, list) else [kind]:
+                if isinstance(k, str) and k not in types:
+                    types.append(k)
+    return len(blocks), types
+
+
+def _yield_text(raw) -> str | None:
+    """`recipeYield` como lo dice la página. En una lista gana el texto que dice
+    algo más que el número («4 raciones» frente a «4»)."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int | float):
+        return str(int(raw)) if float(raw).is_integer() else str(raw)
+    if isinstance(raw, str):
+        return _clean(raw) or None
+    if isinstance(raw, list):
+        texts = [t for t in (_yield_text(item) for item in raw) if t]
+        worded = [t for t in texts if not _NUMBER.fullmatch(t)]
+        return (worded or texts or [None])[0]
+    return None
+
+
+def _steps(raw):
+    if isinstance(raw, str):
+        yield raw
+    elif isinstance(raw, list):
+        for item in raw:
+            yield from _steps(item)
+    elif isinstance(raw, dict):
+        if "itemListElement" in raw:
+            yield from _steps(raw["itemListElement"])
+        elif isinstance(raw.get("text"), str):
+            yield raw["text"]
+        elif isinstance(raw.get("name"), str):
+            yield raw["name"]
+
+
+def _summary(raw) -> str | None:
+    text = " ".join(t for t in (_clean(s) for s in _steps(raw)) if t)
+    # Algunas páginas meten HTML dentro del texto de un paso.
+    text = " ".join(re.sub(r"<[^>]+>", " ", text).split())
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text)
+    if not text:
+        return None
+    if len(text) <= INSTRUCTIONS_MAX:
+        return text
+    cut = text[: INSTRUCTIONS_MAX - 1].rsplit(" ", 1)[0]
+    return cut + "…"
+
+
 def parse_servings(raw) -> float | None:
     """`recipeYield` en cualquiera de sus formas → raciones, o `None`.
 
@@ -167,6 +261,11 @@ USER_AGENT = (
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 
 
+# Las cabeceras que dicen quién contestó y qué: lo que hace falta para ver un
+# muro anti-bots (`server: cloudflare`, `cf-mitigated`) sin guardar la respuesta.
+_META_HEADERS = ("content-type", "content-length", "server", "location", "cf-mitigated", "retry-after")
+
+
 class PageUnreachable(Exception):
     """No se pudo leer la página: esquema no permitido, dirección interna, red,
     estado, tamaño."""
@@ -178,8 +277,13 @@ async def fetch_page(
     transport: httpx.AsyncBaseTransport | None = None,
     timeout: float = TIMEOUT_SECONDS,
     resolve: Resolver | None = None,
+    meta: dict | None = None,
 ) -> str:
     """El HTML de `url`, o `PageUnreachable`.
+
+    `meta`, si se pasa, se rellena con el estado, la URL final y unas pocas
+    cabeceras de la última respuesta, también cuando falla: es lo que el
+    diagnóstico de `import_recipe` enseña.
 
     SSRF. Quien llama sólo pasa enlaces guardados en una idea, pero el enlace
     lo escribió un modelo leyendo la web, así que aquí se comprueba adónde
@@ -212,6 +316,12 @@ async def fetch_page(
             for _hop in range(MAX_REDIRECTS + 1):
                 request = await _pinned_request(client, current, resolve)
                 response = await client.send(request, stream=True)
+                if meta is not None:
+                    meta["status"] = response.status_code
+                    meta["url"] = current
+                    meta["headers"] = {
+                        k: response.headers[k] for k in _META_HEADERS if k in response.headers
+                    }
                 try:
                     if response.is_redirect:
                         location = response.headers.get("location")

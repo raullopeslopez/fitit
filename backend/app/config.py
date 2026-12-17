@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     # llama a nadie. `SecretStr` y no `str` para que un traceback que imprima
     # la configuración saque asteriscos y no la clave.
     gemini_api_key: SecretStr = SecretStr("")
+    # YouTube Data API v3, para leer la descripción de un vídeo al importar una
+    # receta (docs/importar-recetas.md). Vacía, `import_recipe` contesta
+    # `API_KEY_MISSING` con un enlace de YouTube; las webs se leen igual.
+    youtube_api_key: SecretStr = SecretStr("")
     # Configurable porque qué modelos sirve el tier gratuito depende del
     # proyecto y no está publicado: se mira en AI Studio y se pone aquí, sin
     # tocar código.

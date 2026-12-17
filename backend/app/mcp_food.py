@@ -145,6 +145,10 @@ ToolName = Literal[
     "correct_activity",
     "log_sets",
     "correct_sets",
+    "import_recipe",
+    "preview_dish",
+    "save_dish",
+    "diagnose_import",
 ]
 SEARCH_RESULTS = 10
 # Lo evaluado (rechazado, duplicado, hecho) se borra a los 90 días de cerrarse.
@@ -2487,6 +2491,7 @@ async def record_feedback(
     intent: str,
     detail: str | None = None,
     example: str | None = None,
+    attempt_id: str | None = None,
 ) -> McpFeedback:
     """Guarda un tropiezo o una idea. Si ya hay uno abierto igual, lo cuenta otra vez.
 
@@ -2499,8 +2504,11 @@ async def record_feedback(
     fingerprint = _fingerprint(kind, tool, detail if kind == "signal" else intent)
     bumped = await _bump(session, user_id, fingerprint, now)
     if bumped is not None:
+        # La última traza es la que se mira: la de la vez que se repitió.
+        bumped.attempt_id = attempt_id or bumped.attempt_id
         return bumped
     note = McpFeedback(
+        attempt_id=attempt_id,
         user_id=user_id,
         client_id=client_id,
         kind=kind,

@@ -843,6 +843,12 @@ class Dish(Base):
     # Los gramos los puso un modelo y nadie los ha corregido. Lo que se apunta
     # desde aquí va como `estimated` hasta que lo corrijas.
     estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # De qué receta publicada salió (importar recetas, docs/importar-recetas.md):
+    # su URL canónica, la misma para `youtu.be/X` y `watch?v=X`. Es lo que dice
+    # que ya la tienes cuando el chat la vuelve a importar.
+    source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    # Pasos resumidos o trucos, como los dejó el chat al importarla.
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     ingredients: Mapped[list["DishIngredient"]] = relationship(
@@ -929,6 +935,11 @@ class DishIngredient(Base):
     # sin banda se queda donde la receta lo puso.
     min_grams: Mapped[float | None] = mapped_column(Float, nullable=True)
     max_grams: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Importar recetas: los gramos los dedujo el chat, la fuente no los decía.
+    estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # La línea de la receta de la que sale («A good beef ribeye»), para poder
+    # corregirla sabiendo qué decía y para medir lo que se estimó mal.
+    source_text: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     dish: Mapped["Dish"] = relationship(back_populates="ingredients")
 
@@ -1336,3 +1347,52 @@ class McpFeedback(Base):
     status: Mapped[str] = mapped_column(String(12), default="new")
     resolution: Mapped[str | None] = mapped_column(Text, nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # El intento de importar una receta del que habla la nota, si habla de uno:
+    # enlaza la queja con su traza (`recipe_import_attempts`).
+    attempt_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class RecipeImportAttempt(Base):
+    """Un intento de importar una receta desde un enlace (docs/importar-recetas.md).
+
+    Lo abre `import_recipe` con lo que pasó paso a paso (`steps_json`) y lo
+    cierra `save_dish` con lo que se guardó. Es para ver **dónde** falla una
+    importación y si el chat estima bien, no un historial del usuario: sólo
+    URLs públicas y recuentos, y se borra a los 90 días.
+
+    Los recuentos del cierre son `NULL` mientras no se ha guardado, y
+    `n_changed_by_user` también si no hubo vista previa con la que comparar:
+    no haber medido no es haber acertado.
+    """
+
+    __tablename__ = "recipe_import_attempts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
+    input_url: Mapped[str] = mapped_column(String(2048))
+    canonical_url: Mapped[str | None] = mapped_column(String(2048), nullable=True, index=True)
+    kind: Mapped[str | None] = mapped_column(String(8), nullable=True)  # 'youtube' | 'web'
+    video_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    steps_json: Mapped[str] = mapped_column(Text, default="[]")
+    description_len: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    has_ingredient_section: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    links_found: Mapped[int] = mapped_column(Integer, default=0)
+    links_tried: Mapped[int] = mapped_column(Integer, default=0)
+    jsonld_found: Mapped[int] = mapped_column(Integer, default=0)
+    result: Mapped[str] = mapped_column(String(8))  # 'ok' | 'partial' | 'error'
+    result_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # La primera `preview_dish` del intento: con qué se compara lo guardado.
+    first_preview_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    saved: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    dish_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dishes.id", ondelete="SET NULL"), nullable=True
+    )
+    n_ingredients: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    n_estimated: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    n_from_source: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    n_unresolved_first_try: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    n_changed_by_user: Mapped[int | None] = mapped_column(Integer, nullable=True)

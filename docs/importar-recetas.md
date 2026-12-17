@@ -1,6 +1,6 @@
 # Spec: importar recetas (YouTube / blogs) + diagnóstico
 
-Estado: propuesta v1 · 17-dic-2026
+Estado: v1 implementada · 17-dic-2026 (ver «Notas de implementación» al final)
 Para: el agente que trabaja en el repo de Fitit (MCP en Render, servicio `fitit`).
 
 ## Objetivo
@@ -155,3 +155,38 @@ Cuando una importación sale mal, Claude llama a `diagnose_import(attempt_id)` y
 4. Si algo falla → `diagnose_import(attempt_id)`.
 
 Criterio para pasar a v2: tras ~15 importaciones, mirar `diagnose_import(summary=true)`.
+
+## Notas de implementación (v1, 17-dic-2026)
+
+Dónde vive: `app/recipe_import.py` (traer texto, sin base), `app/mcp_recipe.py`
+(intentos, `preview_dish`/`save_dish`, `diagnose_import`), escenarios en
+`tests/features/mcp_recipe_import.feature`. Lo que difiere de la spec o ella no decía:
+
+- **`yield` se llama `yield_text`** en `linked_recipes`: `yield` es palabra reservada en
+  Python y el modelo de salida no puede llamarse así sin alias.
+- **Código nuevo `UPSTREAM_UNREACHABLE`**: la web no se pudo abrir por algo que no es
+  un estado HTTP ni un timeout (DNS, dirección interna bloqueada por la protección SSRF
+  de `fetch_page`, página de más de 2 MB).
+- **Privado contra inexistente**: `videos.list` con clave no devuelve los vídeos
+  privados, igual que los que no existen. Para distinguirlos se pregunta a oEmbed
+  (401/403 → `VIDEO_PRIVATE`, si no `VIDEO_NOT_FOUND`); queda como paso `yt_oembed`
+  en la traza. Si oEmbed no contesta, sale `VIDEO_NOT_FOUND` y la pista menciona que
+  puede ser privado.
+- **«Descripción útil»** (para `NO_RECIPE_TEXT`): tiene sección de ingredientes, o
+  quedan ≥ 25 palabras al quitar hashtags, menciones y enlaces.
+- **Dominios que se saltan**: lista en `SKIP_DOMAINS`; `RECIPE_IMPORT_SKIP_DOMAINS`
+  (separados por comas) añade más sin tocar código.
+- **`n_changed_by_user`** compara la primera `preview_dish` del intento con lo guardado,
+  ingrediente a ingrediente, reconociéndolos por su `source_text` (si no, por su
+  alimento). Cuenta gramos distintos (más de 0,5 g o 1 %), añadidos y quitados. Sin
+  vista previa en el intento queda `NULL`, no 0. Por eso `preview_dish` sí escribe una
+  cosa: la primera vista previa en el intento (nunca el plato).
+- **Dedup**: `dishes.source_url` guarda la URL canónica. Un nombre que ya tienes en otro
+  plato se rechaza (`save_dish` pide otro nombre); `replace=true` corrige el plato de esa
+  receta en su sitio, no crea otro.
+- **Autodiagnóstico**: prueba la clave con `videos.list` de `jNQXAC9IVRw` (el primer
+  vídeo de YouTube, estable). «Sale a internet» es haber recibido cualquier respuesta
+  HTTP de Google.
+- **Intentos por usuario**: `recipe_import_attempts.user_id` existe para que cada uno vea
+  sólo los suyos; no guarda nada más del usuario. Se purgan a los 90 días al abrir uno
+  nuevo.
