@@ -5,8 +5,10 @@
 <p id="info" role="status">Cargando la solicitud…</p>
 <form id="login" hidden><label>Correo <input name="email" type="email" required></label>
 <label>Contraseña <input name="password" type="password" required></label><button>Entrar</button></form>
-<div id="consent" hidden><p>Si autorizas, este chat podrá leer tu diario de comidas de Fitit cuando le des permiso en Fitit. Sólo podrá apuntar comidas si le das permiso de escritura, y sólo podrá deshacer lo que apunte él.</p>
-<button id="yes">Autorizar</button> <button id="no">Denegar</button></div>
+<div id="consent" hidden><p id="who" hidden></p>
+<p>Si autorizas, este chat podrá leer tu diario de comidas de Fitit cuando le des permiso en Fitit. Sólo podrá apuntar comidas si le das permiso de escritura, y sólo podrá deshacer lo que apunte él.</p>
+<button id="yes">Autorizar</button> <button id="no">Denegar</button>
+<p><button id="switch" type="button">Usar otra cuenta</button></p></div>
 <script type="module">
 const info = document.querySelector('#info');
 const query = location.search.slice(1);
@@ -31,18 +33,19 @@ try {
       location.assign(next.href);
     } catch (error) { info.textContent = error.message; }
   }
+  function showLogin(message) {
+    info.textContent = message;
+    login.hidden = false;
+    login.onsubmit = event => {
+      event.preventDefault();
+      resume('/sign-in/email', Object.fromEntries(new FormData(login)));
+    };
+  }
   if (!query) throw Error('Inicia la conexión desde Claude.');
   if (location.pathname === '/login') {
     const session = await call('/get-session');
     if (session?.user) await resume('/oauth2/continue', {selected:true});
-    else {
-      info.textContent = 'Entra con el correo y la contraseña de tu cuenta para chats.';
-      login.hidden = false;
-      login.onsubmit = event => {
-        event.preventDefault();
-        resume('/sign-in/email', Object.fromEntries(new FormData(login)));
-      };
-    }
+    else showLogin('Entra con el correo y la contraseña de tu cuenta para chats.');
   } else {
     const client = await call('/oauth2/public-client?client_id=' + encodeURIComponent(params.get('client_id')));
     const destination = new URL(params.get('redirect_uri'));
@@ -54,6 +57,20 @@ try {
       'Recurso: ' + params.get('resource')
     ].filter(Boolean).join(' · ');
     consent.hidden = false;
+    const who = document.querySelector('#who');
+    try {
+      const session = await call('/get-session');
+      if (session?.user?.email) {
+        who.textContent = 'Conectas como ' + session.user.email + '.';
+        who.hidden = false;
+      }
+    } catch { /* sin saber la cuenta, el consentimiento sigue valiendo */ }
+    document.querySelector('#switch').onclick = async () => {
+      try { await call('/sign-out', {}); }
+      catch (error) { info.textContent = error.message; return; }
+      consent.hidden = true;
+      showLogin('Sesión cerrada. Entra con la cuenta que quieres conectar.');
+    };
     document.querySelector('#yes').onclick = () => resume('/oauth2/consent', {accept:true});
     document.querySelector('#no').onclick = () => resume('/oauth2/consent', {accept:false});
   }

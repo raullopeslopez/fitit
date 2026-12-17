@@ -282,6 +282,16 @@ def test_the_consent_page_says_what_the_chat_may_do(client):
     assert "Sólo podrá apuntar comidas si le das permiso de escritura" in page
 
 
+def test_the_consent_page_says_which_account_and_lets_you_switch(client):
+    # Neon reutiliza la sesión abierta sin preguntar: si es de otra cuenta, la
+    # pantalla tiene que decirlo y dejar cambiarla sin salir del flujo.
+    page = client.get("/consent").text
+    assert "Conectas como" in page
+    assert "/get-session" in page
+    assert "Usar otra cuenta" in page
+    assert "/sign-out" in page
+
+
 def test_without_neon_auth_there_is_no_mcp(sessionmaker):
     with TestClient(create_web("", "", sessionmaker), base_url=ORIGIN) as plain:
         assert plain.post("/mcp", json={}).status_code in (404, 405)
