@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import EsperaIA from './EsperaIA.jsx'
+import { PASOS } from './Voz.jsx'
 import * as api from './api.js'
 
 vi.mock('./api.js')
@@ -156,7 +157,11 @@ describe('la espera mientras piensa', () => {
     vi.useRealTimers()
   })
 
-  const PASOS = ['Separando en alimentos…', 'Buscando en tus platos…', 'Calculando gramos…']
+  // Los de verdad, no una copia: la espera dice lo que el servidor hace.
+  // `/food-log/voice` y `/text` casan alimentos, no platos (#505).
+  it('no promete buscar en tus platos, que no busca', () => {
+    expect(PASOS).toEqual(['Separando en alimentos…', 'Buscando en tus alimentos…', 'Calculando gramos…'])
+  })
 
   it('si contesta enseguida, no se enseña nada', () => {
     render(<EsperaIA pasos={PASOS} />)
@@ -169,7 +174,7 @@ describe('la espera mientras piensa', () => {
     act(() => vi.advanceTimersByTime(400))
     expect(screen.getByRole('status')).toHaveTextContent('Separando en alimentos…')
     act(() => vi.advanceTimersByTime(900))
-    expect(screen.getByRole('status')).toHaveTextContent('Buscando en tus platos…')
+    expect(screen.getByRole('status')).toHaveTextContent('Buscando en tus alimentos…')
     act(() => vi.advanceTimersByTime(5000))
     expect(screen.getByRole('status')).toHaveTextContent('Calculando gramos…')
   })
