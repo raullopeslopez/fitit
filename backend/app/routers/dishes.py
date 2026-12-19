@@ -14,6 +14,7 @@ Dos reglas de la casa gobiernan este fichero:
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
@@ -358,6 +359,7 @@ async def log_dish(
         moment=payload.logged_at or datetime.now(UTC),
         meal_slot=payload.meal_slot,
         gramos=[ingredient.grams * factor for ingredient in dish.ingredients],
+        grupo=(uuid4().hex, dish.name, payload.servings),
     )
     await session.commit()
     for entry in entries:
@@ -374,6 +376,7 @@ async def registrar_plato(
     moment: datetime,
     meal_slot: str | None,
     gramos: list[float],
+    grupo: tuple[str, str, float | None] | None = None,
 ) -> list[LogEntry]:
     """Congela una entrada por ingrediente. **No hace commit**: lo hace quien llama.
 
@@ -382,7 +385,11 @@ async def registrar_plato(
     único que cambia entre los dos usos son los gramos: los de la receta
     escalados por las raciones cuando lo registras a mano, y los que el
     generador resolvió cuando confirmas un plan.
+
+    `grupo` es el plato en el diario (#503): `(group_id, nombre, raciones)`,
+    repetido en cada toma. Sin él, las tomas sólo llevan `dish_id`.
     """
+    group_id, group_name, group_servings = grupo or (None, None, None)
     entries = []
     for ingredient, peso in zip(dish.ingredients, gramos):
         food = foods[ingredient.food_id]
@@ -403,6 +410,9 @@ async def registrar_plato(
             # dice en el diario («~250 g · estimado»).
             entry_source="estimated" if dish.estimated else "dish",
             dish_id=dish.id,
+            group_id=group_id,
+            group_name=group_name,
+            group_servings=group_servings,
             **computed,
         )
         session.add(entry)

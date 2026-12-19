@@ -674,6 +674,15 @@ class LogEntry(Base):
     dish_id: Mapped[int | None] = mapped_column(
         ForeignKey("dishes.id", ondelete="SET NULL"), index=True, nullable=True
     )
+    # El plato al que pertenece en el diario (#503): las tomas de unas lentejas
+    # comparten `group_id` y cada una repite el nombre y las raciones que se
+    # apuntaron. Congelados como las macros: renombrar el plato no los toca, y
+    # el − / + de raciones reescala lo congelado de cada toma. Cambiar una toma
+    # de comida la saca del grupo. `NULL` en los tres: no es de ningún plato
+    # (o se apuntó antes de esto).
+    group_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    group_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    group_servings: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Apuntada con una medida casera: «2 cdas». `grams` ya lleva lo que pesan
     # según `nutrition.MEDIDAS`, y las macros salen de ahí como siempre; esto
     # sólo recuerda lo que hiciste, para enseñarlo y repetirlo. `NULL` en las

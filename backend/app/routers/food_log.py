@@ -18,7 +18,18 @@ from sqlalchemy.orm import selectinload
 from ..auth import get_current_user
 from ..config import settings
 from ..db import get_session
-from ..models import Food, LogEntry, Plan, PlanEntry, User, visible_foods, visible_portions
+from uuid import uuid4
+
+from ..models import (
+    Dish,
+    Food,
+    LogEntry,
+    Plan,
+    PlanEntry,
+    User,
+    visible_foods,
+    visible_portions,
+)
 from ..schemas import MealSlot
 from ..nutrition import (
     desperdicio_de_sobras,
@@ -43,6 +54,8 @@ from ..schemas import (
     BoneOut,
     FoodDayOut,
     FoodWeekDayOut,
+    GroupRestoreIn,
+    GroupServingsIn,
     LogEntryIn,
     LogEntryOut,
     LogEntryPatch,
@@ -559,9 +572,10 @@ async def get_food_day(
     user = await session.get(User, user_id)
     kcal_del_dia = await frozen_target(session, user_id, log_date, user.objetivo_kcal)
     tomas = await leer_tomas(session, (e.food_id for e in entries))
+    platos = await _nombres_de_plato(session, user_id, entries)
     return FoodDayOut(
         date=log_date,
-        entries=[_con_toma(to_entry_out(e), tomas) for e in entries],
+        entries=[_con_plato(_con_toma(to_entry_out(e), tomas), platos) for e in entries],
         provisional_food_ids=await _provisional_food_ids(session, user_id, entries),
         totals=totals,
         unknown=unknown,
@@ -581,6 +595,25 @@ async def get_food_day(
         dish_ideas=ideas_available(),
         goal=user.goal,
     )
+
+
+async def _nombres_de_plato(session: AsyncSession, user_id: int, entries) -> dict[int, str]:
+    """El nombre **de hoy** de los platos de lo apuntado sin grupo (#503): lo
+    de Tus platos de antes del cambio, que no congeló el suyo."""
+    ids = {e.dish_id for e in entries if e.dish_id is not None and e.group_id is None}
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(Dish.id, Dish.name).where(Dish.id.in_(ids), Dish.user_id == user_id)
+    )
+    return dict(rows.all())
+
+
+def _con_plato(out: LogEntryOut, platos: dict[int, str]) -> LogEntryOut:
+    """Sin grupo y con plato: el nombre de hoy del plato y raciones nulas."""
+    if out.group_id is None and out.dish_id in platos:
+        out.group_name = platos[out.dish_id]
+    return out
 
 
 def _con_toma(out: LogEntryOut, tomas) -> LogEntryOut:
@@ -807,6 +840,15 @@ def correct(entry: LogEntry, fields: dict) -> None:
     `logged_at`); contar en la medida pide que la entrada tenga una (lo
     comprueba quien llama). Sin commit."""
     if "meal_slot" in fields:
+        if fields["meal_slot"] != entry.meal_slot:
+            # Llevar el chorizo a la cena lo saca del plato (#503): en la
+            # comida siguen las lentejas, y en la cena es una toma suelta.
+            # También el `dish_id`, o la cena lo agruparía como un plato de
+            # antes del cambio, con el nombre del plato y un solo ingrediente.
+            entry.dish_id = None
+            entry.group_id = None
+            entry.group_name = None
+            entry.group_servings = None
         entry.meal_slot = fields["meal_slot"]
     moment = fields.get("logged_at")
     if moment is not None:
@@ -862,6 +904,119 @@ def _recount(entry: LogEntry, fields: dict) -> None:
         _rescale(entry, new_grams)
     entry.measure_count = count
     entry.measure_size = size
+
+
+async def _load_group(session: AsyncSession, group_id: str, user_id: int) -> list[LogEntry]:
+    entries = (
+        await session.execute(
+            select(LogEntry)
+            .where(LogEntry.user_id == user_id, LogEntry.group_id == group_id)
+            .order_by(LogEntry.id)
+        )
+    ).scalars().all()
+    if not entries:
+        raise HTTPException(status_code=404, detail="group not found")
+    return list(entries)
+
+
+@router.patch("/groups/{group_id}", response_model=list[LogEntryOut])
+async def rescale_group(
+    group_id: str,
+    payload: GroupServingsIn,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[LogEntryOut]:
+    """El − / + de raciones de un plato en el diario (#503).
+
+    Reescala lo congelado de cada toma, como repesarla (`escalar_nutrientes`):
+    ni el plato ni el alimento se vuelven a leer. Parte de lo que hay **ahora**,
+    así que un ingrediente que corregiste antes crece con su corrección. Una
+    toma contada en su medida sigue en ella («1 cda» → «1,5 cdas»).
+    """
+    entries = await _load_group(session, group_id, user_id)
+    antes = entries[0].group_servings
+    if antes is None:
+        raise HTTPException(status_code=422, detail="este plato no guardó sus raciones")
+    factor = payload.servings / antes
+    for entry in entries:
+        _rescale(entry, round(entry.grams * factor, 2))
+        if entry.measure_count is not None:
+            entry.measure_count = round(entry.measure_count * factor, 3)
+        if entry.volume_ml is not None:
+            entry.volume_ml = round(entry.volume_ml * factor, 2)
+        entry.group_servings = payload.servings
+    await session.commit()
+    for entry in entries:
+        await session.refresh(entry)
+    return [to_entry_out(e) for e in entries]
+
+
+@router.delete("/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_group(
+    group_id: str,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Borra el plato entero del diario: todas sus tomas, y el plan se entera
+    de cada una (`remove_entry`). Lo deshace `POST /food-log/groups`."""
+    for entry in await _load_group(session, group_id, user_id):
+        await remove_entry(session, entry, user_id)
+    await session.commit()
+
+
+@router.post("/groups", response_model=list[LogEntryOut], status_code=status.HTTP_201_CREATED)
+async def restore_group(
+    payload: GroupRestoreIn,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[LogEntryOut]:
+    """Deshacer el borrado de un plato (#503): vuelve a escribir sus tomas como
+    un grupo, con su nombre, sus raciones y su hora.
+
+    Como el «Deshacer» de una toma suelta, **vuelve a escribir**, no recupera:
+    las cifras salen del alimento con los gramos que tenía cada toma. La medida
+    se guarda tal cual para que se lea igual; los gramos mandan.
+    """
+    ids = {e.food_id for e in payload.entries}
+    foods = {
+        f.id: f
+        for f in (
+            await session.execute(select(Food).where(Food.id.in_(ids), visible_foods(user_id)))
+        ).scalars()
+    }
+    if ids - foods.keys():
+        raise HTTPException(status_code=404, detail="food not found")
+    dish_id = payload.dish_id
+    if dish_id is not None:
+        dish = await session.get(Dish, dish_id)
+        if dish is None or dish.user_id != user_id:
+            dish_id = None
+    moment = payload.logged_at or datetime.now(UTC)
+    group_id = uuid4().hex
+    entries = []
+    for item in payload.entries:
+        entry = new_entry(
+            foods[item.food_id],
+            item.grams,
+            user_id=user_id,
+            moment=moment,
+            meal_slot=payload.meal_slot,
+            entry_source="estimated" if item.estimated else "dish",
+            measure=item.measure,
+            measure_count=item.measure_count if item.measure else None,
+            quantity=Quantity(ESTIMATED, True) if item.estimated else None,
+        )
+        entry.measure_size = item.measure_size if item.measure else None
+        entry.dish_id = dish_id
+        entry.group_id = group_id
+        entry.group_name = payload.name
+        entry.group_servings = payload.servings
+        entries.append(entry)
+    await add_entries(session, user_id, entries)
+    await session.commit()
+    for entry in entries:
+        await session.refresh(entry)
+    return [to_entry_out(e) for e in entries]
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
