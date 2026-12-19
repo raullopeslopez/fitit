@@ -56,3 +56,84 @@ Feature: What I actually cook
     Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
     And a dish "Lentejas simples" for 4 servings with 400 g of "Lenteja cocida"
     Then there is no way to delete "Lentejas simples"
+
+  # #503: un plato apuntado es un grupo en el diario. El nombre y las raciones
+  # se congelan en cada toma, como las macros: son lo que apuntaste ese día.
+  Scenario: Logging a dish leaves its name and servings on every entry
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a food "Chorizo" with 455 kcal and 24 g of protein per 100 g
+    And a dish "Lentejas de mi madre" for 4 servings with 400 g of "Lenteja cocida" and 100 g of "Chorizo"
+    When I log 1 serving of "Lentejas de mi madre" at comida
+    Then every entry at comida is the dish "Lentejas de mi madre" with 1 serving
+
+  Scenario: Changing the servings rescales what was frozen
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a food "Chorizo" with 455 kcal and 24 g of protein per 100 g
+    And a dish "Lentejas de mi madre" for 4 servings with 400 g of "Lenteja cocida" and 100 g of "Chorizo"
+    And I log 1 serving of "Lentejas de mi madre" at comida
+    When I change "Lentejas de mi madre" in the diary to 1.5 servings
+    Then every entry at comida is the dish "Lentejas de mi madre" with 1.5 servings
+    And comida totals 344.62 kcal
+    And "Lenteja cocida" weighs 150 g in the diary
+
+  # El − / + no vuelve a leer el plato ni el alimento: reescala lo congelado.
+  Scenario: Changing the servings does not read the food again
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a dish "Lentejas simples" for 4 servings with 400 g of "Lenteja cocida"
+    And I log 1 serving of "Lentejas simples" at comida
+    And I correct the food "Lenteja cocida" to 200 kcal per 100 g
+    When I change "Lentejas simples" in the diary to 2 servings
+    Then comida totals 232 kcal
+
+  Scenario: Correcting an ingredient and then the servings rescales what is there now
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a food "Chorizo" with 455 kcal and 24 g of protein per 100 g
+    And a dish "Lentejas de mi madre" for 4 servings with 400 g of "Lenteja cocida" and 100 g of "Chorizo"
+    And I log 1 serving of "Lentejas de mi madre" at comida
+    And I correct "Lenteja cocida" in the diary to 200 g
+    When I change "Lentejas de mi madre" in the diary to 2 servings
+    Then "Lenteja cocida" weighs 400 g in the diary
+    And "Chorizo" weighs 50 g in the diary
+
+  Scenario: Deleting most of the ingredients leaves the rest in the dish
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a food "Chorizo" with 455 kcal and 24 g of protein per 100 g
+    And a dish "Lentejas de mi madre" for 4 servings with 400 g of "Lenteja cocida" and 100 g of "Chorizo"
+    And I log 1 serving of "Lentejas de mi madre" at comida
+    When I delete "Chorizo" from the diary
+    Then every entry at comida is the dish "Lentejas de mi madre" with 1 serving
+
+  Scenario: Moving an ingredient to another meal takes it out of the dish
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a food "Chorizo" with 455 kcal and 24 g of protein per 100 g
+    And a dish "Lentejas de mi madre" for 4 servings with 400 g of "Lenteja cocida" and 100 g of "Chorizo"
+    And I log 1 serving of "Lentejas de mi madre" at comida
+    When I move "Chorizo" in the diary to cena
+    Then "Chorizo" is not in any dish in the diary
+    And every entry at comida is the dish "Lentejas de mi madre" with 1 serving
+
+  Scenario: Renaming the dish keeps the name the diary froze
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a dish "Lentejas simples" for 4 servings with 400 g of "Lenteja cocida"
+    And I log 1 serving of "Lentejas simples" at comida
+    When I rename the dish "Lentejas simples" to "Lentejas del lunes"
+    Then every entry at comida is the dish "Lentejas simples" with 1 serving
+
+  Scenario: Deleting the dish from the diary deletes all of its entries
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a food "Chorizo" with 455 kcal and 24 g of protein per 100 g
+    And a dish "Lentejas de mi madre" for 4 servings with 400 g of "Lenteja cocida" and 100 g of "Chorizo"
+    And I log 1 serving of "Lentejas de mi madre" at comida
+    When I delete "Lentejas de mi madre" from the diary
+    Then the diary holds 0 entries
+
+  # Deshacer vuelve a escribirlo como se escribió: mismo nombre, mismas raciones.
+  Scenario: Undoing the deletion writes the dish back as it was
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a food "Chorizo" with 455 kcal and 24 g of protein per 100 g
+    And a dish "Lentejas de mi madre" for 4 servings with 400 g of "Lenteja cocida" and 100 g of "Chorizo"
+    And I log 1 serving of "Lentejas de mi madre" at comida
+    When I delete "Lentejas de mi madre" from the diary and undo it
+    Then the diary holds 2 entries
+    And every entry at comida is the dish "Lentejas de mi madre" with 1 serving
+    And comida totals 229.75 kcal

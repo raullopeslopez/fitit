@@ -915,6 +915,24 @@ Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). 
 - Por debajo de la cantidad: «Cifras sin revisar» cuando toca, hueso cuando lo hay, comida y
   «Borrar toma» en `--danger` sobre `--bg`.
 
+### Un plato en el diario (#503, desde 2026-12-19)
+Propuesta «Platos en el diario», aprobada por el usuario. Código: `frontend/src/PlatoDiario.jsx`,
+estilos `.hoja-plato*` y `.hoja-toma-volver`.
+- **La fila.** Las tomas de un plato apuntado son **una** fila como las demás: la cazuela en el
+  gris de «sin familia», el nombre del plato con mayúscula y debajo las raciones en Mono y en
+  tinta («1 ración», «½ ración», «1½ raciones»; «—» si no se guardaron). Sin kcal y sin chevrón.
+- **Su hoja** es la de una toma: misma cabecera, − / + de media en media ración («Media ración
+  menos / más») con la cifra en Mono 54 y «ración» en 22 / 600 `--muted`, y las kcal debajo.
+  Luego «Ingredientes», un grupo en `--bg` dentro de la hoja, con cada ingrediente, su medida
+  («≈» en cada uno, no en la fila) y un chevrón en `--muted`: es la única lista de Comida que
+  lleva a otra vista sin dejar la hoja. Cerrar guarda, con «Deshacer» en el aviso de 8A.
+- **Un ingrediente** se abre en la misma hoja, nunca encima: arriba «‹ Lentejas con chorizo» en
+  `--accent-ink` 17 / 600 (44 px de alto), que vuelve guardando; la ✕ cierra las dos.
+- **Borrar el plato** es deslizar la fila y «Borrar»: sin diálogo, porque «Lentejas con chorizo
+  borrada.» y «Deshacer» quedan en su sitio.
+- Toques: corregir la ración, 2 (antes 10+); borrar el plato, 1 (antes 5); corregir un
+  ingrediente, 2 (antes 1, aprobado a cambio).
+
 ### Resumen y la fase (E4.5, desde 2026-12-12)
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
 Fitit», tableros `ResumenPuertasB`, `ResumenConocerteB`, `TuFaseC`).
@@ -1139,6 +1157,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-19 | Un plato apuntado es una fila que abre su hoja | #503, propuesta «Platos en el diario» aprobada. Las cinco tomas de unas lentejas pasan a ser una fila con sus raciones, y su hoja reutiliza la de una toma: − / + de raciones arriba e «Ingredientes» debajo; un ingrediente se abre en la misma hoja con «‹ Plato», sin hoja sobre hoja. Se eligió hoja y no desplegar porque toda fila apuntada abre su hoja (desplegar es de «Lo de siempre», que es una sugerencia). Toques: ración 10+ → 2, borrar 5 → 1, ingrediente 1 → 2 (aprobado). |
 | 2026-12-12 | El sistema nuevo es el único: fuera el ajuste «Diseño nuevo» y el diseño de antes | E4.6 (#478). Probado por el usuario con sus datos detrás del ajuste por dispositivo de Tú → Apariencia, y dado por bueno. La base común y lo de cada apartado (E4.2–E4.5) pasan a ser el sistema; Marcador queda como historia, como Space Grotesk. Se borran la barra de cinco pestañas (Hoy · Semana · Historial · Progreso · Tú), la entrada lateral al cambiar de pestaña, el marcador de Hoy y su tira, la banda «Entrenar», los siete puntos, «Ahora», la ficha del día de Historial y la línea «Calcula tu objetivo» de Hoy, con sus estilos. Lo guardado del ajuste se borra al abrir. Los siete principios de docs/rediseno.md §2 y §2b entran en «El sistema → Principios». Toques: los mismos que con el ajuste encendido. |
 | 2026-12-12 | Base común del diseño nuevo: sistema + Geist Mono, un acento con iconos por familia, listas agrupadas, barra flotante iOS | E4.1 (#473). Elegida en el lienzo «Sistema de diseño Fitit» entre 2–3 opciones por pieza (tipografía C; color, superficies y barra A). Se lee con la letra del teléfono y las cifras se quedan en Mono, la firma del instrumento; sale Bricolage. El mandarina sigue siendo el único acento; el color por familia del icono es la tercera excepción, y la de comidas sigue retirada. Listas agrupadas en vez de «sin tarjetas», y con ellas el fondo gris de iOS y el negro en oscuro. Barra flotante con las cuatro pestañas nombradas. El tinte de la pestaña activa baja al 12 % para pasar AA en oscuro. Todo bajo el interruptor «Diseño nuevo»: apagado, Marcador. Toques: los mismos. |
 | 2026-12-11 | Hoy: el marcador arriba, siempre; deshace «sin cifras mientras cumples» | Usuario: «la app es poco usable en la pantalla de registro, sobre todo no se ven las macros». Con plan, Hoy no enseñaba ni una cifra del día y saber cuánta proteína faltaba no se podía; sin plan, costaba abrir «Macros del día». Aprobó la maqueta del lienzo «Hoy: las macros, a la vista» («me gusta, impleméntalo»): el marcador va entre los siete puntos y lo que toca, con plan y sin él; al bajar se pega como tira, y el desglose por comida va en una hoja al tocarlo («total o partes, no los dos»). Contradice a propósito la decisión del 2026-10-18 (Comida v4) y la del pliegue de PR F. La fibra sale de la cabecera: no tiene objetivo. Toques: ver macros, 0; desglose, 1; apuntar lo previsto, 1 (igual). |

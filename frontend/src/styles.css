@@ -10697,6 +10697,61 @@ button:active:not(:disabled) {
   color: var(--danger);
   font-size: 17px;
 }
+/* ── El plato en el diario (#503) ──────────────────────────────────────────
+   La misma hoja que una toma: − / + de media en media ración, y debajo
+   «Ingredientes», un grupo en `--bg` (es una lista dentro de una hoja) con
+   cada ingrediente y su chevrón. Tocar uno entra en él con «‹ Plato». */
+.hoja-plato-cifra {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.hoja-plato-total {
+  justify-content: center;
+  margin-top: 18px;
+}
+.hoja-plato-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.hoja-plato-lista > li {
+  position: relative;
+}
+.hoja-plato-lista > li + li::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 68px;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: var(--border);
+}
+.hoja-plato-lista .toma {
+  background: var(--bg);
+}
+.hoja-plato-chevron {
+  flex: none;
+  color: var(--muted);
+}
+.hoja-toma-volver {
+  display: block;
+  min-height: 44px;
+  margin: 4px 0 -6px -4px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  text-align: left;
+}
+
 /* 8A: oscuro, sobre la barra de pestañas. */
 .aviso-deshacer {
   position: fixed;

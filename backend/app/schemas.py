@@ -984,6 +984,13 @@ class LogEntryOut(BaseModel):
     # De qué plato salió, cuando salió de uno. La fila se lee igual sin él; esto
     # es lo que deja a la pantalla agrupar.
     dish_id: int | None = None
+    # El plato al que pertenece en el diario (#503): mismo `group_id` en todas
+    # sus tomas, con el nombre y las raciones congelados al apuntarlo. Lo de Tus
+    # platos apuntado antes no tiene grupo: la lectura del día le pone en
+    # `group_name` el nombre **de hoy** del plato, y raciones nulas («—»).
+    group_id: str | None = None
+    group_name: str | None = None
+    group_servings: float | None = None
     # Diseño nuevo (#474, `app/toma.py`): el nombre corto del alimento **de
     # ahora** y la familia de su icono. No son cifras de la entrada —`food_name`
     # sigue siendo el congelado—, son cómo se lee. Sólo los rellena la lectura
@@ -1380,6 +1387,38 @@ class DishLogIn(BaseModel):
     servings: float = Field(default=1, gt=0)
     meal_slot: str | None = None
     logged_at: datetime | None = None
+
+
+class GroupServingsIn(BaseModel):
+    """El − / + de raciones de un plato en el diario (#503)."""
+
+    servings: float = Field(gt=0, le=50)
+
+
+class GroupEntryIn(BaseModel):
+    """Una toma de un plato que vuelve al diario: los gramos que tenía y la
+    medida con la que se contaba, para que se lea igual que antes de borrarla."""
+
+    food_id: int
+    grams: float = Field(gt=0, le=5000)
+    measure: Measure | None = None
+    measure_count: float | None = Field(default=None, gt=0, le=100)
+    measure_size: Literal["small", "large"] | None = None
+    estimated: bool = False
+
+
+class GroupRestoreIn(BaseModel):
+    """Deshacer el borrado de un plato del diario (#503): vuelve a escribir sus
+    tomas como un grupo, con su nombre, sus raciones y su hora."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=160)
+    servings: float | None = Field(default=None, gt=0, le=50)
+    dish_id: int | None = None
+    meal_slot: MealSlot | None = None
+    logged_at: datetime | None = None
+    entries: list[GroupEntryIn] = Field(min_length=1, max_length=40)
 
 
 class DishGenerateIn(BaseModel):

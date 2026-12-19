@@ -12,6 +12,7 @@ import {
   boneReference,
   createFood,
   deleteFoodEntry,
+  deleteFoodGroup,
   getPlan,
   frequentFoods,
   getFood,
@@ -23,6 +24,8 @@ import {
   logFood,
   readLabel,
   recomputeFoodDay,
+  rescaleFoodGroup,
+  restoreFoodGroup,
   scanBarcode,
   searchFoods,
   usualAmounts,
@@ -30,6 +33,7 @@ import {
 } from './api.js'
 import { lunesDe, nombrePlato, planDelDia } from './Plan.jsx'
 import SinDecir from './SinDecir.jsx'
+import { HojaPlato, PlatoContenido, agrupar, racionesTexto } from './PlatoDiario.jsx'
 import {
   MACROS,
   MEAL_SLOTS,
@@ -102,6 +106,10 @@ export default function Comida() {
   // Dictando: `{ slot }`, la comida desde la que se abrió (o `null`: por la hora).
   const [voz, setVoz] = useState(null)
   const [editing, setEditing] = useState(null)
+  // El plato abierto (#503), por su clave de `agrupar`, y el ingrediente en el
+  // que se ha entrado desde su hoja: la misma hoja, sin una encima de otra.
+  const [platoAbierto, setPlatoAbierto] = useState(null)
+  const [platoToma, setPlatoToma] = useState(null)
   const [error, setError] = useState(null)
   // Lo de siempre: lo que más repites, a un toque. No depende del día que se
   // esté mirando, así que se lee aparte y no se vuelve a pedir al pasar de día.
@@ -211,6 +219,15 @@ export default function Comida() {
   const voiceOn = Boolean(day?.label_reading)
   const note = unknownNote(day?.unknown)
   const editingEntry = editing != null ? (day?.entries.find((e) => e.id === editing) ?? null) : null
+  // El plato abierto se vuelve a buscar en cada lectura del día: corregir un
+  // ingrediente recarga el día y la hoja enseña lo de ahora.
+  const plato =
+    platoAbierto != null && day
+      ? (rails(day)
+          .flatMap((rail) => agrupar(rail.entries))
+          .find((f) => f.tipo === 'plato' && f.key === platoAbierto) ?? null)
+      : null
+  const platoTomaEntry = plato && platoToma != null ? (plato.entries.find((e) => e.id === platoToma) ?? null) : null
   // Lo que dio de alta un chat y nadie ha revisado (docs/mcp-diseno.md §8). Es
   // del alimento y no de la entrada: confirmarlo lo quita de todos los días.
   const provisionales = new Set(day?.provisional_food_ids ?? [])
@@ -258,12 +275,60 @@ export default function Comida() {
     const { id, deshacer } = aviso
     setAviso(null)
     try {
-      await correctFoodEntry(id, deshacer)
+      if (typeof deshacer === 'function') await deshacer()
+      else await correctFoodEntry(id, deshacer)
     } catch {
       setError('No se ha podido deshacer.')
       return
     }
     await afterWrite()
+  }
+
+  // El − / + de raciones de un plato (#503): cerrar su hoja guarda, y lo que
+  // cambió sale abajo con «Deshacer», como una toma.
+  async function cerrarPlato(plato, raciones) {
+    setPlatoAbierto(null)
+    setPlatoToma(null)
+    if (raciones == null) return
+    try {
+      await rescaleFoodGroup(plato.groupId, raciones)
+    } catch {
+      setError('No se ha podido guardar el plato.')
+      return
+    }
+    await afterWrite()
+    setAviso({
+      key: Date.now(),
+      texto: `${plato.nombre}: ${racionesTexto(plato.raciones).texto} → ${racionesTexto(raciones).texto}`,
+      deshacer: () => rescaleFoodGroup(plato.groupId, plato.raciones),
+    })
+  }
+
+  // Un ingrediente se guarda igual que cualquier toma; «‹» vuelve a su plato y
+  // la ✕ cierra los dos.
+  async function salirDelIngrediente(entry, cambio, hueso, { volver }) {
+    if (!volver) setPlatoAbierto(null)
+    setPlatoToma(null)
+    await guardarToma(entry, cambio, hueso)
+  }
+
+  // Deslizar el plato lo borra entero: un toque, sin diálogo, porque tiene
+  // «Deshacer» en su sitio. Lo de Tus platos de antes no tiene grupo y se
+  // borra toma a toma.
+  async function handleDeletePlato(plato) {
+    try {
+      if (plato.groupId) await deleteFoodGroup(plato.groupId)
+      else for (const e of plato.entries) await deleteFoodEntry(e.id)
+    } catch {
+      setError('No se ha podido borrar el plato.')
+      await load(dayIso)
+      return
+    }
+    setSaliendo(plato.key)
+    setDeleted({ plato, food_name: plato.nombre, meal_slot: plato.entries[0].meal_slot })
+    await new Promise((r) => setTimeout(r, 400))
+    await Promise.all([load(dayIso), loadSiempre()])
+    setSaliendo(null)
   }
 
   // Borrar ya no vive en el formulario: se desliza la fila, y lo que queda es
@@ -301,6 +366,19 @@ export default function Comida() {
     setUndoing(true)
     antesDeDeshacer.current = new Set((day?.entries ?? []).map((e) => e.id))
     try {
+      if (deleted.plato) {
+        const [primera] = deleted.plato.entries
+        await restoreFoodGroup({
+          name: primera.group_name,
+          servings: deleted.plato.raciones,
+          dishId: primera.dish_id ?? null,
+          mealSlot: primera.meal_slot ?? null,
+          loggedAt: foodMomentIso(new Date(primera.logged_at)),
+          entries: deleted.plato.entries,
+        })
+        await afterWrite()
+        return
+      }
       await logFood({
         foodId: deleted.food_id,
         grams: deleted.grams,
@@ -448,6 +526,31 @@ export default function Comida() {
         />
       )}
 
+      {!adding && plato && (platoTomaEntry ? (
+        <HojaToma
+          key={platoTomaEntry.id}
+          entry={platoTomaEntry}
+          conHueso={platoTomaEntry.edible_grams != null}
+          volver={{
+            texto: plato.nombre,
+            onVolver: (cambio, hueso) => salirDelIngrediente(platoTomaEntry, cambio, hueso, { volver: true }),
+          }}
+          onClose={(cambio, hueso) => salirDelIngrediente(platoTomaEntry, cambio, hueso, { volver: false })}
+          onDelete={() => {
+            setPlatoAbierto(null)
+            setPlatoToma(null)
+            setConfirming(platoTomaEntry)
+          }}
+        />
+      ) : (
+        <HojaPlato
+          key={plato.key}
+          plato={plato}
+          onClose={(raciones) => cerrarPlato(plato, raciones)}
+          onIngrediente={setPlatoToma}
+        />
+      ))}
+
       {corrigiendo && (
         <div className="sheet-scrim" onClick={() => setCorrigiendo(null)}>
           <div className="sheet" role="dialog" aria-modal="true" aria-label="Corregir alimento" onClick={(e) => e.stopPropagation()}>
@@ -508,18 +611,33 @@ export default function Comida() {
             <section key={rail.key ?? 'sin-asignar'} className="toma-grupo" data-slot={rail.key ?? undefined}>
               <h3 className="toma-cabecera">{cabeceraDe(rail.key, rail.entries)}</h3>
               <ul className="toma-lista">
-                {entries.map((entry) => (
-                  <li key={entry.id}>
-                    <EntryRow
-                      entry={entry}
-                      movimiento={entry.id === saliendo ? 'is-sale' : entry.id === vuelve ? 'is-vuelve' : ''}
-                      onEdit={() => setEditing(entry.id)}
-                      onDelete={setConfirming}
-                    >
-                      <TomaContenido entry={entry} provisional={provisionales.has(entry.food_id)} />
-                    </EntryRow>
-                  </li>
-                ))}
+                {agrupar(entries).map((fila) =>
+                  fila.tipo === 'plato' ? (
+                    <li key={fila.key}>
+                      <EntryRow
+                        entry={{ food_name: fila.nombre }}
+                        movimiento={fila.key === saliendo ? 'is-sale' : ''}
+                        onEdit={() => setPlatoAbierto(fila.key)}
+                        onDelete={() => handleDeletePlato(fila)}
+                      >
+                        <PlatoContenido plato={fila} />
+                      </EntryRow>
+                    </li>
+                  ) : (
+                    <li key={fila.key}>
+                      <EntryRow
+                        entry={fila.entry}
+                        movimiento={
+                          fila.entry.id === saliendo ? 'is-sale' : fila.entry.id === vuelve ? 'is-vuelve' : ''
+                        }
+                        onEdit={() => setEditing(fila.entry.id)}
+                        onDelete={setConfirming}
+                      >
+                        <TomaContenido entry={fila.entry} provisional={provisionales.has(fila.entry.food_id)} />
+                      </EntryRow>
+                    </li>
+                  ),
+                )}
                 {siempreAqui.length > 0 && (
                   <LoDeSiempre
                     slot={rail.key}

@@ -451,6 +451,39 @@ export function deleteFoodEntry(entryId) {
   return apiFetch(`/food-log/${entryId}`, { method: 'DELETE' })
 }
 
+// Un plato en el diario (#503): sus tomas comparten `group_id`. Cambiar las
+// raciones reescala lo congelado de cada una; borrarlo borra todas.
+export function rescaleFoodGroup(groupId, servings) {
+  return apiFetch(`/food-log/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify({ servings }) })
+}
+
+export function deleteFoodGroup(groupId) {
+  return apiFetch(`/food-log/groups/${groupId}`, { method: 'DELETE' })
+}
+
+// Deshacer el borrado de un plato: vuelve a escribir sus tomas como un grupo,
+// con su nombre, sus raciones y su hora (`loggedAt`, en el reloj del móvil).
+export function restoreFoodGroup({ name, servings, dishId, mealSlot, loggedAt, entries }) {
+  return apiFetch('/food-log/groups', {
+    method: 'POST',
+    body: JSON.stringify({
+      name,
+      servings,
+      dish_id: dishId,
+      meal_slot: mealSlot,
+      logged_at: loggedAt,
+      entries: entries.map((e) => ({
+        food_id: e.food_id,
+        grams: e.grams,
+        measure: e.measure ?? null,
+        measure_count: e.measure_count ?? null,
+        measure_size: e.measure_size ?? null,
+        estimated: e.quantity_estimated === true || e.entry_source === 'estimated',
+      })),
+    }),
+  })
+}
+
 // --- Peso corporal -----------------------------------------------------------
 // Lo que pesas un día. Pesarte dos veces el mismo día **corrige** la cifra en
 // vez de añadir otra: las dos son medidas del mismo hecho.

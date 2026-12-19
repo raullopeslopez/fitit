@@ -91,6 +91,9 @@ COLUMN_MIGRATIONS = (
     # Añade `log_entries.measure_size`: la talla de una toma contada en su
     # medida (#475).
     "d7a3f9c2e516_entry_measure_size.py",
+    # Añade `log_entries.group_id`, `group_name` y `group_servings`: el plato
+    # al que pertenece una toma en el diario (#503).
+    "a9d4e7b2c615_entry_dish_group.py",
 )
 
 FOOD_TABLES = (
