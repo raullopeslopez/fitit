@@ -1390,9 +1390,19 @@ class DishLogIn(BaseModel):
 
 
 class GroupServingsIn(BaseModel):
-    """El − / + de raciones de un plato en el diario (#503)."""
+    """Corregir un plato del diario: el − / + de raciones (#503) o su nombre.
+    Uno de los dos, o los dos."""
 
-    servings: float = Field(gt=0, le=50)
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    servings: float | None = Field(default=None, gt=0, le=50)
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+
+    @model_validator(mode="after")
+    def _something(self) -> "GroupServingsIn":
+        if self.servings is None and self.name is None:
+            raise ValueError("give servings, a name, or both")
+        return self
 
 
 class GroupEntryIn(BaseModel):

@@ -278,3 +278,24 @@ def then_not_grouped(client, food_name):
     assert entry["group_id"] is None
     assert entry["group_name"] is None
     assert entry["group_servings"] is None
+
+
+_renamed = {}
+
+
+@when(parsers.parse('I rename "{name}" in the diary to "{new_name}"'))
+def rename_group(client, name, new_name):
+    resp = client.patch(f"/food-log/groups/{_group_id(client, name)}", json={"name": new_name})
+    _renamed["status"] = resp.status_code
+    if new_name.strip():
+        assert resp.status_code == 200, resp.text
+
+
+@then("the rename is refused")
+def rename_refused():
+    assert _renamed["status"] == 422
+
+
+@then(parsers.parse('the dish "{name}" is still called "{same}"'))
+def dish_still_called(client, name, same):
+    assert _dish(client, name)["name"] == same

@@ -113,6 +113,46 @@ describe('Plato en el diario', () => {
     expect(overlap(paintedRect(volver), paintedRect(toma.querySelector('.hoja-toma-cabecera')))).toBeNull()
   })
 
+  // Renombrar (#504): el nombre es un control de la cabecera, al lado de la ✕.
+  it('el nombre se toca para cambiarlo, y ni el nombre ni su campo pisan la ✕', async () => {
+    const { user, hoja } = await abrirPlato()
+    const cerrar = within(hoja).getByRole('button', { name: 'Cerrar' })
+    const nombre = within(hoja).getByRole('button', { name: 'Cambiar nombre de Lentejas con chorizo' })
+    expect(paintedRect(nombre).height).toBeGreaterThanOrEqual(44)
+    expect(tocable(nombre)).toBe(true)
+    expect(overlap(paintedRect(nombre), paintedRect(cerrar))).toBeNull()
+    await user.click(nombre)
+    await settle()
+    const campo = within(hoja).getByRole('textbox', { name: 'Nombre del plato' })
+    expect(paintedRect(campo).height).toBeGreaterThanOrEqual(44)
+    expect(tocable(campo)).toBe(true)
+    expect(overlap(paintedRect(campo), paintedRect(cerrar))).toBeNull()
+    expect(tocable(cerrar)).toBe(true)
+  })
+
+  for (const tema of ['light', 'dark']) {
+    it(`el nombre y su campo pasan AA en ${tema === 'light' ? 'claro' : 'oscuro'}`, async () => {
+      forceTheme(tema)
+      const { user, hoja } = await abrirPlato()
+      const cabecera = () => hoja.querySelector('.hoja-toma-cabecera')
+      const malos = () =>
+        textContrastReport(cabecera())
+          .filter((r) => r.ratio < r.floor)
+          .map((r) => `${r.text}: ${r.ratio.toFixed(2)}`)
+      expect(malos()).toEqual([])
+      await user.click(within(hoja).getByRole('button', { name: 'Cambiar nombre de Lentejas con chorizo' }))
+      await settle()
+      const campo = within(hoja).getByRole('textbox', { name: 'Nombre del plato' })
+      // El campo escribe en la tinta del título, no en --muted: lo que escribes
+      // es el nombre, no una pista.
+      const tinta = document.createElement('span')
+      tinta.style.color = 'var(--text)'
+      hoja.append(tinta)
+      expect(getComputedStyle(campo).color).toBe(getComputedStyle(tinta).color)
+      tinta.remove()
+    })
+  }
+
   for (const tema of ['light', 'dark']) {
     it(`el texto de las dos hojas pasa AA en ${tema === 'light' ? 'claro' : 'oscuro'}`, async () => {
       forceTheme(tema)

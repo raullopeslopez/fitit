@@ -10488,6 +10488,48 @@ button:active:not(:disabled) {
   font-size: 14px;
   color: var(--muted);
 }
+/* El nombre de un plato se toca para cambiarlo (#504): el título de siempre,
+   con un lápiz en --muted; tocado, un campo del mismo tamaño en su sitio. */
+.hoja-plato-nombre {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: -10px 0 -8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hoja-plato-lapiz {
+  flex: none;
+  color: var(--muted);
+}
+.hoja-toma-titulo .hoja-plato-nombre-campo {
+  /* 44 px de caja para el dedo, pero ocupa en la cabecera lo mismo que el
+     título: la raya va pegada al texto, no al borde, para no pisar «Comida ·
+     12:20» ni moverlo. */
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  margin: -10px 0 -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 33px / 100% 2px;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  outline: none;
+}
+.hoja-toma-titulo .hoja-plato-nombre-campo:focus {
+  border: 0;
+  box-shadow: none;
+}
 .hoja-toma-cerrar {
   flex: none;
   width: 44px;

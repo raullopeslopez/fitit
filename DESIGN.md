@@ -932,6 +932,15 @@ estilos `.hoja-plato*` y `.hoja-toma-volver`.
   borrada.» y «Deshacer» quedan en su sitio.
 - Toques: corregir la ración, 2 (antes 10+); borrar el plato, 1 (antes 5); corregir un
   ingrediente, 2 (antes 1, aprobado a cambio).
+- **Renombrar** (#504, 2026-12-19): el título de la hoja es un botón, con un lápiz de 16 px en
+  `--muted` detrás del nombre («Cambiar nombre de Lentejas con chorizo» para el lector). Tocado,
+  se vuelve un campo en su sitio, al mismo tamaño (20 / 700, `--text`) y con el texto
+  seleccionado, subrayado por una raya `--accent` de 2 px pegada al texto, para que no pise
+  «Comida · 12:20». Sin «Guardar»: cerrar guarda, e Intro también cierra. Vacío o igual, no
+  cambia nada. Sale en el aviso de 8A («Lentejas con chorizo → Lentejas de la abuela», con
+  «Deshacer»). Lo de Tus platos de antes no tiene grupo: su título no se toca. Existe porque el
+  chat nombra él mismo el plato que le dictas sin nombre. Toques: renombrar, 2 más escribir
+  (la fila y el nombre; cerrar o Intro guarda).
 
 ### Resumen y la fase (E4.5, desde 2026-12-12)
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
@@ -1157,6 +1166,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-19 | El nombre de un plato del diario se toca para cambiarlo | #504: el chat nombra él mismo el plato que le dictas sólo con ingredientes, y el usuario pidió poder renombrarlo. Se cambia en su sitio, en la cabecera de la hoja del plato, y no en una hoja aparte, porque esa hoja no abre otra encima. El lápiz en `--muted` es lo único que dice que el título se toca. Toques: 2 más escribir. |
 | 2026-12-19 | Un plato apuntado es una fila que abre su hoja | #503, propuesta «Platos en el diario» aprobada. Las cinco tomas de unas lentejas pasan a ser una fila con sus raciones, y su hoja reutiliza la de una toma: − / + de raciones arriba e «Ingredientes» debajo; un ingrediente se abre en la misma hoja con «‹ Plato», sin hoja sobre hoja. Se eligió hoja y no desplegar porque toda fila apuntada abre su hoja (desplegar es de «Lo de siempre», que es una sugerencia). Toques: ración 10+ → 2, borrar 5 → 1, ingrediente 1 → 2 (aprobado). |
 | 2026-12-12 | El sistema nuevo es el único: fuera el ajuste «Diseño nuevo» y el diseño de antes | E4.6 (#478). Probado por el usuario con sus datos detrás del ajuste por dispositivo de Tú → Apariencia, y dado por bueno. La base común y lo de cada apartado (E4.2–E4.5) pasan a ser el sistema; Marcador queda como historia, como Space Grotesk. Se borran la barra de cinco pestañas (Hoy · Semana · Historial · Progreso · Tú), la entrada lateral al cambiar de pestaña, el marcador de Hoy y su tira, la banda «Entrenar», los siete puntos, «Ahora», la ficha del día de Historial y la línea «Calcula tu objetivo» de Hoy, con sus estilos. Lo guardado del ajuste se borra al abrir. Los siete principios de docs/rediseno.md §2 y §2b entran en «El sistema → Principios». Toques: los mismos que con el ajuste encendido. |
 | 2026-12-12 | Base común del diseño nuevo: sistema + Geist Mono, un acento con iconos por familia, listas agrupadas, barra flotante iOS | E4.1 (#473). Elegida en el lienzo «Sistema de diseño Fitit» entre 2–3 opciones por pieza (tipografía C; color, superficies y barra A). Se lee con la letra del teléfono y las cifras se quedan en Mono, la firma del instrumento; sale Bricolage. El mandarina sigue siendo el único acento; el color por familia del icono es la tercera excepción, y la de comidas sigue retirada. Listas agrupadas en vez de «sin tarjetas», y con ellas el fondo gris de iOS y el negro en oscuro. Barra flotante con las cuatro pestañas nombradas. El tinte de la pestaña activa baja al 12 % para pasar AA en oscuro. Todo bajo el interruptor «Diseño nuevo»: apagado, Marcador. Toques: los mismos. |

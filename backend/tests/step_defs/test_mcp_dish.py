@@ -269,3 +269,10 @@ def when_log_nothing(chat):
 @then("the chat is told to give the items eaten, or a dish")
 def then_told_give_something(chat):
     assert "give the items eaten, or a dish" in chat.error()
+
+
+@given(P('that dish was renamed in the diary to "{name:Q}"'))
+def given_renamed_in_diary(chat, name):
+    (group_id,) = {e.group_id for e in chat.entries()}
+    resp = chat.web.patch(f"/api/food-log/groups/{group_id}", json={"name": name})
+    assert resp.status_code == 200, resp.text
