@@ -63,6 +63,7 @@ from .mcp_food import (
     UndoResult,
     WeightOut,
 )
+from .mcp_dish import DishIn
 from .models import ExternalIdentity, McpGrant
 from .nutrition import food_log_date
 from .schemas import MealSlot, PackageChange
@@ -99,7 +100,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"), also when you search with search_foods. Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
 2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. If the user asked to log what they ate, use log_food with each previewed line's food_id and the rest of the item as previewed. For a hypothetical meal, stop at preview_food.
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food, a food Fitit does not have yet (rule 7) or undoing entries. Then ask first.
-4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same, and it stays an estimate until the user confirms the measure: whenever a line comes back `estimated`, say it with "≈" ("un plato de lentejas ≈300 g"). Once kept, the kept weight wins over measure_grams; a line that ignored yours says so in `ignored_measure_grams`. When the user says their usual measure is different ("mi cuenco es de 350 g"), fix it with correct_measure; a one-off ("hoy el cuenco iba más lleno, unos 300 g") is not a correction: log that time in grams and leave the measure alone. A package ("medio bote", "una lata", "el paquete") is not a house measure: log it with `measure` set to the package word and `count` (0.5 for half), and Fitit weighs it from the product's package, never from an estimate. When the line comes back `pending_package`, do not guess: if it lists packages that weigh differently, ask which one and log again with its `package_id`; otherwise log it in grams, with `estimated: true` if you estimate them.
+4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). "Un plato de X" is a serving when X is a dish of theirs, dictated before or saved (rule 25); otherwise it is a house measure. Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same, and it stays an estimate until the user confirms the measure: whenever a line comes back `estimated`, say it with "≈" ("un plato de lentejas ≈300 g"). Once kept, the kept weight wins over measure_grams; a line that ignored yours says so in `ignored_measure_grams`. When the user says their usual measure is different ("mi cuenco es de 350 g"), fix it with correct_measure; a one-off ("hoy el cuenco iba más lleno, unos 300 g") is not a correction: log that time in grams and leave the measure alone. A package ("medio bote", "una lata", "el paquete") is not a house measure: log it with `measure` set to the package word and `count` (0.5 for half), and Fitit weighs it from the product's package, never from an estimate. When the line comes back `pending_package`, do not guess: if it lists packages that weigh differently, ask which one and log again with its `package_id`; otherwise log it in grams, with `estimated: true` if you estimate them.
 5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking (rule 15). The diary keeps it marked as an estimate.
 6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. An entry logged in a measure is corrected in it ("eran dos cucharadas": measure_count 2; "colmada": measure_size large), so it stays that measure. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
 7. When a food is missing from Fitit, take its figures from the product itself, in this order. First the barcode: if the user gives it or you can find it, call find_barcode; with Open Food Facts' figures, create it with create_food and that barcode only, without asking (the barcode identifies it, and Fitit takes the figures). If the barcode does not resolve or there is none, the label: you may ask for a photo of the label and read it. Last, the brand's or the supermarket's own website. Never take figures from calorie-counting sites (FatSecret, MyFitnessPal and the like) or from memory: without one of these sources, ask the user for the label. Before creating it from the label or a website, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source, its kind in `source_kind` (label, brand or supermarket), the barcode if it has one and `user_confirmed: true`, and log it with its food_id.
@@ -120,7 +121,8 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 21. When the user asks what they could eat ("¿qué meriendo con proteína?", "algo para cenar rápido", "cámbiame el yogur por otra cosa"), it is a suggestion, not a log and not a plan. Read get_day first when the answer depends on what is left of today (rule 19: "te quedan" only from `target_remaining_kcal`), then call discover_foods once, with every question in it: the user's limits per 100 g or per amount, their exclusions in `exclude` (a hard filter, never relaxed), and a `mode` only when they ask for what they always eat ("habitual") or for something new ("descubrimiento") this time: omit it and Fitit uses the one they chose (rule 23). Offer at most three alternatives, each as an amount they can count (its `amount`, or rule 5 when it is null) with Fitit's kcal and protein for it, its brand, and its reason in a few words; say "probably at home" only for `availability` known or probable, never that it is in stock. To show the exact numbers of one or a combination, call preview_food with their `preview_item`s; that is all the reading the normal case needs (get_day, discover_foods, preview_food). Log only when the user says they ate it (rule 2). When nothing comes back, say why from `reasons` and `excluded_unknown` instead of loosening their limits; outside Fitit's catalogue, rule 7 still applies. Looking outside is rule 22.
 22. Looking outside Fitit for something to eat is the exception. Do it only when discover_foods says `external_search.allowed` for that question (never in habitual mode, never when the user said not to), and stay within its budget: at most `max_searches` web searches and `max_products` products looked into for the whole recommendation. Before searching, try search_foods with the name and brand: the product may already be in Fitit. For each product found outside, identify it by its barcode first (find_barcode), then by name, brand and variant on the manufacturer's or the supermarket's own page or its label; never from calorie-counting sites. Count units only when the package declares them, and say "≈" for anything you estimate. Respect the user's exclusions outside too. Show what you found with its source; add it to Fitit only as rule 7 says (with the barcode, or with the user's OK on the figures), never as a guess, and never twice (search_foods first; if it exists with poorer data, rule 14 or 17 corrects it). If the evidence is not enough, say so and add nothing. A product found outside is a suggestion like any other: log it only when the user says they ate it.
 23. The user's suggestion preferences live in your notes (save_notes), as two lines Fitit reads: "Sugerencias: habitual", "Sugerencias: híbrido" or "Sugerencias: descubrimiento" for the mode, and "No sugerir: sardinas, kéfir" for what never to suggest. Write them only with what the user said about suggestions ("prefiero cosas nuevas", "no me sugieras sardinas"), keep the rest of the notes as they were, and tell them what you noted; to change one, rewrite that line. Never write one you deduced: not choosing an alternative is not rejecting it, "hoy no" is not "nunca", and not eating something says nothing about allergies or health. Accepting a suggestion is not eating it: only a log says they ate it (rule 21). discover_foods says which mode it used and where it came from (`mode`, `mode_from`) and what the notes left out (`excluded_by_notes`); say it when it explains the answer. What the user asks for now wins over the notes for that question, and their exclusions only add up, never loosen.
-24. When the user shares a recipe link (a YouTube Short, a blog) to keep it ("guárdala"), call import_recipe, propose the dish for one serving from its text with estimated amounts marked, show it with preview_dish and save it with save_dish once they say yes. If the import fails or looks wrong, diagnose_import with its attempt_id says where.
+24. When the user shares a recipe link (a YouTube Short, a blog) to keep it ("guárdala"), call import_recipe, propose the dish for one serving from its text with estimated amounts marked, show it with preview_dish and save it with save_dish once they say yes. When they eat it, log it with `dish: {dish_id, servings}`. If the import fails or looks wrong, diagnose_import with its attempt_id says where.
+25. A home-cooked dish told with its ingredients ("he comido lentejas con chorizo: lentejas, chorizo, patata y un chorro de aceite") goes in one call: `dish: {name}` and its ingredients in `items`, with estimated grams marked as in rule 5 and no new questions. Fitit logs it as one dish with that name. When the user names a dish without its ingredients ("lentejas con chorizo", "un plato de lentejas con chorizo"), preview `dish: {name}` with no items first: Fitit brings back their last time with that name (or their saved dish of that name), and you say it: "Como el martes: …" (`dish.from_day`), then log it the same way. A change ("hoy sin chorizo", "con más aceite") is that last time edited: log `dish: {name}` with the previewed items, changed. Half a dish or two servings go in `dish.servings`. When `dish_unresolved` is "ambiguous", ask which of its candidates; when "not_found", log the food as usual. A dish is logged whole or not at all: settle every unresolved line before logging it.
 """
 
 Day = Annotated[
@@ -418,10 +420,30 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             user_id, _ = await caller.reader(session)
             return await mcp_food.find_foods(session, user_id, text, brand)
 
-    Items = Annotated[list[ItemIn], Field(min_length=1, max_length=mcp_food.MAX_ITEMS)]
+    Items = Annotated[
+        list[ItemIn],
+        Field(
+            max_length=mcp_food.MAX_ITEMS,
+            description="What was eaten. With a dish: its ingredients; leave it empty to "
+            "repeat the dish by its name or to log a saved dish.",
+        ),
+    ]
+    DishArg = Annotated[
+        DishIn | None,
+        Field(
+            description="A home-cooked dish (rule 25): `name` with its ingredients in items "
+            "logs them together under that name; `name` alone repeats the user's last time "
+            "with that name; `dish_id` logs a saved dish. Omit it for anything else."
+        ),
+    ]
 
     @server.tool(annotations=READS)
-    async def preview_food(items: Items, meal_slot: Slot = None, day: Day = None) -> Preview:
+    async def preview_food(
+        items: Items = [],
+        meal_slot: Slot = None,
+        day: Day = None,
+        dish: DishArg = None,  # noqa: B006
+    ) -> Preview:
         """See what log_food would log, with Fitit's numbers, without logging anything.
 
         Same matching and weighing as log_food: each line has the food_id, brand,
@@ -436,7 +458,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             now = now_in_diary()
             moment = mcp_food.moment_for(day, now)
             return await mcp_food.preview_items(
-                session, user_id, items, meal_slot, moment, as_of=now
+                session, user_id, items, meal_slot, moment, as_of=now, dish=dish
             )
 
     @server.tool(
@@ -445,7 +467,11 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         )
     )
     async def log_food(
-        request_id: RequestId, items: Items, meal_slot: Slot = None, day: Day = None
+        request_id: RequestId,
+        items: Items = [],  # noqa: B006
+        meal_slot: Slot = None,
+        day: Day = None,
+        dish: DishArg = None,
     ) -> LogResult:
         """Log what was eaten, each item by name or food_id, with grams or pieces.
 
@@ -460,7 +486,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             user_id, client_id = await caller.writer(session)
             moment = mcp_food.moment_for(day, now_in_diary())
             return await mcp_food.log_items(
-                session, user_id, client_id, request_id, items, meal_slot, moment, day
+                session, user_id, client_id, request_id, items, meal_slot, moment, day, dish
             )
 
     @server.tool(

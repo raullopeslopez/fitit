@@ -19,6 +19,7 @@ import re
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
+from uuid import uuid4
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError, model_validator
@@ -58,6 +59,8 @@ from .cooking import (
     profile_state,
 )
 from .naming import fold_exercise_name
+from . import mcp_dish
+from .mcp_dish import DishIn, DishOut, DishUnresolved
 from .food_day import read_food_entries
 from .nutrition import (
     food_log_date,
@@ -416,6 +419,9 @@ class LogResult(BaseModel):
     logged: list[EntryOut]
     unresolved: list[Unresolved]
     day: DaySoFar | None = None
+    # Con `dish` (#504): el plato apuntado, o por qué su nombre no dice ninguno.
+    dish: DishOut | None = None
+    dish_unresolved: DishUnresolved | None = None
 
 
 class PreviewLine(CookingOut):
@@ -452,6 +458,10 @@ class Preview(BaseModel):
     lines: list[PreviewLine]
     unresolved: list[Unresolved]
     day: PreviewDay
+    # Con `dish` (#504): el plato como una línea con su total y de dónde sale;
+    # `lines` son sus ingredientes.
+    dish: DishOut | None = None
+    dish_unresolved: DishUnresolved | None = None
 
 
 class EditResult(BaseModel):
@@ -921,11 +931,13 @@ async def preview_items(
     moment: datetime,
     *,
     as_of: datetime,
+    dish: DishIn | None = None,
 ) -> Preview:
     """Lo que `log_food` apuntaría con estos mismos datos, sin escribir nada.
 
     Es el mismo `_resolve` y el mismo pesado (`new_entry`, sin añadirla a la
     sesión): lo que el chat anuncia es lo que luego entra en el diario."""
+    items, plan, dish_unresolved = await _with_dish(session, user_id, items, dish)
     # Leer no escribe: las señales de lo que no se resolvió las deja `log_food`.
     resolved, unresolved, _ = await _resolve(session, user_id, items)
     lines = []
@@ -961,7 +973,75 @@ async def preview_items(
     day = PreviewDay(
         **_day_so_far(read, lines).model_dump(), projection=with_projection.energy.projection
     )
-    return Preview(lines=lines, unresolved=unresolved, day=day)
+    return Preview(
+        lines=lines,
+        unresolved=unresolved,
+        day=day,
+        dish=_dish_total(plan, lines, unresolved),
+        dish_unresolved=dish_unresolved,
+    )
+
+
+async def _with_dish(session: AsyncSession, user_id: int, items: list[ItemIn], dish: DishIn | None):
+    """Los items que se apuntan, el plato al que pertenecen y, si su nombre no
+    dice ningún plato tuyo, por qué. Sin `dish`, los items tal cual (#504)."""
+    if dish is None:
+        if not items:
+            raise McpRefused("give the items eaten, or a dish")
+        return items, None, None
+    try:
+        plan = await mcp_dish.plan_dish(session, user_id, dish, bool(items))
+    except ValueError as refused:
+        raise McpRefused(str(refused)) from refused
+    if isinstance(plan, DishUnresolved):
+        return [], None, plan
+    if plan.ingredients is not None:
+        items = [
+            ItemIn(food_id=i.food_id, grams=i.grams, estimated=i.estimated)
+            for i in plan.ingredients
+        ]
+    return items, plan, None
+
+
+async def _to_log(session: AsyncSession, user_id: int, items: list[ItemIn], dish: DishIn | None):
+    """Lo que `log_food` apunta: el plato, si lo hay, y las líneas resueltas."""
+    items, plan, dish_unresolved = await _with_dish(session, user_id, items, dish)
+    resolved, unresolved, no_portion = await _resolve(session, user_id, items)
+    if plan is not None and unresolved:
+        # Un plato se apunta entero o no se apunta: lo que falte, otra llamada
+        # lo haría un segundo plato.
+        resolved = []
+    return plan, dish_unresolved, resolved, unresolved, no_portion
+
+
+def _dish_total(plan, lines, unresolved) -> DishOut | None:
+    """El plato con su total. Con algo sin resolver el total no se sabe."""
+    if plan is None:
+        return None
+    out = plan.out.model_copy()
+    if not unresolved:
+        out.kcal = _round_total(_plus(0.0, (line.kcal for line in lines)))
+        out.protein = _round_total(_plus(0.0, (line.protein for line in lines)))
+    return out
+
+
+def _group(plan, entries: list[LogEntry], unresolved) -> DishOut | None:
+    """Junta las tomas en un plato del diario (#503): mismo `group_id`, y el
+    nombre y las raciones congelados en cada una."""
+    if plan is None or not entries:
+        return None
+    out = _dish_total(plan, entries, unresolved)
+    out.group_id = uuid4().hex
+    for entry in entries:
+        entry.group_id = out.group_id
+        entry.group_name = out.name
+        entry.group_servings = out.servings
+        entry.dish_id = out.dish_id
+    return out
+
+
+def _round_total(value: float | None) -> float | None:
+    return None if value is None else round(value, 2)
 
 
 def _source(quantity: Quantity) -> str:
@@ -1043,16 +1123,23 @@ async def log_items(
     meal_slot: MealSlot | None,
     moment: datetime,
     day: date | None = None,
+    dish: DishIn | None = None,
 ) -> LogResult:
     payload = {"items": [i.model_dump() for i in items], "meal_slot": meal_slot, "day": day}
+    if dish is not None:
+        # Sólo con plato: sin él, la huella de una petición es la de siempre.
+        payload["dish"] = dish.model_dump()
 
     async def work(operation: McpOperation) -> LogResult:
-        resolved, unresolved, no_portion = await _resolve(session, user_id, items)
+        plan, dish_unresolved, resolved, unresolved, no_portion = await _to_log(
+            session, user_id, items, dish
+        )
         entries = [
             line.entry(user_id=user_id, moment=moment, meal_slot=meal_slot) for line in resolved
         ]
         for entry in entries:
             entry.mcp_operation_id = operation.id
+        dish_out = _group(plan, entries, unresolved)
         for line in resolved:
             if line.kept is not None:
                 keep_estimate(session, line.food, user_id, line.kept.label, line.kept.grams)
@@ -1091,6 +1178,8 @@ async def log_items(
             logged=logged,
             unresolved=unresolved,
             day=await day_so_far(session, user_id, food_log_date(moment)),
+            dish=dish_out,
+            dish_unresolved=dish_unresolved,
         )
 
     return await _once(

@@ -324,6 +324,31 @@ Contratos de P0 (épica #408) que este apartado usa; la validación conjunta est
   asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
   en la primera nota de producción.
 
+### Platos caseros: dictarlos y repetirlos por su nombre (#504)
+
+Decidido el 2026-12-19. Cocinas al día y casi siempre lo mismo. `log_food` y
+`preview_food` aceptan un `dish` opcional (`app/mcp_dish.py`); sin él se comportan
+exactamente igual que antes.
+
+- **`{name}` + `items`:** la primera vez («lentejas con chorizo: lentejas, chorizo,
+  patata y aceite»). Se apunta como siempre y las tomas quedan en el diario como **un
+  plato** con ese nombre y 1 ración: el mismo grupo de #503, con su fila, su − / + y su
+  deslizar para borrar.
+- **`{name}` sin `items`:** las siguientes. El servidor busca tu **última vez** con ese
+  nombre plegado (`fold_exercise_name`, sin FTS5) y repite los gramos que quedaron en el
+  diario, correcciones incluidas; las cifras se calculan al apuntar, como cualquier toma.
+  `preview_food` lo enseña como una línea con su total y `from_day`, para el «Como el
+  martes: …». Con `servings`, escala los gramos respecto a las raciones de esa vez.
+- **`{dish_id, servings}`:** un plato de Tus platos (p. ej. el que guardó `save_dish`).
+- **Prioridad:** tu última vez gana a la receta guardada del mismo nombre; sin última
+  vez, Tus platos por nombre. Un nombre que sólo **se parece** a otros nunca se elige:
+  vuelve `dish_unresolved` «ambiguous» con los candidatos y el chat pregunta.
+- **Entero o nada:** un plato con un ingrediente sin resolver no apunta nada. Apuntar la
+  mitad y arreglar el resto con otra llamada haría un segundo plato.
+- **Los dictados no entran en Tus platos ni en `foods`:** viven en las tomas. Qué parte
+  de lo apuntado por el chat entra agrupado se mide por `group_id` no nulo en las tomas
+  con `mcp_operation_id`.
+
 ## 9. La primera consulta y el plan
 
 Decidido el 2026-12-06. Spec: `backend/tests/features/mcp_consultation.feature`.
