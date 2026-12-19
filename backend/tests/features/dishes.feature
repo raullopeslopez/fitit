@@ -137,3 +137,24 @@ Feature: What I actually cook
     Then the diary holds 2 entries
     And every entry at comida is the dish "Lentejas de mi madre" with 1 serving
     And comida totals 229.75 kcal
+
+  # Un plato del diario se renombra entero: el nombre nuevo se congela en cada
+  # toma, sin tocar sus gramos ni sus raciones, ni el plato de Tus platos.
+  Scenario: Renaming a dish in the diary renames every entry and nothing else
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a food "Chorizo" with 455 kcal and 24 g of protein per 100 g
+    And a dish "Lentejas de mi madre" for 4 servings with 400 g of "Lenteja cocida" and 100 g of "Chorizo"
+    And I log 1 serving of "Lentejas de mi madre" at comida
+    When I rename "Lentejas de mi madre" in the diary to "Lentejas del domingo"
+    Then every entry at comida is the dish "Lentejas del domingo" with 1 serving
+    And comida totals 229.75 kcal
+    And the dish "Lentejas de mi madre" is still called "Lentejas de mi madre"
+
+  Scenario: A dish in the diary cannot be renamed to nothing
+    Given a food "Lenteja cocida" with 116 kcal and 9 g of protein per 100 g
+    And a dish "Lentejas simples" for 4 servings with 400 g of "Lenteja cocida"
+    And I log 1 serving of "Lentejas simples" at comida
+    When I rename "Lentejas simples" in the diary to "   "
+    Then the rename is refused
+    And every entry at comida is the dish "Lentejas simples" with 1 serving
+

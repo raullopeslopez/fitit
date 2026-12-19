@@ -71,13 +71,13 @@ test('media ración más y cerrar: guarda las raciones nuevas', async () => {
   expect(within(hoja).getByTestId('plato-cifra')).toHaveTextContent('1½ raciones')
   expect(within(hoja).getByTestId('plato-kcal')).toHaveTextContent('914 kcal')
   await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
-  expect(onClose).toHaveBeenCalledWith(1.5)
+  expect(onClose).toHaveBeenCalledWith({ raciones: 1.5, nombre: null })
 })
 
 test('cerrar sin tocar nada no cambia nada', async () => {
   const { onClose } = abrirPlato([lentejas(1)])
   await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
-  expect(onClose).toHaveBeenCalledWith(null)
+  expect(onClose).toHaveBeenCalledWith({ raciones: null, nombre: null })
 })
 
 test('no baja de media ración', async () => {

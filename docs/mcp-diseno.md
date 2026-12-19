@@ -343,6 +343,11 @@ exactamente igual que antes.
 - **Prioridad:** tu última vez gana a la receta guardada del mismo nombre; sin última
   vez, Tus platos por nombre. Un nombre que sólo **se parece** a otros nunca se elige:
   vuelve `dish_unresolved` «ambiguous» con los candidatos y el chat pregunta.
+- **Sin nombre, lo nombra el chat** (2026-12-19): si le das sólo los ingredientes de un plato
+  cocinado («lentejas, chorizo, patata y aceite»), le pone un nombre corto de menú y lo dice al
+  anunciarlo, sin preguntar. Cosas comidas a la vez («un yogur y una manzana») no son un plato.
+  El nombre se cambia en la app (hoja del plato → tocar el nombre, `PATCH
+  /food-log/groups/{id}` con `name`), y el chat lo reconoce después por el nombre nuevo.
 - **Entero o nada:** un plato con un ingrediente sin resolver no apunta nada. Apuntar la
   mitad y arreglar el resto con otra llamada haría un segundo plato.
 - **Los dictados no entran en Tus platos ni en `foods`:** viven en las tomas. Qué parte

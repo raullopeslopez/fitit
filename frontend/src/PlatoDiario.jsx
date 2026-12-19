@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { IconoFamilia, TomaContenido, medidaDe } from './ComidaNueva.jsx'
 import { slotLabel } from './food.js'
@@ -101,15 +101,32 @@ function kcalDelPlato(plato, raciones) {
   return plato.raciones ? (total * raciones) / plato.raciones : total
 }
 
+// Cerrar guarda: devuelve lo que cambió, `null` en lo que no. Un nombre vacío
+// o igual al de antes no es un cambio.
 export function HojaPlato({ plato, onClose, onIngrediente }) {
   const [raciones, setRaciones] = useState(plato.raciones)
+  const [nombre, setNombre] = useState(null) // null: no se está renombrando
+  const campo = useRef(null)
   const conRaciones = plato.raciones != null
+  // Lo de Tus platos de antes no tiene grupo: no hay a qué cambiarle el nombre.
+  const renombrable = plato.groupId != null
   const kcal = kcalDelPlato(plato, raciones)
   const { cifra, unidad } = racionesTexto(raciones)
   const primera = plato.entries[0]
 
+  useEffect(() => {
+    if (nombre != null && campo.current && document.activeElement !== campo.current) {
+      campo.current.focus()
+      campo.current.select()
+    }
+  }, [nombre])
+
   function cerrar() {
-    onClose(conRaciones && raciones !== plato.raciones ? raciones : null)
+    const nuevo = nombre?.trim()
+    onClose({
+      raciones: conRaciones && raciones !== plato.raciones ? raciones : null,
+      nombre: nuevo && nuevo !== plato.nombre ? nuevo : null,
+    })
   }
 
   return (
@@ -125,7 +142,39 @@ export function HojaPlato({ plato, onClose, onIngrediente }) {
         <header className="hoja-toma-cabecera">
           <IconoPlato />
           <div className="hoja-toma-titulo">
-            <h2>{plato.nombre}</h2>
+            {nombre != null ? (
+              <input
+                ref={campo}
+                className="hoja-plato-nombre-campo"
+                aria-label="Nombre del plato"
+                value={nombre}
+                maxLength={160}
+                enterKeyHint="done"
+                onChange={(e) => setNombre(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    cerrar()
+                  }
+                }}
+              />
+            ) : renombrable ? (
+              <h2>
+                <button
+                  type="button"
+                  className="hoja-plato-nombre"
+                  aria-label={`Cambiar nombre de ${plato.nombre}`}
+                  onClick={() => setNombre(plato.nombre)}
+                >
+                  {plato.nombre}
+                  <svg className="hoja-plato-lapiz" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />
+                  </svg>
+                </button>
+              </h2>
+            ) : (
+              <h2>{plato.nombre}</h2>
+            )}
             <p>
               {slotLabel(primera.meal_slot)} · {hora(primera.logged_at)}
             </p>

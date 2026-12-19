@@ -926,29 +926,42 @@ async def rescale_group(
     user_id: int = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[LogEntryOut]:
-    """El − / + de raciones de un plato en el diario (#503).
+    """Corregir un plato en el diario: el − / + de raciones (#503) o su nombre.
 
-    Reescala lo congelado de cada toma, como repesarla (`escalar_nutrientes`):
-    ni el plato ni el alimento se vuelven a leer. Parte de lo que hay **ahora**,
-    así que un ingrediente que corregiste antes crece con su corrección. Una
-    toma contada en su medida sigue en ella («1 cda» → «1,5 cdas»).
+    Las raciones reescalan lo congelado de cada toma, como repesarla
+    (`escalar_nutrientes`): ni el plato ni el alimento se vuelven a leer. Parte
+    de lo que hay **ahora**, así que un ingrediente que corregiste antes crece
+    con su corrección. Una toma contada en su medida sigue en ella («1 cda» →
+    «1,5 cdas»).
+
+    El nombre se congela en cada toma, como el que se apuntó. Es el nombre del
+    plato **en el diario**: no renombra el de Tus platos, y es el que el chat
+    reconoce la próxima vez que lo digas (#504).
     """
     entries = await _load_group(session, group_id, user_id)
+    if payload.servings is not None:
+        _rescale_group(entries, payload.servings)
+    if payload.name is not None:
+        for entry in entries:
+            entry.group_name = payload.name
+    await session.commit()
+    for entry in entries:
+        await session.refresh(entry)
+    return [to_entry_out(e) for e in entries]
+
+
+def _rescale_group(entries: list[LogEntry], servings: float) -> None:
     antes = entries[0].group_servings
     if antes is None:
         raise HTTPException(status_code=422, detail="este plato no guardó sus raciones")
-    factor = payload.servings / antes
+    factor = servings / antes
     for entry in entries:
         _rescale(entry, round(entry.grams * factor, 2))
         if entry.measure_count is not None:
             entry.measure_count = round(entry.measure_count * factor, 3)
         if entry.volume_ml is not None:
             entry.volume_ml = round(entry.volume_ml * factor, 2)
-        entry.group_servings = payload.servings
-    await session.commit()
-    for entry in entries:
-        await session.refresh(entry)
-    return [to_entry_out(e) for e in entries]
+        entry.group_servings = servings
 
 
 @router.delete("/groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)

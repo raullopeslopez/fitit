@@ -70,7 +70,7 @@ beforeEach(() => {
   api.getAdherence.mockResolvedValue(null)
   api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: [] })
   api.getReview.mockResolvedValue({ due: false })
-  api.rescaleFoodGroup.mockResolvedValue([])
+  api.updateFoodGroup.mockResolvedValue([])
   api.deleteFoodGroup.mockResolvedValue(null)
   api.restoreFoodGroup.mockResolvedValue([])
   api.correctFoodEntry.mockResolvedValue({})
@@ -95,11 +95,11 @@ test('media ración más y cerrar: reescala el plato, con «Deshacer»', async (
   const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
   await userEvent.click(within(hoja).getByRole('button', { name: 'Media ración más' }))
   await userEvent.click(within(hoja).getByRole('button', { name: 'Cerrar' }))
-  expect(api.rescaleFoodGroup).toHaveBeenCalledWith('g1', 1.5)
+  expect(api.updateFoodGroup).toHaveBeenCalledWith('g1', { servings: 1.5 })
   const aviso = await screen.findByRole('status')
   expect(aviso).toHaveTextContent('Lentejas con chorizo: 1 ración → 1½ raciones')
   await userEvent.click(within(aviso).getByRole('button', { name: 'Deshacer' }))
-  await waitFor(() => expect(api.rescaleFoodGroup).toHaveBeenLastCalledWith('g1', 1))
+  await waitFor(() => expect(api.updateFoodGroup).toHaveBeenLastCalledWith('g1', { servings: 1 }))
 })
 
 test('tocar un ingrediente entra en él en la misma hoja, y «‹» vuelve al plato guardando', async () => {
@@ -144,4 +144,60 @@ test('lo de Tus platos de antes se borra toma a toma y sale con «—»', async 
   await userEvent.click(screen.getByRole('button', { name: 'Borrar Lentejas con chorizo' }))
   await waitFor(() => expect(api.deleteFoodEntry).toHaveBeenCalledTimes(2))
   expect(api.deleteFoodGroup).not.toHaveBeenCalled()
+})
+
+// Renombrar (#504): el chat le pone nombre al plato que le dictas sin decirlo,
+// y aquí se cambia. Tocar el nombre lo deja escribir en su sitio; cerrar guarda.
+test('tocar el nombre, escribir y cerrar: renombra el plato, con «Deshacer»', async () => {
+  render(<Comida />)
+  await userEvent.click(await filaPlato())
+  const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
+  await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar nombre de Lentejas con chorizo' }))
+  const campo = within(hoja).getByRole('textbox', { name: 'Nombre del plato' })
+  expect(campo).toHaveFocus()
+  await userEvent.clear(campo)
+  await userEvent.type(campo, 'Lentejas de la abuela')
+  await userEvent.click(within(hoja).getByRole('button', { name: 'Cerrar' }))
+  expect(api.updateFoodGroup).toHaveBeenCalledWith('g1', { name: 'Lentejas de la abuela' })
+  const aviso = await screen.findByRole('status')
+  expect(aviso).toHaveTextContent('Lentejas con chorizo → Lentejas de la abuela')
+  await userEvent.click(within(aviso).getByRole('button', { name: 'Deshacer' }))
+  await waitFor(() =>
+    expect(api.updateFoodGroup).toHaveBeenLastCalledWith('g1', { name: 'lentejas con chorizo' }),
+  )
+})
+
+test('Intro en el nombre cierra la hoja y guarda, con las raciones si cambiaron', async () => {
+  render(<Comida />)
+  await userEvent.click(await filaPlato())
+  const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
+  await userEvent.click(within(hoja).getByRole('button', { name: 'Media ración más' }))
+  await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar nombre de Lentejas con chorizo' }))
+  const campo = within(hoja).getByRole('textbox', { name: 'Nombre del plato' })
+  await userEvent.clear(campo)
+  await userEvent.type(campo, 'Lentejas{Enter}')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(api.updateFoodGroup).toHaveBeenCalledWith('g1', { servings: 1.5, name: 'Lentejas' })
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Lentejas con chorizo → Lentejas · 1 ración → 1½ raciones',
+  )
+})
+
+test('un nombre vacío no renombra nada', async () => {
+  render(<Comida />)
+  await userEvent.click(await filaPlato())
+  const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
+  await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar nombre de Lentejas con chorizo' }))
+  await userEvent.clear(within(hoja).getByRole('textbox', { name: 'Nombre del plato' }))
+  await userEvent.click(within(hoja).getByRole('button', { name: 'Cerrar' }))
+  expect(api.updateFoodGroup).not.toHaveBeenCalled()
+})
+
+test('lo de Tus platos de antes no se puede renombrar: no tiene grupo', async () => {
+  api.getFoodDay.mockResolvedValue(day(LENTEJAS.map((e) => ({ ...e, group_id: null, group_servings: null }))))
+  render(<Comida />)
+  await userEvent.click(await filaPlato())
+  const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
+  expect(within(hoja).queryByRole('button', { name: /Cambiar nombre/ })).toBeNull()
+  expect(within(hoja).getByRole('heading', { name: 'Lentejas con chorizo' })).toBeInTheDocument()
 })

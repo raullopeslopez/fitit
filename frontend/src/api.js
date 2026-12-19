@@ -452,9 +452,10 @@ export function deleteFoodEntry(entryId) {
 }
 
 // Un plato en el diario (#503): sus tomas comparten `group_id`. Cambiar las
-// raciones reescala lo congelado de cada una; borrarlo borra todas.
-export function rescaleFoodGroup(groupId, servings) {
-  return apiFetch(`/food-log/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify({ servings }) })
+// raciones reescala lo congelado de cada una; el nombre se cambia en todas
+// (#504); borrarlo borra todas. `changes` es `{ servings, name }`, uno o los dos.
+export function updateFoodGroup(groupId, changes) {
+  return apiFetch(`/food-log/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify(changes) })
 }
 
 export function deleteFoodGroup(groupId) {

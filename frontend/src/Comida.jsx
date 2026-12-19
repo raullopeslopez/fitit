@@ -24,7 +24,7 @@ import {
   logFood,
   readLabel,
   recomputeFoodDay,
-  rescaleFoodGroup,
+  updateFoodGroup,
   restoreFoodGroup,
   scanBarcode,
   searchFoods,
@@ -284,14 +284,28 @@ export default function Comida() {
     await afterWrite()
   }
 
-  // El − / + de raciones de un plato (#503): cerrar su hoja guarda, y lo que
-  // cambió sale abajo con «Deshacer», como una toma.
-  async function cerrarPlato(plato, raciones) {
+  // El − / + de raciones de un plato (#503) y su nombre (#504): cerrar su hoja
+  // guarda, y lo que cambió sale abajo con «Deshacer», como una toma.
+  async function cerrarPlato(plato, { raciones, nombre }) {
     setPlatoAbierto(null)
     setPlatoToma(null)
-    if (raciones == null) return
+    const cambios = {}
+    const antes = {}
+    const partes = []
+    if (nombre != null) {
+      cambios.name = nombre
+      antes.name = plato.entries[0].group_name
+      partes.push(`${plato.nombre} → ${nombre}`)
+    }
+    if (raciones != null) {
+      cambios.servings = raciones
+      antes.servings = plato.raciones
+      const paso = `${racionesTexto(plato.raciones).texto} → ${racionesTexto(raciones).texto}`
+      partes.push(nombre != null ? paso : `${plato.nombre}: ${paso}`)
+    }
+    if (!partes.length) return
     try {
-      await rescaleFoodGroup(plato.groupId, raciones)
+      await updateFoodGroup(plato.groupId, cambios)
     } catch {
       setError('No se ha podido guardar el plato.')
       return
@@ -299,8 +313,8 @@ export default function Comida() {
     await afterWrite()
     setAviso({
       key: Date.now(),
-      texto: `${plato.nombre}: ${racionesTexto(plato.raciones).texto} → ${racionesTexto(raciones).texto}`,
-      deshacer: () => rescaleFoodGroup(plato.groupId, plato.raciones),
+      texto: partes.join(' · '),
+      deshacer: () => updateFoodGroup(plato.groupId, antes),
     })
   }
 
@@ -546,7 +560,7 @@ export default function Comida() {
         <HojaPlato
           key={plato.key}
           plato={plato}
-          onClose={(raciones) => cerrarPlato(plato, raciones)}
+          onClose={(cambios) => cerrarPlato(plato, cambios)}
           onIngrediente={setPlatoToma}
         />
       ))}

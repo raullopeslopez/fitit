@@ -46,6 +46,20 @@ Feature: Dictate a dish to the chat and repeat it by its name (#504)
     When the chat previews the dish "Lentejas con chorizo" by its name alone
     Then it previews 300 g of "Lenteja cocida" only
 
+  # El nombre que el chat le puso se cambia en la app; el chat lo reconoce por
+  # el nuevo, y el viejo ya no es ese plato.
+  Scenario: Renamed in the diary, the dish is found by its new name
+    Given the chat logged the dish "Lentejas con chorizo" 2 days ago with 300 g of "Lenteja cocida" and 50 g of "Chorizo"
+    And that dish was renamed in the diary to "Lentejas de la abuela"
+    When the chat previews the dish "lentejas de la abuela" by its name alone
+    Then the preview is the dish "Lentejas de la abuela" from 2 days ago, 575.5 kcal
+
+  Scenario: Renamed in the diary, the old name is no longer that dish
+    Given the chat logged the dish "Lentejas con chorizo" 2 days ago with 300 g of "Lenteja cocida" and 50 g of "Chorizo"
+    And that dish was renamed in the diary to "Lentejas de la abuela"
+    When the chat logs the dish "Lentejas con chorizo" for lunch by its name alone
+    Then the chat is told there is no dish "Lentejas con chorizo"
+
   Scenario: Half a serving of the last time halves every ingredient
     Given the chat logged the dish "Lentejas con chorizo" 2 days ago with 300 g of "Lenteja cocida" and 50 g of "Chorizo"
     When the chat logs 0.5 servings of the dish "Lentejas con chorizo" for lunch by its name alone
