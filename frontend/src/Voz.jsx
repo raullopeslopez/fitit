@@ -56,7 +56,8 @@ function resuelta(l) {
  * guarda hasta «Apuntar», y «Apuntar» no se deja tocar con algo sin resolver.
  */
 // Lo que el servidor hace con una frase, en su orden: lo que dice la espera.
-const PASOS = ['Separando en alimentos…', 'Buscando en tus platos…', 'Calculando gramos…']
+// «alimentos», no «platos»: la voz de la app aún no reconoce tus platos (#505).
+export const PASOS = ['Separando en alimentos…', 'Buscando en tus alimentos…', 'Calculando gramos…']
 
 // Lo mínimo que se ve la espera una vez aparece (400 ms de retraso + 600 ms):
 // menos que eso es un destello, y un destello se lee como un fallo.
