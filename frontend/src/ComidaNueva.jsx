@@ -108,7 +108,9 @@ const DIBUJOS = {
   sin: 'M12 5a7 7 0 1 1 0 14a7 7 0 1 1 0-14zM12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z',
 }
 
-export function IconoFamilia({ familia, previsto = false, pequeno = false }) {
+// `dibujo` cambia el trazo sin cambiar el color: la cazuela de un plato (#503)
+// lleva el gris de «sin familia».
+export function IconoFamilia({ familia, previsto = false, pequeno = false, dibujo = null }) {
   const f = DIBUJOS[familia] ? familia : 'sin'
   return (
     <span
@@ -116,7 +118,7 @@ export function IconoFamilia({ familia, previsto = false, pequeno = false }) {
       aria-hidden="true"
     >
       <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d={DIBUJOS[f]} />
+        <path d={dibujo ?? DIBUJOS[f]} />
       </svg>
     </span>
   )
