@@ -295,6 +295,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Reanudar`. `+1` en pausa registra y empieza un descanso nuevo.
 
 ### Fixed
+- **«2 huevos» y «leche de Lidl» se entienden a la primera (#415).** Contar piezas usa también la
+  ración que se llama como el alimento («huevo» = 55 g en «Huevo, crudo», igual la clara o el
+  plátano), en el chat y al dictar en la app, que ya no pregunta cuánto pesa uno. Y un súper dicho
+  como marca encuentra lo que lleva su nombre escrito, además de su marca blanca: «Lidl» sólo
+  buscaba «Milbona».
 - **APK 0.13.1: el fin del descanso vibra de verdad.** Con el móvil bloqueado, el aviso de
   fin del descanso llegaba más de un minuto tarde y entonces, a propósito, no vibraba. Ahora
   la alarma es exacta: al llegar a cero vibran los dos pulsos de la 0.10.8, en hora. No

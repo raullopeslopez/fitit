@@ -305,6 +305,13 @@ Feature: Food from any AI chat (MCP)
     When the chat logs 250 g of "queso fresco batido" of the brand "Mercadona"
     Then the diary has 250 g of the "Hacendado" one
 
+  # «Lidl» es la cadena y también lo que hay escrito en el alimento: vale por las dos.
+  Scenario: A supermarket written as the food's own brand is found by it
+    Given writing is granted to client "claude"
+    And catalogue foods "Leche sin lactosa" from "Lidl" and from "Pastoret"
+    When the chat logs 250 g of "leche sin lactosa" of the brand "Lidl"
+    Then the diary has 250 g of the "Lidl" one
+
   Scenario: Without a brand, my supermarket breaks the tie
     Given writing is granted to client "claude"
     And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
@@ -1145,6 +1152,11 @@ Feature: Food from any AI chat (MCP)
     Given catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
     When the chat searches foods for "queso fresco" of the brand "Mercadona"
     Then it finds 1 food, from "Hacendado"
+
+  Scenario: Searching by a supermarket finds the foods that carry its name as brand
+    Given catalogue foods "Leche sin lactosa" from "Lidl" and from "Milbona"
+    When the chat searches foods of the brand "Lidl"
+    Then it finds 2 foods
 
   Scenario: A brand alone lists that brand's foods
     Given catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"

@@ -348,7 +348,8 @@ def then_unit_question(ctx, text, grams):
     line = _line(ctx, text)
     assert line["grams"] is None
     assert line["unit_question"]["suggested_grams"] == grams
-    assert line["unit_question"]["name"] == "huevo"
+    (heard,) = [h for h in ctx["heard"] if h["text"] == text]
+    assert line["unit_question"]["name"] == heard["name"]
 
 
 # --- Mis raciones ---------------------------------------------------------------
