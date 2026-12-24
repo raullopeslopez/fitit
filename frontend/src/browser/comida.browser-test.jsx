@@ -15,9 +15,10 @@
 import { afterEach } from 'vitest'
 
 import { page } from '@vitest/browser/context'
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { foodDayIso } from '../food.js'
 import { FOOD_DAY, mountComida } from './screen.jsx'
 import {
   backdropOf,
@@ -76,14 +77,11 @@ const HUEVOS = Array.from({ length: 30 }, (_, i) => ({
 }))
 
 
-// Se entra a añadir por «Otra cosa…», al pie de cada comida (E4.2).
+// Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
+// elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  const grupo = await waitFor(() => {
-    const g = document.querySelector(`.toma-grupo[data-slot="${slot}"]`)
-    if (!g) throw new Error(`no está la comida ${slot}`)
-    return g
-  })
-  return within(grupo).getByRole('button', { name: 'Otra cosa…' })
+  await userEvent.click(await screen.findByRole('button', { name: 'Otra cosa…' }))
+  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 
 describe('Comida', () => {
@@ -91,8 +89,10 @@ describe('Comida', () => {
     await mountComida()
     expect(document.querySelector('.comida-cabecera')).not.toBeNull()
     expect(document.querySelector('.comida-cifra').textContent).toBe('1575')
-    // Las cuatro comidas y el montón sin asignar, que en el fixture tiene algo.
-    expect(grupos()).toHaveLength(5)
+    // Sólo lo comido: ninguna comida vacía ocupa sitio.
+    expect(grupos().length).toBeGreaterThan(0)
+    for (const g of grupos()) expect(g.querySelector('.toma')).not.toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Otra cosa…' })).toHaveLength(1)
   })
 
   it('la semana son siete columnas en una fila, y cada día es un objetivo de dedo', async () => {
@@ -133,6 +133,8 @@ describe('Comida', () => {
 
   it('el pie explica la raya, se lee y ahora se toca', async () => {
     await mountComida()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Ver las cifras del día' }))
+    await settle()
     const note = document.querySelector('.food-unknown-chip')
     expect(note.textContent).toBe('— no es cero: 1 entrada sin proteína, 1 sin fibra.')
     expect(note.tagName).toBe('BUTTON')
@@ -173,8 +175,6 @@ describe('Comida', () => {
   it('abrir la CTA trae el buscador a la pantalla', async () => {
     await mountComida()
     const user = userEvent.setup()
-    // Por el `+` del último raíl, que es el caso peor: el panel se abre lo más
-    // abajo que puede abrirse.
     await user.click(await botonAnadir('snack'))
     await settle()
 
@@ -222,13 +222,11 @@ describe('Comida', () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
   })
 
-  it('la puerta de cada comida es un objetivo de dedo y no queda bajo la barra', async () => {
+  it('la puerta para añadir es un objetivo de dedo y no queda bajo la barra', async () => {
     await mountComida()
     const nav = document.querySelector('nav.bottom-nav')
-    // Una por comida, tenga algo o no. El montón sin asignar no lleva, a
-    // propósito: no es una comida que se elija.
     const adds = screen.getAllByRole('button', { name: 'Otra cosa…' })
-    expect(adds).toHaveLength(4)
+    expect(adds).toHaveLength(1)
     for (const add of adds) {
       add.scrollIntoView({ block: 'center' })
       await settle()
@@ -239,13 +237,27 @@ describe('Comida', () => {
     }
   })
 
-  it('una comida vacía no lleva cifra: su cabecera es el nombre y nada más', async () => {
+  it('una comida vacía no ocupa sitio', async () => {
     await mountComida()
-    // Snack es la única comida sin entradas en el fixture. Un hueco no suma: ni
-    // cifra ni raya ni hora, sólo la puerta para apuntar.
-    const snack = grupo('snack')
-    expect(snack.querySelector('.toma-cabecera').textContent).toBe('Snack')
-    expect(snack.querySelectorAll('.toma-lista > li')).toHaveLength(1)
+    // Snack es la única comida sin entradas en el fixture.
+    expect(grupo('snack')).toBeNull()
+  })
+
+  it('las cinco comidas a elegir caben en una fila, también en 360 px', async () => {
+    await page.viewport(360, 800)
+    try {
+      await mountComida()
+      await botonAnadir('cena')
+      await settle()
+      const botones = [...document.querySelectorAll('.add-comida')]
+      expect(botones).toHaveLength(5)
+      for (const b of botones) {
+        expect(b.scrollWidth, b.textContent).toBeLessThanOrEqual(b.clientWidth)
+        expect(paintedRect(b).right).toBeLessThanOrEqual(360)
+      }
+    } finally {
+      await page.viewport(430, 932)
+    }
   })
 
   it('dentro de un grupo, el texto de cada fila empieza en la misma columna', async () => {
@@ -253,11 +265,13 @@ describe('Comida', () => {
     // Con icono o con lupa, el nombre empieza en la misma columna: es la que se
     // barre, y la raya entre filas empieza ahí (DESIGN.md → Superficies).
     const desayuno = grupo('desayuno')
+    const otra = document.querySelector('.toma-ahora .toma-otra .toma-nombre')
     desayuno.scrollIntoView({ block: 'center' })
     await settle()
     const nombres = [...desayuno.querySelectorAll('.toma-nombre')]
-    expect(nombres.length).toBeGreaterThanOrEqual(3)
+    expect(nombres.length).toBeGreaterThanOrEqual(2)
     const izquierda = paintedRect(nombres[0]).left
+    expect(paintedRect(otra).left).toBeCloseTo(izquierda, 0)
     for (const nombre of nombres) expect(paintedRect(nombre).left, nombre.textContent).toBeCloseTo(izquierda, 0)
     // Y cada fila llega a los dos cantos de la tarjeta.
     const lista = paintedRect(desayuno.querySelector('.toma-lista'))
@@ -810,6 +824,7 @@ describe('Comida', () => {
       grams: 150,
       meal_slot: 'snack',
     }))
+    vi.setSystemTime(new Date(`${foodDayIso()}T18:00:00`))
     await mountComida({ routes: [[/\/foods\/habitual$/, habitual]] })
     const lista = await waitFor(() => {
       const el = document.querySelector('.siempre-lista')
@@ -819,6 +834,7 @@ describe('Comida', () => {
     expect(lista.textContent).toContain('Manzana')
     expect(lista.scrollWidth).toBeLessThanOrEqual(lista.clientWidth)
     expect(lista.scrollHeight).toBeLessThanOrEqual(lista.clientHeight + 1)
+    vi.useRealTimers()
   })
 
   // Quedaban 144 px reservados para un botón flotante que ya no existe.

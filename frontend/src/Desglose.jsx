@@ -27,7 +27,8 @@ const HUECOS = ['desayuno', 'comida', 'snack', 'cena']
 //
 // Los subtotales llegan del servidor (`by_slot`): una comida con algo sin
 // medir suma una raya, y esa regla vive en `sumar_nutrientes`.
-export function Desglose({ day, hoy = false, onClose }) {
+// `children` es lo que se abre desde aquí: la nota de lo sin medir y la energía.
+export function Desglose({ day, hoy = false, onClose, children = null }) {
   const apuntadas = new Set((day.entries ?? []).map((e) => e.meal_slot ?? null))
   const filas = (day.by_slot ?? []).filter((g) => apuntadas.has(g.slot ?? null))
   const conObjetivo = COLS.some((k) => target(day, k) != null)
@@ -88,6 +89,7 @@ export function Desglose({ day, hoy = false, onClose }) {
             {enumera(pendientes)}, {hoy ? 'aún sin apuntar' : 'sin apuntar'}.
           </p>
         )}
+        {children}
       </div>
     </Sheet>
   )

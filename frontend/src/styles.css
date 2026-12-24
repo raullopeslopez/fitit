@@ -4598,9 +4598,12 @@ button.set-chip:active:not(:disabled) {
    `{ … }` — que era `.food-daynav` entero. La fila de fecha llevaba meses sin
    su `display: flex`, con los dos pasos apilados sobre y bajo el sello, y
    ningún test lo veía. Lo mide ahora `comida.browser-test.jsx`. */
+.energia-dia {
+  margin-top: 12px;
+}
 .energia-dia > .ui-row {
   min-height: 64px;
-  padding: 10px 16px;
+  padding: 10px 0;
 }
 .energia-dia .ui-row-label {
   font-size: 17px;
@@ -8183,10 +8186,11 @@ button.set-chip:active:not(:disabled) {
 }
 .add-comida,
 .add-comida:hover:not(:disabled) {
-  flex: 1;
+  flex: 1 1 auto;
   height: 40px;
   min-height: 40px;
-  padding: 0;
+  padding: 0 4px;
+  white-space: nowrap;
   border: 1px solid var(--border);
   border-radius: 20px;
   background: transparent;

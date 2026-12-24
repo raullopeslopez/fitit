@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import { vi } from 'vitest'
 
 import fixtures from '../../backend/tests/fixtures/energy_projection_v1.json'
 import { getDayEnergy } from './api.js'
-import EnergiaDia from './EnergiaDia.jsx'
+import { FilaEnergia, HojaEnergia, useEnergia } from './EnergiaDia.jsx'
 
 vi.mock('./api.js', () => ({ getDayEnergy: vi.fn() }))
 
@@ -11,6 +12,18 @@ const open = fixtures.open.projection
 const preview = fixtures.preview.projection
 const date = open.window.day
 const day = { date, target_kcal: 2300, remaining_kcal: 1117, totals: { kcal: 1183 } }
+
+// La fila vive en «Tu día en cifras» y abre su hoja, como en Comida.
+function EnergiaDia({ day }) {
+  const energy = useEnergia(day)
+  const [open, setOpen] = useState(false)
+  if (!energy) return null
+  return open ? (
+    <HojaEnergia day={day} energy={energy} onClose={() => setOpen(false)} />
+  ) : (
+    <FilaEnergia energy={energy} onClick={() => setOpen(true)} />
+  )
+}
 
 async function show(projection = open, fields = {}) {
   getDayEnergy.mockResolvedValue({ projection, intake_completeness: 'unknown', ...fields })

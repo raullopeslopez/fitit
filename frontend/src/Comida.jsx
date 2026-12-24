@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { Desglose } from './Desglose.jsx'
-import EnergiaDia from './EnergiaDia.jsx'
-import { CabeceraNueva, LoDeSiempre, SemanaNueva, TomaContenido, cabeceraDe } from './ComidaNueva.jsx'
+import { FilaEnergia, HojaEnergia, useEnergia } from './EnergiaDia.jsx'
+import { CabeceraNueva, LoDeSiempre, OtraCosa, SemanaNueva, TomaContenido, cabeceraDe } from './ComidaNueva.jsx'
 import { tap } from './platform/haptics.js'
 
 import {
@@ -36,6 +36,8 @@ import { ComidaSkeleton } from './Skeleton.jsx'
 import SinDecir from './SinDecir.jsx'
 import { HojaPlato, PlatoContenido, agrupar, racionesTexto } from './PlatoDiario.jsx'
 import {
+  comidaQueToca,
+  primeraSinApuntar,
   MACROS,
   MEAL_SLOTS,
   foodDayIso,
@@ -140,6 +142,8 @@ export default function Comida() {
   const [confirming, setConfirming] = useState(null)
   // El desglose del día por comida: se abre tocando el marcador o su tira.
   const [desglose, setDesglose] = useState(false)
+  // La energía se abre desde esa hoja y la sustituye: nunca una encima de otra.
+  const [energiaAbierta, setEnergiaAbierta] = useState(false)
   // El filtro que abre el chip de nutrientes desconocidos: sólo las entradas
   // a las que les falta algo, para poder corregirlas sin buscarlas a ojo.
   const [onlyIncomplete, setOnlyIncomplete] = useState(false)
@@ -225,6 +229,9 @@ export default function Comida() {
   // La voz usa la misma clave del modelo que la lectura de etiquetas.
   const voiceOn = Boolean(day?.label_reading)
   const note = unknownNote(day?.unknown)
+  // Completado lo que faltaba ya no hay nada que filtrar.
+  const filtrando = onlyIncomplete && Boolean(note)
+  const energia = useEnergia(day?.date === dayIso ? day : null)
   const editingEntry = editing != null ? (day?.entries.find((e) => e.id === editing) ?? null) : null
   // El plato abierto se vuelve a buscar en cada lectura del día: corregir un
   // ingrediente recarga el día y la hoja enseña lo de ahora.
@@ -443,12 +450,31 @@ export default function Comida() {
       )
       tap()
       await afterWrite()
+      // La tarjeta pasa a la comida siguiente con «Apuntar» en el mismo sitio:
+      // un doble toque no puede apuntar también la cena.
+      await new Promise((listo) => setTimeout(listo, 600))
     } catch {
       setError('No se ha podido apuntar lo de siempre.')
     } finally {
       setApuntando(false)
     }
   }
+
+  // Qué falta por medir. Vive en «Tu día en cifras»; tocarla deja en la pantalla
+  // sólo lo incompleto, y mientras filtra sale también ahí, para quitarlo.
+  const notaIncompletas = note && (
+    <button
+      type="button"
+      className={`chip food-unknown-chip${filtrando ? ' is-active' : ''}`}
+      aria-pressed={filtrando}
+      onClick={() => {
+        setOnlyIncomplete(!filtrando)
+        setDesglose(false)
+      }}
+    >
+      {note}
+    </button>
+  )
 
   // Las hojas (añadir, dictar, editar, borrar, desglose) son las mismas con un
   // diseño y con otro.
@@ -520,7 +546,24 @@ export default function Comida() {
         />
       )}
 
-      {desglose && day && <Desglose day={day} hoy={isToday} onClose={() => setDesglose(false)} />}
+      {desglose && day && (
+        <Desglose day={day} hoy={isToday} onClose={() => setDesglose(false)}>
+          {notaIncompletas}
+          {energia && (
+            <FilaEnergia
+              energy={energia}
+              onClick={() => {
+                setDesglose(false)
+                setEnergiaAbierta(true)
+              }}
+            />
+          )}
+        </Desglose>
+      )}
+
+      {energiaAbierta && day && energia && (
+        <HojaEnergia day={day} energy={energia} onClose={() => setEnergiaAbierta(false)} />
+      )}
 
       {!adding && editingEntry && (
         <HojaToma
@@ -604,6 +647,11 @@ export default function Comida() {
   // Lo ya apuntado hoy no sale como previsto, aunque esté en otra comida
   // (desde el chat, por ejemplo).
   const apuntadosHoy = new Set((day?.entries ?? []).map((e) => e.food_id))
+  const porApuntar = habituales.filter((h) => !apuntadosHoy.has(h.food_id))
+  const apuntadas = new Set((day?.entries ?? []).map((e) => e.meal_slot))
+  const toca = comidaQueToca(apuntadas, new Set(porApuntar.map((h) => h.meal_slot)))
+  const tituloAhora = `${toca.sigue ? 'Después' : 'Ahora'} · ${slotLabel(toca.slot)}`
+  const siempreAhora = apuntadas.has(toca.slot) ? [] : porApuntar.filter((h) => h.meal_slot === toca.slot)
   return (
     <div className="comida comida-nueva">
       <CabeceraNueva day={day} isToday={isToday} onDesglose={() => setDesglose(true)} />
@@ -618,24 +666,32 @@ export default function Comida() {
         </div>
       )}
       {error && <p className="alert">{error}</p>}
-      {day && note && (
-        <button
-          type="button"
-          className={`chip food-unknown-chip${onlyIncomplete ? ' is-active' : ''}`}
-          aria-pressed={onlyIncomplete}
-          onClick={() => setOnlyIncomplete((v) => !v)}
-        >
-          {note}
-        </button>
+      {day && filtrando && notaIncompletas}
+      {day && isToday && (
+        <section className="toma-ahora" aria-label={tituloAhora}>
+          <h3 className="toma-cabecera">{tituloAhora}</h3>
+          <ul className="toma-lista">
+            {siempreAhora.length > 0 && (
+              <LoDeSiempre
+                key={toca.slot}
+                slot={toca.slot}
+                items={siempreAhora}
+                ocupado={apuntando}
+                onApuntar={(items) => apuntarSiempre(toca.slot, items)}
+              />
+            )}
+            <li>
+              <OtraCosa onClick={() => setAdding({ slot: toca.slot })} />
+            </li>
+          </ul>
+        </section>
       )}
       {day &&
         rails(day).map((rail) => {
-          const entries = onlyIncomplete ? rail.entries.filter(isIncomplete) : rail.entries
-          const siempreAqui =
-            isToday && rail.key && rail.entries.length === 0
-              ? habituales.filter((h) => h.meal_slot === rail.key && !apuntadosHoy.has(h.food_id))
-              : []
+          const entries = filtrando ? rail.entries.filter(isIncomplete) : rail.entries
           const borrada = deleted && (deleted.meal_slot ?? null) === rail.key ? deleted : null
+          // Sólo lo comido. Una comida recién vaciada se queda por su «Deshacer».
+          if (!entries.length && !borrada) return null
           return (
             <section key={rail.key ?? 'sin-asignar'} className="toma-grupo" data-slot={rail.key ?? undefined}>
               <h3 className="toma-cabecera">{cabeceraDe(rail.key, rail.entries)}</h3>
@@ -667,27 +723,6 @@ export default function Comida() {
                     </li>
                   ),
                 )}
-                {siempreAqui.length > 0 && (
-                  <LoDeSiempre
-                    slot={rail.key}
-                    items={siempreAqui}
-                    ocupado={apuntando}
-                    onApuntar={(items) => apuntarSiempre(rail.key, items)}
-                  />
-                )}
-                {rail.key !== null && (
-                  <li>
-                    <button type="button" className="toma toma-otra" onClick={() => setAdding({ slot: rail.key })}>
-                      <span className="toma-otra-icono" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                          <circle cx="11" cy="11" r="6" />
-                          <path d="M20 20l-4.5-4.5" />
-                        </svg>
-                      </span>
-                      <span className="toma-nombre">Otra cosa…</span>
-                    </button>
-                  </li>
-                )}
               </ul>
               {borrada && (
                 <p className="retag-undo">
@@ -706,21 +741,11 @@ export default function Comida() {
             </section>
           )
         })}
-      {day && (
+      {day && !isToday && (
         <div className="toma-lista comida-pie">
-          <button type="button" className="toma toma-otra" onClick={() => setAdding({ slot: null })}>
-            <span className="toma-otra-icono" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </span>
-            <span className="toma-nombre">Algo más, fuera de las comidas</span>
-          </button>
+          <OtraCosa onClick={() => setAdding({ slot: primeraSinApuntar(apuntadas) })} />
         </div>
       )}
-      {/* Debajo de las comidas: su lectura llega después que el día, y arriba
-          las empujaba 65 px bajo el dedo. Y arriba manda una sola cifra. */}
-      {day?.date === dayIso && <EnergiaDia key={dayIso} day={day} />}
       {day && isToday && <SinDecir hoy={dayIso} platos={platos} />}
       {hojas}
     </div>
@@ -1352,6 +1377,11 @@ function AddFood({
   }
 
   const destino = slotLabel(slot)
+  // Y el cursor vuelve al buscador: cambiar de comida cuesta un toque, no dos.
+  function elegirComida(key) {
+    setSlot(key)
+    field.current?.focus()
+  }
   const term = query.trim()
   // Lo que repites, con la cantidad de siempre. Sólo en el día en curso.
   //
@@ -1421,11 +1451,20 @@ function AddFood({
               className="add-comida"
               aria-pressed={slot === s.key}
               aria-label={`Destino: ${s.label}`}
-              onClick={() => setSlot(s.key)}
+              onClick={() => elegirComida(s.key)}
             >
               {s.label}
             </button>
           ))}
+          <button
+            type="button"
+            className="add-comida"
+            aria-pressed={!slot}
+            aria-label="Destino: Sin asignar"
+            onClick={() => elegirComida(null)}
+          >
+            Sin asignar
+          </button>
         </div>
         )}
 

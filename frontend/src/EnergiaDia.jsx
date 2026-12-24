@@ -59,41 +59,53 @@ function Dato({ label, value }) {
   )
 }
 
-export default function EnergiaDia({ day }) {
-  const [energy, setEnergy] = useState(null)
-  const [open, setOpen] = useState(false)
+// La lectura de energía del día, o `null` si no la hay. Se pide con el día para
+// que la fila ya esté al abrir «Tu día en cifras».
+export function useEnergia(day) {
+  const [leida, setLeida] = useState(null)
 
   useEffect(() => {
+    if (!day) return undefined
     const request = new AbortController()
     // Leer aparte para que un servidor anterior al contrato siga mostrando el diario.
     async function read() {
+      let energy = null
       try {
-        const result = await getDayEnergy(day.date, { signal: request.signal })
-        if (!request.signal.aborted) setEnergy(result)
+        energy = await getDayEnergy(day.date, { signal: request.signal })
       } catch {
-        if (!request.signal.aborted) setEnergy(null)
+        // Sin lectura no hay fila.
       }
+      if (!request.signal.aborted) setLeida({ date: day.date, energy })
     }
     read()
     return () => request.abort()
   }, [day])
 
-  const projection = energy?.projection
-  if (projection?.method !== 'projection/1') return null
+  // La de otro día no vale para éste.
+  const energy = leida != null && leida.date === day?.date ? leida.energy : null
+  return energy?.projection?.method === 'projection/1' ? energy : null
+}
 
+export function FilaEnergia({ energy, onClick }) {
+  const { projection } = energy
   const closed = projection.day_status === 'closed'
   return (
-    <div className="toma-lista comida-pie energia-dia">
+    <div className="energia-dia">
       <ListRow
         label="Energía del día"
         hint={closed ? 'Gasto estimado al cierre' : 'Gasto proyectado'}
         value={rango(closed ? projection.accumulated_kcal : projection.projected_expenditure_kcal)}
-        onClick={() => setOpen(true)}
+        onClick={onClick}
       />
-      <Sheet open={open} title="Energía del día" onClose={() => setOpen(false)}>
-        {open && <Lectura day={day} energy={energy} onClose={() => setOpen(false)} />}
-      </Sheet>
     </div>
+  )
+}
+
+export function HojaEnergia({ day, energy, onClose }) {
+  return (
+    <Sheet open title="Energía del día" onClose={onClose}>
+      <Lectura day={day} energy={energy} onClose={onClose} />
+    </Sheet>
   )
 }
 

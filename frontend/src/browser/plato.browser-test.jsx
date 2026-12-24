@@ -73,8 +73,7 @@ describe('Plato en el diario', () => {
   it('la comida enseña una fila por plato, no sus cinco ingredientes', async () => {
     await mountComida({ routes: [[/\/food-log$/, DIA]] })
     const comida = document.querySelector('.toma-grupo[data-slot="comida"]')
-    // El plato y «Otra cosa…».
-    expect(comida.querySelectorAll('.toma-lista > li')).toHaveLength(2)
+    expect(comida.querySelectorAll('.toma-lista > li')).toHaveLength(1)
   })
 
   it('cada control de la hoja del plato se puede tocar, y el − / + no pisa la cifra', async () => {

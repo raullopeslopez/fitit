@@ -836,8 +836,14 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
   tope visual en 120 %. Letra y número debajo. Sin juicio: ni rojo ni verde.
 - **Fila de toma (9A).** Dos líneas: icono de familia de 40 px, nombre corto en tinta y
   medida debajo en Mono, también en tinta («1 vaso», «≈ 300 g» si es estimada). Cabecera
-  del grupo «DESAYUNO · 07:10», con la hora de la primera toma. Cierra cada grupo «Otra
-  cosa…» con lupa.
+  del grupo «DESAYUNO · 07:10», con la hora de la primera toma.
+- **Ahora y lo comido** (2026-12-24). Hoy, bajo la semana, **una sola tarjeta**: «AHORA ·
+  COMIDA», la comida que toca por la hora, con «Lo de siempre» y «Otra cosa…» (lupa), que sale
+  una única vez en la pantalla. Si la de la hora ya está apuntada, pasa a la siguiente:
+  «DESPUÉS · CENA». El snack sólo cuenta si sueles tomarlo. Debajo, sólo las comidas con algo.
+  Otra comida, o ninguna («Sin asignar»), se elige dentro de «Otra cosa…». Tras «Apuntar», el
+  botón descansa 600 ms: la siguiente ocupa su sitio y un doble toque la apuntaría. En un día
+  pasado no hay «Ahora»: «Otra cosa…» va al pie, con la primera comida sin apuntar.
 - **Nombre corto.** El alias más corto que no comparte otro alimento; si no hay, el nombre
   hasta la primera coma. Tus alimentos conservan su nombre.
 - **Familias.** Pan: cereales, tubérculos, bollería, galletas, cereales de desayuno.
@@ -847,7 +853,7 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
   infantil), gris. Un alimento sin grupo (tuyo, OFF) **hereda por nombre** la familia de la
   clave del catálogo más larga contenida en él; un empate entre familias, gris. Se calcula
   al leer, no se guarda.
-- **Lo de siempre (12B).** Hoy y con la comida aún vacía: una fila «Lo de siempre» con los
+- **Lo de siempre (12B).** Hoy, en la comida que toca y aún vacía: una fila «Lo de siempre» con los
   iconos apilados en trazo discontinuo, los nombres separados por « · » y «Apuntar».
   **Un toque** apunta todo con su cantidad habitual. Tocar la fila (fuera del botón)
   despliega los alimentos, cada uno con «+» (dos toques para uno solo). Entra lo que está
@@ -856,10 +862,9 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
 - **Sin «Entrenar».** Su sitio es la pestaña Entreno.
 - **Los nombres de «Lo de siempre» no se recortan** (2026-12-24): «Apuntar» lo registra todo
   de un toque, así que lo que va a registrar se lee entero, en las líneas que haga falta.
-- **Detrás de las comidas** (2026-12-24), cada cosa en su grupo con 20 px encima: «Algo más,
-  fuera de las comidas» con un + donde «Otra cosa…» lleva la lupa; «Energía del día», que iba
-  arriba y al llegar tarde empujaba las comidas; y «Sin decir · 2», que se despliega dentro de
-  su tarjeta. Arriba queda una sola cifra.
+- **Detrás de las comidas** (2026-12-24), «Sin decir · 2», que se despliega dentro de su tarjeta.
+  Arriba queda una sola cifra: «Energía del día» y la nota de lo sin medir («— no es cero…»)
+  viven en «Tu día en cifras». Tocar la nota filtra el día, y mientras filtra sale en la pantalla.
 - **Mientras carga** (2026-12-24): el título desde el primer instante y el esqueleto con las
   medidas de lo que viene (visible a los 250 ms). «Sin decir» espera al día. **Si no carga:**
   «No se ha podido cargar el día.» y «Reintentar» (44 px, sin acento) bajo la semana; nunca las

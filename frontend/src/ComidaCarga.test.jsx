@@ -65,12 +65,18 @@ it('un día que no se ha podido cargar no enseña las cifras de otro', async () 
   expect(screen.queryByText(/^kcal (quedan|por debajo)$/)).not.toBeInTheDocument()
 })
 
-it('la energía va debajo de las comidas: llega tarde y no puede moverlas', async () => {
+it('la energía llega tarde y no mueve nada: está en «Tu día en cifras»', async () => {
   api.getDayEnergy.mockResolvedValue({
-    projection: { method: 'projection/1', day_status: 'open', projected_expenditure_kcal: [2380, 2560] },
+    projection: { method: 'projection/1', day_status: 'open', projected_expenditure_kcal: [2380, 2560],
+      reasons: [], accumulated_reasons: [], accumulated_kcal: null, projected_balance_kcal: null, intake_kcal: null,
+      basal: { rest_full_day_kcal: null }, activity: { assumptions: [], gaps: [], coverage: 'none' }, window: { as_of: '2026-08-31T12:00:00Z' } },
   })
   render(<Comida />)
-  const energia = await screen.findByRole('button', { name: /Energía del día/ })
-  const ultima = [...document.querySelectorAll('.toma-grupo')].at(-1)
-  expect(ultima.compareDocumentPosition(energia) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const cifras = await screen.findByRole('button', { name: 'Ver las cifras del día' })
+  await waitFor(() => expect(api.getDayEnergy).toHaveBeenCalled())
+  expect(screen.queryByRole('button', { name: /Energía del día/ })).not.toBeInTheDocument()
+  await userEvent.click(cifras)
+  await userEvent.click(await screen.findByRole('button', { name: /Energía del día/ }))
+  // La sustituye: nunca una hoja encima de otra.
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
 })

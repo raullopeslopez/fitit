@@ -169,6 +169,21 @@ export function cabeceraDe(slot, entries) {
   return `${label} · ${hora}`
 }
 
+// Añadir lo que no es lo de siempre. Una sola vez en la pantalla (2026-12-24).
+export function OtraCosa({ onClick }) {
+  return (
+    <button type="button" className="toma toma-otra" onClick={onClick}>
+      <span className="toma-otra-icono" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <circle cx="11" cy="11" r="6" />
+          <path d="M20 20l-4.5-4.5" />
+        </svg>
+      </span>
+      <span className="toma-nombre">Otra cosa…</span>
+    </button>
+  )
+}
+
 // Lo de siempre (opción B): una fila con lo que sueles tomar en esa comida y
 // «Apuntar», que lo apunta todo de un toque. Tocar la fila la despliega en sus
 // alimentos, cada uno apuntable por separado (dos toques para uno solo).

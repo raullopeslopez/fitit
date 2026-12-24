@@ -251,7 +251,11 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
 })
 
 describe('lo de siempre: un toque apunta la comida entera', () => {
-  beforeEach(() => api.habitualFoods.mockResolvedValue([EVOCASEIN, LECHE]))
+  beforeEach(() => {
+    vi.setSystemTime(new Date(`${HOY}T08:00:00`))
+    api.habitualFoods.mockResolvedValue([EVOCASEIN, LECHE])
+  })
+  afterEach(() => vi.useRealTimers())
 
   it('en el desayuno vacío, una fila con lo de siempre y «Apuntar»: un toque', async () => {
     render(<Comida />)

@@ -1,7 +1,7 @@
 // El movimiento del lienzo «Movimiento», medido donde se pinta: la hoja entra
 // en 320 ms y frena, un botón se hunde en 120 ms, y abrir una pantalla es un
 // fundido de 8 px — nada más se mueve sin que lo toques.
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { mountApp, mountComida, mountEntreno } from './screen.jsx'
@@ -22,14 +22,11 @@ async function arrastrar(el, y0, y1) {
 }
 
 
-// Se entra a añadir por «Otra cosa…», al pie de cada comida (E4.2).
+// Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
+// elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  const grupo = await waitFor(() => {
-    const g = document.querySelector(`.toma-grupo[data-slot="${slot}"]`)
-    if (!g) throw new Error(`no está la comida ${slot}`)
-    return g
-  })
-  return within(grupo).getByRole('button', { name: 'Otra cosa…' })
+  await userEvent.click(await screen.findByRole('button', { name: 'Otra cosa…' }))
+  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 
 describe('Movimiento', () => {
