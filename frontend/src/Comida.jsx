@@ -32,6 +32,7 @@ import {
   weighLeftoverBone,
 } from './api.js'
 import { lunesDe, nombrePlato, planDelDia } from './Plan.jsx'
+import { ComidaSkeleton } from './Skeleton.jsx'
 import SinDecir from './SinDecir.jsx'
 import { HojaPlato, PlatoContenido, agrupar, racionesTexto } from './PlatoDiario.jsx'
 import {
@@ -153,15 +154,21 @@ export default function Comida() {
   const [vuelve, setVuelve] = useState(null)
   const antesDeDeshacer = useRef(null)
 
+  // La carga del día ha fallado: lleva su propio aviso, con «Reintentar».
+  const [sinCargar, setSinCargar] = useState(false)
+
   const load = useCallback(async (iso) => {
     try {
       const fetched = await getFoodDay(iso)
       setDay(fetched)
       setError(null)
+      setSinCargar(false)
       // La pantalla Comida del widget enseña hoy: mirar un día pasado no la toca.
       if (iso === foodDayIso()) publishFood(fetched)
     } catch {
-      setError('No se ha podido cargar el día.')
+      // Las cifras de otro día bajo la fecha tocada mentirían: mejor ninguna.
+      setDay((d) => (d?.date === iso ? d : null))
+      setSinCargar(true)
     }
     // Y el plan igual, por lo mismo: un plan que no llega no puede dejarte sin
     // diario. `getPlan` ya distingue «no hay plan» de «no se ha podido».
@@ -599,8 +606,17 @@ export default function Comida() {
   const apuntadosHoy = new Set((day?.entries ?? []).map((e) => e.food_id))
   return (
     <div className="comida comida-nueva">
-      {day && <CabeceraNueva day={day} isToday={isToday} onDesglose={() => setDesglose(true)} />}
-      <SemanaNueva semana={semana} dayIso={dayIso} onPick={setDayIso} />
+      <CabeceraNueva day={day} isToday={isToday} onDesglose={() => setDesglose(true)} />
+      {!day && !sinCargar && <ComidaSkeleton />}
+      {(day || sinCargar) && <SemanaNueva semana={semana} dayIso={dayIso} onPick={setDayIso} />}
+      {sinCargar && (
+        <div className="comida-sin-cargar" role="alert">
+          <span>No se ha podido cargar el día.</span>
+          <button type="button" className="comida-reintentar" onClick={() => load(dayIso)}>
+            Reintentar
+          </button>
+        </div>
+      )}
       {error && <p className="alert">{error}</p>}
       {day && note && (
         <button
@@ -612,7 +628,6 @@ export default function Comida() {
           {note}
         </button>
       )}
-      {day?.date === dayIso && <EnergiaDia key={dayIso} day={day} />}
       {day &&
         rails(day).map((rail) => {
           const entries = onlyIncomplete ? rail.entries.filter(isIncomplete) : rail.entries
@@ -692,11 +707,21 @@ export default function Comida() {
           )
         })}
       {day && (
-        <button type="button" className="hoy-algo-mas" onClick={() => setAdding({ slot: null })}>
-          <span aria-hidden="true">+</span> Algo más, fuera de las comidas
-        </button>
+        <div className="toma-lista comida-pie">
+          <button type="button" className="toma toma-otra" onClick={() => setAdding({ slot: null })}>
+            <span className="toma-otra-icono" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </span>
+            <span className="toma-nombre">Algo más, fuera de las comidas</span>
+          </button>
+        </div>
       )}
-      {isToday && <SinDecir hoy={dayIso} platos={platos} />}
+      {/* Debajo de las comidas: su lectura llega después que el día, y arriba
+          las empujaba 65 px bajo el dedo. Y arriba manda una sola cifra. */}
+      {day?.date === dayIso && <EnergiaDia key={dayIso} day={day} />}
+      {day && isToday && <SinDecir hoy={dayIso} platos={platos} />}
       {hojas}
     </div>
   )

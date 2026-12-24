@@ -83,7 +83,7 @@ export default function EnergiaDia({ day }) {
 
   const closed = projection.day_status === 'closed'
   return (
-    <div className="energia-dia">
+    <div className="toma-lista comida-pie energia-dia">
       <ListRow
         label="Energía del día"
         hint={closed ? 'Gasto estimado al cierre' : 'Gasto proyectado'}

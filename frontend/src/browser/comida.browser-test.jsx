@@ -801,4 +801,31 @@ describe('Comida', () => {
     expect(last.bottom).toBeLessThanOrEqual(window.innerHeight + 0.5)
     expect(last.top).toBeGreaterThanOrEqual(0)
   })
+
+  // «Apuntar» lo registra todo de un toque: lo que va a registrar se lee entero.
+  it('«Lo de siempre» no recorta los nombres de lo que apunta', async () => {
+    const habitual = ['Pechuga de pollo a la plancha', 'Arroz blanco cocido', 'Manzana'].map((name, i) => ({
+      food_id: 600 + i,
+      name,
+      grams: 150,
+      meal_slot: 'snack',
+    }))
+    await mountComida({ routes: [[/\/foods\/habitual$/, habitual]] })
+    const lista = await waitFor(() => {
+      const el = document.querySelector('.siempre-lista')
+      if (!el) throw new Error('no está lo de siempre')
+      return el
+    })
+    expect(lista.textContent).toContain('Manzana')
+    expect(lista.scrollWidth).toBeLessThanOrEqual(lista.clientWidth)
+    expect(lista.scrollHeight).toBeLessThanOrEqual(lista.clientHeight + 1)
+  })
+
+  // Quedaban 144 px reservados para un botón flotante que ya no existe.
+  it('el pie de Comida sigue a las comidas sin un hueco en medio', async () => {
+    await mountComida()
+    const ultimo = [...document.querySelector('.comida').children].filter((el) => el.offsetHeight > 0).at(-1)
+    const semana = screen.getByRole('list', { name: 'Más de Comida' })
+    expect(paintedRect(semana).top - paintedRect(ultimo).bottom).toBeLessThanOrEqual(32)
+  })
 })

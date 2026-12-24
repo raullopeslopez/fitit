@@ -854,6 +854,16 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
   en esa comida al menos el 40 % de los días que se apunta, y al menos 3 días; no sale lo
   ya apuntado hoy.
 - **Sin «Entrenar».** Su sitio es la pestaña Entreno.
+- **Los nombres de «Lo de siempre» no se recortan** (2026-12-24): «Apuntar» lo registra todo
+  de un toque, así que lo que va a registrar se lee entero, en las líneas que haga falta.
+- **Detrás de las comidas** (2026-12-24), cada cosa en su grupo con 20 px encima: «Algo más,
+  fuera de las comidas» con un + donde «Otra cosa…» lleva la lupa; «Energía del día», que iba
+  arriba y al llegar tarde empujaba las comidas; y «Sin decir · 2», que se despliega dentro de
+  su tarjeta. Arriba queda una sola cifra.
+- **Mientras carga** (2026-12-24): el título desde el primer instante y el esqueleto con las
+  medidas de lo que viene (visible a los 250 ms). «Sin decir» espera al día. **Si no carga:**
+  «No se ha podido cargar el día.» y «Reintentar» (44 px, sin acento) bajo la semana; nunca las
+  cifras de otro día.
 
 ### Entreno (E4.4, desde 2026-12-12)
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño

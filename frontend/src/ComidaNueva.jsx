@@ -15,7 +15,16 @@ import { formatAmount, formatMacro, measureLabel, slotLabel } from './food.js'
 const kcal = (v) => formatMacro(v == null ? null : Math.abs(v))
 
 // Lo de arriba: «Comida», la fase, y un número. El desglose, al tocarlo.
+// Sin día todavía (cargando, o no ha llegado), sólo el título: es el mismo
+// nodo antes y después, así que no parpadea ni se anuncia dos veces.
 export function CabeceraNueva({ day, isToday, onDesglose }) {
+  if (!day) {
+    return (
+      <header className="comida-cabecera">
+        <h1 className="rep-titulo comida-titulo">Comida</h1>
+      </header>
+    )
+  }
   const fase = FASES[day.goal]
   const target = day.target_kcal ?? null
   const comido = day.totals?.kcal ?? null

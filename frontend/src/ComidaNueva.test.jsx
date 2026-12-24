@@ -111,7 +111,7 @@ describe('Comida con el diseño nuevo: arriba, la fase y un número', () => {
     render(<Comida />)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
-    expect(screen.getByText('Bajar')).toHaveClass('comida-fase')
+    expect(await screen.findByText('Bajar')).toHaveClass('comida-fase')
     const numero = await screen.findByRole('button', {
       name: 'Ver las cifras del día',
     })

@@ -4598,11 +4598,16 @@ button.set-chip:active:not(:disabled) {
    `{ … }` — que era `.food-daynav` entero. La fila de fecha llevaba meses sin
    su `display: flex`, con los dos pasos apilados sobre y bajo el sello, y
    ningún test lo veía. Lo mide ahora `comida.browser-test.jsx`. */
-.energia-dia {
-  border-block: 1px solid var(--border);
-}
 .energia-dia > .ui-row {
-  padding-inline: 0;
+  min-height: 64px;
+  padding: 10px 16px;
+}
+.energia-dia .ui-row-label {
+  font-size: 17px;
+  font-weight: 600;
+}
+.energia-dia .ui-row-hint {
+  font-size: 14px;
 }
 .energia-lectura {
   display: grid;
@@ -5672,34 +5677,34 @@ button.set-chip:active:not(:disabled) {
 /* Lo que quedó sin decir ayer y anteayer, arriba de Comida. Cada fila es la
    misma tarjeta discontinua de dentro de su comida, sin el margen lateral del
    raíl: aquí no hay raíl. */
-.sin-decir {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-}
+/* Un grupo como los de las comidas: la primera fila es el pliegue y lo que
+   quedó sin decir se despliega debajo, en la misma tarjeta. */
 .sin-decir-titulo {
-  margin: 1.5rem 0 0;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: normal;
 }
-/* El sello es el pliegue: la misma letra, a todo el ancho, con el chevrón a la
-   derecha. La cuenta va en la tinta del sello: es una etiqueta, no una cifra
-   del día. */
 .sin-decir-pliegue {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 44px;
-  padding: 0;
+  min-height: 64px;
+  padding: 10px 16px;
   border: 0;
+  border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
   letter-spacing: inherit;
-  text-transform: inherit;
   cursor: pointer;
 }
 .sin-decir-chevron {
+  font-size: 22px;
+  line-height: 1;
+  color: var(--muted);
   transition: transform 160ms ease;
 }
 .sin-decir-pliegue[aria-expanded='true'] .sin-decir-chevron {
@@ -8119,8 +8124,31 @@ button.set-chip:active:not(:disabled) {
 .food-slot.hoy-fila + .food-slot.hoy-fila {
   margin-top: 0;
 }
-.sin-decir .food-slot.hoy-fila:last-child {
-  border-bottom: 1px solid var(--border);
+.sin-decir .food-slot.hoy-fila {
+  position: relative;
+  padding: 0 16px;
+  border: 0;
+}
+.sin-decir .food-slot.hoy-fila::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--border);
+}
+.sin-decir .hoy-fila-nombre {
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.sin-decir .hoy-fila-linea {
+  font-size: 14px;
+}
+.sin-decir .food-slot.hoy-fila.is-open {
+  padding-bottom: 16px;
 }
 /* Sólo con plan: sin él la fila sigue con su «✓» a la derecha, y el nombre
    en el canto. Con plan, lo desplegado arranca en la columna del nombre. */
@@ -8143,23 +8171,6 @@ button.set-chip:active:not(:disabled) {
   inset: 9px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 45%, transparent);
-}
-.hoy-algo-mas,
-.hoy-algo-mas:hover:not(:disabled) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 52px;
-  padding: 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: 1rem;
-  font-weight: 400;
-  text-align: left;
 }
 
 /* ── Añadir (Marcador) ─────────────────────────────────────────────────────
@@ -10089,8 +10100,42 @@ button:active:not(:disabled) {
   --barra: #636366;
   --relleno-suave: #3a3a3c;
 }
+.comida.comida-nueva {
+  padding-bottom: 0;
+}
 .comida-titulo {
   margin-bottom: 0;
+}
+/* Lo que va detrás de las comidas, cada cosa en su grupo. */
+.toma-lista.comida-pie {
+  margin-top: 20px;
+}
+/* El día que no llega: qué ha pasado y cómo salir de ahí, en el mismo sitio. */
+.comida-sin-cargar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  margin-top: 20px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 17px;
+}
+.comida-reintentar,
+.comida-reintentar:hover:not(:disabled) {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--relleno-suave);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
 }
 .comida-fase {
   margin: 2px 0 0;
@@ -10360,10 +10405,9 @@ button:active:not(:disabled) {
 .siempre-lista {
   margin-top: 1px;
   font-size: 14px;
+  font-weight: 400;
+  line-height: 1.35;
   color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .siempre-apuntar {
   flex: none;
@@ -10405,9 +10449,6 @@ button:active:not(:disabled) {
 }
 .toma-otra .toma-nombre {
   font-weight: 400;
-}
-.comida-nueva .hoy-algo-mas {
-  margin-top: 20px;
 }
 @media (prefers-reduced-motion: reduce) {
   .comida-raya-lleno,
