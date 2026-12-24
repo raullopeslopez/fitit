@@ -256,7 +256,13 @@ async def alternatives_for(
 ) -> AlternativesResult:
     prefs = prefs if prefs is not None else await _preferences(session, user_id)
     q, mode_from = _with_preferences(q, prefs)
-    pool = await _pool(session, user_id, q, today)
+    pool = await _pool(
+        session,
+        user_id,
+        q,
+        today,
+        countable_first=bool(q.per_amount) or q.meal_slot == "snack",
+    )
     # Con límites por cantidad hay que mirarlas todas antes de cortar, o se
     # cortaría antes de filtrar. Sin ellos, una ventana más ancha que k: lo que se
     # puede contar va antes que lo que no tiene cantidad (#426), y para subir algo

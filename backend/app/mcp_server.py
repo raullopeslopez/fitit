@@ -320,7 +320,9 @@ def _register_discovery(server: FastMCP, sessionmaker: async_sessionmaker, calle
         "hibrido" (known and new) or "descubrimiento" (new to them). Without
         one, the mode the user chose in your notes, else "hibrido"; what the
         notes say not to suggest is excluded too (rule 23).
-        `meal_slot` reads the history of that meal only.
+        `meal_slot` reads the history of that meal only; with "snack", what
+        is new to them must look like one (dairy, fruit, nuts, ham...), unless
+        you ask by `like` or `family`.
 
         Each alternative comes ranked, with an `amount` to count ("unidad",
         "cda", their usual grams; null when unknown: then estimate it as in

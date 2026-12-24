@@ -295,6 +295,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Reanudar`. `+1` en pausa registra y empieza un descanso nuevo.
 
 ### Fixed
+- **Sugerencias de merienda que son meriendas (#426).** «¿Qué meriendo con proteína?» ya no
+  propone pavo crudo ni bacalao: lo nuevo tiene que parecer una merienda, y lo que ya meriendas
+  pasa siempre. Un envase pequeño de más de 300 kcal (una tableta de turrón de 150 g) deja de
+  ofrecerse como «1 unidad», y pedir un mínimo de proteína por ración encuentra todos los
+  envases que lo cumplen, no sólo los primeros del catálogo.
 - **«2 huevos» y «leche de Lidl» se entienden a la primera (#415).** Contar piezas usa también la
   ración que se llama como el alimento («huevo» = 55 g en «Huevo, crudo», igual la clara o el
   plátano), en el chat y al dictar en la app, que ya no pregunta cuánto pesa uno. Y un súper dicho
