@@ -1,5 +1,10 @@
 [
   {"food": "Huevo, crudo", "label": "huevo", "grams": 55},
+  {"food": "Huevo, frito, salado", "label": "huevo", "grams": 50},
+  {"food": "Huevo, duro", "label": "huevo", "grams": 50},
+  {"food": "Huevo, a la plancha, sin grasa", "label": "huevo", "grams": 50},
+  {"food": "Huevo, escalfado", "label": "huevo", "grams": 50},
+  {"food": "Huevo, pasado por agua", "label": "huevo", "grams": 50},
   {"food": "Huevo, clara, cruda", "label": "clara", "grams": 33},
   {"food": "Pan integral (harina T150)", "label": "rebanada", "grams": 30},
   {"food": "Patata, sin piel, cruda", "label": "patata", "grams": 170},
