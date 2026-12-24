@@ -139,3 +139,63 @@ def test_every_candidate_has_a_reason():
 
 def test_version_is_stated():
     assert r.VERSION == "ranking/1"
+
+
+def _slow(candidates, mode):
+    """El orden definido tal cual: en cada plaza, la mejor de todas las que quedan."""
+    pending = sorted(candidates, key=lambda c: (-c.score, c.food_id))
+    chosen, groups, kinds = [], {}, set()
+    while pending:
+
+        def key(c):
+            s = c.score - r.SAME_FAMILY_PENALTY * groups.get(c.group, 0)
+            if mode == "hibrido" and kinds and (c.novelty == "known") not in kinds:
+                s += r.MIX_BONUS
+            return (-round(s, 6), c.food_id)
+
+        best = min(pending, key=key)
+        pending.remove(best)
+        chosen.append(best)
+        groups[best.group] = groups.get(best.group, 0) + 1
+        kinds.add(best.novelty == "known")
+    return r.mix_top(chosen, lambda c: c.novelty == "known") if mode == "hibrido" else chosen
+
+
+def _random(rng, n):
+    return [
+        _c(
+            i,
+            rng.choice([0, 3, 5, 8, 8.5, 20]),
+            times=(t := rng.choice([0, 0, 0, 1, 4])),
+            last=TODAY - timedelta(days=rng.randrange(20)) if t else None,
+            novelty="known" if t else rng.choice(["new_to_you", "not_recently"]),
+            group=f"g{rng.randrange(max(1, n // rng.choice([1, 4, 20])))}",
+        )
+        for i in range(n)
+    ]
+
+
+@pytest.mark.parametrize("mode", ["habitual", "hibrido", "descubrimiento"])
+def test_the_order_is_the_best_of_what_is_left_at_every_place(mode):
+    rng = random.Random(426)
+    for _ in range(150):
+        candidates = _random(rng, rng.randrange(1, 45))
+        got = r.rank(candidates, mode=mode, goals=GOALS, today=TODAY)
+        assert [c.food_id for c in got] == [c.food_id for c in _slow(candidates, mode)]
+
+
+def test_ranking_a_full_scan_does_not_look_at_every_pair():
+    """300 candidatas eran ~45.000 comparaciones por pregunta (#426)."""
+
+    class Counted(r.Scored):
+        reads = 0
+
+        def __getattribute__(self, name):
+            if name == "score":
+                Counted.reads += 1
+            return super().__getattribute__(name)
+
+    candidates = [Counted(**vars(c)) for c in _random(random.Random(1), 300)]
+    Counted.reads = 0
+    r.rank(candidates, mode="hibrido", goals=GOALS, today=TODAY)
+    assert Counted.reads < 300 * 20

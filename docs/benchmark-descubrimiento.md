@@ -158,3 +158,20 @@ resta `sql × RTT` y dilo en el informe. La cifra que manda es la de producción
 Al ejecutarlo en Postgres, anotar aquí: fecha, SHA, desde dónde, RTT medido, la tabla,
 y cada llamada con p95 > 500 ms o `red` > 0 con su causa. La baseline de #420
 (prototipo, < 10 ms en Postgres local) está en `docs/descubrimiento.md`.
+
+**2026-12-24 · Postgres 16 local, sin red · n = 20 en caliente · 11.050 alimentos.**
+Antes: `601fd5d`. Después: meriendas y cantidades (§13 de `docs/descubrimiento.md`), el
+ordenado sin mirar todos los pares y `_tokens` memorizado.
+
+| llamada | p50 antes | p50 después | p95 antes | p95 después |
+|---|---|---|---|---|
+| alternatives habitual k=6 | 30 | 27 | 34 | 36 |
+| alternatives hibrido k=6 | 170 | 137 | 196 | 201 |
+| alternatives descubrimiento k=6 | 161 | 139 | 193 | 187 |
+| alternatives 3 preguntas | 499 | 577 | 591 | 705 |
+
+**Tres preguntas no cumple** (p95 > 500 ms), ni antes ni después. La máquina baila
+±100 ms: alternando las dos versiones tres veces salen 530/482/513 ms de mediana antes y
+451/478/572 después, o sea empate. Más de la mitad es SQL: cada pregunta recorre el
+catálogo tres veces (filas, recuento y desconocidos) con 16 `LIKE`, y el JIT de Postgres
+suma ~60 ms. Es por donde seguir si la cifra de producción lo pide.

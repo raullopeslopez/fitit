@@ -43,6 +43,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from app.naming import fold_exercise_name
 
@@ -294,6 +295,9 @@ def _alias_text(alias) -> str:
     return alias if isinstance(alias, str) else getattr(alias, "alias", "")
 
 
+# Memorizada: es pura, y una pregunta de descubrimiento pasa cada nombre tres o
+# cuatro veces por aquí (#426). Cabe el catálogo que se repite, con tope.
+@lru_cache(maxsize=8192)
 def _tokens(text: str) -> tuple[str, ...]:
     folded = re.sub(r"[^a-z0-9]+", " ", fold_exercise_name(text or ""))
     return tuple(_singular(word) for word in folded.split() if word not in _STOPWORDS)
