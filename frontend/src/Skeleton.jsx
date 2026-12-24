@@ -230,3 +230,49 @@ export function RhythmSkeleton() {
     </div>
   )
 }
+
+// Comida, que es donde abre la app: la cifra, la semana y las dos primeras
+// comidas, con las medidas de lo que viene. El hueco se guarda desde el primer
+// instante; los bloques, sólo si la espera se nota.
+export function ComidaSkeleton() {
+  const show = useWaitFlag(true)
+  return (
+    <div
+      role="status"
+      aria-label="Cargando el día"
+      className="comida-espera"
+      style={{ opacity: show ? 1 : 0 }}
+    >
+      <Bar w={64} h={15} style={{ display: 'block', margin: '6px 0 22px' }} />
+      <Bar w={250} h={44} strong style={{ display: 'block', borderRadius: 8 }} />
+      <Bar w="100%" h={6} style={{ display: 'block', marginTop: 14 }} />
+      <div className="comida-semana">
+        {Array.from({ length: 7 }, (_, i) => (
+          <span className="comida-dia" key={i}>
+            <Bar w="100%" h={60} style={{ borderRadius: 8 }} />
+            <Bar w={14} h={12} style={{ marginTop: 6 }} />
+            <Bar w={18} h={12} style={{ marginTop: 6 }} />
+          </span>
+        ))}
+      </div>
+      {[[132, 168], [148]].map((nombres, i) => (
+        <div key={i}>
+          <p className="toma-cabecera">
+            <Bar w={84} h={11} />
+          </p>
+          <div className="toma-lista">
+            {nombres.map((w) => (
+              <div className="toma" key={w}>
+                <Dot size={40} />
+                <span className="toma-texto" style={{ gap: 8 }}>
+                  <Bar w={w} h={14} />
+                  <Bar w={56} h={11} />
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}

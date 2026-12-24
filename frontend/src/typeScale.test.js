@@ -26,7 +26,7 @@ const SCALE_NUEVO = new Set(['34px', '17px', '14px', '13px'])
 const SCALE_HOJA = new Set(['54px', '22px', '20px'])
 const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer)/
 const DEL_DISENO_NUEVO =
-  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(fase|palabra|dia-)|\.toma-|\.siempre-|\.hoja-toma|\.aviso-deshacer|\.seguir|\.entreno-|\.fase-)/
+  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(fase|palabra|dia-|sin-cargar|reintentar)|\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.hoja-toma|\.aviso-deshacer|\.seguir|\.entreno-|\.fase-)/
 const enEscala = (b) =>
   SCALE.has(b.size) ||
   (SCALE_NUEVO.has(b.size) && DEL_DISENO_NUEVO.test(b.selector)) ||
@@ -48,6 +48,7 @@ const GLYPHS = new Set([
   '.puerta-chevron',
   '.rep-volver span',
   '.siempre-mas',
+  '.sin-decir-chevron',
 ])
 
 function blocks() {
