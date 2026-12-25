@@ -457,13 +457,13 @@ export async function mountEntreno({ restSeconds = 0, routes = [], workout = OPE
 
 /**
  * La ficha de un ejercicio con `Press militar` elegido, que es lo que dibuja la
- * gráfica. Desde E4.6 se llega por Entreno → Récords → «Todos los ejercicios».
+ * gráfica. Desde E4.6 se llega por Entreno → «Ejercicios».
  */
 export async function mountProgreso() {
   const view = await mountApp()
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: /^Entreno$/ }, { timeout: 5000 }))
-  await user.click(await screen.findByRole('button', { name: 'Todos los ejercicios' }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: 'Ejercicios' }, { timeout: 5000 }))
   const field = await screen.findByLabelText('Ejercicio')
   // Escribir el nombre exacto ya lo grafica: «una sola vía por trabajo»
   // (DESIGN.md), sin botón de confirmación. Nada que pulsar después.

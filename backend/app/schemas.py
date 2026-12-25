@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, computed_field, Field, field_validator, model_validator
 
+from .activity_log import BlockOut
 from .auth import BCRYPT_MAX_BYTES
 
 # Weights are kilos and distances kilometres, everywhere, with no alternative to
@@ -210,6 +211,8 @@ class WorkoutOut(BaseModel):
     duration_seconds: int | None = None
     # Whether that length is the one I said, and not the one measured.
     duration_stated: bool = False
+    # Lo que el chat apuntó en resumen: sus tramos, tal cual los dijo (#526).
+    blocks: list[BlockOut] = []
 
 
 class DayOut(BaseModel):

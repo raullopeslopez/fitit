@@ -58,51 +58,31 @@ function Bar({ w, h, strong = false, style }) {
 
 const Dot = ({ size }) => <Bar w={size} h={size} style={{ borderRadius: '50%' }} />
 
-// Tres días, siempre tres, traiga lo que traiga la respuesta: un esqueleto de
-// nueve filas que colapsa a tres promete un log que no existe. Los anchos de
-// los nombres varían porque los nombres varían; la cuenta de filas, no.
-const DAY_NAMES = [132, 106, 148]
+// Cinco filas, siempre cinco. Los anchos varían porque los nombres varían; la
+// cuenta de filas, no.
+const NOMBRES = [92, 74, 148, 126, 84]
 
-export function DaysSkeleton() {
+export function EntrenosSkeleton() {
   return (
-    <div className="week">
-      {/* La semana en la que estás la sabe el móvil sin preguntar a nadie, así
-          que no es un bloque: es la misma regla que va a quedarse ahí. El total
-          sí depende del log. */}
-      <div className="week-head">
-        <span className="week-label">ESTA SEMANA</span>
-        <span className="week-totals">
-          <Bar w={104} h={11} />
-        </span>
+    <div className="entreno-esqueleto" aria-hidden="true">
+      <div className="entreno-rotulo">
+        <Bar w={148} h={12} />
       </div>
-      {DAY_NAMES.map((w, i) => (
-        <div className="day-slot" key={i}>
-          <div className="day-block">
-            <h2 className="day-date">
-              <Bar w={46} h={13} />
-              <Bar w={26} h={11} style={{ marginTop: 5 }} />
-            </h2>
-            <ul className="sets day-sessions">
-              <li className="day-session-row">
-                <span className="day-session">
-                  <span className="day-session-main">
-                    <span className="day-session-top">
-                      <Bar w={w} h={13} />
-                    </span>
-                    <span className="day-session-bottom">
-                      <span className="day-cells">
-                        <Bar w={107} h={8} style={{ borderRadius: 2 }} />
-                      </span>
-                      <Bar w={42} h={14} strong />
-                    </span>
-                  </span>
-                </span>
-                <span className="day-repeat day-repeat-empty" aria-hidden="true" />
-              </li>
-            </ul>
+      <div className="entreno-grupo">
+        {NOMBRES.map((w, i) => (
+          <div className="entreno-fila" key={i}>
+            <span className="entreno-fecha">
+              <Bar w={26} h={11} />
+              <Bar w={20} h={15} style={{ marginTop: 4 }} />
+            </span>
+            <span className="entreno-que">
+              <Bar w={w} h={15} />
+              <Bar w={w + 40} h={11} style={{ marginTop: 6 }} />
+            </span>
+            <Bar w={52} h={12} style={{ marginRight: 16 }} />
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   )
 }

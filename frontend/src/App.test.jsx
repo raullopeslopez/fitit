@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import App from './App.jsx'
@@ -406,7 +406,7 @@ describe('App', () => {
     const { unmount } = render(<App />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }))
-    await userEvent.click(await screen.findByRole('button', { name: /^Legs/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Legs/ }))
     await screen.findByLabelText('Escribe o dicta tu entreno')
     await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
     await screen.findByRole('heading', { level: 1, name: 'Entreno' })
@@ -449,9 +449,9 @@ describe('las cuatro pestañas', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Entrenar$/ })).not.toBeInTheDocument()
 
-    // Desde la pestaña, empezar (o seguir) cuesta un toque (E4.4: «Empezar»).
+    // Desde la pestaña, apuntar (o seguir) cuesta un toque (#526).
     await userEvent.click(screen.getByRole('button', { name: 'Entreno' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Empezar' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Apuntar entreno' }))
 
     expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
     // Entreno ocupa la pantalla, como siempre: sin barra.
@@ -493,7 +493,7 @@ describe('las cuatro pestañas', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Resumen' })).toBeInTheDocument()
   })
 
-  it('Entreno (E4.4): seguir o empezar, por músculo, récords y todos tus entrenos', async () => {
+  it('Entreno (#526): los días, los ejercicios, tus entrenos y volver', async () => {
     const legs = (id, date, weight) => ({
       id,
       date,
@@ -512,32 +512,43 @@ describe('las cuatro pestañas', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
-    // El «Entreno» de debajo del título (la cabecera de la cuadrícula) ya no está.
-    expect(screen.getAllByRole('heading', { name: 'Entreno' })).toHaveLength(1)
-    expect(await screen.findByRole('button', { name: 'Empezar' })).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Por músculo' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Apuntar entreno' })).toBeInTheDocument()
     expect(document.getElementById('prog-ejercicio')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Todos tus entrenos' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Anotar otra fecha' })).toBeInTheDocument()
 
-    // Un músculo abre su detalle (series, ritmo con su calendario) y se vuelve.
-    await userEvent.click(screen.getByRole('button', { name: 'Ver los 10' }))
+    // Los días sin entrenar abren «Por músculo», y se vuelve.
+    await userEvent.click(screen.getByRole('button', { name: /^Por músculo/ }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Por músculo' })).toBeInTheDocument()
     expect(document.getElementById('prog-musculos')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Entreno' })).toHaveAttribute('aria-current', 'page')
     await userEvent.click(screen.getByRole('button', { name: 'Volver a Entreno' }))
 
-    // El récord abre su ejercicio: evolución, marcas y su editor.
-    await userEvent.click(await screen.findByRole('button', { name: /^Sentadilla/ }))
+    // «Ejercicios» abre el detalle de un ejercicio, y se vuelve.
+    await userEvent.click(screen.getByRole('button', { name: 'Ejercicios' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Ejercicio' })).toBeInTheDocument()
-    expect(document.getElementById('prog-ejercicio')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Volver a Entreno' }))
 
     // Un entreno de la lista se abre y, al salir, vuelves a Entreno.
-    await userEvent.click(await screen.findByRole('button', { name: /^Legs, mié 15/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^MIÉ 15 ?Legs/ }))
     expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
     expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
+  })
+
+  it('«Repetir hoy» deja apuntadas en el de hoy las series de otro día', async () => {
+    const serie = { id: 1, exercise_name: 'Sentadilla', muscle_group: 'Cuádriceps', kind: 'strength', weight: 90, reps: 5 }
+    const vacio = { id: 30, date: foodDayIso(), name: null, sets: [], blocks: [] }
+    api.listDays.mockResolvedValue([{ id: 1, date: '2026-07-15', workouts: [{ id: 20, name: 'Legs', sets: [serie, { ...serie, id: 2 }] }] }])
+    api.createWorkout.mockResolvedValue(vacio)
+    api.getWorkout.mockResolvedValue(vacio)
+    api.usualExercises.mockResolvedValue([])
+    api.logSet.mockImplementation(() => new Promise(() => {}))
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }))
+    fireEvent.contextMenu(await screen.findByRole('button', { name: /Legs/ }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Repetir hoy' }))
+
+    expect(await screen.findByText('1 ejercicio apuntado')).toBeInTheDocument()
+    expect(api.logSet).toHaveBeenCalledWith(30, expect.objectContaining({ exercise_name: 'Sentadilla', weight: 90, reps: 5, timed: false }))
   })
 
   it('Comida: «Semana y compra» abre la semana del plan, y vuelve', async () => {

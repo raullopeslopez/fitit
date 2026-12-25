@@ -84,3 +84,12 @@ Feature: Logging a session after it happened
     Given a workout today that only has a block of cardio
     When I leave it empty
     Then today still has it
+
+  # The chat writes blocks, not sets. Without them the app listed those sessions
+  # as if nothing had been done (#526).
+  Scenario: What the chat wrote travels with the workout
+    Given a workout from 2 days ago
+    And the chat wrote a 45 minute run of 5 km in it
+    When I look at my training days
+    Then that workout shows one 45 minute run of 5 km
+    And opening it shows the same

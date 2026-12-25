@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
 
+import { minutosDe as minutosDelEntreno } from './daysHistory.js'
 import { fechaLarga } from './entrenoModelo.js'
 import Sheet from './ui/Sheet.jsx'
 import { useAtras } from './useAtras.js'
 
-// «Este entreno»: la fecha y la duración, las dos opcionales, y borrarlo. Sin
+// «Este entreno»: la fecha y la duración, las dos opcionales, repetirlo hoy
+// si es de otro día, y borrarlo. Sin
 // «Guardar»: cerrarla de cualquier forma guarda.
-export default function HojaEntreno({ workout, hoy, onCerrar, onBorrar }) {
-  const minutosDe = (w) => (w.duration_seconds ? String(Math.round(w.duration_seconds / 60)) : '')
+export default function HojaEntreno({ workout, hoy, onCerrar, onBorrar, onRepetir }) {
+  const minutosDe = (w) => String(minutosDelEntreno(w) ?? '')
   const [fecha, setFecha] = useState(workout.date)
   const [minutos, setMinutos] = useState(minutosDe(workout))
   const campoFecha = useRef(null)
@@ -62,6 +64,11 @@ export default function HojaEntreno({ workout, hoy, onCerrar, onBorrar }) {
           <i>min</i>
         </label>
       </div>
+      {onRepetir && (
+        <button type="button" className="ent-hoja-repetir" onClick={onRepetir}>
+          Repetir hoy
+        </button>
+      )}
       <button type="button" className="ent-hoja-borrar" onClick={onBorrar}>
         Borrar entreno
       </button>

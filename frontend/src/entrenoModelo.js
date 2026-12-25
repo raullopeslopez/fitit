@@ -1,4 +1,4 @@
-import { autoWorkoutName } from './daysHistory.js'
+import { autoWorkoutName, nombrePuesto } from './daysHistory.js'
 import { weightPrs } from './stats.js'
 
 // Entrenando, en datos: del entreno (una lista de series) a lo que se lee en la
@@ -55,7 +55,7 @@ export function fechaLarga(iso, corta = false) {
 // nombre del ejercicio: una serie sin enviar, o recién cambiada, no lo trae.
 export function tituloDe(workout, grupos, esHoy) {
   const sets = workout.sets.map((s) => ({ ...s, muscle_group: grupos[s.exercise_name] ?? s.muscle_group ?? null }))
-  return workout.name || autoWorkoutName(sets) || (esHoy ? 'Entreno de hoy' : 'Entreno')
+  return nombrePuesto(workout) || autoWorkoutName(sets) || workout.name || (esHoy ? 'Entreno de hoy' : 'Entreno')
 }
 
 // ¿Alguna serie levanta más que nunca a esas repeticiones, o a más? Sin marcas

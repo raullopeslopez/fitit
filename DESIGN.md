@@ -759,38 +759,45 @@ bajar. Sustituye a la lista de tomas de E4.2 (2026-12-12). La app abre en Comida
 **Toques**: repetir la comida de ayer, uno a uno → 1; lo de siempre, 1 → 1; dictar, 2 → 1; Semana y
 compra, bajar y 1 → 1; corregir un alimento, 1 → 2 (aprobado: es lo que deja ver el día de un vistazo).
 
-### Entreno (E4.4, desde 2026-12-12)
-Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
-Fitit», tableros `EntrenoFilaC`, `EntrenoSeguirB`, `EntrenoListasC`; #476). Código:
-`EntrenoNuevo.jsx`, la fila en `Days.jsx`,
-estilos `.seguir*` y `.entreno-*`. La pantalla de apuntar es otra: **Entrenando**, abajo.
+### Entreno (#526, desde 2026-12-25)
+Tus entrenos a la vista y apuntar siempre a mano. Sustituye a la de E4.4 (Seguir/Empezar arriba,
+por músculo, récords y la lista debajo). Código: `Entreno.jsx`, `useEntrenos.js`, `daysHistory.js` (lo
+que dice cada fila), `entrenosGuardados.js`, `pasoEntreno.js`, `Menu.jsx`; estilos `.entreno-*` y
+`.menu`. La pantalla de apuntar es otra: **Entrenando**, abajo.
 
-- **Arriba, sin subtítulo.** El h1 «Entreno» y nada repetido debajo (se fue la cabecera
-  «Entreno · series que faltan»).
-- **Seguir / Empezar (15B).** Una línea de hechos y un botón ancho de 56 px en
-  cobalto con letra loza, dentro de la cabecera tomate (2026-12-25). Sin
-  entreno hoy: «El último: Push · jue 10» y «Empezar →»; con el de hoy empezado: «Push ·
-  3 ejercicios · 8 series» y «Seguir →». **No dice lo que falta** (§2, hechos sin juicio):
-  eso lo cuenta la lista por músculo. Sin reloj en el botón: mientras entrenas no hay
-  cifra que crezca. Seguir o empezar: 1 toque.
-- **Por músculo (16C).** Grupo «POR MÚSCULO · ESTA SEMANA», una fila por músculo con su
-  punto de color en el círculo de 40 px: nombre y debajo «faltan 8 · hace 37 días» (cuánto,
-  como Series; cada cuánto, como Ritmo). Lo más olvidado arriba, lo nunca entrenado antes
-  que nada. «hecho» sólo con series: un músculo con mínimo 0 dice «0 series». Cinco
-  filas y «Ver los 10»; una fila abre «Por músculo» (las secciones de Progreso) con su
-  calendario ya desplegado.
-- **Récords (16C).** Los tres últimos récords (el último peldaño de la escalera de cada
-  ejercicio, el más nuevo primero), con la copa en tinta sobre tomate: nombre y «62,5 kg × 8 · 10 dic» en
-  Mono. Cada uno abre «Ejercicio» en ese ejercicio (evolución, marcas y el editor que
-  renombra, fusiona o borra); «Todos los ejercicios» lo abre con el buscador.
-- **Fila de entreno (14C).** La fecha en columna a la izquierda («JUE» 13 en `--muted`,
-  «10» en Mono 17), el nombre y debajo hasta tres músculos con su punto de 8 px; a la
-  derecha, en Mono, la duración («13′», o «en curso») y «8 series». Cada semana es un grupo
-  con su cabecera y sus series a la derecha. Sin pasos ni kcal (Cuerpo y Comida) ni ⟳:
-  **repetir y borrar el día salen al mantener pulsada la fila** (2 toques para repetir,
-  antes 1; aceptado al elegir 14C). Tocar abre el entreno.
+- **Cabecera tomate.** `Entreno` y, a la derecha, `Ejercicios` (evolución, marcas, renombrar). Debajo,
+  un solo botón con tres cifras a 24: `Pull, hace` / `11 días`, `Push, hace`, `Pierna, hace`; `hoy`,
+  `ayer` o `—` si no consta. Abre «Por músculo». Un entreno cuenta para **los músculos que le dan
+  nombre**, no para la serie suelta del final: Pull es espalda y bíceps; Push, pecho, hombro y
+  tríceps; Pierna, cuádriceps, femoral, glúteo y gemelo. **Lo que el chat guardó en resumen no lleva
+  músculos y no cuenta**: no se adivinan de su texto. Es un hecho, no un aviso: sin color ni «toca».
+- **La lista.** Este mes y el anterior enteros (y el de tu último entreno, por viejo que sea):
+  `Diciembre · 9 entrenos`. Lo de antes, plegado bajo `Antes`: una fila por mes y una por año.
+- **Una fila**, 68 px: `MIÉ` / `23` (`HOY`); el nombre a 17; una línea a 14 con lo que hiciste,
+  precedida de `Récord ·` en `--pr` si aquel día levantaste más que nunca; a la derecha, `20 series`.
+  Sin series, lo que duró (`45 min`, `≈ 20–30 min`: un rango no se hace pasar por un número).
+- **El nombre**: el que le pusiste o, sin él, sus dos músculos con más series; en un empate, el que
+  hiciste antes. La lista de ejercicios que pone el chat («A + B») no es un nombre: ya está debajo.
+- **Fijo abajo**, sobre la barra: píldora de 56 en `--accent`, `Apuntar entreno` / `Seguir` (a medias) /
+  `Añadir algo más` (en `--gris`: lo de hoy ya está), y el micrófono, que abre Entrenando **ya
+  escuchando**. Sin conexión, el micrófono se apaga.
+- **`Apuntar otro día`**, junto al primer mes: `Ayer`, `Anteayer`, `Elegir fecha…`. Si ese día ya
+  tiene entreno, se abre ése.
+- **Mantener pulsada una fila** la levanta y saca `Repetir hoy` (sólo con series y si no es la de hoy;
+  apunta sus series en el entreno de hoy, menos los ejercicios que ya estén) y `Borrar`, que borra
+  **ese entreno**, no el día, sin preguntar y con `Deshacer` 7 s; hasta entonces no se ha borrado.
+- **El paso a Entrenando.** El botón baja y es la casilla, el nombre de la fila vuela al título y la
+  cabecera cambia de alto; 320 ms, y al volver, al revés y donde estabas. Con «reducir
+  movimiento», fundido.
+- **Sin conexión:** la línea `Sin conexión` y lo último guardado (tres meses). **Si falla:**
+  `No se ha podido actualizar` sobre lo guardado, o `No se han podido cargar tus entrenos`, con
+  `Reintentar`. **Vacío:** `Di lo que has hecho y queda apuntado.` y un ejemplo. **Mientras carga**,
+  el esqueleto a los 250 ms.
 - **Los detalles** («Por músculo», «Ejercicio») llevan «‹ Entreno» y su h1; el titular de
   la sección no se repite debajo.
+
+**Toques**: apuntar o seguir, 1 → 1; dictar, 2 → 1; ayer, 3 → 2; repetir, 2 → 2 (y queda apuntado, no
+sólo ofrecido); borrar, 3 → 2.
 
 ### Entrenando (#519, desde 2026-12-25)
 Donde se apuntan las series. Sirve igual para **mirarla mientras entrenas** y para
@@ -800,7 +807,8 @@ anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.js
 
 **La lista del día**
 - Cabecera tomate con el nombre del entreno y una línea: fecha, series y duración. Tocarla
-  abre `Este entreno`: `Fecha`, `Duración` (`Sin dato` si no se sabe) y `Borrar entreno`.
+  abre `Este entreno`: `Fecha`, `Duración` (`Sin dato` si no se sabe), `Repetir hoy` si es
+  de otro día y tiene series (#526) y `Borrar entreno`.
   `Hecho` y cerrarla de cualquier forma hacen lo mismo: guardar.
 - Un ejercicio por fila: nombre (17/600), lo de hoy en grande (`4 × 10 · 55 kg`, 24/500) y
   `Última vez` debajo **sólo si es distinta**. `Récord` en `--pr`; `Nuevo` en `--muted`.
@@ -812,6 +820,8 @@ anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.js
   palabras: `Es otro` (mueve sólo las series de hoy), `Editar` (abre su hoja) y `Quitar`
   (o `Quitar serie 2`), que lo saca de este entreno y nada más. Cerrarla no guarda nada: ya
   está guardado.
+- **Lo contado al chat en resumen** va arriba, en su propia tarjeta (#526): qué fue, cuánto
+  (`45 min · 5 km`) y la nota, una cosa por línea. Se lee; no se corrige aquí.
 - **Abrir la pantalla sin apuntar no crea un entreno.** Se crea con la primera serie.
 
 **La casilla** (`Escribe o dicta`), fija abajo
@@ -1160,6 +1170,7 @@ The current implicit system is competent but generic. To adopt this:
 | Date | Decision | Rationale |
 |------|----------|-----------|
 | 2026-12-25 | Comida: el día es una línea por comida, con iconos en vez de nombres; la que toca propone «Como ayer» y una casilla fija para apuntar | #524. En los 9 últimos días con comida, 106 de 111 alimentos habían entrado por el chat: la pantalla se mira más que se usa para apuntar, y era una fila por alimento. La primera versión listaba los nombres bajo cada comida; el usuario: *"veo mucho texto y las tomas y alimentos no se diferencian"*. Quedaron el título, las kcal y los iconos, y los nombres al tocar. Cambian tres reglas: la proteína acompaña a la cifra de la pantalla, las comidas llevan sus kcal, y los nombres de lo que «Apuntar» registra se leen al tocar la fila (el 2026-12-24 se pedían siempre enteros). Pérdida asumida: cerrada, tres carnes son tres iconos iguales. Corregir un alimento sube de 1 a 2 toques, aprobado; repetir la comida de ayer baja a 1. |
+| 2026-12-25 | Entreno: la lista de entrenos manda, el botón baja a la mano y arriba sólo queda cuánto hace de Pull, Push y Pierna | #526. Seguir/Empezar, por músculo y récords ocupaban la primera pantalla, y los entrenos, que es a lo que se viene, empezaban debajo del todo; los contados al chat salían vacíos. De tres propuestas, el usuario eligió ésta viéndola animada. Los récords pasan a la fila del día en que pasaron, y «Por músculo» y «Ejercicios» quedan a un toque. Lo que duró lo contado al chat se lee de sus tramos, sin copiarlo al entreno. Toques: dictar, 2 → 1; ayer, 3 → 2; borrar, 3 → 2; el resto, igual. |
 | 2026-12-25 | Un ejercicio se edita, se junta y se borra sin salir de Entrenando | #520. Cambiarle el nombre, el músculo o la nota obligaba a salir a Entreno → Récords → Todos los ejercicios, y desde Entrenando sólo se podía añadir. Una hoja sobre el marcador, abierta por el nombre. Dibujada, animada y recortada antes de construirla: «hay mucho texto, ¿no?», y se quedó casi sin rótulos. Juntar ya no exige saber que hay que teclear el otro nombre: el repetido se ofrece solo. Borrar vuelve a estar en el entreno, que se había quitado el 2026-09-27 porque ahí «Eliminar» sólo sacaba de la sesión: ahora las dos cosas están en la misma pregunta, con la que se deshace al lado de la que no. El servidor conserva la nota del que se va. Toques: abrir, 1; músculo, juntar o borrar, 3; la nota desde la lista, 2 → 3 (aprobado). |
 | 2026-12-25 | La pantalla de entrar es el arranque sobre fondo claro, con el disco en tomate y limón | El usuario descartó la primera (toda en cobalto: *"demasiado azul y no usas toda la paleta"*) y la segunda (un disco gigante con cifras), y eligió el logo grande de la primera con el fondo de la segunda y el disco rodando. El disco en dos colores es una excepción a la regla del logo, sólo aquí. La contraseña pasa detrás de un toque, y lo ahorra abriendo con el cursor puesto. Toques: Google 1 más elegir cuenta, contraseña 3, los de antes. La sesión se renueva sola: usando la app no se vuelve a ver. |
 | 2026-12-25 | Entrenando: la lista del día, una casilla que entiende lo que escribes o dictas, y el marcador; fuera la notificación fija y los controles de los widgets | #519. El usuario apunta muchas veces al acabar, sin plan fijo, y la pantalla de antes sólo servía para ir serie a serie; además nombre, anillo y fichas competían. Registrar desde fuera de la app se probó muchas versiones y no fue fiable: cada móvil trata a su manera el bloqueo y los avisos. Ahora se escribe o se dicta todo de una, o se usa el marcador, que se lee de lejos y lleva el descanso dentro. Fuera de la app queda un aviso: `Descanso terminado`. Toques: igual que la última vez, 5 → 1; en directo, 5 → 5; dictado entero, 2. |

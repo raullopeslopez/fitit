@@ -38,15 +38,16 @@ describe('la marca, pintada', () => {
     expect(uno('.cabecera-color').contains(uno('.comida-semana'))).toBe(true)
   })
 
-  it('Entreno abre en tomate, con «Empezar» en cobalto y legible', async () => {
+  it('Entreno abre en tomate, con «Apuntar entreno» en el color de tocar y legible', async () => {
     await mountApp()
     await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }, { timeout: 5000 }))
-    const boton = await screen.findByRole('button', { name: /Empezar|Seguir/ }, { timeout: 5000 })
+    const boton = await screen.findByRole('button', { name: /Apuntar entreno|Seguir/ }, { timeout: 5000 })
     for (const tema of ['light', 'dark']) {
       await enTema(tema)
       expect(pinta(uno('.cabecera-color')), tema).toEqual(TOMATE)
-      expect(pinta(boton), tema).toEqual(COBALTO)
-      expect(contrastRatio(parseColor(getComputedStyle(boton).backgroundColor), parseColor('rgb(255, 127, 97)')), tema).toBeGreaterThanOrEqual(3)
+      // Lo que se toca: cobalto de día; de noche, loza, como en toda la app.
+      expect(pinta(boton), tema).toEqual(tema === 'light' ? COBALTO : [244, 246, 251])
+      expect(contrastRatio(parseColor(getComputedStyle(boton).color), parseColor(getComputedStyle(boton).backgroundColor)), tema).toBeGreaterThanOrEqual(4.5)
       seLee(uno('.cabecera-color'), tema)
     }
   })

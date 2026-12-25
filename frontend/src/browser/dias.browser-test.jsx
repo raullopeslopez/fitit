@@ -1,99 +1,122 @@
-// Los entrenos de la pestaña Entreno, medidos donde se pintan (DESIGN.md →
-// «Entreno», fila 14C): la fecha en columna con el número en Mono, el nombre
-// como nombre de fila, un punto de 8 px por músculo en su color, y los músculos
-// en la paleta del lienzo — pastel sobre oscuro, la versión honda sobre claro.
+// Entreno, medida donde se pinta (DESIGN.md → «Entreno», #526): lo que cabe sin
+// deslizar, que lo fijo de abajo no tape nada, y que se lea de día y de noche.
 import { afterEach } from 'vitest'
+import { page } from '@vitest/browser/context'
 
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { mountApp } from './screen.jsx'
-import { clearForcedTheme, forceTheme, parseColor, settle } from './geometry.js'
+import { clearForcedTheme, backdropOf, contrastRatio, forceTheme, parseColor, settle } from './geometry.js'
 
-afterEach(() => clearForcedTheme())
+afterEach(async () => {
+  clearForcedTheme()
+  document.documentElement.style.fontSize = ''
+  localStorage.removeItem('fitit_entrenos')
+  await page.viewport(430, 932)
+})
 
-const token = (name) => {
-  const probe = document.createElement('span')
-  probe.style.color = getComputedStyle(document.documentElement).getPropertyValue(name)
-  document.body.appendChild(probe)
-  const value = parseColor(getComputedStyle(probe).color)
-  probe.remove()
-  return value
+const HOY = new Date()
+const hace = (n) => {
+  const d = new Date(HOY.getFullYear(), HOY.getMonth(), HOY.getDate() - n)
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-')
 }
-const rgb = ([r, g, b]) => [r, g, b].map((n) => Math.round(n))
-const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+const NOMBRES = ['Remo con barra a una mano', 'Jalón al pecho', 'Curl predicador', 'Dominadas lastradas']
+const DIAS = Array.from({ length: 24 }, (_, i) => ({
+  id: i + 1,
+  date: hace(2 + i * 3),
+  workouts: [
+    {
+      id: 100 + i,
+      name: i % 3 ? null : 'Pull',
+      blocks: [],
+      sets: NOMBRES.flatMap((exercise_name, k) =>
+        [0, 1, 2, 3].map((j) => ({
+          id: 1000 * i + 10 * k + j + 1,
+          exercise_name,
+          muscle_group: k > 1 ? 'Bíceps' : 'Espalda',
+          kind: 'strength',
+          weight: 80 - i + k,
+          reps: 10,
+        })),
+      ),
+    },
+  ],
+}))
 
-async function mountDias() {
-  await mountApp()
+async function abre() {
+  await mountApp({ routes: [[/\/days$/, DIAS]] })
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: /^Entreno$/ }, { timeout: 5000 }))
-  await vi.waitFor(() => expect(document.querySelector('.entreno-fila')).not.toBeNull(), {
-    timeout: 5000,
-  })
+  await vi.waitFor(() => expect(document.querySelector('.entreno-fila')).not.toBeNull(), { timeout: 5000 })
   await settle()
+  return user
 }
+const caja = (el) => el.getBoundingClientRect()
 
-// El lienzo, página Paleta: [token, pastel, honda].
-const MUSCULOS = [
-  ['pecho', '#FF9B7A', '#D9542B'],
-  ['espalda', '#8FD3FF', '#1F7FC0'],
-  ['hombro', '#FFD45C', '#B58700'],
-  ['biceps', '#B9A7FF', '#6B52D9'],
-  ['triceps', '#F7A8D8', '#C2438C'],
-  ['cuadriceps', '#C6F36B', '#4F8F12'],
-  ['femoral', '#9BE7C4', '#1E8F63'],
-  ['gluteo', '#FFB86B', '#C46A12'],
-  ['gemelo', '#7FE0E8', '#138E99'],
-  ['core', '#E8E2D0', '#7D776A'],
-]
-
-describe('la fila de entreno', () => {
-  it('«Todos tus entrenos» va en Host Grotesk', async () => {
-    await mountDias()
-    const titulo = document.querySelector('.days-title')
-    expect(titulo.textContent).toBe('Todos tus entrenos')
-    const familia = getComputedStyle(titulo).fontFamily
-    expect(familia).toContain('Host Grotesk')
+describe('Entreno', () => {
+  it('a 390×844 se ven cinco entrenos o más sin deslizar', async () => {
+    await page.viewport(390, 844)
+    await abre()
+    const techo = caja(document.querySelector('.entreno-apuntar')).top
+    const enteras = [...document.querySelectorAll('.entreno-fila')].filter((f) => caja(f).bottom <= techo)
+    expect(enteras.length).toBeGreaterThanOrEqual(5)
   })
 
-  it('el nombre es nombre de fila, y el día del mes también', async () => {
-    await mountDias()
-    const fila = document.querySelector('.entreno-fila')
-    const nombre = getComputedStyle(fila.querySelector('.puerta-nombre'))
-    expect(nombre.fontSize).toBe('17px')
-    expect(nombre.fontWeight).toBe('600')
-    const num = getComputedStyle(fila.querySelector('.entreno-fecha-num'))
-    expect(num.fontFamily).toContain('Host Grotesk')
-    expect(num.fontSize).toBe('17px')
+  it('lo de abajo queda sobre la barra y no tapa la última fila', async () => {
+    await abre()
+    const boton = document.querySelector('.entreno-apuntar')
+    const micro = document.querySelector('.entreno-micro')
+    expect(caja(boton).bottom).toBeLessThanOrEqual(caja(document.querySelector('.bottom-nav')).top)
+    expect(caja(boton).height).toBeGreaterThanOrEqual(48)
+    expect(caja(micro).width).toBeGreaterThanOrEqual(48)
+    window.scrollTo(0, document.body.scrollHeight)
+    await settle()
+    const filas = [...document.querySelectorAll('.entreno-grupo button')]
+    expect(caja(filas.at(-1)).bottom).toBeLessThanOrEqual(caja(boton).top)
   })
 
-  it('los músculos van en pastel de noche y en su versión honda de día', async () => {
-    await mountDias()
-    for (const [theme, col] of [
-      ['dark', 1],
-      ['light', 2],
-    ]) {
-      forceTheme(theme)
+  it('todo lo que se toca mide 48 o más, y nada se sale por el lado', async () => {
+    await abre()
+    for (const b of document.querySelectorAll('.entreno button, .entreno-pie button')) {
+      expect(caja(b).height, b.textContent).toBeGreaterThanOrEqual(48)
+    }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+  })
+
+  it('se lee de día y de noche', async () => {
+    await abre()
+    for (const tema of ['light', 'dark']) {
+      forceTheme(tema)
       await settle()
-      for (const m of MUSCULOS) {
-        expect(rgb(token(`--m-${m[0]}`)), `${theme} ${m[0]}`).toEqual(hex(m[col]))
+      for (const sel of [
+        '.entreno-titulo .entreno-enlace',
+        '.entreno-cuanto > span:last-child',
+        '.entreno-rotulo h2',
+        '.entreno-rotulo .entreno-enlace',
+        '.entreno-fecha',
+        '.entreno-nombre',
+        '.entreno-detalle',
+        '.entreno-detalle b',
+        '.entreno-cifra',
+        '.entreno-mes small',
+      ]) {
+        const el = document.querySelector(sel)
+        expect(contrastRatio(parseColor(getComputedStyle(el).color), backdropOf(el)), `${tema} ${sel}`).toBeGreaterThanOrEqual(4.5)
       }
     }
   })
 
-  it('cada músculo lleva un punto de 8 px en su color', async () => {
-    await mountDias()
-    for (const theme of ['light', 'dark']) {
-      forceTheme(theme)
-      await settle()
-      const punto = document.querySelector('.entreno-fila .entreno-punto')
-      const caja = punto.getBoundingClientRect()
-      expect(caja.width, theme).toBe(8)
-      expect(caja.height, theme).toBe(8)
-      // Uno de los colores de la paleta, no la tinta ni el gris.
-      const color = rgb(parseColor(getComputedStyle(punto).backgroundColor))
-      const paleta = MUSCULOS.map((m) => rgb(token(`--m-${m[0]}`)))
-      expect(paleta, theme).toContainEqual(color)
-    }
+  it('el menú de una fila cabe en la pantalla, también en la última', async () => {
+    const user = await abre()
+    window.scrollTo(0, document.body.scrollHeight)
+    await settle()
+    const fila = [...document.querySelectorAll('.entreno-fila')].at(-1)
+    fila.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    const menu = await screen.findByRole('menu')
+    await settle()
+    expect(caja(menu).bottom).toBeLessThanOrEqual(window.innerHeight)
+    expect(caja(menu).top).toBeGreaterThanOrEqual(0)
+    await user.keyboard('{Escape}')
   })
 })

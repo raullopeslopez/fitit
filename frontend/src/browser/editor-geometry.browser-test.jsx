@@ -243,12 +243,11 @@ describe('Ningún botón hereda un relleno que no pidió', () => {
     it(`Días · tema ${theme}`, async () => {
       await mountApp()
       // La app abre en Comida: se entra por la pestaña Entreno y se espera a la
-      // lista de entrenos, que es lo que el audit mira (sus filas, y «Empezar»,
+      // lista de entrenos, que es lo que el audit mira (sus filas, y «Apuntar entreno»,
       // el único acento de la pantalla).
       const tab = await screen.findByRole('button', { name: 'Entreno' }, { timeout: 5000 })
       tab.click()
-      await screen.findByRole('heading', { name: 'Todos tus entrenos' }, { timeout: 5000 })
-      await waitFor(() => expect(document.querySelectorAll('button.entreno-fila').length).toBeGreaterThan(0))
+      await waitFor(() => expect(document.querySelectorAll('button.entreno-fila').length).toBeGreaterThan(0), { timeout: 5000 })
       await settle()
       forceTheme(theme)
       const undo = freezeTransitions()

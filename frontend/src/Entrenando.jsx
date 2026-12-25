@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import Aviso, { botonDe } from './Aviso.jsx'
 import Cuenta, { reloj } from './Cuenta.jsx'
@@ -7,12 +7,15 @@ import HojaEjercicio from './HojaEjercicio.jsx'
 import HojaEntreno from './HojaEntreno.jsx'
 import Marcador from './Marcador.jsx'
 import { refSerie } from './cambios.js'
+import { minutosDe, nombreTramo, textoTramo } from './daysHistory.js'
 import { ajustarDescanso, empezarDescanso, leerDescanso, quitarDescanso } from './descanso.js'
 import { fechaLarga, igualQue, lineasDe, seriesNuevas, textoDe, tituloDe, traeRecord } from './entrenoModelo.js'
+import { leerEntrenos } from './entrenosGuardados.js'
 import { foodDayIso } from './food.js'
 import { fold } from './format.js'
 import { Abajo, Atras, Enviar, Mas, Micro, Parar } from './iconosEntreno.jsx'
 import { buscarEjercicios, leerEntreno, nombreNuevo } from './leerEntreno.js'
+import { anotarEntrenando, entrar } from './pasoEntreno.js'
 import { doble, tap } from './platform/haptics.js'
 import { isKnownOffline } from './platform/network.js'
 import { canRecord } from './platform/recorder.js'
@@ -34,9 +37,16 @@ const OFRECIDOS_VACIA = 7
 // Un descanso que acabó con la app dormida no vibra al volver.
 const TARDE_MS = 2500
 
-export default function Entrenando({ workoutId, initialWorkout = null, onExit }) {
+// `dictar` la abre escuchando; `repetir`, con esas series ya apuntadas. Las dos
+// son de la apertura: volver a pintarla no las repite.
+export default function Entrenando({ workoutId, initialWorkout = null, onExit, dictar = false, repetir = null, onRepetir }) {
   const oyente = useRef({})
-  const e = useEntreno(workoutId, initialWorkout, onExit, oyente)
+  const [eraNuevo] = useState(() => !leerEntrenos()?.some((w) => w.id === workoutId))
+  const alSalir = () => {
+    anotarEntrenando(workoutId, eraNuevo)
+    onExit()
+  }
+  const e = useEntreno(workoutId, initialWorkout, alSalir, oyente)
   const { workout, esHoy, usuales, aviso, setAviso, hacer, foto } = e
 
   const [texto, setTexto] = useState('')
@@ -56,6 +66,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
   const lista = useRef(null)
   const cabecera = useRef(null)
   const fondo = useRef(null)
+  const raiz = useRef(null)
   const llevar = useRef(null)
   const vez = useRef(0)
 
@@ -116,6 +127,16 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
     onFallo: ({ texto: que, reintentar }) => setAviso({ texto: que, reintentar }),
   })
 
+  useLayoutEffect(() => entrar(raiz.current), [])
+  const abierto = useRef(false)
+  useEffect(() => {
+    if (abierto.current || !workout) return
+    abierto.current = true
+    if (repetir) repetirSeries(repetir)
+    if (dictar) dictado.dictar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!workout])
+
   const espera = useWaitFlag(!workout && !e.fallo)
   if (!workout) {
     return (
@@ -135,9 +156,10 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
 
   const grupos = Object.fromEntries(mios.map((x) => [x.name, x.muscle_group ?? null]))
   const nSeries = workout.sets.length
-  const minutos = workout.duration_seconds ? Math.max(1, Math.round(workout.duration_seconds / 60)) : 0
+  const tramos = e.borrado ? [] : (workout.blocks ?? [])
+  const minutos = minutosDe({ ...workout, blocks: tramos })
   const resumen = [
-    esHoy && nSeries ? 'Hoy' : fechaLarga(workout.date, nSeries > 0),
+    esHoy && (nSeries || tramos.length) ? 'Hoy' : fechaLarga(workout.date, nSeries > 0 || tramos.length > 0),
     nSeries ? `${nSeries} ${nSeries === 1 ? 'serie' : 'series'}` : '',
     minutos ? `${minutos} min` : '',
     e.sinEnviar ? 'sin enviar' : '',
@@ -150,8 +172,17 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
   const demas = usuales.lista.filter((x) => !deHoy.has(x.name) && !plantilla.includes(x))
   const ofrecidos = [
     ...plantilla,
-    ...demas.slice(0, Math.max(0, (lineas.length ? OFRECIDOS : OFRECIDOS_VACIA) - plantilla.length)),
+    ...demas.slice(0, Math.max(0, (lineas.length || tramos.length ? OFRECIDOS : OFRECIDOS_VACIA) - plantilla.length)),
   ]
+
+  // Lo de otro día, entero, menos lo que ya esté hoy. Lo deshecho no se pierde:
+  // la plantilla lo deja ofrecido debajo.
+  function repetirSeries(sets) {
+    const estan = new Set(foto().sets.map((s) => s.exercise_name))
+    const nuevas = lineasDe(sets.filter((s) => !estan.has(s.exercise_name))).flatMap((l) => igualQue({ ...l, last_sets: l.sets }))
+    const n = new Set(nuevas.map((s) => s.exercise_name)).size
+    if (n) hacer(`${n} ${n === 1 ? 'ejercicio apuntado' : 'ejercicios apuntados'}`, foto(), () => e.apuntarSeries(nuevas, false))
+  }
 
   function meter(claras, resto = '') {
     const duracion = claras.find((l) => l.duration != null)?.duration
@@ -345,7 +376,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
   const chica = escribiendo || enfocada
 
   return (
-    <section className="ent">
+    <section ref={raiz} className="ent">
       <div ref={fondo} className="ent-fondo">
         <header ref={cabecera} className={`ent-cabecera sobre-tomate${chica ? ' es-chica' : ''}`} data-chica={chica}>
           <button type="button" className="ent-volver" aria-label="Volver" onClick={e.salir}>
@@ -374,6 +405,17 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
         </header>
 
         <div ref={lista} className="ent-lista" hidden={escribiendo}>
+          {tramos.length > 0 && (
+            <ul className="ent-grupo es-hoy" aria-label="Lo que contaste al chat">
+              {tramos.map((b) => (
+                <li key={b.id} className="ent-fila ent-tramo" data-fila={`tramo-${b.id}`}>
+                  <span className="ent-nombre">{nombreTramo(b)}</span>
+                  <span className="ent-cifra">{textoTramo(b)}</span>
+                  {b.note && <span className="ent-detalle">{b.note.split(/;\s*/).join('\n')}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
           {lineas.length > 0 && (
             <ul className="ent-grupo es-hoy" aria-label="Lo de este entreno">
               {lineas.map((l) => {
@@ -411,7 +453,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
           )}
           {ofrecidos.length > 0 && (
             <>
-              <h2 className="ent-rotulo">{lineas.length ? 'Otros que haces' : 'Lo que más haces'}</h2>
+              <h2 className="ent-rotulo">{lineas.length || tramos.length ? 'Otros que haces' : 'Lo que más haces'}</h2>
               <ul className="ent-grupo">{ofrecidos.map(fila)}</ul>
             </>
           )}
@@ -556,6 +598,18 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
             setHoja(false)
             if (Object.keys(campos).length) hacer('Entreno cambiado', foto(), () => e.corregirEntreno(campos))
           }}
+          onRepetir={
+            onRepetir && !esHoy && nSeries > 0
+              ? async () => {
+                  setHoja(false)
+                  try {
+                    await onRepetir(workout)
+                  } catch {
+                    setAviso({ texto: sinRed ? 'Sin conexión no se puede empezar un entreno' : 'No se ha podido abrir. Inténtalo otra vez' })
+                  }
+                }
+              : null
+          }
           onBorrar={() => {
             setHoja(false)
             setDescanso(null)

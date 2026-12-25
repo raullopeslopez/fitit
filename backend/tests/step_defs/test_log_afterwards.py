@@ -201,3 +201,58 @@ def length_is_mine(client, ctx):
 @then("that length is measured")
 def length_is_measured(client, ctx):
     assert _get(client, ctx)["duration_stated"] is False
+
+
+# ── Lo que escribió el chat (#526) ─────────────────────────────────────────
+
+
+@given(parsers.parse("a workout from {days:d} days ago"))
+def given_past(client, ctx, days):
+    ctx["id"] = _new(client, date=(date.today() - timedelta(days=days)).isoformat())
+
+
+@given("the chat wrote a 45 minute run of 5 km in it")
+def given_run(client, ctx):
+    async def write():
+        async for session in app.dependency_overrides[get_session]():
+            session.add(
+                ActivityBlock(
+                    workout_id=ctx["id"],
+                    position=0,
+                    kind="run",
+                    duration_min_s=2700,
+                    duration_max_s=2700,
+                    duration_exact=True,
+                    distance_km=5,
+                    note="suave",
+                )
+            )
+            await session.commit()
+
+    client.portal.call(write)
+
+
+@when("I look at my training days")
+def when_look(client, ctx):
+    resp = client.get("/days")
+    assert resp.status_code == 200, resp.text
+    ctx["days"] = resp.json()
+
+
+def _is_the_run(workout):
+    [block] = workout["blocks"]
+    assert (block["kind"], block["minutes"], block["distance_km"]) == ("run", [45, 45], 5)
+    assert block["duration_exact"] is True
+    assert block["note"] == "suave"
+    assert block["speed_kmh"] is None, "what nobody said stays unknown"
+
+
+@then("that workout shows one 45 minute run of 5 km")
+def then_shows_run(ctx):
+    [found] = [w for d in ctx["days"] for w in d["workouts"] if w["id"] == ctx["id"]]
+    _is_the_run(found)
+
+
+@then("opening it shows the same")
+def then_opening(client, ctx):
+    _is_the_run(_get(client, ctx))

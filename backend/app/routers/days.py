@@ -24,7 +24,8 @@ async def list_days(
         .options(
             selectinload(Day.workouts)
             .selectinload(Workout.sets)
-            .selectinload(SetEntry.exercise)
+            .selectinload(SetEntry.exercise),
+            selectinload(Day.workouts).selectinload(Workout.blocks),
         )
         .order_by(Day.date.desc())
     )

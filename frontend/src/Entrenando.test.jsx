@@ -569,3 +569,77 @@ describe('salir', () => {
     await waitFor(() => expect(hechas()).toEqual([['Dominadas', 10, null]]))
   })
 })
+
+// Desde la pestaña Entreno (#526).
+describe('abrirla ya haciendo algo', () => {
+  it('escuchando: un toque desde la lista, y lo oído usa tus ejercicios aunque lleguen después', async () => {
+    let acaba
+    let llegan
+    startRecording.mockResolvedValue({ stop: () => acaba(new Blob(['x'])), done: new Promise((r) => (acaba = r)) })
+    api.usualExercises.mockImplementation(() => new Promise((r) => (llegan = r)))
+    api.hearWorkout.mockResolvedValue({ transcript: 'remo t cuatro de diez con cincuenta y cinco' })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<Entrenando workoutId={1} onExit={vi.fn()} dictar />)
+    expect(await screen.findByText('Escuchando… 0:00')).toBeVisible()
+    expect(startRecording).toHaveBeenCalledTimes(1)
+    await act(async () => llegan(MIOS))
+    await user.click(boton('Terminar y apuntar'))
+    await waitFor(() => expect(hechas()).toEqual(Array(4).fill(['Remo T', 10, 55])))
+  })
+
+  it('repitiendo otro día: lo suyo, menos lo que ya está hoy, y se deshace', async () => {
+    servidor([remo(12, 60)])
+    const { user } = await abre({
+      repetir: [
+        { id: 1, kind: 'strength', exercise_name: 'Remo T', reps: 10, weight: 55 },
+        { id: 2, kind: 'strength', exercise_name: 'Dominadas', reps: 12, weight: null },
+        { id: 3, kind: 'strength', exercise_name: 'Dominadas', reps: 10, weight: null },
+      ],
+    })
+    await waitFor(() => expect(hechas()).toEqual([['Remo T', 12, 60], ['Dominadas', 12, null], ['Dominadas', 10, null]]))
+    expect(screen.getByRole('status')).toHaveTextContent('1 ejercicio apuntado')
+    await user.click(boton('Deshacer'))
+    await waitFor(() => expect(hechas()).toEqual([['Remo T', 12, 60]]))
+  })
+})
+
+describe('lo que contaste al chat', () => {
+  const tramo = (extra) => ({ id: 7, kind: 'run', label: null, minutes: [45, 45], duration_exact: true, speed_kmh: null, distance_km: 5, incline_pct: null, note: null, ...extra })
+
+  it('se lee arriba: qué, cuánto y la nota, una cosa por línea', async () => {
+    servidor([], { blocks: [tramo(), tramo({ id: 8, kind: 'strength', label: 'tren superior', distance_km: null, note: 'Jalón 4×90; curl 4×10×20' })] })
+    await abre()
+    const filas = within(screen.getByRole('list', { name: 'Lo que contaste al chat' })).getAllByRole('listitem')
+    expect(filas[0]).toHaveTextContent('Correr45 min · 5 km')
+    expect(filas[1].querySelector('.ent-detalle').textContent).toBe('Jalón 4×90\ncurl 4×10×20')
+    expect(screen.getByText('Otros que haces')).toBeVisible()
+    expect(screen.getByText(/90 min/)).toBeVisible()
+  })
+
+  it('sale en «Este entreno» con su duración, y mirarla no la guarda', async () => {
+    servidor([], { blocks: [tramo()] })
+    const { user } = await abre()
+    await user.click(boton('Fecha y duración'))
+    expect(screen.getByLabelText('Duración en minutos')).toHaveValue('45')
+    await user.click(boton('Hecho'))
+    expect(api.patchWorkout).not.toHaveBeenCalled()
+  })
+})
+
+describe('«Repetir hoy», en Este entreno', () => {
+  it('en el de otro día con series; en el de hoy, no', async () => {
+    servidor([remo(10, 55)], { date: '2026-01-05' })
+    const onRepetir = vi.fn().mockResolvedValue()
+    const { user, unmount } = await abre({ onRepetir })
+    await user.click(boton('Fecha y duración'))
+    await user.click(boton('Repetir hoy'))
+    expect(onRepetir).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+    unmount()
+
+    olvidarConocidos()
+    servidor([remo(10, 55)])
+    const hoy = await abre({ onRepetir })
+    await hoy.user.click(boton('Fecha y duración'))
+    expect(screen.queryByRole('button', { name: 'Repetir hoy' })).not.toBeInTheDocument()
+  })
+})

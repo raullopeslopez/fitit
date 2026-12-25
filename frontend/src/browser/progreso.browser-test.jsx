@@ -34,12 +34,12 @@ const tema = async (theme) => {
   await new Promise((r) => setTimeout(r, 250))
 }
 
-// Entreno → Récords → «Todos los ejercicios»: el detalle «Ejercicio» con el
+// Entreno → «Ejercicios»: el detalle «Ejercicio» con el
 // buscador y los músculos de Evolución.
 async function mountEjercicio(user) {
   await mountApp()
   await user.click(await screen.findByRole('button', { name: /^Entreno$/ }, { timeout: 5000 }))
-  await user.click(await screen.findByRole('button', { name: 'Todos los ejercicios' }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: 'Ejercicios' }, { timeout: 5000 }))
   await vi.waitFor(() => expect(document.getElementById('prog-ejercicio')).not.toBeNull(), { timeout: 5000 })
   await settle()
 }
@@ -55,7 +55,7 @@ async function mountCuerpo(user) {
 
 describe('las secciones de Progreso', () => {
   // Lo que empieza fuera de la pantalla espera escondido y entra al asomar. Se
-  // mide en Entreno, cuya lista de semanas es la que más baja.
+  // mide en Tú, la pantalla con más secciones.
   it('una sección de abajo entra al asomar', async () => {
     const user = userEvent.setup()
     // main.jsx lo instala para toda la app; aquí, para este caso.
@@ -63,7 +63,7 @@ describe('las secciones de Progreso', () => {
     onTestFinished(quitar)
     window.scrollTo(0, 0)
     await mountApp()
-    await user.click(await screen.findByRole('button', { name: /^Entreno$/ }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: /^Tú$/ }, { timeout: 5000 }))
     await vi.waitFor(() => expect(document.querySelectorAll('[data-seccion]').length).toBeGreaterThan(1), {
       timeout: 5000,
     })
@@ -92,7 +92,7 @@ describe('las secciones de Progreso', () => {
     await mountEjercicio(user)
     expect(document.documentElement.scrollWidth, 'Ejercicio').toBeLessThanOrEqual(window.innerWidth)
     await user.click(screen.getByRole('button', { name: 'Volver a Entreno' }))
-    await user.click(await screen.findByRole('button', { name: 'Ver los 10' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: /^Por músculo/ }, { timeout: 5000 }))
     await settle()
     expect(document.documentElement.scrollWidth, 'Por músculo').toBeLessThanOrEqual(window.innerWidth)
   })

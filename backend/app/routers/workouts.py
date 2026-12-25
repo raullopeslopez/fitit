@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..activity_log import block_out
 from ..auth import get_current_user
 from ..config import settings
 from ..db import get_session
@@ -104,7 +105,7 @@ def _moment_of(performed_at: datetime | None) -> datetime:
 
 
 def _to_workout_out(workout: Workout, day_date: date) -> WorkoutOut:
-    """Build the API shape from a Workout whose sets+exercises are already loaded."""
+    """Build the API shape from a Workout whose sets+exercises and blocks are already loaded."""
     return WorkoutOut(
         id=workout.id,
         date=day_date,
@@ -112,6 +113,7 @@ def _to_workout_out(workout: Workout, day_date: date) -> WorkoutOut:
         sets=[_set_out(s, s.exercise) for s in workout.sets],
         duration_seconds=workout_seconds(workout, day_date),
         duration_stated=workout.stated_seconds is not None,
+        blocks=[block_out(b) for b in workout.blocks],
     )
 
 
@@ -134,6 +136,7 @@ async def load_workout(session: AsyncSession, workout_id: int) -> WorkoutOut | N
         .options(
             selectinload(Workout.day),
             selectinload(Workout.sets).selectinload(SetEntry.exercise),
+            selectinload(Workout.blocks),
         )
     )
     workout = result.scalar_one_or_none()
@@ -180,6 +183,7 @@ async def list_workouts(
         .options(
             selectinload(Workout.day),
             selectinload(Workout.sets).selectinload(SetEntry.exercise),
+            selectinload(Workout.blocks),
         )
         .order_by(Day.date.desc(), Workout.id.desc())
     )

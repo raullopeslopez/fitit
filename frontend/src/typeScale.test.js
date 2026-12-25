@@ -26,7 +26,7 @@ const SCALE_NUEVO = new Set(['34px', '17px', '14px', '13px'])
 const SCALE_HOJA = new Set(['54px', '22px', '20px'])
 const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer)/
 const DEL_DISENO_NUEVO =
-  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(palabra|proteina|vacio|kcal|origen|dia-|casilla|sin-cargar|reintentar)|\.comida-dentro |\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.hoja-toma|\.aviso-deshacer|\.seguir|\.entreno-|\.entrar-|\.fase-)/
+  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(palabra|proteina|vacio|kcal|origen|dia-|casilla|sin-cargar|reintentar)|\.comida-dentro |\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.hoja-toma|\.aviso-deshacer|\.entreno[- ]|\.menu |\.entrar-|\.fase-)/
 // Entrenando (#519, DESIGN.md): siete estilos y una cifra. 24 es lo hecho en
 // cada línea; 76, el marcador y el descanso, que se leen con el móvil en el
 // banco; 54, un peso de cinco cifras, que a 76 no cabe con la letra agrandada.
@@ -36,7 +36,10 @@ const DE_ENTRENANDO = /^(\.ent[ -]|\.marc-)/
 const DEL_MARCADOR = /^(\.ent )?\.marc-/
 // El nombre de una comida (#524): por encima de sus alimentos, que van a 17.
 const ES_COMIDA = (b) => b.size === '20px' && b.selector === '.comida-nombre'
+// Entreno (#526): cuánto hace de cada cosa, en la cabecera.
+const ES_CUANTO = (b) => b.size === '24px' && b.selector === '.entreno-cuanto b'
 const enEscala = (b) =>
+  ES_CUANTO(b) ||
   ES_COMIDA(b) ||
   (SCALE_ENTRENANDO.has(b.size) && DE_ENTRENANDO.test(b.selector)) ||
   (SCALE_MARCADOR.has(b.size) && DEL_MARCADOR.test(b.selector)) ||

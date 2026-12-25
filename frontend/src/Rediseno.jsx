@@ -1,11 +1,5 @@
-import { useEffect, useState } from 'react'
-
-import { listDays } from './api.js'
-import CabeceraColor from './CabeceraColor.jsx'
 import Comida from './Comida.jsx'
-import Days from './Days.jsx'
-import { PorMusculo, Records, SeguirEntreno } from './EntrenoNuevo.jsx'
-import { foodDayIso } from './food.js'
+import Entreno from './Entreno.jsx'
 import PlanPantalla from './PlanPantalla.jsx'
 import Progress from './Progress.jsx'
 import { IconoComida, IconoEntreno, IconoResumen, IconoTu } from './iconosNuevos.jsx'
@@ -38,44 +32,10 @@ export function RepCuerpo({ onVolver }) {
   )
 }
 
-// Entreno (E4.4, #476; DESIGN.md → «El sistema» → «Entreno»): «Seguir» o
-// «Empezar» arriba (15B), una lista por músculo y los récords (16C) y todos tus
-// entrenos (14C). Los detalles —un músculo, un ejercicio— cuelgan de la pestaña
-// como Cuerpo del Resumen: `onIr('musculos', grupo)`, `onIr('ejercicio', nombre)`.
-export function RepEntreno({ onTrain, onOpenWorkout, onIr }) {
-  const [days, setDays] = useState(null)
-  useEffect(() => {
-    let vivo = true
-    Promise.resolve()
-      .then(() => listDays())
-      .then((d) => vivo && setDays(d ?? []))
-      .catch(() => vivo && setDays([]))
-    return () => {
-      vivo = false
-    }
-  }, [])
-  const hoy = foodDayIso()
-  return (
-    <section className="rep entreno-nuevo">
-      <CabeceraColor tono="tomate" className="cabecera-entreno">
-        <h1 className="rep-titulo">Entreno</h1>
-        <SeguirEntreno days={days} hoy={hoy} onTrain={onTrain} />
-      </CabeceraColor>
-      {days && days.length > 0 && (
-        <>
-          <PorMusculo
-            days={days}
-            hoy={hoy}
-            onAbrir={(g) => onIr('musculos', g)}
-            onVerTodos={() => onIr('musculos')}
-          />
-          <Records days={days} onAbrir={(n) => onIr('ejercicio', n)} onVerTodos={() => onIr('ejercicio')} />
-        </>
-      )}
-      <Days onOpenWorkout={onOpenWorkout} />
-    </section>
-  )
-}
+// Entreno (#526; DESIGN.md → «Entreno»): cuánto hace de cada cosa, tus entrenos
+// y apuntar. Los detalles —un músculo, un ejercicio— cuelgan de la pestaña como
+// Cuerpo del Resumen: `onIr('musculos')`, `onIr('ejercicio')`.
+export const RepEntreno = Entreno
 
 // Los detalles de Entreno: las secciones de Progreso tal cual, con su vuelta.
 // «Por músculo» abre en la fila tocada (su calendario y su última sesión);
