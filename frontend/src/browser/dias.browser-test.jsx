@@ -48,27 +48,26 @@ const MUSCULOS = [
 ]
 
 describe('la fila de entreno', () => {
-  it('«Todos tus entrenos» va en la letra del sistema, no en Bricolage', async () => {
+  it('«Todos tus entrenos» va en Host Grotesk', async () => {
     await mountDias()
     const titulo = document.querySelector('.days-title')
     expect(titulo.textContent).toBe('Todos tus entrenos')
     const familia = getComputedStyle(titulo).fontFamily
-    expect(familia).toContain('-apple-system')
-    expect(familia).not.toContain('Bricolage')
+    expect(familia).toContain('Host Grotesk')
   })
 
-  it('el nombre es nombre de fila, y el día del mes va en Mono', async () => {
+  it('el nombre es nombre de fila, y el día del mes también', async () => {
     await mountDias()
     const fila = document.querySelector('.entreno-fila')
     const nombre = getComputedStyle(fila.querySelector('.puerta-nombre'))
     expect(nombre.fontSize).toBe('17px')
     expect(nombre.fontWeight).toBe('600')
     const num = getComputedStyle(fila.querySelector('.entreno-fecha-num'))
-    expect(num.fontFamily).toContain('Geist Mono')
+    expect(num.fontFamily).toContain('Host Grotesk')
     expect(num.fontSize).toBe('17px')
   })
 
-  it('los músculos van en pastel sobre Carbón y en su versión honda sobre Tiza', async () => {
+  it('los músculos van en pastel de noche y en su versión honda de día', async () => {
     await mountDias()
     for (const [theme, col] of [
       ['dark', 1],

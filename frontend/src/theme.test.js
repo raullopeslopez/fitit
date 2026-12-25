@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { applyTheme, getThemePref, setThemePref, watchSystemTheme } from './theme.js'
+import { applyTheme, getThemePref, ponTono, setThemePref, watchSystemTheme } from './theme.js'
 import { setSystemBarsTheme } from './platform/systemBars.js'
 
 vi.mock('./platform/systemBars.js', () => ({ setSystemBarsTheme: vi.fn() }))
@@ -29,8 +29,8 @@ describe('tema', () => {
     localStorage.clear()
     delete document.documentElement.dataset.theme
     document.head.innerHTML = `
-      <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)" />
-      <meta name="theme-color" content="#101113" media="(prefers-color-scheme: dark)" />`
+      <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)" />
+      <meta name="theme-color" content="#0e1430" media="(prefers-color-scheme: dark)" />`
   })
 
   it('sin elegir nada, sigue al sistema', () => {
@@ -55,7 +55,7 @@ describe('tema', () => {
     applyTheme('light')
     expect(document.documentElement.dataset.theme).toBe('light')
     for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
-      expect(meta.getAttribute('content')).toBe('#f5f3ee')
+      expect(meta.getAttribute('content')).toBe('#f4f6fb')
     }
   })
 
@@ -81,6 +81,31 @@ describe('tema', () => {
     expect(setSystemBarsTheme).toHaveBeenLastCalledWith('light')
     applyTheme('system')
     expect(setSystemBarsTheme).toHaveBeenLastCalledWith('dark')
+  })
+
+  // Entreno abre en tomate y Comida en cobalto, y las dos llegan debajo de la
+  // hora: con el tema claro, la hora en negro sobre cobalto no se lee.
+  it('mientras hay una cabecera de color arriba, las barras van con ella y luego vuelven', () => {
+    fakeSystem(false)
+    setThemePref('light')
+    applyTheme()
+    const colores = () =>
+      [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.getAttribute('content'))
+
+    const quitaCobalto = ponTono('cobalto')
+    expect(setSystemBarsTheme).toHaveBeenLastCalledWith('dark')
+    expect(colores()).toEqual(['#1d3a9e', '#1d3a9e'])
+
+    const quitaTomate = ponTono('tomate')
+    expect(setSystemBarsTheme).toHaveBeenLastCalledWith('light')
+    expect(colores()).toEqual(['#ff7f61', '#ff7f61'])
+
+    // El arranque se va cuando ya hay una cabecera debajo: manda la que queda.
+    quitaCobalto()
+    expect(colores()).toEqual(['#ff7f61', '#ff7f61'])
+    quitaTomate()
+    expect(setSystemBarsTheme).toHaveBeenLastCalledWith('light')
+    expect(colores()).toEqual(['#f4f6fb', '#f4f6fb'])
   })
 
   // Sin `viewport-fit=cover`, Capacitor encoge la WebView para dejar sitio a

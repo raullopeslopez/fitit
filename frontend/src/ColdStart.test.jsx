@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 
 import ColdStart from './ColdStart.jsx'
-import { buildBootSummary } from './coldstart.js'
+import { buildBootSummary, FICHA_AFTER_MS } from './coldstart.js'
 
 const TODAY = '2026-08-16'
 
@@ -49,9 +49,21 @@ describe('ColdStart', () => {
     vi.useRealTimers()
   })
 
-  it('opens on your own session, not on an explanation', () => {
+  // Casi todas las esperas acaban antes: el logo basta, y una tarjeta que nadie
+  // llega a leer es ruido.
+  it('starts with the logo alone, and says nothing for the first seconds', async () => {
     seedSummary()
     render(<ColdStart phase="waiting" attempt={0} onRetry={() => {}} onLocal={() => {}} />)
+
+    expect(screen.getByRole('img', { name: 'fitit' })).toBeInTheDocument()
+    await tick(3500)
+    expect(document.querySelector('.cold-card')).toBeNull()
+  })
+
+  it('then shows your own session, not an explanation', async () => {
+    seedSummary()
+    render(<ColdStart phase="waiting" attempt={0} onRetry={() => {}} onLocal={() => {}} />)
+    await tick(FICHA_AFTER_MS)
 
     expect(screen.getByText('Hoy')).toBeInTheDocument()
     expect(screen.getByText('Empuje')).toBeInTheDocument()
@@ -62,6 +74,7 @@ describe('ColdStart', () => {
   it('turns the page every four and a half seconds', async () => {
     seedSummary()
     render(<ColdStart phase="waiting" attempt={0} onRetry={() => {}} onLocal={() => {}} />)
+    await tick(FICHA_AFTER_MS)
 
     expect(screen.getByText('Hoy')).toBeInTheDocument()
     await tick(4600)
@@ -84,14 +97,30 @@ describe('ColdStart', () => {
     expect(onLocal).toHaveBeenCalled()
   })
 
+  it.each(['ready', 'local'])('gets out of the way once there is an app to use (%s)', (phase) => {
+    const onFin = vi.fn()
+    const props = { attempt: 0, onRetry: () => {}, onLocal: () => {}, onFin }
+    const { rerender } = render(<ColdStart phase="waiting" {...props} />)
+    expect(onFin).not.toHaveBeenCalled()
+    rerender(<ColdStart phase={phase} {...props} />)
+    expect(onFin).toHaveBeenCalled()
+  })
+
+  // index.html pinta el fondo de cobalto antes de que llegue la app. Si se queda,
+  // asoma debajo de toda pantalla más corta que el móvil.
+  it('le quita a la página el fondo de arranque en cuanto lo tapa', () => {
+    document.documentElement.style.background = '#1d3a9e'
+    render(<ColdStart phase="probing" attempt={0} onRetry={() => {}} onLocal={() => {}} />)
+    expect(document.documentElement.style.background).toBe('')
+  })
+
   it('fills the bar without ever finishing it', async () => {
     seedSummary()
     render(<ColdStart phase="waiting" attempt={0} onRetry={() => {}} onLocal={() => {}} />)
 
+    await tick(5000)
     const fill = document.querySelector('.cold-bar-fill')
     const at = () => Number.parseFloat(fill.style.width)
-    expect(at()).toBe(0)
-    await tick(5000)
     const early = at()
     expect(early).toBeGreaterThan(0)
     await tick(55000)
@@ -115,8 +144,9 @@ describe('ColdStart', () => {
 
   // A new user has no history to show, so the screen falls back to the one
   // thing that is true about them — and still never mentions the wait.
-  it('has something to say with no history at all', () => {
+  it('has something to say with no history at all', async () => {
     render(<ColdStart phase="waiting" attempt={0} onRetry={() => {}} onLocal={() => {}} />)
+    await tick(FICHA_AFTER_MS)
     expect(screen.getByText('Tu primera sesión')).toBeInTheDocument()
   })
 })

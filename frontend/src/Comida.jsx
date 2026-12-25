@@ -32,7 +32,8 @@ import {
   weighLeftoverBone,
 } from './api.js'
 import { lunesDe, nombrePlato, planDelDia } from './Plan.jsx'
-import { ComidaSkeleton } from './Skeleton.jsx'
+import CabeceraColor from './CabeceraColor.jsx'
+import { ComidaSkeleton, ComidaSkeletonCabecera } from './Skeleton.jsx'
 import SinDecir from './SinDecir.jsx'
 import { HojaPlato, PlatoContenido, agrupar, racionesTexto } from './PlatoDiario.jsx'
 import {
@@ -654,9 +655,12 @@ export default function Comida() {
   const siempreAhora = apuntadas.has(toca.slot) ? [] : porApuntar.filter((h) => h.meal_slot === toca.slot)
   return (
     <div className="comida comida-nueva">
-      <CabeceraNueva day={day} isToday={isToday} onDesglose={() => setDesglose(true)} />
+      <CabeceraColor tono="cobalto" className="cabecera-comida">
+        <CabeceraNueva day={day} isToday={isToday} onDesglose={() => setDesglose(true)} />
+        {!day && !sinCargar && <ComidaSkeletonCabecera />}
+        {(day || sinCargar) && <SemanaNueva semana={semana} dayIso={dayIso} onPick={setDayIso} />}
+      </CabeceraColor>
       {!day && !sinCargar && <ComidaSkeleton />}
-      {(day || sinCargar) && <SemanaNueva semana={semana} dayIso={dayIso} onPick={setDayIso} />}
       {sinCargar && (
         <div className="comida-sin-cargar" role="alert">
           <span>No se ha podido cargar el día.</span>

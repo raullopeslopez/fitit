@@ -28,33 +28,60 @@
   CTAs, no decorative blobs, no generic "health green" as identity.
 
 ## Marca
-El kit vive en `brand/` (SVG, PNG y su propio `README.md` con la regla, el aire y
-los tamaños mínimos). Es la fuente; lo que se sirve se genera desde ahí.
+> **La marca nueva, 2026-12-25** (epic #517, tarea #516). Sustituye a «la celda», al
+> mandarina y a Geist Mono. Donde algo de más abajo la contradiga, manda esto.
 
-- **El isotipo es "la celda".** Retícula de cuadrados que crecen hacia la esquina
-  superior derecha; la de arriba a la derecha llega al 100 % y es la única en
-  ámbar. Es la misma idea que la app ya dibuja en cada pantalla —progresión que
-  se lee de un vistazo— y no una mancuerna, que es lo que dibuja todo el sector.
-- **Tinta y ámbar, nunca más.** Sin degradados, sin sombras, sin segunda tinta.
-  Los valores del kit son exactamente los tokens de este documento (`--text` /
-  `--accent` en cada tema), así que la marca en pantalla se pinta con tokens y no
-  con hex: `currentColor` para la tinta, `var(--accent)` para la celda ámbar.
-- **Qué versión a qué tamaño.** 4×4 hasta 24 px; por debajo, 3×3; a 16 px, el
-  favicon 2×2. El lockup del header cae en la banda de 20 px, así que lleva la
-  3×3 — la 4×4 ahí es una mancha de puntos.
-- **El nombre va en una sola caja y una sola tinta:** `fitit`, Space Grotesk 700,
-  tracking −0.055em. Sin la I capital que llevaba antes: echoaba la mancuerna y
-  la mancuerna ya no está.
-- **Aire mínimo alrededor = una celda** (21 % del isotipo). El lockup horizontal
-  no baja de 96 px de ancho.
-- Los PNG servidos (`icon-*`, `favicon.png`, `badge-96.png`) los rasteriza
-  `frontend/tools/make_icons.py` leyendo los SVG del kit. No se editan a mano: si
-  cambia la marca, se vuelve a correr.
+### Color: cuatro, y un trabajo para cada uno
+| Color | Token | Trabajo |
+|---|---|---|
+| Cobalto `#1D3A9E` | `--cobalto` | **lo que se toca**: botones, enlaces, pestaña activa. Y la cabecera de Comida |
+| Limón `#F3DA4E` | `--limon` | **la comida** y sus cifras: lo comido, tu objetivo |
+| Tomate `#FF7F61` | `--tomate` | **el entreno**: descanso, serie que toca, ejercicio en pantalla, récords |
+| Loza `#F4F6FB` | `--loza` | **el fondo**, y la letra sobre cobalto |
+
+- Sobre limón y tomate se escribe en tinta `#101A3F` (12,0 y 6,8 a 1); sobre cobalto, en
+  loza (9,0) o en limón (6,9). El cobalto nunca va de letra sobre tomate.
+- El tomate y el limón son superficies, no texto. El récord escrito va en `--pr`.
+- **`--danger` no es tomate**: `#B3122A` de día, `#FF6680` de noche. Rojo es error o borrar.
+- De noche el cobalto no se ve sobre el fondo: lo que se toca pasa a loza con letra cobalto.
+  Los bloques de color no cambian con el tema.
+- **Bloques de color**: `.sobre-cobalto`, `.sobre-tomate` y el limón cambian los *tokens* de lo que
+  llevan dentro; un botón, un hueco de carga o el foco salen bien sin regla propia.
+- **Cabeceras** (`CabeceraColor.jsx`): Entreno abre en tomate y Comida en cobalto, a sangre
+  y por debajo de la hora; la barra de estado va con ellas (`ponTono`) mientras están arriba.
+  Resumen y Tú abren en loza: una cabecera de color dice en qué apartado estás.
+
+### Letra
+**Host Grotesk** para todo, cifras incluidas (`--font`). Va dentro de la app
+(`src/fonts/`, licencia OFL): carga sin red y no se pide a Google. Pesos 400, 500, 600 y
+700; no hay 800. Tracking −0.02em en titulares, no más apretado. Todas sus cifras miden lo
+mismo, así que las columnas cuadran.
+
+### Icono y logo
+- **Medio disco y medio plato**: a la izquierda un disco de pesas con dos agarres, a la derecha
+  un plato. Entreno y comida, en un círculo. **Un solo dibujo** a todos los tamaños.
+- App, favicon y PWA: limón sobre cobalto. Aviso de Android: la silueta en blanco.
+- **Logo**: el icono delante y «fitit» detrás. Sobre claro, todo cobalto; de noche o sobre
+  cobalto, el disco en limón y las letras en loza.
+- El dibujo sale de `frontend/src/marca.js`. `npm run icons` (en `frontend/`) genera desde
+  ahí `brand/`, `public/` y los de Android; no se editan a mano. Los iconos de dentro de la
+  app (`icons.jsx`) son otra cosa y no cambian.
+
+### Arranque
+`ColdStart.jsx` pinta, `arranque.js` hace la cuenta. Sobre cobalto, desde el primer instante.
+- **Abre pronto** (menos de 0,8 s): el disco quieto y un fundido corto. Es lo normal.
+- **Tarda**: salen las letras y el disco rueda por encima, de lado a lado, aplastando un
+  poco la que pisa y dejándola del otro color; al caer rebota apenas.
+- **Sigue tardando** (3,8 s de espera): el logo sube y debajo pasan las tarjetas. A los 12 s,
+  «Empezar a registrar ya».
+- **Listo**: el disco va al centro y la app se abre desde su agujero. No bloquea: mientras se
+  abre ya se puede tocar.
+- **Con «reducir movimiento»**: el logo quieto y un fundido.
 
 ## Typography
-> **Desde 2026-12-12 manda el sistema** (sección **El sistema: base común**): letra del
-> sistema para todo el texto, cifras en Geist Mono. Lo que sigue sobre Space Grotesk, y
-> Bricolage en **Marcador**, queda como historia.
+> **Desde 2026-12-25, Host Grotesk para todo** (**Marca → Letra**). Los tamaños de la tabla
+> siguen; las caras que nombra, y Bricolage en **Marcador**, quedan como historia. Donde
+> este documento diga «Geist», «Mono» o «letra del sistema», léase Host Grotesk.
 
 All three faces are free (Google Fonts) and share an engineered/technical feel.
 - **Display/Hero:** Space Grotesk — headings, workout names. Weights 600/700, tracking -0.01 to -0.03em.
@@ -106,10 +133,9 @@ All three faces are free (Google Fonts) and share an engineered/technical feel.
   (`.chart-point-label`, `.chart-tick`), where the test can see it.
 
 ## Color
-> **Desde 2026-12-12 los valores son los del sistema** (sección **El sistema: base
-> común**): fondos y grupos de iOS, un acento y los iconos con color por familia; récord en
-> oro y rojo de Marcador. El razonamiento de este apartado (una sola acción en ámbar,
-> tinta sobre el ámbar, ámbar-como-texto más hondo en claro) sigue.
+> **Desde 2026-12-25 mandan los cuatro colores de Marca** y los valores de **El sistema: base
+> común → Color**. De este apartado sigue el razonamiento (el color es escaso y significa
+> algo, contraste AA medido, rojo sólo para borrar); los hex y el ámbar son historia.
 
 - **Approach:** restrained — monochrome instrument palette + a single "effort" accent.
   Color is rare and meaningful. Dark-first (gyms, night, OLED); full light mode too.
@@ -759,12 +785,9 @@ Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 
    fundido o a nada. Las pestañas no se deslizan.
 
 ### Tipografía
-- **Texto: la letra del sistema**, `-apple-system, BlinkMacSystemFont, system-ui, Roboto,
-  sans-serif` (Roboto en el APK). Sin Bricolage ni Geist Sans; Geist Mono se queda para las cifras.
-- **Cifras: Geist Mono 500, siempre `tabular-nums`**: kcal, gramos, macros, cantidades,
-  pesos, series. La palabra que acompaña a la cifra va en la letra del sistema: «1635» en
-  Mono, «kcal quedan» no.
-- Escala: título de pantalla 34 px / 700, tracking −0.02em; la cifra de la pantalla, Mono
+- **Host Grotesk para todo** (Marca → Letra), cifras incluidas, siempre `tabular-nums`. La
+  cifra se distingue de su palabra por tamaño y tinta, no por otra letra.
+- Escala: título de pantalla 34 px / 700, tracking −0.02em; la cifra de la pantalla,
   54 px (44 si comparte la parte de arriba con otro bloque); nombre de fila 17 / 600;
   segunda línea 14 / 400; cabecera de grupo 13 / 500 en mayúsculas, tracking 0.02em, en
   `--muted`; nombre de pestaña 12,8 / 600 (no los 10 pt de iOS: es texto que se lee).
@@ -772,20 +795,21 @@ Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 
 ### Color
 | Token | Claro | Oscuro | Uso |
 |---|---|---|---|
-| `--bg` | `#F2F2F7` | `#000000` | fondo agrupado |
-| `--surface` | `#FFFFFF` | `#1C1C1E` | grupos y hojas |
-| `--text` | `#000000` | `#FFFFFF` | tinta y cifras |
-| `--muted` | `#6C6C70` | `#98989F` | cabeceras y segundas líneas, nunca cifras |
-| `--border` | `#E3E3E8` | `#38383A` | la raya entre filas |
-| `--accent` / `--accent-ink` | `#E4571B` / `#B83F0C` | `#FF6A2C` / `#FF6A2C` | sin cambios |
+| `--bg` | `#F4F6FB` | `#0E1430` | fondo |
+| `--surface` | `#FFFFFF` | `#172048` | grupos y hojas |
+| `--text` | `#101A3F` | `#F4F6FB` | tinta y cifras |
+| `--muted` | `#59648A` | `#A9B3D3` | cabeceras y segundas líneas, nunca cifras |
+| `--border` | `#DFE4F1` | `#2C386B` | la raya entre filas |
+| `--gris` | `#EDF0F9` | `#202B5C` | botones y huecos sin acento |
+| `--accent` / `--on-accent` | `#1D3A9E` / `#F4F6FB` | `#F4F6FB` / `#1D3A9E` | lo que se toca |
+| `--pr` | `#A8401C` | `#FF7F61` | récord, como texto |
+| `--danger` | `#B3122A` | `#FF6680` | error y borrar |
 
-`--pr` y `--danger` son los de Marcador y pasan AA sobre las superficies nuevas (peor caso:
-`--danger` claro sobre `--bg`, 5,04). `--muted` da 4,69 sobre `--bg` claro y 5,94 sobre
-`--surface` oscura.
+Toda la letra pasa AA sobre `--bg`, `--surface` y `--surface-raised` en los dos temas (peor
+caso: `--danger` de noche, 4,78). `src/marca.test.js` y `browser/marca.browser-test.jsx` lo miden.
 
-- **Un solo acento, el mandarina.** La pestaña activa lo lleva como tinte: `--accent` al
-  12 % detrás, icono y nombre en `--accent-ink` (4,83 en claro, 4,54 en oscuro; al 18 % el
-  oscuro baja a 4,13 y no pasa). En el contenido, como mucho un sitio por pantalla.
+- **El acento es lo que se toca para hacer lo previsto**, no un adorno. La pestaña activa lo
+  lleva como tinte. El tomate y el limón dicen de qué apartado es algo y no se pulsan solos.
 - **Iconos con color por familia**: tercera excepción deliberada a «un acento», tras los
   músculos (la de comidas sigue retirada). Círculo de 40 px con el fondo de la familia y el
   dibujo en trazo de 1,8 px del tono hondo:
@@ -829,10 +853,10 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
 - **Arriba (11C).** Título «Comida» y debajo la fase en `--muted` («Bajar» / «Mantener» /
   «Subir»). Luego la cifra en Mono y su palabra: «1898 kcal quedan», «39 kcal por encima»
   (hoy) o «kcal por debajo» (otro día); sin objetivo, «331 kcal hoy» / «kcal ese día».
-  Sin dato, «—» en tinta. Debajo, una raya gris de 6 px con lo comido en tinta; pasarse
-  no la tiñe. Tocar la cifra abre «Tu día en cifras».
+  Sin dato, «—» en tinta. Debajo, una raya de 6 px con lo comido en limón (2026-12-25; antes en
+  tinta); pasarse no la tiñe. Título, cifra, raya y semana van en la cabecera cobalto. Tocar la cifra abre «Tu día en cifras».
 - **La semana (10C).** Siete columnas, cada día contra **su propio** objetivo (el que regía
-  ese día, sin congelar). Carril gris; lo comido en `--barra`; el día mirado en tinta;
+  ese día, sin congelar). Lo comido en `--barra`; el día mirado en limón;
   tope visual en 120 %. Letra y número debajo. Sin juicio: ni rojo ni verde.
 - **Fila de toma (9A).** Dos líneas: icono de familia de 40 px, nombre corto en tinta y
   medida debajo en Mono, también en tinta («1 vaso», «≈ 300 g» si es estimada). Cabecera
@@ -879,7 +903,7 @@ estilos `.seguir*` y `.entreno-*`. La pantalla completa del entreno (`Workout`) 
 - **Arriba, sin subtítulo.** El h1 «Entreno» y nada repetido debajo (se fue la cabecera
   «Entreno · series que faltan»).
 - **Seguir / Empezar (15B).** Una línea de hechos y un botón ancho de 56 px en
-  `--accent` con tinta `--on-accent`: **el único sitio del acento en la pantalla**. Sin
+  cobalto con letra loza, dentro de la cabecera tomate (2026-12-25). Sin
   entreno hoy: «El último: Push · jue 10» y «Empezar →»; con el de hoy empezado: «Push ·
   3 ejercicios · 8 series» y «Seguir →». **No dice lo que falta** (§2, hechos sin juicio):
   eso lo cuenta la lista por músculo. Sin reloj en el botón: mientras entrenas no hay
@@ -891,7 +915,7 @@ estilos `.seguir*` y `.entreno-*`. La pantalla completa del entreno (`Workout`) 
   filas y «Ver los 10»; una fila abre «Por músculo» (las secciones de Progreso) con su
   calendario ya desplegado.
 - **Récords (16C).** Los tres últimos récords (el último peldaño de la escalera de cada
-  ejercicio, el más nuevo primero), con la copa en oro: nombre y «62,5 kg × 8 · 10 dic» en
+  ejercicio, el más nuevo primero), con la copa en tinta sobre tomate: nombre y «62,5 kg × 8 · 10 dic» en
   Mono. Cada uno abre «Ejercicio» en ese ejercicio (evolución, marcas y el editor que
   renombra, fusiona o borra); «Todos los ejercicios» lo abre con el buscador.
 - **Fila de entreno (14C).** La fecha en columna a la izquierda («JUE» 13 en `--muted`,
@@ -926,7 +950,7 @@ Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). 
   cocina: 15 ml.», «Tu medida, la que guardaste.», «Lo dice el paquete.»).
 - **«Deshacer» (8A):** aviso oscuro (`#1C1C1E`; `#2C2C2E` en oscuro), radio 14, 16 px a los
   lados, justo encima de la barra de pestañas; «Aceite de oliva virgen extra: 1 cda → 2 cdas»
-  en blanco (el nombre cede con «…») y «Deshacer» en `#FF6A2C` 600. Se va a los 5 s.
+  en blanco (el nombre cede con «…») y «Deshacer» en limón 600. Se va a los 5 s.
 - Por debajo de la cantidad: «Cifras sin revisar» cuando toca, hueso cuando lo hay, comida y
   «Borrar toma» en `--danger` sobre `--bg`.
 
@@ -1132,6 +1156,7 @@ lo usan **dos** pantallas; antes vive en la suya.
 | `ListRow` | fila de ajuste | Etiqueta (+ pista opcional) a la izquierda, valor en mono a la derecha, `›`. Es un `button` de 56px. |
 
 ## Motion
+> El arranque es la excepción grande (2026-12-25): **Marca → Arranque**.
 - **Approach:** minimal-functional. One expressive moment only: the PR.
 - **Easing:** enter `ease-out` · exit `ease-in` · move `ease-in-out`.
 - **Duration:** micro 80ms · short 150ms · medium 250ms · long 400ms.
@@ -1181,6 +1206,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-25 | La marca nueva: Host Grotesk, cobalto, limón, tomate y loza, medio disco y medio plato, y el arranque con el disco rodando | #516, primera tarea del rediseño (#517). El usuario la fue eligiendo pieza a pieza: pocos colores y aire, como Apple, pero con algo vivo que anime a actuar. Un trabajo por color para que el color diga dónde estás y qué se toca. El icono junta entreno y comida, que es lo que hace la app. El movimiento sólo sale si hay que esperar. Los toques no cambian. Reordenar las pantallas va aparte, una a una. |
 | 2026-12-19 | El nombre de un plato del diario se toca para cambiarlo | #504: el chat nombra él mismo el plato que le dictas sólo con ingredientes, y el usuario pidió poder renombrarlo. Se cambia en su sitio, en la cabecera de la hoja del plato, y no en una hoja aparte, porque esa hoja no abre otra encima. El lápiz en `--muted` es lo único que dice que el título se toca. Toques: 2 más escribir. |
 | 2026-12-19 | Un plato apuntado es una fila que abre su hoja | #503, propuesta «Platos en el diario» aprobada. Las cinco tomas de unas lentejas pasan a ser una fila con sus raciones, y su hoja reutiliza la de una toma: − / + de raciones arriba e «Ingredientes» debajo; un ingrediente se abre en la misma hoja con «‹ Plato», sin hoja sobre hoja. Se eligió hoja y no desplegar porque toda fila apuntada abre su hoja (desplegar es de «Lo de siempre», que es una sugerencia). Toques: ración 10+ → 2, borrar 5 → 1, ingrediente 1 → 2 (aprobado). |
 | 2026-12-12 | El sistema nuevo es el único: fuera el ajuste «Diseño nuevo» y el diseño de antes | E4.6 (#478). Probado por el usuario con sus datos detrás del ajuste por dispositivo de Tú → Apariencia, y dado por bueno. La base común y lo de cada apartado (E4.2–E4.5) pasan a ser el sistema; Marcador queda como historia, como Space Grotesk. Se borran la barra de cinco pestañas (Hoy · Semana · Historial · Progreso · Tú), la entrada lateral al cambiar de pestaña, el marcador de Hoy y su tira, la banda «Entrenar», los siete puntos, «Ahora», la ficha del día de Historial y la línea «Calcula tu objetivo» de Hoy, con sus estilos. Lo guardado del ajuste se borra al abrir. Los siete principios de docs/rediseno.md §2 y §2b entran en «El sistema → Principios». Toques: los mismos que con el ajuste encendido. |

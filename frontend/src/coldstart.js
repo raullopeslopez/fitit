@@ -4,8 +4,8 @@
 // take the better part of a minute while the container wakes. Every other
 // launch answers in a few hundred milliseconds. A loading screen shown on every
 // open would tax the normal case to explain the rare one, so this module does
-// two things: it decides *whether* there is a wait at all (nothing is drawn
-// until the first request has been out for 800 ms), and it builds what the
+// two things: it decides *whether* there is a wait at all (nothing moves until
+// the first request has been out for 800 ms), and it builds what the
 // screen says while it lasts — the user's own session, marks and volume, read
 // from a summary cached the last time the log loaded.
 //
@@ -20,13 +20,17 @@ import { cachedBootSummary } from './offline.js'
 import { showKg } from './units.js'
 import { isKnownOffline } from './platform/network.js'
 
-// How long the first request gets before the wait is worth naming. Under this,
-// the app just opens; a screen that flashes for 300 ms is worse than no screen.
+// How long the first request gets before the wait is worth telling. Under this,
+// the still disc —the same picture Android opens with— just fades into the app.
 export const COLD_AFTER_MS = 800
 
 // The whole budget. Past this the wait has stopped being a wait and become a
 // failure, and saying so beats a bar that never ends.
 export const MAX_WAIT_MS = 60000
+
+// When the cards join the logo. Until then the disc rolling over the letters is
+// enough: most waits end here, and a card nobody finishes reading is noise.
+export const FICHA_AFTER_MS = 3750
 
 // When the way out appears. Long enough that it isn't a second CTA competing
 // with the wait, short enough to still save the session.
@@ -54,7 +58,7 @@ export function progressPct(elapsedMs) {
 
 // --- The gate ----------------------------------------------------------------
 
-// Phases: `probing` (first 800 ms, nothing drawn), `waiting` (the screen is up),
+// Phases: `probing` (first 800 ms, a still disc), `waiting` (the screen is up),
 // `ready` (the backend answered — let the app through), `failed` (budget spent),
 // `local` (the user chose to log on the device and not wait).
 export function useColdStart({ enabled = true, probe = checkHealth } = {}) {

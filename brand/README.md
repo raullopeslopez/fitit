@@ -1,35 +1,21 @@
-# Fitit — logo (dirección 5D, "la celda")
+# Fitit — logo
 
-## La regla
-Retícula 4×4. Cada celda mide 16 u con 4 u de aire (total 76 u). El lado del
-cuadrado interior es `celda × (i + 2) / 8`, donde `i = (3 − fila) + columna`
-contando la fila 0 arriba. Resultado: 4, 6, 8, 10, 12, 14, 16 u. La celda de
-arriba a la derecha llega al 100 % y es la única en ámbar.
-El crecimiento fluye siempre hacia la esquina superior derecha.
+Medio disco de pesas con dos agarres y medio plato, en un círculo: entreno y comida.
+Es **un solo dibujo** para todos los tamaños. Sale de `frontend/src/marca.js`; estos
+archivos se generan con `npm run icons` (en `frontend/`) y no se editan a mano.
 
 ## Archivos
 | Archivo | Uso |
 |---|---|
-| fitit-isotipo.svg | isotipo, tinta + ámbar, fondos claros |
-| fitit-isotipo-oscuro.svg | isotipo para fondos oscuros |
-| fitit-isotipo-mono.svg | una sola tinta (`currentColor`): bordado, grabado, sello |
-| fitit-logo-horizontal.svg | lockup principal |
-| fitit-logo-horizontal-oscuro.svg | lockup en negativo |
-| fitit-logo-vertical.svg | lockup apilado, formatos cuadrados |
-| fitit-icono-app.svg | icono de app 1024×1024, retícula 3×3 |
-| fitit-favicon.svg | 2×2 para 16–32 px |
-| *.png | los mismos lockups rasterizados a 4× (sin dependencia de la fuente) |
+| fitit-logo.svg / .png | logo sobre cobalto: disco en limón, letras en loza |
+| fitit-logo-claro.svg / .png | logo sobre fondos claros, todo cobalto |
+| fitit-logo-sin-fondo.svg | el de cobalto, sin el fondo |
+| fitit-isotipo.svg | el icono solo |
+| fitit-isotipo-mono.svg | el icono en una tinta (`currentColor`) |
+| fitit-icono-app.svg | icono de la app, 1024×1024 |
 
-Los SVG de lockup llevan el nombre como texto en Space Grotesk 700 (tracking
-−0.055 em). Si el destino no tiene la fuente, usa los PNG o convierte el texto
-a curvas antes de enviarlo a imprenta.
+Las letras van convertidas a trazos: no hace falta tener la fuente (Host Grotesk).
 
 ## Color
-Claro: tinta `#16181b` · ámbar `#e4571b` · fondo `#f4f2ee`
-Oscuro: tinta `#f2f3f5` · ámbar `#ff6a2c` · fondo `#0b0c0e`
-Nunca degradados, ni sombras, ni una segunda tinta.
-
-## Aire y tamaños mínimos
-Aire mínimo alrededor = una celda (16 u = 21 % del isotipo).
-Isotipo 4×4: hasta 24 px. Por debajo, retícula 3×3; a 16 px, el favicon 2×2.
-Lockup horizontal: no bajar de 96 px de ancho.
+Cobalto `#1d3a9e` · limón `#f3da4e` · tomate `#ff7f61` · loza `#f4f6fb` · tinta `#101a3f`.
+Sin degradados ni sombras. Qué trabajo hace cada uno: `DESIGN.md` → Marca.

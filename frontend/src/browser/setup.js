@@ -8,3 +8,7 @@
 //   y ningún color saldría de un token.
 import '@testing-library/jest-dom'
 import '../styles.css'
+
+// La letra, antes de medir nada: llega un momento después que la hoja, y una
+// medida tomada con la de repuesto no es la de la app.
+await document.fonts.load("400 16px 'Host Grotesk'")

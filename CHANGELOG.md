@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **La marca nueva en toda la app (#516, primera tarea del rediseño #517).** Letra Host Grotesk,
+  que viaja dentro de la app; cobalto para lo que se toca, limón para la comida, tomate para el
+  entreno y loza de fondo, de día y de noche. Entreno abre en tomate y Comida en cobalto. Icono y
+  logo nuevos (medio disco, medio plato) en la web, la PWA y Android. Al arrancar, el disco rueda
+  por el nombre mientras se espera y la app se abre desde su agujero. Los toques no cambian.
+
 ### Added
 - **Series de fuerza desde el chat (MCP, #441).** «Press banca 60x10, 70x8, 80x6» ya no se queda
   en una nota: `log_sets` las apunta como series de la app (ejercicio, kilos y repeticiones), a

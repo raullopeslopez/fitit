@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20" fill="none">
-  <!-- brand/fitit-favicon.svg (retícula 2×2, la que aguanta 16 px) con la tinta
-       atada al tema: en una barra de pestañas oscura el #16181b del kit
-       desaparecería, así que ahí pasa a la tinta clara. El ámbar no cambia. -->
-  <style>
-    .tinta { fill: #16181b }
-    @media (prefers-color-scheme: dark) { .tinta { fill: #f2f3f5 } }
-  </style>
-  <rect class="tinta" x="1.13" y="1.13" width="6.75" height="6.75"></rect>
-  <rect x="11" y="0" width="9" height="9" fill="#e4571b"></rect>
-  <rect class="tinta" x="2.25" y="13.25" width="4.5" height="4.5"></rect>
-  <rect class="tinta" x="12.13" y="12.13" width="6.75" height="6.75"></rect>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-116 -116 232 232"><rect x="-116" y="-116" width="232" height="232" rx="51.0" fill="#1D3A9E"/><path fill="#F3DA4E" fill-rule="evenodd" d="M0 -100A100 100 0 0 0 0 100V13A13 13 0 0 1 0 -13ZM-33.97 -69.66A77.5 77.5 0 0 0 -64.25 -43.34A12.5 12.5 0 0 0 -43.52 -29.36A52.5 52.5 0 0 1 -23.01 -47.19A12.5 12.5 0 0 0 -33.97 -69.66ZM-64.25 43.34A77.5 77.5 0 0 0 -33.97 69.66A12.5 12.5 0 0 0 -23.01 47.19A52.5 52.5 0 0 1 -43.52 29.36A12.5 12.5 0 0 0 -64.25 43.34ZM0 -100A100 100 0 0 1 0 100V89.19A89.19 89.19 0 0 0 0 -89.19ZM0 -63.85A63.85 63.85 0 0 1 0 63.85V56.08A56.08 56.08 0 0 0 0 -56.08Z"/></svg>

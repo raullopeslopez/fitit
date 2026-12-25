@@ -285,9 +285,17 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
+    // Ni el logo de arranque: con la app puesta, la capa cobalto ya no está.
+    expect(document.querySelector('.arranque')).toBeNull()
   })
 
-  it('puts the waiting screen up once the first request has been out 800 ms', async () => {
+  // Quien acaba de entrar ya esperó lo suyo: no hay nada que arrancar.
+  it('no enseña el arranque sin sesión', () => {
+    render(<App />)
+    expect(document.querySelector('.arranque')).toBeNull()
+  })
+
+  it('waits on the logo, and adds something to read only if the wait goes on', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     setToken('tok')
     let wake
@@ -303,10 +311,15 @@ describe('App', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(700)
     })
+    // Desde el primer instante hay algo: el disco sobre cobalto, sin una palabra.
+    expect(document.querySelector('.arranque')).not.toBeNull()
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000)
     })
     expect(screen.getByText('Tu primera sesión')).toBeInTheDocument()
 

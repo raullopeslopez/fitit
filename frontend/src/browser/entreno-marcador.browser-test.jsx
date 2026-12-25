@@ -1,6 +1,6 @@
 // La pantalla del entreno (DESIGN.md: no cambió con el rediseño), medida donde se pinta: el ejercicio de
 // pantalla no es tarjeta y su nombre es titular; los de hoy, una tira de
-// pestañas subrayada en mandarina; las fichas, la cifra sin caja con `−` en
+// pestañas subrayada en tomate; las fichas, la cifra sin caja con `−` en
 // contorno y `+` relleno; y las series, filas separadas por una raya.
 import { afterEach } from 'vitest'
 
@@ -36,13 +36,11 @@ describe('la pantalla del entreno', () => {
     expect(estilo.boxShadow).toBe('none')
     const nombre = getComputedStyle(hero.querySelector('.card-name'))
     expect(nombre.fontSize).toBe('41.6px')
-    expect(nombre.fontWeight).toBe('800')
-    // La pantalla del entreno no cambió con el rediseño, pero la letra es la
-    // del sistema desde E4.6: Bricolage ya no es la de titulares.
-    expect(nombre.fontFamily).toContain('-apple-system')
+    expect(nombre.fontWeight).toBe('700')
+    expect(nombre.fontFamily).toContain('Host Grotesk')
   })
 
-  it('los de hoy son pestañas: la de pantalla, subrayada en mandarina', async () => {
+  it('los de hoy son pestañas: la de pantalla, subrayada en tomate', async () => {
     await mountEntreno()
     for (const theme of ['light', 'dark']) {
       await tema(theme)
@@ -52,7 +50,7 @@ describe('la pantalla del entreno', () => {
       }
       const actual = getComputedStyle(document.querySelector(".strip-chip[aria-current='true']"))
       expect(actual.borderBottomWidth, theme).toBe('3px')
-      expect(rgb(parseColor(actual.borderBottomColor)), theme).toEqual(rgb(token('--accent')))
+      expect(rgb(parseColor(actual.borderBottomColor)), theme).toEqual(rgb(token('--tomate')))
     }
   })
 

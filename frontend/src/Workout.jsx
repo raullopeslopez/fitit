@@ -34,7 +34,7 @@ import {
 } from './format.js'
 import { doble, tap } from './platform/haptics.js'
 import { useRepetir } from './repetir.js'
-import { muscleColor, muscleFill } from './muscles.js'
+import { muscleColor } from './muscles.js'
 import {
   beatenAt,
   doneSummary,
@@ -811,7 +811,7 @@ function ExerciseCard({
           // se refiere. «Objetivo» a secas, solo en una esquina, no decía de
           // qué; aquí lo dice la serie que lo lleva y la marca de la que sale.
           // Sin cifra de tamaño Display: en esta pantalla la tiene el descanso.
-          <div className="target serie-block" style={{ '--chip-fill': muscleFill(muscle) }}>
+          <div className="target serie-block">
             <div className="serie-head">
               <span className="serie-n">{`${sets.length + 1}.ª serie`}</span>
               <span className="target-label">

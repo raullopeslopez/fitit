@@ -1,4 +1,4 @@
-// Tú, medido donde se pinta: titular de pantalla en la letra del sistema, las
+// Tú, medido donde se pinta: titular de pantalla en Host Grotesk, las
 // secciones sin tarjeta y nombradas por un sello, los selectores en píldora con
 // la opción elegida en tinta, y sin el peso, que vive en Resumen → Cuerpo.
 import { afterEach } from 'vitest'
@@ -40,13 +40,12 @@ async function mountPerfil() {
 }
 
 describe('Tú', () => {
-  it('«Tú» es titular de pantalla en la letra del sistema, no en Bricolage', async () => {
+  it('«Tú» es titular de pantalla en Host Grotesk', async () => {
     await mountPerfil()
     const titulo = document.querySelector('.perfil-title')
     expect(titulo.textContent).toBe('Tú')
     const familia = getComputedStyle(titulo).fontFamily
-    expect(familia).toContain('-apple-system')
-    expect(familia).not.toContain('Bricolage')
+    expect(familia).toContain('Host Grotesk')
   })
 
   it('las secciones no son tarjetas, y las nombra un sello', async () => {
@@ -56,7 +55,7 @@ describe('Tú', () => {
       expect(getComputedStyle(card).borderTopLeftRadius).toBe('0px')
     }
     const sello = getComputedStyle(document.querySelector('.perfil-seccion > h2'))
-    expect(sello.fontFamily).toContain('Geist Mono')
+    expect(sello.fontFamily).toContain('Host Grotesk')
     expect(sello.textTransform).toBe('uppercase')
     expect(sello.fontSize).toBe('11.2px')
     expect(rgb(parseColor(sello.color))).toEqual(rgb(token('--muted')))
