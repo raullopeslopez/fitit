@@ -23,6 +23,23 @@ Feature: Clean up the exercise list
     Then "Fondo" is not in my exercises
     And "Fondos" has 2 sets
 
+  # The note is the grip and the seat height of the same lift: it was written on
+  # the duplicate only because that is the one that was open that day.
+  Scenario: Merging keeps the note of the exercise that goes
+    Given an exercise "Fondos"
+    And an exercise "Fondo"
+    When I note "banco en 3" on "Fondo"
+    And I merge "Fondo" into "Fondos"
+    Then "Fondos" carries the note "banco en 3"
+
+  Scenario: Merging never overwrites the note of the one that stays
+    Given an exercise "Fondos"
+    And an exercise "Fondo"
+    When I note "lastre con cinturón" on "Fondos"
+    And I note "banco en 3" on "Fondo"
+    And I merge "Fondo" into "Fondos"
+    Then "Fondos" carries the note "lastre con cinturón"
+
   Scenario: A refused rename names the exercise that holds the name
     Given an exercise "Fondos"
     And an exercise "Fondo"
