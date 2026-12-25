@@ -9597,6 +9597,8 @@ button:active:not(:disabled) {
 .entreno-nombre {
   font-size: 17px;
   font-weight: 600;
+  /* Con la letra grande, en dos líneas antes que cortado. */
+  white-space: normal;
 }
 .entreno-detalle {
   font-size: 14px;

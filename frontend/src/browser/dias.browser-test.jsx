@@ -55,12 +55,12 @@ async function abre() {
 const caja = (el) => el.getBoundingClientRect()
 
 describe('Entreno', () => {
-  it('a 390×844 se ven cinco entrenos o más sin deslizar', async () => {
+  it('a 390×844 se leen siete entrenos sin deslizar', async () => {
     await page.viewport(390, 844)
     await abre()
     const techo = caja(document.querySelector('.entreno-apuntar')).top
-    const enteras = [...document.querySelectorAll('.entreno-fila')].filter((f) => caja(f).bottom <= techo)
-    expect(enteras.length).toBeGreaterThanOrEqual(5)
+    const legibles = [...document.querySelectorAll('.entreno-que')].filter((f) => caja(f).bottom <= techo)
+    expect(legibles.length).toBe(7)
   })
 
   it('lo de abajo queda sobre la barra y no tapa la última fila', async () => {
