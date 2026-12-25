@@ -472,6 +472,14 @@ export function restoreFoodGroup({ name, servings, dishId, mealSlot, loggedAt, e
   })
 }
 
+// «Como ayer» (#524): la comida entera de otro día, otra vez ahora. Toda o nada.
+export function repeatMeal({ fromDate, mealSlot }) {
+  return apiFetch('/food-log/repeat', {
+    method: 'POST',
+    body: JSON.stringify({ from_date: fromDate, meal_slot: mealSlot, logged_at: foodMomentIso() }),
+  })
+}
+
 // --- Peso corporal -----------------------------------------------------------
 // Lo que pesas un día. Pesarte dos veces el mismo día **corrige** la cifra en
 // vez de añadir otra: las dos son medidas del mismo hecho.

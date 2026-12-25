@@ -38,7 +38,7 @@ afterEach(() => vi.useRealTimers())
 it('mientras carga dice en qué pantalla estás y no adelanta lo del pie', async () => {
   api.getFoodDay.mockReturnValue(new Promise(() => {}))
   render(<Comida />)
-  expect(screen.getByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
   expect(screen.getByRole('status', { name: 'Cargando el día' })).toBeInTheDocument()
   await waitFor(() => expect(api.listDishes).toHaveBeenCalled())
   expect(screen.queryByRole('heading', { name: /Sin decir/ })).not.toBeInTheDocument()
@@ -48,7 +48,7 @@ it('si el día no llega, «Reintentar» lo vuelve a pedir', async () => {
   api.getFoodDay.mockRejectedValueOnce(new Error('red'))
   render(<Comida />)
   expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido cargar el día.')
-  expect(screen.getByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
   expect(screen.queryByRole('status', { name: 'Cargando el día' })).not.toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))

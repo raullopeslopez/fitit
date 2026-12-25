@@ -8631,9 +8631,6 @@ button:active:not(:disabled) {
   background: var(--surface);
   overflow: hidden;
 }
-.rep-grupo-pie {
-  margin-top: 28px;
-}
 /* La raya va en un ::before, no en una sombra: una sombra interior con
    desplazamiento vertical pinta toda la línea de arriba y la tapaba. */
 .rep-grupo li + li .puerta,
@@ -8688,8 +8685,7 @@ button:active:not(:disabled) {
 }
 /* Cada puerta, el color de su apartado; el mismo en los dos temas. */
 .puerta-icono-entreno { background: var(--tomate); color: var(--tinta); }
-.puerta-icono-comida,
-.puerta-icono-semana { background: var(--limon); color: var(--tinta); }
+.puerta-icono-comida { background: var(--limon); color: var(--tinta); }
 .puerta-icono-cuerpo { background: var(--cobalto); color: var(--loza); }
 .puerta-texto {
   flex: 1;
@@ -8878,10 +8874,9 @@ button:active:not(:disabled) {
   font-size: 1.6rem;
 }
 
-/* ── Comida (E4.2, #474; DESIGN.md → «El sistema» → «Comida») ──
-   Elegido en el canvas el 2026-12-12: el número con la fase bajo el título y
-   una raya del día (C), la semana con cada día contra su objetivo (C), la toma
-   en dos líneas (A) y lo de siempre en una fila con «Apuntar» (B). */
+/* ── Comida: el día (#524; DESIGN.md → «El sistema» → «Comida») ──
+   Una línea por comida: cerrada, su nombre, sus kcal y un icono por alimento;
+   abierta, sus alimentos hacia dentro y sobre otro fondo. */
 .comida-nueva {
   --pista: #dfe4f1;
   --barra: #a9b3d3;
@@ -8904,11 +8899,44 @@ button:active:not(:disabled) {
 .cabecera-comida .comida-semana {
   margin-bottom: 0;
 }
+/* El pie que tapa la casilla: sus 54 y el aire hasta la barra, menos el que ya
+   deja `.container`. */
 .comida.comida-nueva {
-  padding-bottom: 0;
+  padding-bottom: 54px;
+}
+.comida-arriba {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .comida-titulo {
   margin-bottom: 0;
+}
+.comida-plan,
+.comida-plan:hover:not(:disabled) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 44px;
+  height: 44px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+}
+.comida-plan svg {
+  width: 24px;
+  height: 24px;
+}
+.comida-vacio {
+  margin: 20px 0;
+  text-align: center;
+  font-size: 17px;
+  color: var(--muted);
 }
 /* Lo que va detrás de las comidas, cada cosa en su grupo. */
 .toma-lista.comida-pie {
@@ -8940,11 +8968,6 @@ button:active:not(:disabled) {
   font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
-}
-.comida-fase {
-  margin: 2px 0 0;
-  font-size: 17px;
-  color: var(--muted);
 }
 .comida-numero {
   display: block;
@@ -8988,12 +9011,19 @@ button:active:not(:disabled) {
   transition: width 300ms var(--ease);
 }
 
+.comida-proteina {
+  display: block;
+  margin-top: 10px;
+  font-size: 17px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 /* La semana: cada barra dentro de la caja de su objetivo; lo que se pasa asoma
    por encima, separado por una muesca del color del fondo. */
 .comida-semana {
   display: flex;
-  gap: 10px;
-  margin: 18px 0 4px;
+  margin: 10px 0 4px;
 }
 .comida-dia {
   flex: 1;
@@ -9002,8 +9032,8 @@ button:active:not(:disabled) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 12px 0 0;
+  gap: 6px;
+  padding: 8px 0 0;
   border: none;
   background: none;
   color: var(--muted);
@@ -9012,9 +9042,9 @@ button:active:not(:disabled) {
 .comida-dia-caja {
   position: relative;
   display: block;
-  width: 100%;
-  height: 60px;
-  border-radius: 8px;
+  width: 26px;
+  height: 36px;
+  border-radius: 6px;
   background: var(--pista);
 }
 .comida-dia-caja::after {
@@ -9031,7 +9061,7 @@ button:active:not(:disabled) {
   left: 0;
   right: 0;
   bottom: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--barra);
   transition: height 300ms var(--ease);
 }
@@ -9039,18 +9069,205 @@ button:active:not(:disabled) {
   background: var(--limon);
 }
 .comida-dia-letra {
-  margin-top: 2px;
-  font-size: 13px;
-  font-weight: 600;
-}
-.comida-dia-num {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 13px;
-}
-.comida-dia.is-actual .comida-dia-letra,
-.comida-dia.is-actual .comida-dia-num {
+  font-size: 14px;
+  font-weight: 400;
   color: var(--text);
+}
+.comida-dia.is-actual .comida-dia-letra {
+  font-weight: 600;
+  color: var(--limon);
+}
+
+/* El día: una tarjeta con las comidas, y una raya entre ellas. */
+.comidas {
+  position: relative;
+  margin-top: 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.comidas > .toma-grupo {
+  position: relative;
+  background: var(--surface);
+}
+.comidas > .toma-grupo + .toma-grupo {
+  border-top: 1px solid var(--border);
+}
+.comida-nombre-linea {
+  margin: 0;
+  font-size: 1rem;
+}
+.comida-abre,
+.comida-abre:hover:not(:disabled) {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-family: var(--font);
+}
+.comida-linea {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.comida-nombre {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.comida-kcal {
+  margin-left: auto;
+  font-size: 17px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.comida-origen {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.comida-flecha {
+  flex: none;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+  transition: transform 250ms var(--ease);
+}
+[aria-expanded='true'] > .comida-linea > .comida-flecha {
+  transform: rotate(180deg);
+}
+.comida-iconos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.comidas .toma-icono {
+  width: 32px;
+  height: 32px;
+}
+.comidas .toma-icono svg {
+  width: 18px;
+  height: 18px;
+}
+/* Los alimentos: subordinados por sangría, fondo y peso. */
+.comidas .comida-dentro {
+  margin: 0 12px 12px 28px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.comida-dentro > li::before {
+  display: none;
+}
+.comida-dentro .toma {
+  min-height: 48px;
+  padding: 6px 12px;
+  background: var(--bg);
+}
+.comida-dentro .toma-texto {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.comida-dentro .toma-nombre {
+  min-width: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.comida-dentro .toma-medida {
+  flex: none;
+  max-width: 50%;
+  margin: 0;
+  text-align: right;
+  font-size: 17px;
+  font-weight: 400;
+}
+.comida-prevista {
+  display: flex;
+  align-items: center;
+}
+.comida-prevista .comida-abre {
+  flex: 1;
+  min-width: 0;
+}
+.comida-prevista .comida-linea {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.comida-prevista .siempre-apuntar {
+  margin-right: 16px;
+}
+.comidas .retag-undo {
+  margin: 0 16px 12px;
+}
+
+/* La casilla, encima de la barra de pestañas. Detrás, el fondo: lo que se
+   desplaza no asoma entre las dos. */
+.comida-casilla {
+  position: fixed;
+  z-index: 9;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--nav-top) + 35px);
+  background: var(--bg);
+  pointer-events: none;
+}
+.comida-casilla-dentro {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--nav-top) + 8px);
+  max-width: 448px;
+  min-height: 54px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 27px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(16, 26, 63, 0.12);
+  pointer-events: auto;
+}
+.comida-casilla-texto,
+.comida-casilla-texto:hover:not(:disabled) {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 12px 0 20px;
+  border: none;
+  border-radius: 27px;
+  background: none;
+  color: var(--muted);
+  text-align: left;
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 400;
+}
+.comida-casilla-micro,
+.comida-casilla-micro:hover:not(:disabled) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  margin-right: 3px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.comida-casilla-micro svg {
+  width: 24px;
+  height: 24px;
 }
 
 /* Las comidas: lista agrupada de iOS. Cabecera fuera de la tarjeta, sin kcal. */
@@ -9064,8 +9281,7 @@ button:active:not(:disabled) {
   text-transform: uppercase;
   color: var(--muted);
 }
-.toma-lista,
-.siempre-items {
+.toma-lista {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -9075,12 +9291,10 @@ button:active:not(:disabled) {
   background: var(--surface);
   overflow: hidden;
 }
-.toma-lista > li,
-.siempre-items > li {
+.toma-lista > li {
   position: relative;
 }
-.toma-lista > li + li::before,
-.siempre-items > li::before {
+.toma-lista > li + li::before {
   content: '';
   position: absolute;
   z-index: 1;
@@ -9157,14 +9371,6 @@ button:active:not(:disabled) {
   background: transparent;
   border: 1.5px dashed currentColor;
 }
-.toma-icono.is-pequeno {
-  width: 28px;
-  height: 28px;
-}
-.toma-icono.is-pequeno svg {
-  width: 15px;
-  height: 15px;
-}
 .familia-pan { --fam-fondo: #fff0d2; --fam-trazo: #8f5b00; }
 .familia-grasa { --fam-fondo: #eff3cf; --fam-trazo: #5e6b00; }
 .familia-bebida { --fam-fondo: #daf2f1; --fam-trazo: #00706f; }
@@ -9178,41 +9384,6 @@ button:active:not(:disabled) {
 :root[data-theme='dark'] .familia-verdura { --fam-fondo: rgba(127, 212, 135, 0.18); --fam-trazo: #7fd487; }
 :root[data-theme='dark'] .familia-sin { --fam-fondo: #202b5c; --fam-trazo: #a9b3d3; }
 
-/* Lo de siempre: una fila con los iconos previstos y «Apuntar». */
-.siempre-fila {
-  display: flex;
-  align-items: center;
-  background: var(--surface);
-}
-.siempre-toggle {
-  flex: 1;
-  min-width: 0;
-}
-.siempre-iconos {
-  position: relative;
-  flex: none;
-  width: 40px;
-  height: 40px;
-}
-.siempre-iconos .toma-icono {
-  position: absolute;
-  top: 0;
-  left: 0;
-  background: var(--surface);
-}
-.siempre-iconos .toma-icono + .toma-icono {
-  top: auto;
-  left: auto;
-  right: 0;
-  bottom: 0;
-}
-.siempre-lista {
-  margin-top: 1px;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.35;
-  color: var(--text);
-}
 .siempre-apuntar {
   flex: none;
   min-height: 44px;
@@ -9238,25 +9409,10 @@ button:active:not(:disabled) {
   font-size: 20px;
   line-height: 1;
 }
-.toma-otra-icono {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  color: var(--muted);
-}
-.toma-otra-icono svg {
-  width: 20px;
-  height: 20px;
-}
-.toma-otra .toma-nombre {
-  font-weight: 400;
-}
 @media (prefers-reduced-motion: reduce) {
   .comida-raya-lleno,
   .comida-dia-barra,
+  .comida-flecha,
   .toma-icono {
     transition: none;
   }

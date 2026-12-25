@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
+import { CASILLA } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -94,8 +95,7 @@ describe('Otra cosa', () => {
 
   async function abrir() {
     render(<Comida />)
-    const cena = await screen.findByRole('region', { name: 'Ahora · Cena' })
-    await userEvent.click(within(cena).getByRole('button', { name: 'Otra cosa…' }))
+    await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
     return screen.findByRole('dialog', { name: 'Añadir a cena' })
   }
 

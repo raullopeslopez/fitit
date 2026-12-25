@@ -1,10 +1,11 @@
-// «Ahora» y lo comido (2026-12-24): arriba, una sola tarjeta con la comida que
-// toca por la hora; debajo, sólo las comidas que tienen algo.
+// La comida que toca (2026-12-24, #524): en su sitio del día, con lo de siempre o lo
+// de ayer y un «Apuntar» que la registra entera.
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
+import { CASILLA, abreComidas } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -19,9 +20,6 @@ const dia = (entries = [], extra = {}) => ({
   by_slot: ['desayuno', 'comida', 'cena', 'snack', null].map((slot) => ({ slot, totals: NADA })), ...extra,
 })
 const siempre = (food_id, name, meal_slot) => ({ food_id, name, grams: 100, meal_slot })
-const ahora = () => screen.findByRole('region', { name: /^Ahora/ })
-const comidas = () => [...document.querySelectorAll('.toma-grupo')].map((g) => g.dataset.slot ?? 'sin')
-
 beforeEach(() => {
   vi.resetAllMocks()
   vi.setSystemTime(new Date(2026, 7, 31, 14, 5))
@@ -37,26 +35,26 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-it('a las 14:05 la comida va arriba con lo de siempre, y «Otra cosa…» sale una sola vez', async () => {
+const previstas = () => [...document.querySelectorAll('.comida-prevista .comida-nombre')].map((e) => e.textContent)
+const nombres = () => [...document.querySelectorAll('.comida-nombre')].map((e) => e.textContent)
+
+it('a las 14:05 la comida va en su sitio, detrás del desayuno, y la casilla sale una sola vez', async () => {
   api.getFoodDay.mockResolvedValue(dia([toma(1, 'desayuno', 'Pan')]))
   render(<Comida />)
-  const tarjeta = await ahora()
-  expect(tarjeta).toHaveAccessibleName('Ahora · Comida')
-  expect(await within(tarjeta).findByText('Arroz')).toBeInTheDocument()
-  expect(screen.queryByText('Yogur')).not.toBeInTheDocument()
-  expect(screen.getAllByRole('button', { name: 'Otra cosa…' })).toHaveLength(1)
-  expect(comidas()).toEqual(['desayuno'])
+  expect(await screen.findByRole('group', { name: 'Lo de siempre en comida' })).toBeInTheDocument()
+  expect(nombres()).toEqual(['Desayuno', 'Comida'])
+  expect(previstas()).toEqual(['Comida'])
+  expect(screen.getAllByRole('button', { name: CASILLA })).toHaveLength(1)
 
-  await userEvent.click(within(tarjeta).getByRole('button', { name: 'Otra cosa…' }))
+  await userEvent.click(screen.getByRole('button', { name: CASILLA }))
   expect(screen.getByRole('button', { name: 'Destino: Comida' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-it('apuntada la comida, baja a lo comido y arriba queda la siguiente', async () => {
+it('apuntada la comida, toca la siguiente', async () => {
   api.getFoodDay.mockResolvedValue(dia([toma(50, 'comida', 'Arroz')]))
   render(<Comida />)
-  const tarjeta = await screen.findByRole('region', { name: 'Después · Cena' })
-  expect(await within(tarjeta).findByText('Yogur')).toBeInTheDocument()
-  expect(comidas()).toEqual(['comida'])
+  expect(await screen.findByRole('group', { name: 'Lo de siempre en cena' })).toBeInTheDocument()
+  expect(nombres()).toEqual(['Comida', 'Cena'])
 })
 
 it.each([
@@ -64,30 +62,95 @@ it.each([
   [18, [], 'Cena'],
   [18, [siempre(52, 'Nueces', 'snack')], 'Snack'],
   [22, [], 'Cena'],
-])('a las %i, con %j de siempre, toca %s', async (hora, habituales, nombre) => {
+])('a las %i, con %j de siempre, la casilla apunta en %s', async (hora, habituales, nombre) => {
   vi.setSystemTime(new Date(2026, 7, 31, hora, 0))
   api.habitualFoods.mockResolvedValue(habituales)
   render(<Comida />)
-  await waitFor(() =>
-    expect(screen.getByRole('region', { name: /^Ahora/ })).toHaveAccessibleName(`Ahora · ${nombre}`),
-  )
+  await screen.findByRole('button', { name: CASILLA })
+  if (habituales.length) await screen.findByRole('group', { name: /^Lo de siempre/ })
+  await userEvent.click(screen.getByRole('button', { name: CASILLA }))
+  expect(screen.getByRole('button', { name: `Destino: ${nombre}` })).toHaveAttribute('aria-pressed', 'true')
 })
 
-it('fuera de las comidas se apunta desde «Otra cosa…», con «Sin asignar»', async () => {
+it('fuera de las comidas se apunta desde la casilla, con «Sin asignar»', async () => {
   render(<Comida />)
-  await userEvent.click(within(await ahora()).getByRole('button', { name: 'Otra cosa…' }))
+  await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
   await userEvent.click(screen.getByRole('button', { name: 'Destino: Sin asignar' }))
   expect(screen.getByRole('button', { name: 'Destino: Sin asignar' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-it('un día pasado no tiene «Ahora»: «Otra cosa…» al pie, en la primera comida sin apuntar', async () => {
+it('un día pasado lo dice el título, no propone nada y apunta en la primera comida vacía', async () => {
   api.getFoodDay.mockImplementation(async (date) => dia(date === '2026-08-30' ? [toma(1, 'desayuno', 'Pan')] : [], { date }))
   render(<Comida />)
   await userEvent.click(await screen.findByRole('button', { name: /^domingo 30/ }))
-  await screen.findByText('Pan')
-  expect(screen.queryByRole('region', { name: /^Ahora/ })).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Otra cosa…' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Ayer' })).toBeInTheDocument()
+  await screen.findByRole('button', { name: /^Desayuno,/ })
+  expect(previstas()).toEqual([])
+  await userEvent.click(screen.getByRole('button', { name: CASILLA }))
   expect(screen.getByRole('button', { name: 'Destino: Comida' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+describe('«Como ayer», cuando no hay costumbre', () => {
+  const AYER = [
+    toma(7, 'comida', 'Merluza', { familia: 'proteina' }),
+    toma(8, 'comida', 'Aceite', { familia: 'grasa', measure: 'cda', measure_count: 1 }),
+    toma(9, 'cena', 'Tortilla'),
+  ]
+  let hoy
+  beforeEach(() => {
+    hoy = dia()
+    api.habitualFoods.mockResolvedValue([])
+    api.getFoodDay.mockImplementation(async (date) => (date === '2026-08-30' ? dia(AYER, { date }) : hoy))
+    api.repeatMeal.mockImplementation(async () => {
+      hoy = dia([toma(21, 'comida', 'Merluza'), toma(22, 'comida', 'Aceite')])
+      return hoy.entries
+    })
+    api.deleteFoodEntry.mockResolvedValue(null)
+  })
+
+  it('propone la comida de ayer; tocarla enseña qué se va a apuntar, con su medida', async () => {
+    render(<Comida />)
+    const fila = await screen.findByRole('group', { name: 'Como ayer en comida' })
+    expect(fila.querySelectorAll('.is-previsto')).toHaveLength(2)
+    await userEvent.click(within(fila).getByRole('button', { name: 'Comida, como ayer: Merluza, Aceite' }))
+    expect(within(fila).getByText('Merluza')).toBeInTheDocument()
+    expect(within(fila).getByText('1 cda')).toBeInTheDocument()
+    expect(within(fila).queryByText('Tortilla')).not.toBeInTheDocument()
+  })
+
+  it('un toque la apunta entera, y «Deshacer» la quita entera', async () => {
+    render(<Comida />)
+    const fila = await screen.findByRole('group', { name: 'Como ayer en comida' })
+    await userEvent.click(within(fila).getByRole('button', { name: 'Apuntar' }))
+    expect(api.repeatMeal).toHaveBeenCalledWith({ fromDate: '2026-08-30', mealSlot: 'comida' })
+    expect(api.logFood).not.toHaveBeenCalled()
+
+    const aviso = await screen.findByRole('status')
+    expect(aviso).toHaveTextContent('Comida apuntada')
+    await userEvent.click(within(aviso).getByRole('button', { name: 'Deshacer' }))
+    await waitFor(() => expect(api.deleteFoodEntry.mock.calls).toEqual([[21], [22]]))
+  })
+
+  it('si no se puede, lo dice y no queda nada apuntado', async () => {
+    api.repeatMeal.mockRejectedValue(new Error('red'))
+    render(<Comida />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Apuntar' }))
+    expect(await screen.findByText('No se ha podido apuntar.')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('la costumbre va antes que ayer', async () => {
+    api.habitualFoods.mockResolvedValue([siempre(50, 'Arroz', 'comida')])
+    render(<Comida />)
+    expect(await screen.findByRole('group', { name: 'Lo de siempre en comida' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: /^Como ayer/ })).not.toBeInTheDocument()
+  })
+
+  it('si ayer no se apuntó esa comida, no propone nada', async () => {
+    api.getFoodDay.mockImplementation(async (date) => dia([], { date }))
+    render(<Comida />)
+    expect(await screen.findByText('Nada apuntado')).toBeInTheDocument()
+  })
 })
 
 it('la energía y lo que falta por medir viven en «Tu día en cifras»', async () => {
@@ -98,6 +161,7 @@ it('la energía y lo que falta por medir viven en «Tu día en cifras»', async 
     projection: { method: 'projection/1', day_status: 'open', projected_expenditure_kcal: [2380, 2560] },
   })
   render(<Comida />)
+  await abreComidas()
   await screen.findByText('Pan')
   expect(screen.queryByRole('button', { name: /Energía del día/ })).not.toBeInTheDocument()
   expect(screen.queryByText(/no es cero/)).not.toBeInTheDocument()
@@ -120,7 +184,7 @@ it('un doble toque en «Apuntar» no apunta también la cena', async () => {
   })
   render(<Comida />)
   await userEvent.click(await screen.findByRole('button', { name: 'Apuntar' }))
-  const cena = await screen.findByRole('region', { name: 'Después · Cena' })
+  const cena = await screen.findByRole('group', { name: 'Lo de siempre en cena' })
   const apuntar = within(cena).getByRole('button', { name: 'Apuntar' })
   await userEvent.click(apuntar)
   expect(api.logFood).toHaveBeenCalledTimes(1)

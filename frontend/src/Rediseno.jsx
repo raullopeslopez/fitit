@@ -8,7 +8,7 @@ import { PorMusculo, Records, SeguirEntreno } from './EntrenoNuevo.jsx'
 import { foodDayIso } from './food.js'
 import PlanPantalla from './PlanPantalla.jsx'
 import Progress from './Progress.jsx'
-import { IconoComida, IconoEntreno, IconoResumen, IconoSemana, IconoTu } from './iconosNuevos.jsx'
+import { IconoComida, IconoEntreno, IconoResumen, IconoTu } from './iconosNuevos.jsx'
 import { RepResumen } from './Resumen.jsx'
 
 export { RepResumen }
@@ -98,32 +98,10 @@ export function RepEjercicio({ nombre, onVolver }) {
   )
 }
 
-// Comida: el día con el diseño nuevo (E4.2, #474; rediseño §4) y, al pie, la
-// puerta a «Semana y compra». Sin «Entrenar»: su sitio es la pestaña Entreno.
-// «Semana y compra» se ve siempre: el ajuste que enciende el plan aún no
-// existe (E4.3).
+// Comida: el día. La puerta a «Semana y compra» es el calendario de su cabecera
+// (#524) y se ve siempre: el ajuste que enciende el plan aún no existe.
 export function RepComida({ onSemana }) {
-  return (
-    <>
-      <Comida />
-      <ul className="rep-grupo rep-grupo-pie" aria-label="Más de Comida">
-        <li>
-          <button type="button" className="puerta" onClick={onSemana}>
-            <span className="puerta-icono puerta-icono-semana" aria-hidden="true">
-              <IconoSemana />
-            </span>
-            <span className="puerta-texto">
-              <span className="puerta-nombre">Semana y compra</span>
-              <span className="puerta-detalle">El plan de la semana, tus platos y la lista de la compra</span>
-            </span>
-            <span className="puerta-chevron" aria-hidden="true">
-              ›
-            </span>
-          </button>
-        </li>
-      </ul>
-    </>
-  )
+  return <Comida onSemana={onSemana} />
 }
 
 export function RepSemana({ inicial, onVolver }) {

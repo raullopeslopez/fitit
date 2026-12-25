@@ -157,6 +157,8 @@ export const MEAL_SLOTS = [
 
 // En el orden en que se comen, que no es el de `MEAL_SLOTS`.
 const ORDEN_DEL_DIA = ['desayuno', 'comida', 'snack', 'cena']
+// Lo que no tiene comida asignada va al final.
+export const enOrden = (slot) => (slot == null ? ORDEN_DEL_DIA.length : ORDEN_DEL_DIA.indexOf(slot))
 
 // La comida que Comida pone arriba (2026-12-24): la de la hora o, si ya está
 // apuntada, la siguiente del día sin apuntar; entonces `sigue` es cierto. El

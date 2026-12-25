@@ -174,7 +174,7 @@ describe('App', () => {
 
       act(() => launch.listener({ action }))
 
-      expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
     })
 
@@ -304,7 +304,7 @@ describe('App', () => {
     api.listExercises.mockResolvedValue([])
     render(<App />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     expect(api.getWorkout).not.toHaveBeenCalled()
   })
 
@@ -317,7 +317,7 @@ describe('App', () => {
     api.listExercises.mockResolvedValue([])
     render(<App />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
     // Ni el logo de arranque: con la app puesta, la capa cobalto ya no está.
     expect(document.querySelector('.arranque')).toBeNull()
@@ -363,7 +363,7 @@ describe('App', () => {
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     vi.useRealTimers()
   })
 
@@ -386,7 +386,7 @@ describe('App', () => {
       screen.getByRole('button', { name: /empezar a registrar ya/i }).click()
       await vi.advanceTimersByTimeAsync(10)
     })
-    expect(screen.getByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     vi.useRealTimers()
   })
 
@@ -413,7 +413,7 @@ describe('App', () => {
     unmount()
 
     render(<App />)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
   })
 })
 
@@ -446,7 +446,7 @@ describe('las cuatro pestañas', () => {
     render(<App />)
 
     expect(await screen.findByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Entrenar$/ })).not.toBeInTheDocument()
 
     // Desde la pestaña, empezar (o seguir) cuesta un toque (E4.4: «Empezar»).
@@ -542,7 +542,7 @@ describe('las cuatro pestañas', () => {
 
   it('Comida: «Semana y compra» abre la semana del plan, y vuelve', async () => {
     render(<App />)
-    await screen.findByRole('heading', { level: 1, name: 'Comida' })
+    await screen.findByRole('heading', { level: 1, name: 'Hoy' })
     await userEvent.click(screen.getByRole('button', { name: /^Semana y compra/ }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Semana' })).toBeInTheDocument()
@@ -550,17 +550,17 @@ describe('las cuatro pestañas', () => {
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
 
     await userEvent.click(screen.getByRole('button', { name: 'Volver a Comida' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
   })
 
   it('tocar la pestaña en la que estás vuelve a su raíz', async () => {
     render(<App />)
-    await screen.findByRole('heading', { level: 1, name: 'Comida' })
+    await screen.findByRole('heading', { level: 1, name: 'Hoy' })
     await userEvent.click(screen.getByRole('button', { name: /^Semana y compra/ }))
     await screen.findByRole('heading', { level: 1, name: 'Semana' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Comida' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
   })
 
   it('Tú: tu objetivo, tus datos y los ajustes', async () => {
@@ -609,7 +609,7 @@ describe('sin el ajuste «Diseño nuevo»', () => {
   it.each(['on', 'off'])('lo guardado («%s») se ignora y se borra', async (valor) => {
     localStorage.setItem('fitit_diseno_nuevo', valor)
     render(<App />)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     expect(localStorage.getItem('fitit_diseno_nuevo')).toBeNull()
   })
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
+import { abreComidas } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -83,6 +84,7 @@ afterEach(() => {
 
 test('el plato es una fila con sus raciones; sus ingredientes no salen sueltos', async () => {
   render(<Comida />)
+  await abreComidas()
   const fila = await filaPlato()
   expect(fila).toHaveTextContent('1 ración')
   expect(screen.queryByText('Chorizo')).toBeNull()
@@ -91,6 +93,7 @@ test('el plato es una fila con sus raciones; sus ingredientes no salen sueltos',
 
 test('media ración más y cerrar: reescala el plato, con «Deshacer»', async () => {
   render(<Comida />)
+  await abreComidas()
   await userEvent.click(await filaPlato())
   const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
   await userEvent.click(within(hoja).getByRole('button', { name: 'Media ración más' }))
@@ -104,6 +107,7 @@ test('media ración más y cerrar: reescala el plato, con «Deshacer»', async (
 
 test('tocar un ingrediente entra en él en la misma hoja, y «‹» vuelve al plato guardando', async () => {
   render(<Comida />)
+  await abreComidas()
   await userEvent.click(await filaPlato())
   await userEvent.click(screen.getByRole('button', { name: /^Chorizo/ }))
   expect(screen.queryByRole('dialog', { name: 'Editar Lentejas con chorizo' })).toBeNull()
@@ -116,6 +120,7 @@ test('tocar un ingrediente entra en él en la misma hoja, y «‹» vuelve al pl
 
 test('deslizar el plato lo borra entero, sin diálogo, con «Deshacer» en su sitio', async () => {
   render(<Comida />)
+  await abreComidas()
   swipeOpen(await filaPlato())
   api.getFoodDay.mockResolvedValue(day([YOGUR]))
   await userEvent.click(screen.getByRole('button', { name: 'Borrar Lentejas con chorizo' }))
@@ -138,6 +143,7 @@ test('lo de Tus platos de antes se borra toma a toma y sale con «—»', async 
   const antes = LENTEJAS.map((e) => ({ ...e, group_id: null, group_servings: null }))
   api.getFoodDay.mockResolvedValue(day(antes))
   render(<Comida />)
+  await abreComidas()
   const fila = await filaPlato()
   expect(fila).toHaveTextContent('—')
   swipeOpen(fila)
@@ -150,6 +156,7 @@ test('lo de Tus platos de antes se borra toma a toma y sale con «—»', async 
 // y aquí se cambia. Tocar el nombre lo deja escribir en su sitio; cerrar guarda.
 test('tocar el nombre, escribir y cerrar: renombra el plato, con «Deshacer»', async () => {
   render(<Comida />)
+  await abreComidas()
   await userEvent.click(await filaPlato())
   const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
   await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar nombre de Lentejas con chorizo' }))
@@ -169,6 +176,7 @@ test('tocar el nombre, escribir y cerrar: renombra el plato, con «Deshacer»', 
 
 test('Intro en el nombre cierra la hoja y guarda, con las raciones si cambiaron', async () => {
   render(<Comida />)
+  await abreComidas()
   await userEvent.click(await filaPlato())
   const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
   await userEvent.click(within(hoja).getByRole('button', { name: 'Media ración más' }))
@@ -185,6 +193,7 @@ test('Intro en el nombre cierra la hoja y guarda, con las raciones si cambiaron'
 
 test('un nombre vacío no renombra nada', async () => {
   render(<Comida />)
+  await abreComidas()
   await userEvent.click(await filaPlato())
   const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
   await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar nombre de Lentejas con chorizo' }))
@@ -196,6 +205,7 @@ test('un nombre vacío no renombra nada', async () => {
 test('lo de Tus platos de antes no se puede renombrar: no tiene grupo', async () => {
   api.getFoodDay.mockResolvedValue(day(LENTEJAS.map((e) => ({ ...e, group_id: null, group_servings: null }))))
   render(<Comida />)
+  await abreComidas()
   await userEvent.click(await filaPlato())
   const hoja = screen.getByRole('dialog', { name: 'Editar Lentejas con chorizo' })
   expect(within(hoja).queryByRole('button', { name: /Cambiar nombre/ })).toBeNull()

@@ -624,7 +624,8 @@ Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 
 1. **Fitit decide; tú corriges.** Lo probable ya viene puesto —la medida, lo de siempre, la
    talla—. Es la regla de los mínimos toques de CLAUDE.md llevada a las decisiones: el caso
    normal cuesta un toque y corregir es la excepción.
-2. **Lo esencial primero; el detalle al tocar.** Una cifra a la vista por pantalla; el
+2. **Lo esencial primero; el detalle al tocar.** Una cifra a la vista por pantalla (en Comida, con
+   la proteína en la segunda línea); el
    desglose, detrás de ella («1646 kcal quedan» abre «Tu día en cifras»).
 3. **Hechos, sin juicio.** Colores neutros: nada rojo por pasarse, ni verde por cumplir, ni
    rachas, ni «vas bien». Nada recuerda lo que no se ha hecho. `--danger` es para errores y
@@ -701,29 +702,42 @@ caso: `--danger` de noche, 4,78). `src/marca.test.js` y `browser/marca.browser-t
   a la píldora maciza en la que sólo la activa tenía nombre.
 - Al cambiar de pestaña no hay animación lateral (rediseño §2b).
 
-### Comida (E4.2, desde 2026-12-12)
-Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
-Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempreB`,
-`ComidaFamilias`). La app abre en Comida.
+### Comida: el día (#524, desde 2026-12-25)
+Una línea por comida. Casi todo se apunta por el chat y aquí se **mira**: el día entero cabe sin
+bajar. Sustituye a la lista de tomas de E4.2 (2026-12-12). La app abre en Comida. Código:
+`Comida.jsx`, `ComidaNueva.jsx`, `movimientoComidas.js`; estilos `.comida-*`.
 
-- **Arriba (11C).** Título «Comida» y debajo la fase en `--muted` («Bajar» / «Mantener» /
-  «Subir»). Luego la cifra en Mono y su palabra: «1898 kcal quedan», «39 kcal por encima»
-  (hoy) o «kcal por debajo» (otro día); sin objetivo, «331 kcal hoy» / «kcal ese día».
-  Sin dato, «—» en tinta. Debajo, una raya de 6 px con lo comido en limón (2026-12-25; antes en
-  tinta); pasarse no la tiñe. Título, cifra, raya y semana van en la cabecera cobalto. Tocar la cifra abre «Tu día en cifras».
-- **La semana (10C).** Siete columnas, cada día contra **su propio** objetivo (el que regía
-  ese día, sin congelar). Lo comido en `--barra`; el día mirado en limón;
-  tope visual en 120 %. Letra y número debajo. Sin juicio: ni rojo ni verde.
-- **Fila de toma (9A).** Dos líneas: icono de familia de 40 px, nombre corto en tinta y
-  medida debajo en Mono, también en tinta («1 vaso», «≈ 300 g» si es estimada). Cabecera
-  del grupo «DESAYUNO · 07:10», con la hora de la primera toma.
-- **Ahora y lo comido** (2026-12-24). Hoy, bajo la semana, **una sola tarjeta**: «AHORA ·
-  COMIDA», la comida que toca por la hora, con «Lo de siempre» y «Otra cosa…» (lupa), que sale
-  una única vez en la pantalla. Si la de la hora ya está apuntada, pasa a la siguiente:
-  «DESPUÉS · CENA». El snack sólo cuenta si sueles tomarlo. Debajo, sólo las comidas con algo.
-  Otra comida, o ninguna («Sin asignar»), se elige dentro de «Otra cosa…». Tras «Apuntar», el
-  botón descansa 600 ms: la siguiente ocupa su sitio y un doble toque la apuntaría. En un día
-  pasado no hay «Ahora»: «Otra cosa…» va al pie, con la primera comida sin apuntar.
+- **Arriba, en la cabecera cobalto.** El título es el día: `Hoy`, `Ayer`, `Domingo 20`. A su derecha,
+  un calendario que abre `Semana y compra`. Debajo la cifra y su palabra: «1898 kcal quedan», «39
+  kcal por encima» o, otro día, «kcal por debajo»; sin objetivo, «331 kcal hoy» / «kcal ese día».
+  La raya de 6 px con lo comido en limón; pasarse no la tiñe. Tocar la cifra abre «Tu día en cifras».
+- **La proteína, en la segunda línea** (17 / 400): `y 66 g de proteína`, `Quedan 66 g de proteína` si
+  las kcal ya se han pasado, `21 g de proteína por encima`. Es la única cifra que acompaña a la de la
+  pantalla. Sin objetivo no hay línea; con algo sin medir, «—».
+- **La fase no sale aquí**: está en Resumen y en Tú.
+- **La semana (10C).** Siete columnas de 26 × 36 px, cada día contra **su propio** objetivo (el que
+  regía ese día, sin congelar). Lo comido en `--barra`; el día mirado, en limón, él y su inicial;
+  tope visual en 120 %. Debajo, sólo la inicial: la fecha la dice el título. Sin juicio: ni rojo ni verde.
+- **Una comida, cerrada.** Una tarjeta para todo el día y una raya entre comidas. Nombre a 20 / 700,
+  sus kcal a la derecha (17 / 400, en tinta; «—» si algo no se midió), la flecha, y debajo **un icono de
+  32 px por alimento** con el color de su familia. Sin nombres de alimento: están a un toque, y el
+  lector de pantalla los dice. En el orden en que se comen; `Sin asignar`, al final.
+- **Una comida, abierta.** Sus alimentos, en su sitio: 28 px hacia dentro, sobre `--bg` en un hueco de
+  radio 12, filas de 48 px con icono, nombre a 17 / 400 y la cantidad a la derecha («1 vaso», «≈ 300 g»
+  si es estimada). Título, sangría, fondo y peso dicen quién contiene a quién (guías de Apple para
+  listas y jerarquía). Se abren varias a la vez: cerrar una al abrir otra movería la que acabas de
+  tocar. Tocar un alimento abre su hoja; deslizarlo, «Borrar».
+- **La que toca**, por la hora, en su sitio del día: iconos en trazo discontinuo, de dónde sale en 14 px
+  `--muted` y `Apuntar`, que la registra entera de un toque. **`Lo de siempre`** es lo que está en esa
+  comida al menos el 40 % de los días que se apunta, y al menos 3 días, sin lo ya apuntado hoy; sin
+  costumbre, **`Como ayer`**: la comida de ayer con sus platos, medidas, «≈» y hueso. Sin ninguna de
+  las dos no sale nada. Tocar la fila enseña qué se va a apuntar; en «Lo de siempre», cada alimento
+  lleva su «+». Dice `Cena apuntada` con `Deshacer`. Tras «Apuntar», el botón descansa 600 ms. El
+  snack sólo cuenta si sueles tomarlo. En un día pasado no hay propuesta.
+- **La casilla, `Escribe o dicta`**, fija sobre la barra de pestañas y una sola en la pantalla. Abre
+  Añadir en la comida que toca; el micro, en cobalto, dicta. Otro día dice para cuál: `Escribe o dicta
+  para el domingo 20`, y va a la primera comida sin apuntar. Sin voz en el servidor, `Escribe qué has
+  comido`. El aviso de «Deshacer» sale encima de ella, no de la lista.
 - **Nombre corto.** El alias más corto que no comparte otro alimento; si no hay, el nombre
   hasta la primera coma. Tus alimentos conservan su nombre.
 - **Familias.** Pan: cereales, tubérculos, bollería, galletas, cereales de desayuno.
@@ -733,22 +747,17 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
   infantil), gris. Un alimento sin grupo (tuyo, OFF) **hereda por nombre** la familia de la
   clave del catálogo más larga contenida en él; un empate entre familias, gris. Se calcula
   al leer, no se guarda.
-- **Lo de siempre (12B).** Hoy, en la comida que toca y aún vacía: una fila «Lo de siempre» con los
-  iconos apilados en trazo discontinuo, los nombres separados por « · » y «Apuntar».
-  **Un toque** apunta todo con su cantidad habitual. Tocar la fila (fuera del botón)
-  despliega los alimentos, cada uno con «+» (dos toques para uno solo). Entra lo que está
-  en esa comida al menos el 40 % de los días que se apunta, y al menos 3 días; no sale lo
-  ya apuntado hoy.
-- **Sin «Entrenar».** Su sitio es la pestaña Entreno.
-- **Los nombres de «Lo de siempre» no se recortan** (2026-12-24): «Apuntar» lo registra todo
-  de un toque, así que lo que va a registrar se lee entero, en las líneas que haga falta.
-- **Detrás de las comidas** (2026-12-24), «Sin decir · 2», que se despliega dentro de su tarjeta.
-  Arriba queda una sola cifra: «Energía del día» y la nota de lo sin medir («— no es cero…»)
-  viven en «Tu día en cifras». Tocar la nota filtra el día, y mientras filtra sale en la pantalla.
-- **Mientras carga** (2026-12-24): el título desde el primer instante y el esqueleto con las
-  medidas de lo que viene (visible a los 250 ms). «Sin decir» espera al día. **Si no carga:**
-  «No se ha podido cargar el día.» y «Reintentar» (44 px, sin acento) bajo la semana; nunca las
-  cifras de otro día.
+- **Movimiento.** Al abrir, cada icono baja de la línea de su comida hasta su alimento; al cerrar,
+  vuelve. Las demás se apartan. Muelle en calma (`muelles.js`); con «reducir movimiento», nada.
+- **Detrás de las comidas**, «Sin decir · 2», que se despliega dentro de su tarjeta. «Energía del día»
+  y la nota de lo sin medir («— no es cero…») viven en «Tu día en cifras»; tocar la nota deja las
+  comidas abiertas y sólo con lo incompleto.
+- **Vacío:** `Nada apuntado`. **Mientras carga**, el título desde el primer instante y el esqueleto con
+  las medidas de lo que viene (visible a los 250 ms). **Si no carga:** «No se ha podido cargar el día.»
+  y «Reintentar» bajo la semana; nunca las cifras de otro día.
+
+**Toques**: repetir la comida de ayer, uno a uno → 1; lo de siempre, 1 → 1; dictar, 2 → 1; Semana y
+compra, bajar y 1 → 1; corregir un alimento, 1 → 2 (aprobado: es lo que deja ver el día de un vistazo).
 
 ### Entreno (E4.4, desde 2026-12-12)
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
@@ -901,7 +910,7 @@ Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). 
 Propuesta «Platos en el diario», aprobada por el usuario. Código: `frontend/src/PlatoDiario.jsx`,
 estilos `.hoja-plato*` y `.hoja-toma-volver`.
 - **La fila.** Las tomas de un plato apuntado son **una** fila como las demás: la cazuela en el
-  gris de «sin familia», el nombre del plato con mayúscula y debajo las raciones en Mono y en
+  gris de «sin familia», el nombre del plato con mayúscula y a su derecha las raciones, en
   tinta («1 ración», «½ ración», «1½ raciones»; «—» si no se guardaron). Sin kcal y sin chevrón.
 - **Su hoja** es la de una toma: misma cabecera, − / + de media en media ración («Media ración
   menos / más») con la cifra en Mono 54 y «ración» en 22 / 600 `--muted`, y las kcal debajo.
@@ -1150,6 +1159,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-25 | Comida: el día es una línea por comida, con iconos en vez de nombres; la que toca propone «Como ayer» y una casilla fija para apuntar | #524. En los 9 últimos días con comida, 106 de 111 alimentos habían entrado por el chat: la pantalla se mira más que se usa para apuntar, y era una fila por alimento. La primera versión listaba los nombres bajo cada comida; el usuario: *"veo mucho texto y las tomas y alimentos no se diferencian"*. Quedaron el título, las kcal y los iconos, y los nombres al tocar. Cambian tres reglas: la proteína acompaña a la cifra de la pantalla, las comidas llevan sus kcal, y los nombres de lo que «Apuntar» registra se leen al tocar la fila (el 2026-12-24 se pedían siempre enteros). Pérdida asumida: cerrada, tres carnes son tres iconos iguales. Corregir un alimento sube de 1 a 2 toques, aprobado; repetir la comida de ayer baja a 1. |
 | 2026-12-25 | Un ejercicio se edita, se junta y se borra sin salir de Entrenando | #520. Cambiarle el nombre, el músculo o la nota obligaba a salir a Entreno → Récords → Todos los ejercicios, y desde Entrenando sólo se podía añadir. Una hoja sobre el marcador, abierta por el nombre. Dibujada, animada y recortada antes de construirla: «hay mucho texto, ¿no?», y se quedó casi sin rótulos. Juntar ya no exige saber que hay que teclear el otro nombre: el repetido se ofrece solo. Borrar vuelve a estar en el entreno, que se había quitado el 2026-09-27 porque ahí «Eliminar» sólo sacaba de la sesión: ahora las dos cosas están en la misma pregunta, con la que se deshace al lado de la que no. El servidor conserva la nota del que se va. Toques: abrir, 1; músculo, juntar o borrar, 3; la nota desde la lista, 2 → 3 (aprobado). |
 | 2026-12-25 | La pantalla de entrar es el arranque sobre fondo claro, con el disco en tomate y limón | El usuario descartó la primera (toda en cobalto: *"demasiado azul y no usas toda la paleta"*) y la segunda (un disco gigante con cifras), y eligió el logo grande de la primera con el fondo de la segunda y el disco rodando. El disco en dos colores es una excepción a la regla del logo, sólo aquí. La contraseña pasa detrás de un toque, y lo ahorra abriendo con el cursor puesto. Toques: Google 1 más elegir cuenta, contraseña 3, los de antes. La sesión se renueva sola: usando la app no se vuelve a ver. |
 | 2026-12-25 | Entrenando: la lista del día, una casilla que entiende lo que escribes o dictas, y el marcador; fuera la notificación fija y los controles de los widgets | #519. El usuario apunta muchas veces al acabar, sin plan fijo, y la pantalla de antes sólo servía para ir serie a serie; además nombre, anillo y fichas competían. Registrar desde fuera de la app se probó muchas versiones y no fue fiable: cada móvil trata a su manera el bloqueo y los avisos. Ahora se escribe o se dicta todo de una, o se usa el marcador, que se lee de lejos y lleva el descanso dentro. Fuera de la app queda un aviso: `Descanso terminado`. Toques: igual que la última vez, 5 → 1; en directo, 5 → 5; dictado entero, 2. |

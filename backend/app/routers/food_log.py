@@ -61,6 +61,7 @@ from ..schemas import (
     LogEntryPatch,
     RecomputeIn,
     RecomputeOut,
+    RepeatMealIn,
     SlotTotalsOut,
 )
 from ..routers.targets import frozen_target, read_target
@@ -457,13 +458,15 @@ def new_entry(
     measure: str | None = None,
     measure_count: float | None = None,
     quantity: Quantity | None = None,
+    with_bone: bool = False,
 ) -> LogEntry:
-    """Una entrada del diario con las cifras congeladas de `food`, sin hueso.
+    """Una entrada del diario con las cifras congeladas de `food`; con
+    `with_bone`, descontando lo que no se come.
 
     La comparten el lote de la voz y el MCP: el día sale del reloj de `moment`
     (`food_log_date`) y se guarda en UTC, como en `log_food`.
     """
-    computed, edible = _pesar(food, grams, False)
+    computed, edible = _pesar(food, grams, with_bone)
     entry = LogEntry(
         user_id=user_id,
         logged_at=moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC),
@@ -1024,6 +1027,73 @@ async def restore_group(
         entry.group_id = group_id
         entry.group_name = payload.name
         entry.group_servings = payload.servings
+        entries.append(entry)
+    await add_entries(session, user_id, entries)
+    await session.commit()
+    for entry in entries:
+        await session.refresh(entry)
+    return [to_entry_out(e) for e in entries]
+
+
+@router.post("/repeat", response_model=list[LogEntryOut], status_code=status.HTTP_201_CREATED)
+async def repeat_meal(
+    payload: RepeatMealIn,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[LogEntryOut]:
+    """«Como ayer» (#524): apunta ahora la comida entera de otro día, toda o nada.
+
+    Es apuntar, no copiar: la cantidad y cómo se dijo (medida, «≈», hueso) son las
+    de aquel día, y las cifras salen del alimento de hoy, como en cualquier toma
+    nueva. Cada plato vuelve como un plato suyo, no como más de aquél.
+    """
+    before = (
+        await session.execute(
+            select(LogEntry)
+            .where(
+                LogEntry.user_id == user_id,
+                LogEntry.log_date == payload.from_date,
+                LogEntry.meal_slot == payload.meal_slot,
+            )
+            .order_by(LogEntry.logged_at, LogEntry.id)
+        )
+    ).scalars().all()
+    if not before:
+        raise HTTPException(status_code=404, detail="nothing to repeat")
+    ids = {e.food_id for e in before}
+    foods = {
+        f.id: f
+        for f in (
+            await session.execute(select(Food).where(Food.id.in_(ids), visible_foods(user_id)))
+        ).scalars()
+    }
+    if ids - foods.keys():
+        raise HTTPException(status_code=404, detail="food not found")
+    moment = payload.logged_at or datetime.now(UTC)
+    groups = {e.group_id: uuid4().hex for e in before if e.group_id}
+    entries = []
+    for old in before:
+        estimated = old.entry_source == "estimated" or old.quantity_estimated is True
+        entry = new_entry(
+            foods[old.food_id],
+            old.grams,
+            user_id=user_id,
+            moment=moment,
+            meal_slot=payload.meal_slot,
+            entry_source="estimated" if estimated else "repeat",
+            measure=old.measure,
+            measure_count=old.measure_count,
+            with_bone=old.edible_grams is not None,
+        )
+        entry.measure_size = old.measure_size
+        entry.quantity_source = old.quantity_source
+        entry.quantity_estimated = old.quantity_estimated
+        entry.weight_basis = old.weight_basis
+        entry.volume_ml = old.volume_ml
+        entry.dish_id = old.dish_id
+        entry.group_id = groups.get(old.group_id)
+        entry.group_name = old.group_name
+        entry.group_servings = old.group_servings
         entries.append(entry)
     await add_entries(session, user_id, entries)
     await session.commit()

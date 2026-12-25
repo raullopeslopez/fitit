@@ -10,7 +10,7 @@ import { afterEach } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { FOOD_DAY, mountComida } from './screen.jsx'
+import { FOOD_DAY, abreComidas, mountComida } from './screen.jsx'
 import { clearForcedTheme, forceTheme, overlap, paintedRect, settle, textContrastReport } from './geometry.js'
 
 afterEach(() => clearForcedTheme())
@@ -60,6 +60,7 @@ function tocable(el) {
 
 async function abrirPlato() {
   await mountComida({ routes: [[/\/food-log$/, DIA]] })
+  await abreComidas()
   const user = userEvent.setup()
   const fila = await screen.findByRole('button', { name: /Lentejas con chorizo/ })
   expect(fila).toHaveTextContent('1 ración')
@@ -72,6 +73,7 @@ async function abrirPlato() {
 describe('Plato en el diario', () => {
   it('la comida enseña una fila por plato, no sus cinco ingredientes', async () => {
     await mountComida({ routes: [[/\/food-log$/, DIA]] })
+    await abreComidas()
     const comida = document.querySelector('.toma-grupo[data-slot="comida"]')
     expect(comida.querySelectorAll('.toma-lista > li')).toHaveLength(1)
   })

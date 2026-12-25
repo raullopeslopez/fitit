@@ -5,6 +5,7 @@ import Comida from './Comida.jsx'
 import EsperaIA from './EsperaIA.jsx'
 import { PASOS } from './Voz.jsx'
 import * as api from './api.js'
+import { CASILLA } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -59,7 +60,7 @@ const LEIDO = {
 // Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
 // elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: 'Otra cosa…' }))
+  await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
   return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 

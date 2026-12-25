@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Inténtalo otra vez`, o la pantalla de `Actualizar`.
 
 ### Changed
+- **Comida: el día, una línea por comida (#524, rediseño #517).** Cada comida es su nombre, sus kcal y
+  un icono por alimento; tocarla la abre en su sitio, con nombres y cantidades. El día entero cabe sin
+  bajar. La que toca sale en su sitio con `Apuntar`: `Lo de siempre` o, sin costumbre, `Como ayer`, que
+  repite la comida entera y se deshace entera. Abajo, la casilla `Escribe o dicta` sustituye a «Otra
+  cosa…». El título es el día (`Hoy`, `Domingo 20`), la proteína que queda sale bajo las kcal y
+  `Semana y compra` es el calendario de arriba. La fase queda en Resumen y Tú. Toques: repetir la
+  comida de ayer, 1; dictar, 2 → 1; corregir un alimento, 1 → 2.
 - **La línea abierta en Entrenando (#520):** `Cambiar ejercicio`, `Nota` y `Quitar ejercicio` pasan
   a `Es otro`, `Editar` y `Quitar`. La nota se lee ahí y se cambia en la hoja.
 - **La pantalla de entrar, con la marca nueva (rediseño #517).** El logo grande sobre fondo claro, con el
@@ -47,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   el ajuste `Pantalla activa` de Tú: el marcador siempre la mantiene encendida.
 
 ### Added
+- **Repetir la comida de otro día (#524).** `POST /food-log/repeat` apunta entera, o nada, la comida de
+  una fecha: mismas cantidades, medidas, «≈», hueso y platos, con las cifras que tiene hoy cada alimento.
 - **Editar, juntar y borrar un ejercicio sin salir de Entrenando (#520, rediseño #517).** Tocar el
   nombre en el marcador —o `Editar` en la línea abierta— abre su hoja: nombre, nota, músculo y
   `Borrar ejercicio`. Cerrarla guarda y se deshace; el descanso sigue y lo puesto no se pierde. Si

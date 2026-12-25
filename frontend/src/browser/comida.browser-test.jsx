@@ -9,7 +9,7 @@
 // `getBoundingClientRect()` devuelve ceros.
 //
 // Lo demás es geometría de teléfono: la semana en siete columnas en 430 px sin
-// desbordar, y cada «Otra cosa…» por delante de la barra de pestañas flotante en
+// desbordar, y la casilla por delante de la barra de pestañas flotante en
 // vez de debajo de ella — que es el defecto que esta suite se creó para cazar en
 // el editor.
 import { afterEach } from 'vitest'
@@ -19,7 +19,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { foodDayIso } from '../food.js'
-import { FOOD_DAY, mountComida } from './screen.jsx'
+import { FOOD_DAY, abreComidas, mountComida } from './screen.jsx'
 import {
   backdropOf,
   clearForcedTheme,
@@ -85,10 +85,10 @@ const HUEVOS = Array.from({ length: 30 }, (_, i) => ({
 }))
 
 
-// Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
+// Se entra a añadir por la casilla, una sola en la pantalla, y la comida se
 // elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: 'Otra cosa…' }))
+  await userEvent.click(await screen.findByRole('button', { name: /^Escribe / }))
   return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 
@@ -99,8 +99,8 @@ describe('Comida', () => {
     expect(document.querySelector('.comida-cifra').textContent).toBe('1575')
     // Sólo lo comido: ninguna comida vacía ocupa sitio.
     expect(grupos().length).toBeGreaterThan(0)
-    for (const g of grupos()) expect(g.querySelector('.toma')).not.toBeNull()
-    expect(screen.getAllByRole('button', { name: 'Otra cosa…' })).toHaveLength(1)
+    for (const g of grupos()) expect(g.querySelector('.comida-iconos .toma-icono')).not.toBeNull()
+    expect(screen.getAllByRole('button', { name: /^Escribe / })).toHaveLength(1)
   })
 
   it('la semana son siete columnas en una fila, y cada día es un objetivo de dedo', async () => {
@@ -174,6 +174,7 @@ describe('Comida', () => {
 
   it('un nombre largo no se sale de su fila', async () => {
     await mountComida()
+    await abreComidas()
     const row = [...document.querySelectorAll('.toma')].find((el) => el.textContent.includes('Pan de centeno'))
     const rowBox = paintedRect(row)
     expect(paintedRect(row.querySelector('.toma-nombre')).right).toBeLessThanOrEqual(rowBox.right + 0.5)
@@ -233,7 +234,7 @@ describe('Comida', () => {
   it('la puerta para añadir es un objetivo de dedo y no queda bajo la barra', async () => {
     await mountComida()
     const nav = document.querySelector('nav.bottom-nav')
-    const adds = screen.getAllByRole('button', { name: 'Otra cosa…' })
+    const adds = screen.getAllByRole('button', { name: /^Escribe / })
     expect(adds).toHaveLength(1)
     for (const add of adds) {
       add.scrollIntoView({ block: 'center' })
@@ -241,7 +242,7 @@ describe('Comida', () => {
       const rect = paintedRect(add)
       expect(rect.height).toBeGreaterThanOrEqual(44)
       expect(rect.width).toBeGreaterThanOrEqual(44)
-      expect(overlap(paintedRect(nav), rect), 'la barra flotante tapa un «Otra cosa…»').toBeNull()
+      expect(overlap(paintedRect(nav), rect), 'la barra flotante tapa la casilla').toBeNull()
     }
   })
 
@@ -270,16 +271,16 @@ describe('Comida', () => {
 
   it('dentro de un grupo, el texto de cada fila empieza en la misma columna', async () => {
     await mountComida()
-    // Con icono o con lupa, el nombre empieza en la misma columna: es la que se
-    // barre, y la raya entre filas empieza ahí (DESIGN.md → Superficies).
+    await abreComidas()
+    // El nombre empieza siempre en la misma columna: es la que se barre.
     const desayuno = grupo('desayuno')
-    const otra = document.querySelector('.toma-ahora .toma-otra .toma-nombre')
     desayuno.scrollIntoView({ block: 'center' })
     await settle()
     const nombres = [...desayuno.querySelectorAll('.toma-nombre')]
     expect(nombres.length).toBeGreaterThanOrEqual(2)
     const izquierda = paintedRect(nombres[0]).left
-    expect(paintedRect(otra).left).toBeCloseTo(izquierda, 0)
+    // Y más adentro que el de su comida: es suyo.
+    expect(izquierda).toBeGreaterThan(paintedRect(desayuno.querySelector('.comida-nombre')).left + 20)
     for (const nombre of nombres) expect(paintedRect(nombre).left, nombre.textContent).toBeCloseTo(izquierda, 0)
     // Y cada fila llega a los dos cantos de la tarjeta.
     const lista = paintedRect(desayuno.querySelector('.toma-lista'))
@@ -658,41 +659,42 @@ describe('Comida', () => {
     //
     // El nombre y la hora ya las distinguen; con color, Desayuno se confundía
     // con Hombro. El color es de los músculos y de las familias de alimento.
-    it('ninguna comida tiñe su cabecera ni lleva punto de color', async () => {
+    it('ninguna comida tiñe su nombre, y sus kcal van en tinta', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
         await settle()
         for (const g of grupos()) {
-          const cabecera = g.querySelector('.toma-cabecera')
-          expect(bg(cabecera)[3], `${cabecera.textContent} · ${theme}`).toBe(0)
-          expect(rgb(parseColor(getComputedStyle(cabecera).color)), theme).toEqual(rgb(token('--muted')))
-          const punto = getComputedStyle(cabecera, '::before')
-          expect(['none', 'normal', ''], `${cabecera.textContent} · ${theme}`).toContain(punto.content)
+          for (const parte of ['.comida-nombre', '.comida-kcal']) {
+            const el = g.querySelector(parte)
+            expect(bg(el)[3], `${el.textContent} · ${theme}`).toBe(0)
+            expect(rgb(parseColor(getComputedStyle(el).color)), theme).toEqual(rgb(token('--text')))
+          }
         }
       }
     })
 
-    it('«Comida» es titular de pantalla: 34 / 700 en Host Grotesk, y la fase debajo', async () => {
+    it('el día es titular de pantalla: 34 / 700 en Host Grotesk', async () => {
       await mountComida()
       const titulo = document.querySelector('.comida-titulo')
       const estilo = getComputedStyle(titulo)
       expect(estilo.fontSize).toBe('34px')
       expect(estilo.fontWeight).toBe('700')
       expect(estilo.fontFamily).toContain('Host Grotesk')
-      const fase = document.querySelector('.comida-fase')
-      expect(fase.textContent).toBe('Bajar')
-      expect(fase.getBoundingClientRect().top).toBeGreaterThanOrEqual(titulo.getBoundingClientRect().bottom - 0.5)
-      expect(rgb(parseColor(getComputedStyle(fase).color))).toEqual(rgb(tokenEn(cabecera(), '--muted')))
     })
 
-    it('cada toma: el nombre es nombre de fila y la medida va en tinta', async () => {
+    it('la comida manda sobre sus alimentos: 20 / 700 contra 17 / 400, y la medida en tinta', async () => {
       await mountComida()
-      const tomas = [...document.querySelectorAll('.toma-grupo .toma:not(.toma-otra)')]
+      await abreComidas()
+      for (const comida of document.querySelectorAll('.comida-nombre')) {
+        expect(getComputedStyle(comida).fontSize).toBe('20px')
+        expect(getComputedStyle(comida).fontWeight).toBe('700')
+      }
+      const tomas = [...document.querySelectorAll('.toma-grupo .toma')]
       expect(tomas.length).toBeGreaterThanOrEqual(5)
       for (const toma of tomas) {
         const nombre = getComputedStyle(toma.querySelector('.toma-nombre'))
-        expect(nombre.fontWeight, toma.textContent).toBe('600')
+        expect(nombre.fontWeight, toma.textContent).toBe('400')
         expect(nombre.fontSize, toma.textContent).toBe('17px')
         const medida = getComputedStyle(toma.querySelector('.toma-medida'))
         expect(medida.fontFamily, toma.textContent).toContain('Host Grotesk')
@@ -700,9 +702,9 @@ describe('Comida', () => {
       }
     })
 
-    // El acento es lo que se toca para hacer lo previsto: «Apuntar». Sin nada de
-    // siempre por apuntar, ningún otro botón de Comida se lo queda.
-    it('sin «Apuntar», ningún botón de Comida va relleno del acento', async () => {
+    // El acento es lo que se toca para apuntar: «Apuntar» y el micro. Ningún otro
+    // botón de Comida se lo queda.
+    it('sin «Apuntar», sólo el micro va relleno del acento', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
@@ -713,7 +715,7 @@ describe('Comida', () => {
         const botones = [...document.querySelectorAll('.comida button')].filter((b) => b.getClientRects().length > 0)
         expect(botones.length).toBeGreaterThan(5)
         const rellenos = botones.filter((b) => String(rgb(bg(b))) === String(acento))
-        expect(rellenos.map((b) => b.textContent.trim()), theme).toEqual([])
+        expect(rellenos.map((b) => b.getAttribute('aria-label')), theme).toEqual(['Dictar'])
       }
     })
 
@@ -738,10 +740,10 @@ describe('Comida', () => {
     const scroller = document.scrollingElement
     scroller.scrollTop = scroller.scrollHeight
     await settle()
-    // «Semana y compra» cierra la pantalla: si ella se ve, todo lo de encima se ve.
-    const pie = screen.getByRole('button', { name: /Semana y compra/ })
-    expect(paintedRect(pie), 'el pie no se está pintando').not.toBeNull()
-    expect(overlap(nav, paintedRect(pie)), 'la barra tapa el pie de Comida').toBeNull()
+    const ultima = [...document.querySelectorAll('.comidas > .toma-grupo')].at(-1)
+    const casilla = paintedRect(document.querySelector('.comida-casilla-dentro'))
+    expect(overlap(nav, casilla), 'la barra tapa la casilla').toBeNull()
+    expect(overlap(casilla, paintedRect(ultima)), 'la casilla tapa la última comida').toBeNull()
   })
 
 
@@ -820,32 +822,93 @@ describe('Comida', () => {
     expect(last.top).toBeGreaterThanOrEqual(0)
   })
 
-  // «Apuntar» lo registra todo de un toque: lo que va a registrar se lee entero.
-  it('«Lo de siempre» no recorta los nombres de lo que apunta', async () => {
-    const habitual = ['Pechuga de pollo a la plancha', 'Arroz blanco cocido', 'Manzana'].map((name, i) => ({
-      food_id: 600 + i,
-      name,
-      grams: 150,
-      meal_slot: 'snack',
-    }))
+  // Un día de cuatro comidas, y la que toca con lo de siempre (#524).
+  const HABITUAL = ['Pechuga de pollo a la plancha', 'Arroz blanco cocido', 'Manzana'].map((name, i) => ({
+    food_id: 600 + i,
+    name,
+    grams: 150,
+    meal_slot: 'snack',
+  }))
+  const CUATRO = { ...FOOD_DAY, entries: FOOD_DAY.entries.filter((e) => e.meal_slot) }
+  async function cuatroComidas() {
     vi.setSystemTime(new Date(`${foodDayIso()}T18:00:00`))
-    await mountComida({ routes: [[/\/foods\/habitual$/, habitual]] })
-    const lista = await waitFor(() => {
-      const el = document.querySelector('.siempre-lista')
-      if (!el) throw new Error('no está lo de siempre')
-      return el
-    })
-    expect(lista.textContent).toContain('Manzana')
-    expect(lista.scrollWidth).toBeLessThanOrEqual(lista.clientWidth)
-    expect(lista.scrollHeight).toBeLessThanOrEqual(lista.clientHeight + 1)
-    vi.useRealTimers()
+    await mountComida({ routes: [[/\/food-log$/, CUATRO], [/\/foods\/habitual$/, HABITUAL]] })
+    await waitFor(() => expect(document.querySelector('.comida-prevista')).not.toBeNull())
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+    await settle()
+  }
+  afterEach(() => vi.useRealTimers())
+
+  it('un día de cuatro comidas cabe sin bajar en un móvil de 390 × 844', async () => {
+    await page.viewport(390, 844)
+    try {
+      await cuatroComidas()
+      expect(document.querySelectorAll('.comidas > .toma-grupo')).toHaveLength(4)
+      expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(window.innerHeight)
+    } finally {
+      await page.viewport(430, 932)
+    }
   })
 
-  // Quedaban 144 px reservados para un botón flotante que ya no existe.
-  it('el pie de Comida sigue a las comidas sin un hueco en medio', async () => {
+  it('lo que «Apuntar» va a registrar se lee entero al tocar la fila', async () => {
+    await cuatroComidas()
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Snack, lo de siempre/ }))
+    await settle()
+    const nombres = [...document.querySelectorAll('.comida-dentro .toma-nombre')]
+    expect(nombres.map((n) => n.textContent)).toEqual(HABITUAL.map((h) => h.name))
+    for (const n of nombres) expect(n.scrollWidth, n.textContent).toBeLessThanOrEqual(n.clientWidth)
+  })
+
+  it('en 360 px y con la letra al 130 %, abierto todo, nada se sale ni se pisa', async () => {
+    await page.viewport(360, 740)
+    try {
+      await cuatroComidas()
+      await abreComidas()
+      const raiz = document.querySelector('.comida-nueva')
+      const con = [...raiz.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
+      // Primero medir, luego agrandar: si no, lo heredado crecería dos veces.
+      const letras = con.map((el) => parseFloat(getComputedStyle(el).fontSize))
+      con.forEach((el, i) => el.style.setProperty('font-size', `${letras[i] * 1.3}px`, 'important'))
+      await settle()
+      const fuera = con.filter((el) => el.getBoundingClientRect().right > window.innerWidth - 8 || el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline')
+      expect(fuera.map((el) => el.textContent)).toEqual([])
+      for (const t of document.querySelectorAll('.comida-dentro .toma-texto')) {
+        const [nombre, medida] = t.children
+        expect(overlap(paintedRect(nombre) ?? new DOMRect(), paintedRect(medida) ?? new DOMRect()), t.textContent).toBeNull()
+      }
+    } finally {
+      await page.viewport(430, 932)
+    }
+  })
+
+  it('todo el texto del día pasa AA, de día y de noche, y cada control es de dedo', async () => {
+    await cuatroComidas()
+    await abreComidas()
+    for (const theme of ['light', 'dark']) {
+      forceTheme(theme)
+      await new Promise((r) => setTimeout(r, 300))
+      for (const el of document.querySelectorAll('.comida-nombre, .comida-kcal, .comida-origen, .comida-proteina, .comida-dia-letra, .toma-nombre, .toma-medida, .comida-casilla-texto')) {
+        const ratio = contrastRatio(parseColor(getComputedStyle(el).color), backdropOf(el))
+        expect(ratio, `${theme}: ${el.className} ${el.textContent}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    for (const b of document.querySelectorAll('.comida-nueva button')) {
+      const r = b.getBoundingClientRect()
+      expect(Math.min(r.width, r.height), b.getAttribute('aria-label') ?? b.textContent).toBeGreaterThanOrEqual(43.5)
+    }
+  })
+
+  it('al abrir una comida, sus iconos salen de donde estaban', async () => {
     await mountComida()
-    const ultimo = [...document.querySelector('.comida').children].filter((el) => el.offsetHeight > 0).at(-1)
-    const semana = screen.getByRole('list', { name: 'Más de Comida' })
-    expect(paintedRect(semana).top - paintedRect(ultimo).bottom).toBeLessThanOrEqual(32)
+    const antes = paintedRect(grupo('comida').querySelectorAll('.toma-icono')[1])
+    grupo('comida').querySelector('.comida-abre').click()
+    await vi.waitFor(() => expect(grupo('comida').querySelector('.comida-dentro')).not.toBeNull())
+    const icono = grupo('comida').querySelectorAll('.toma-icono')[1]
+    const [vuelo] = icono.getAnimations()
+    vuelo.pause()
+    vuelo.currentTime = 0
+    const r = icono.getBoundingClientRect()
+    expect(r.left).toBeCloseTo(antes.left, 0)
+    expect(r.top).toBeCloseTo(antes.top, 0)
   })
 })
