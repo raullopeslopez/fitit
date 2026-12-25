@@ -97,7 +97,8 @@ que la épica prohíbe, y obligaría a conciliar dos listas de sesiones del mism
 - `get_activity(from_day, to_day?)` — lectura (#430), y `GET /api/activity?from=&to=`
   para la app: el mismo servicio, `app/activity_read.py`. Hasta 31 días, nunca el
   futuro, más antiguo primero. Por día: sesiones (bloques, número de series y sus
-  ejercicios, minutos y `timed_by`: `blocks` si los tiene, `sets` si sólo se infiere de
+  ejercicios, minutos y `timed_by`: `blocks` si los tiene, `stated` si
+  dijiste el total en la app (#519), `sets` si sólo se infiere de
   las series, null si no se sabe), minutos del día sumando sólo lo conocido y cuántas
   sesiones no tienen duración, pasos con `steps_status` (`synced`, `counting` hoy,
   `missing` sin fila = desconocido) y `activity_status` (`none_recorded` no es

@@ -450,15 +450,6 @@ describe('Perfil', () => {
       expect(localStorage.getItem('fitit_rest_seconds')).toBe('120')
     })
 
-    it('la pantalla encendida se elige aquí y se recuerda', async () => {
-      renderPerfil()
-      const pantalla = await screen.findByRole('group', { name: /pantalla encendida/i })
-
-      await userEvent.click(within(pantalla).getByRole('button', { name: 'No' }))
-
-      expect(localStorage.getItem('fitit_screen_awake')).toBe('off')
-    })
-
     // La descarga se marcaba con un botón al pie de Series por músculo, que es
     // contenido que se mira cada día, para algo que se hace una semana de cada
     // seis u ocho. Es un ajuste de la semana en curso y vive con los ajustes.

@@ -211,7 +211,7 @@ describe('Days', () => {
         {
           id: 2,
           date: '2026-08-08',
-          workouts: [{ id: 6, name: 'Pull', duration_seconds: null, sets: [benchSet()] }],
+          workouts: [{ id: 6, name: 'Pull', duration_seconds: null, sets: [benchSet({ created_at: new Date().toISOString() })] }],
         },
       ])
       const { container } = render(<Days onOpenWorkout={() => {}} />)
@@ -413,7 +413,11 @@ describe('Days', () => {
     vi.setSystemTime(new Date('2026-07-16T12:00:00'))
     try {
       api.listDays.mockResolvedValue([
-        { id: 2, date: '2026-07-16', workouts: [{ id: 5, name: 'Push', sets: [benchSet()] }] },
+        {
+          id: 2,
+          date: '2026-07-16',
+          workouts: [{ id: 5, name: 'Push', sets: [benchSet({ created_at: new Date().toISOString() })] }],
+        },
       ])
       const { container } = render(<Days onOpenWorkout={() => {}} />)
 

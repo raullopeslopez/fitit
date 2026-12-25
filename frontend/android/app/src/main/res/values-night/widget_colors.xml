@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Los widgets y la notificación del entreno, tema oscuro (DESIGN.md). -->
+<!-- Los widgets, tema oscuro (DESIGN.md). -->
 <resources>
     <color name="widget_bg">#15171A</color>
     <color name="widget_border">#24272C</color>
@@ -9,8 +9,6 @@
     <color name="widget_accent">#FF6A2C</color>
     <color name="widget_accent_ink">#FF6A2C</color>
     <color name="widget_on_accent">#16181B</color>
-    <color name="widget_danger">#F87171</color>
-    <color name="widget_press">#3A2216</color>
     <color name="widget_pr">#FFA733</color>
     <!-- Los grupos musculares, pasos oscuros (los m-* de styles.css). Sólo marca. -->
     <color name="widget_m_pecho">#3987E5</color>

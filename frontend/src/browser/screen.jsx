@@ -91,6 +91,31 @@ export const EXERCISES = [
   { id: 11, name: 'Remo con barra', muscle_group: 'Espalda', kind: 'strength', note: null, set_count: 12 },
 ]
 
+// Lo que Entrenando enseña de cada uno: su última vez y su marca.
+const LAST_KG = { [MAIN_ID]: 52.5, 8: 12, 9: 20, 10: 90, 11: 60 }
+export const USUAL = [
+  ...EXERCISES.map(({ id, name, muscle_group, kind, note }) => ({
+    id,
+    name,
+    muscle_group,
+    kind,
+    note,
+    last_date: iso(daysAgo(7)),
+    last_sets: [0, 1, 2, 3].map(() => ({ reps: 8, weight: LAST_KG[id], duration_seconds: null, distance: null })),
+    best_by_reps: [{ reps: 8, weight: LAST_KG[id] }],
+  })),
+  {
+    id: 12,
+    name: 'Cinta',
+    muscle_group: null,
+    kind: 'cardio',
+    note: null,
+    last_date: iso(daysAgo(3)),
+    last_sets: [{ reps: null, weight: null, duration_seconds: 1200, distance: 2.5 }],
+    best_by_reps: [],
+  },
+]
+
 // La sesión abierta: tres ejercicios, el último con tres series ya registradas
 // para que la lista del log exista y sea barrible.
 export const OPEN_WORKOUT = {
@@ -283,7 +308,7 @@ function stubNetwork(catalogue = FOODS, extra = []) {
     [/\/targets$/, { goal: 'cut', goal_rate: 0.5, height_cm: 190, birth_year: 1996, sex: 'male', steps_goal: 10000, objetivo_kcal: 2230 }],
     [/\/workouts\/1$/, OPEN_WORKOUT],
     [/\/days$/, DAYS],
-    [/\/exercises\/recently-trained/, []],
+    [/\/exercises\/usual/, USUAL],
     [/\/exercises\/records$/, []],
     [/\/exercises\/history/, []],
     [
@@ -407,8 +432,11 @@ function stubNetwork(catalogue = FOODS, extra = []) {
 export async function mountApp({ openWorkout = null, catalogue = FOODS, restSeconds = 0, routes = [] } = {}) {
   localStorage.clear()
   localStorage.setItem('fitit_token', 'browser-geometry')
-  // Un descanso en marcha al abrir: Entreno lo recoge de aquí al montar.
-  if (restSeconds > 0) localStorage.setItem('fitit_rest_until', String(Date.now() + restSeconds * 1000))
+  // Un descanso en marcha al abrir: Entrenando lo recoge de aquí al montar.
+  if (restSeconds > 0) {
+    const fin = Date.now() + restSeconds * 1000
+    localStorage.setItem('fitit_rest', JSON.stringify({ fin, total: 90, ejercicio: MAIN, workoutId: 1 }))
+  }
   // Por la misma puerta que la app: la marca lleva un sello de tiempo y sólo
   // vale cuatro horas, así que escribir el id a pelo deja a `App` en Días.
   if (openWorkout != null) setOpenWorkout(openWorkout)
@@ -418,10 +446,11 @@ export async function mountApp({ openWorkout = null, catalogue = FOODS, restSeco
   return { ...view, restore }
 }
 
-/** Entreno con la sesión abierta y la tarjeta de `Press militar` desplegada. */
-export async function mountEntreno({ restSeconds = 0 } = {}) {
-  const view = await mountApp({ openWorkout: 1, restSeconds })
-  await screen.findByRole('button', { name: `Editar ejercicio ${MAIN}` }, { timeout: 5000 })
+/** Entrenando con la sesión abierta y sus ejercicios ya con su última vez. */
+export async function mountEntreno({ restSeconds = 0, routes = [], workout = OPEN_WORKOUT } = {}) {
+  const view = await mountApp({ openWorkout: 1, restSeconds, routes: [[/\/workouts\/1$/, workout], ...routes] })
+  await screen.findByLabelText('Escribe o dicta tu entreno', {}, { timeout: 5000 })
+  await screen.findAllByText('Última vez', {}, { timeout: 5000 })
   await settle()
   return view
 }

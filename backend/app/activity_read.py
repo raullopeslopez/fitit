@@ -27,7 +27,7 @@ from .activity import ACTIVITY_CONTRACT
 from .activity_log import BlockOut, block_out
 from .activity_sets import SetOut, set_out
 from .models import DailySteps, Day, SetEntry, Workout
-from .session_length import session_length, timing_moments
+from .session_length import workout_seconds
 
 MAX_DAYS = 31
 
@@ -42,8 +42,9 @@ class SessionRead(BaseModel):
     source: str | None
     # Minutos [mín, máx]; null si no se puede decir.
     minutes: tuple[int, int] | None
-    # 'blocks' (lo dicho) · 'sets' (inferido de sus series) · null.
-    timed_by: Literal["blocks", "sets"] | None
+    # 'blocks' (lo dicho, por tramos) · 'stated' (lo dicho en la app, el total) ·
+    # 'sets' (inferido de sus series) · null.
+    timed_by: Literal["blocks", "stated", "sets"] | None
     blocks: list[BlockOut]
     sets: int
     # Ejercicios de sus series, sin repetir, en orden: el detalle en una línea.
@@ -92,9 +93,11 @@ def _session(workout: Workout, day: date, with_sets: bool = False) -> SessionRea
         )
         timed_by = "blocks"
     else:
-        seconds = session_length(timing_moments(workout.sets), day)
+        seconds = workout_seconds(workout, day)
         minutes = None if seconds is None else (round(seconds / 60),) * 2
-        timed_by = None if seconds is None else "sets"
+        timed_by = (
+            None if seconds is None else "sets" if workout.stated_seconds is None else "stated"
+        )
     exercises = list(dict.fromkeys(s.exercise.name for s in workout.sets))
     return SessionRead(
         workout_id=workout.id,

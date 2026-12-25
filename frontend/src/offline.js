@@ -1,3 +1,4 @@
+import { olvidarCambios } from './cambios.js'
 import { CLIENT_VERSION, apiUrl } from './platform/http.js'
 import { nativeSession, session } from './platform/session.js'
 import { storage } from './platform/storage.js'
@@ -58,15 +59,12 @@ export function enqueueSet(entry) {
       .catch(() => {})
       .finally(() => inFlight.delete(stamped.tmpId))
   }
+  return stamped
 }
 
 export function dropQueued(tmpId) {
   writeQueue(readQueue().filter((e) => e.tmpId !== tmpId))
   if (nativeSession()) session.drop(tmpId).then(adoptNativeQueue).catch(() => {})
-}
-
-export function clearQueued() {
-  writeQueue([])
 }
 
 // An exercise renamed while sets are still unsent. The outbox names its
@@ -100,86 +98,19 @@ export function dropQueuedFor(name) {
 // A workout deleted — here, from Días, or found gone on the server. Nothing it
 // left behind is owed to anyone: its unsent sets would only earn a 404, and its
 // cached copy is what would stand it back up as a live session the next time it
-// is opened. In the APK the native side holds more than the copy knows about (a
-// +1 from the widget) and the control the widget and the notification show, so
-// it is told to forget the workout too.
+// is opened. In the APK the queue is the native side's, so it is told too.
 export function forgetWorkout(workoutId) {
   if (nativeSession()) session.forget(workoutId).then(adoptNativeQueue).catch(() => {})
   const entries = readQueue()
   const left = entries.filter((e) => e.workoutId !== workoutId)
   if (left.length !== entries.length) writeQueue(left)
-  const answers = readAnswers()
-  const kept = answers.filter((a) => a.workoutId !== workoutId)
-  if (kept.length !== answers.length) writeAnswers(kept)
+  olvidarCambios(workoutId)
   if (cachedWorkout(workoutId)) storage.removeItem(WORKOUT_KEY)
 }
 
 // ---------------------------------------------------------------------------
-// Las respuestas a «¿Cuántas te quedaban?» que el servidor aún no tiene.
-// ---------------------------------------------------------------------------
-//
-// Una cola aparte, y en la web también dentro del APK: la del nativo sólo sabe
-// crear series, y esto corrige una que ya existe. Guarda el RPE y nada más —ni
-// reps ni peso—, porque el PATCH reemplaza la fila entera y una copia de la
-// serie tomada al contestar pisaría cualquier corrección hecha después. Quien
-// la envía rellena el resto con lo que la serie dice en ese momento.
-//
-// Una serie que aún está en la cola no tiene id de servidor, sólo su `tmp-N` y
-// el `client_id` que le puso `enqueueSet`. La respuesta se ata a ese id y
-// encuentra la serie cuando el servidor la devuelve con él, aunque la app se
-// haya cerrado entremedias.
-
-const ANSWERS_KEY = 'fitit_rir_outbox'
-
-// [{ workoutId, setId?, clientId?, rpe }], una por serie: contestar otra vez la
-// sustituye. `setId` cuando la serie ya estaba en el servidor, `clientId`
-// cuando se sabe —siempre que la registró este móvil—.
-
-function readAnswers() {
-  try {
-    const stored = JSON.parse(storage.getItem(ANSWERS_KEY))
-    return Array.isArray(stored) ? stored : []
-  } catch {
-    return []
-  }
-}
-
-function writeAnswers(entries) {
-  if (entries.length === 0) storage.removeItem(ANSWERS_KEY)
-  else storage.setItem(ANSWERS_KEY, JSON.stringify(entries))
-}
-
-export function queueAnswer(entry) {
-  const same = (a) =>
-    (entry.setId != null && a.setId === entry.setId) ||
-    (entry.clientId != null && a.clientId === entry.clientId)
-  writeAnswers([...readAnswers().filter((a) => !same(a)), entry])
-}
-
-// ¿Es ésta la serie de la respuesta? Por id de servidor, o por el `client_id`
-// con que la registró este móvil —en la cola todavía, o ya de vuelta—.
-export function answerIsFor(answer, set) {
-  if (answer.setId != null && !set.pending && set.id === answer.setId) return true
-  return answer.clientId != null && set.client_id === answer.clientId
-}
-
-export function answersFor(workoutId) {
-  return readAnswers().filter((a) => a.workoutId === workoutId)
-}
-
-// Sólo si sigue siendo la misma respuesta: la que se contestó mientras la
-// anterior iba de camino tiene que salir en la vuelta siguiente, no borrarse.
-export function dropAnswer({ setId, clientId, rpe }) {
-  const entries = readAnswers()
-  const left = entries.filter(
-    (a) => !(a.setId === setId && a.clientId === clientId && a.rpe === rpe),
-  )
-  if (left.length !== entries.length) writeAnswers(left)
-}
-
-// ---------------------------------------------------------------------------
 // En el APK la cola la tiene el nativo, y la envía él con la app abierta o
-// cerrada (docs/widgets-entreno.md, fase 1). `fitit_outbox` pasa a ser una copia
+// cerrada (docs/widgets-entreno.md). `fitit_outbox` pasa a ser una copia
 // para pintar las filas «sin enviar» sin esperar al puente: cada cambio de
 // arriba se escribe en ella y se le manda al nativo como una operación suelta, y
 // lo que el nativo conteste manda sobre la copia. En la web nada de esto hace
@@ -220,13 +151,11 @@ export function stopNativeQueue() {
 
 // Al abrir Entreno: la cola al día, y cuántas series rechazó el servidor
 // mientras nadie miraba (con la app cerrada, el aviso no tuvo a quién llegar).
-export async function checkInNativeQueue(onControl) {
+export async function checkInNativeQueue() {
   if (!nativeSession()) return 0
   try {
     const result = await session.snapshot()
     adoptNativeQueue(result)
-    // El control en curso, para quien quiera seguir su descanso (Entreno).
-    onControl?.(result?.control ?? null)
     return result?.rejected ?? 0
   } catch {
     return 0
@@ -289,32 +218,24 @@ export function cachedWorkout(id) {
 }
 
 // ---------------------------------------------------------------------------
-// The previous-marks cache: what to show on a card opened with no signal.
+// Tus ejercicios con su última vez (`/exercises/usual`): lo que Entrenando
+// enseña al abrir sin red. Vale para leer «Última vez»; nunca para dar un
+// récord, porque se guardó sin las series de otra sesión y puede quedarse corta.
 // ---------------------------------------------------------------------------
 
-const MARKS_KEY = 'fitit_marks_cache'
+const USUAL_KEY = 'fitit_usual_cache'
 
-function readMarks() {
+export function cacheUsual(list) {
+  storage.setItem(USUAL_KEY, JSON.stringify(list))
+}
+
+export function cachedUsual() {
   try {
-    const stored = JSON.parse(storage.getItem(MARKS_KEY))
-    return stored && typeof stored === 'object' ? stored : {}
+    const stored = JSON.parse(storage.getItem(USUAL_KEY))
+    return Array.isArray(stored) ? stored : []
   } catch {
-    return {}
+    return []
   }
-}
-
-export function cacheMarks(name, marks) {
-  storage.setItem(MARKS_KEY, JSON.stringify({ ...readMarks(), [name]: marks }))
-}
-
-// Flagged `stale` on the way out, and the caller has to honour it. The entry was
-// fetched excluding some *other* session, so it can understate the real history
-// — and a mark to beat that is lower than the truth manufactures records that
-// never happened. Good enough to show as "última vez"; never good enough to
-// award a PR against.
-export function cachedMarks(name) {
-  const hit = readMarks()[name]
-  return hit ? { ...hit, stale: true } : null
 }
 
 // ---------------------------------------------------------------------------

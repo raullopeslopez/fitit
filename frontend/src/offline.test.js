@@ -1,11 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
-  cacheMarks,
   cacheWorkout,
-  cachedMarks,
   cachedWorkout,
-  clearQueued,
   dropQueued,
   enqueueSet,
   forgetWorkout,
@@ -108,13 +105,6 @@ describe('the outbox', () => {
     localStorage.setItem('fitit_outbox', '{not json')
 
     // A parse error must not be able to take the log screen down with it.
-    expect(readQueue()).toEqual([])
-  })
-
-  it('empties completely', () => {
-    enqueueSet(bench('tmp-1'))
-    clearQueued()
-
     expect(readQueue()).toEqual([])
   })
 
@@ -230,45 +220,5 @@ describe('forgetting a deleted workout', () => {
 
     forgetWorkout(1)
     expect(cachedWorkout(1)).toBeNull()
-  })
-})
-
-describe('the previous-marks cache', () => {
-  beforeEach(() => localStorage.clear())
-
-  const marks = { exercise_name: 'Bench Press', found: true, sets: [{ reps: 8, weight: 60 }] }
-
-  it('gives back the last marks it saw for an exercise', () => {
-    cacheMarks('Bench Press', marks)
-
-    expect(cachedMarks('Bench Press').sets).toEqual(marks.sets)
-  })
-
-  it('flags what it hands back as stale', () => {
-    cacheMarks('Bench Press', marks)
-
-    // The caller has to be able to tell a cached answer from a fresh one: the
-    // cache was written excluding a different session, so it can understate the
-    // real history, and nothing may award a record against a number like that.
-    expect(cachedMarks('Bench Press').stale).toBe(true)
-    expect(marks.stale).toBeUndefined()
-  })
-
-  it('knows nothing about an exercise it has never seen', () => {
-    expect(cachedMarks('Face Pull')).toBeNull()
-  })
-
-  it('keeps each exercise separate', () => {
-    cacheMarks('Bench Press', marks)
-    cacheMarks('Dominadas', { exercise_name: 'Dominadas', found: false, sets: [] })
-
-    expect(cachedMarks('Bench Press').found).toBe(true)
-    expect(cachedMarks('Dominadas').found).toBe(false)
-  })
-
-  it('treats a corrupt cache as an empty one', () => {
-    localStorage.setItem('fitit_marks_cache', 'nonsense')
-
-    expect(cachedMarks('Bench Press')).toBeNull()
   })
 })

@@ -20,6 +20,12 @@ TIMEOUT = 30.0
 # Una pista de vocabulario: Whisper la usa como contexto previo. Palabras de
 # cocina y de cantidades, que es lo que se le va a dictar.
 PROMPT = "Lo que he comido: gramos, cucharadas, cucharaditas, un vaso, una taza, huevos, pan."
+# La del entreno (#519). Whisper imita la forma de la pista, así que va escrita
+# como se escribe en la casilla: con cifras y con «x».
+WORKOUT_PROMPT = (
+    "Dominadas 15 15 12 10. Remo T 4x10 55 kg. Press banca 3x8 80 kg. "
+    "Abdominales polea 5x15 32,5 kg. Cinta 25 min 3 km. 45 min."
+)
 DAY_MARKERS = ("per day", "rpd", "daily")
 
 
@@ -30,6 +36,7 @@ async def transcribe(
     api_key: str,
     model: str,
     timeout: float = TIMEOUT,
+    prompt: str = PROMPT,
 ) -> str:
     """El texto de la nota, sin espacios sobrantes. `""` si no se oyó nada."""
     # Groq mira la extensión del nombre para saber el formato.
@@ -40,7 +47,7 @@ async def transcribe(
         "language": "es",
         "temperature": "0",
         "response_format": "json",
-        "prompt": PROMPT,
+        "prompt": prompt,
     }
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:

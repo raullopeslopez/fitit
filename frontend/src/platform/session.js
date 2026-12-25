@@ -2,10 +2,10 @@ import { registerPlugin } from '@capacitor/core'
 
 import { isNative } from './native.js'
 
-// El control del entreno en el APK: la cola de series la tiene el nativo, y la
-// envía él con la app abierta o cerrada (WorkManager). La página le habla por
-// aquí: encola, renombra, borra, pide un envío y le da el token.
-// Spec: docs/widgets-entreno.md, fase 1. Lado nativo:
+// El entreno en el APK: la cola de series la tiene el nativo, y la envía él
+// con la app abierta o cerrada (WorkManager). La página le habla por aquí:
+// encola, renombra, borra, pide un envío, le da el token y la hora del descanso.
+// Spec: docs/widgets-entreno.md. Lado nativo:
 // android/app/src/main/java/…/session/SessionPlugin.java.
 //
 // En la web no existe: todo resuelve a null sin llamar a nada, y la página
@@ -33,7 +33,7 @@ export const session = {
   adopt: (entries) => run(() => FititSession.adopt({ entries })),
   drop: (tmpId) => run(() => FititSession.drop({ tmpId })),
   dropFor: (name) => run(() => FititSession.dropFor({ name })),
-  // Un entreno borrado: sus series sin enviar y, si era el suyo, el control.
+  // Un entreno borrado: sus series sin enviar.
   forget: (workoutId) => run(() => FititSession.forget({ workoutId })),
   rename: (from, to) => run(() => FititSession.rename({ from, to })),
   snapshot: () => run(() => FititSession.snapshot()),
@@ -42,23 +42,21 @@ export const session = {
     run(() => FititSession.setSession({ token, apiBase, clientVersion })),
   clearToken: () => run(() => FititSession.clearToken()),
 
-  // El control del entreno (fase 2): lo que enseña la notificación en curso.
-  publish: (control) => run(() => FititSession.publish({ control })),
-  end: () => run(() => FititSession.end()),
-  skipRest: () => run(() => FititSession.skipRest()),
-  // El descanso que se pausó desde el widget sigue con lo que le quedaba.
-  resumeRest: () => run(() => FititSession.resumeRest()),
+  // El único aviso del entreno: «Descanso terminado», a la hora de fin y sólo si
+  // no estás mirando la app. Otra llamada mueve la hora; `callar` lo quita.
+  avisarDescanso: (at) => run(() => FititSession.restAlarm({ at })),
+  callarDescanso: () => run(() => FititSession.clearRestAlarm()),
   // Android 13+ lo pregunta una vez; contesta `{ granted }`.
   ensureNotifications: () => run(() => FititSession.ensureNotifications()),
 
-  // Lo que enseña el widget sin entreno en curso (widgetSummary.js): una o más
+  // Lo que enseñan los widgets (widgetSummary.js): una o más
   // piezas de `{ lastWorkout, steps, stepsGoal }`; el nativo las junta con lo
   // que ya tenía.
   summary: (summary) => run(() => FititSession.summary({ summary })),
 
-  // La orden con la que el widget o la notificación abrieron la app:
-  // `{ action: 'open', workoutId }` o `{ action: 'start' }`. El nativo la guarda
-  // hasta que alguien escucha, así que vale también para un arranque en frío.
+  // La orden con la que un widget o el aviso de la revisión abrieron la app:
+  // `{ action: 'start' | 'food' | 'review' }`. El nativo la guarda hasta que
+  // alguien escucha, así que vale también para un arranque en frío.
   onLaunch(listener) {
     if (!isNative()) return () => {}
     const handle = FititSession.addListener('launch', listener)
@@ -67,9 +65,8 @@ export const session = {
     }
   },
 
-  // Un envío terminó (`{ queue, sent, rejected, workout, control }`) o algo
-  // cambió desde la notificación (`{ queue, control }`). Devuelve cómo dejar de
-  // escuchar.
+  // Un envío terminó: `{ queue, sent, rejected, workout }`. Devuelve cómo dejar
+  // de escuchar.
   onChanged(listener) {
     if (!isNative()) return () => {}
     const handle = FititSession.addListener('changed', listener)

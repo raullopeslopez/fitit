@@ -1,7 +1,7 @@
 import logging
 from datetime import UTC, date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -9,12 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..auth import get_current_user
+from ..config import settings
 from ..db import get_session
 from ..exercise_repo import find_exercise, get_or_create_exercise
-from ..models import Day, Exercise, SetEntry, Workout
+from ..gemini import LabelUnreadable
+from ..groq import WORKOUT_PROMPT, transcribe
+from ..llm_quota import spend_llm_call
+from ..models import ActivityBlock, Day, Exercise, SetEntry, Workout
 from ..muscles import group_for, secondaries_for
-from ..schemas import SetIn, SetOut, WorkoutIn, WorkoutOut, WorkoutPatch
-from ..session_length import session_length, timing_moments
+from ..schemas import HeardOut, SetIn, SetOut, WorkoutIn, WorkoutOut, WorkoutPatch
+from ..session_length import UNTIMED_SOURCES, WRITTEN_SOURCE, workout_seconds
 from .exercises import _get_owned_exercise, _reindex
 from .plans import hidrato_al_entreno
 
@@ -46,6 +50,7 @@ def _set_out(entry: SetEntry, exercise: Exercise) -> SetOut:
         distance=entry.distance,
         created_at=entry.created_at,
         client_id=entry.client_id,
+        timed=entry.source not in UNTIMED_SOURCES,
     )
 
 
@@ -105,7 +110,8 @@ def _to_workout_out(workout: Workout, day_date: date) -> WorkoutOut:
         date=day_date,
         name=workout.name,
         sets=[_set_out(s, s.exercise) for s in workout.sets],
-        duration_seconds=session_length(timing_moments(workout.sets), day_date),
+        duration_seconds=workout_seconds(workout, day_date),
+        duration_stated=workout.stated_seconds is not None,
     )
 
 
@@ -208,14 +214,28 @@ async def get_workout(
 
 
 @router.patch("/{workout_id}", response_model=WorkoutOut)
-async def rename_workout(
+async def patch_workout(
     workout_id: int,
     payload: WorkoutPatch,
     user_id: int = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> WorkoutOut:
+    """Its name, its day and how long it took — only what is sent.
+
+    Spec: tests/features/log_afterwards.feature
+    """
     workout = await _get_owned_workout(session, workout_id, user_id)
-    workout.name = payload.name
+    sent = payload.model_fields_set
+    if "name" in sent:
+        workout.name = payload.name
+    if "duration_seconds" in sent:
+        workout.stated_seconds = payload.duration_seconds
+    if payload.date is not None and payload.date != workout.day.date:
+        left = workout.day_id
+        day = await get_or_create_day(session, user_id, payload.date)
+        workout.day = day
+        await session.flush()
+        await _drop_day_if_empty(session, left)
     await session.commit()
     loaded = await load_workout(session, workout_id)
     assert loaded is not None
@@ -225,15 +245,31 @@ async def rename_workout(
 @router.delete("/{workout_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_workout(
     workout_id: int,
+    only_empty: bool = False,
     user_id: int = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> None:
-    """Delete a workout and its sets; drop the day too if it's now empty."""
+    """Delete a workout and its sets; drop the day too if it's now empty.
+
+    `only_empty` is what the training screen sends when you leave without having
+    logged anything: it takes the workout only if it holds nothing at all — no
+    sets, and no blocks either, which the app doesn't show but the chat writes.
+    The answer is the same either way: there was nothing for the phone to do.
+    Spec: tests/features/log_afterwards.feature
+    """
     workout = await _get_owned_workout(session, workout_id, user_id)
+    if only_empty:
+        for held in (SetEntry, ActivityBlock):
+            if await session.scalar(select(held.id).where(held.workout_id == workout_id).limit(1)):
+                return
     day_id = workout.day_id
     await session.delete(workout)
     await session.flush()
+    await _drop_day_if_empty(session, day_id)
+    await session.commit()
 
+
+async def _drop_day_if_empty(session: AsyncSession, day_id: int) -> None:
     remaining = await session.scalar(
         select(func.count()).select_from(Workout).where(Workout.day_id == day_id)
     )
@@ -241,7 +277,58 @@ async def delete_workout(
         day = await session.get(Day, day_id)
         if day is not None:
             await session.delete(day)
-    await session.commit()
+            await session.flush()
+
+
+# Una sesión entera contada de una vez cabe en 30 s de nota: el mismo tope que
+# la comida.
+VOICE_MAX_BYTES = 2 * 1024 * 1024
+
+
+async def get_workout_listener():
+    """Quien oye un entreno dictado, o `None` si no hay clave. Dependencia para
+    que las pruebas la sustituyan."""
+    key = settings.groq_api_key.get_secret_value()
+    if not key:
+        return None
+
+    async def listener(audio: bytes, mime_type: str) -> str:
+        return await transcribe(
+            audio,
+            mime_type=mime_type,
+            api_key=key,
+            model=settings.groq_stt_model,
+            prompt=WORKOUT_PROMPT,
+        )
+
+    return listener
+
+
+@router.post("/voice", response_model=HeardOut, dependencies=[Depends(spend_llm_call)])
+async def hear_workout(
+    audio: UploadFile = File(...),
+    listener=Depends(get_workout_listener),
+) -> HeardOut:
+    """A dictated session, as text. **Stores nothing**: what it means is read on
+    the phone, by the same reader as what you type (`leerEntreno.js`).
+
+    Spec: tests/features/dictate_workout.feature
+    """
+    if listener is None:
+        raise HTTPException(status_code=503, detail="la voz no está configurada")
+    data = await audio.read(VOICE_MAX_BYTES + 1)
+    if len(data) > VOICE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="la nota de voz es demasiado larga")
+    try:
+        text = await listener(data, audio.content_type or "audio/webm")
+    except LabelUnreadable as exc:
+        logger.info("workout heard: outcome=failed detail=%s quota=%s", exc.detail, exc.quota)
+        if exc.quota:
+            return HeardOut(refusal="quota", quota_scope=exc.quota)
+        # Todo lo que no es cuota es que el servicio no contestó: no es que no se
+        # te entienda, y decir lo contrario te hace repetir contra uno caído.
+        return HeardOut(refusal="busy")
+    return HeardOut(transcript=text) if text else HeardOut(refusal="unreadable")
 
 
 @router.post(
@@ -296,6 +383,7 @@ async def log_set(
             distance=payload.distance,
             created_at=moment,
             client_id=payload.client_id,
+            source=None if payload.timed else WRITTEN_SOURCE,
         )
     )
     try:

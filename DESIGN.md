@@ -328,6 +328,9 @@ músculos, vive dentro de una frontera, y aquí la frontera es más estrecha:
 - **Scale:** 2xs(2) xs(4) sm(8) md(12) lg(16) xl(24) 2xl(32) 3xl(48) 4xl(64).
 
 ## Layout
+> **Entrenando** (abajo, en «El sistema») manda sobre lo que aquí se dice de la pantalla de
+> apuntar: tarjetas que se pliegan, «hero», fichas y el editor de una serie son historia.
+
 - **Approach:** grid-disciplined, single-column, mobile-first (this is correct for the
   use case — do not add multi-column dashboards).
 - **Grid:** one column. Content max-width **480px**, centered.
@@ -489,258 +492,92 @@ músculos, vive dentro de una frontera, y aquí la frontera es más estrecha:
 - **Dates are data**, so the day list stamps them in Geist Mono, uppercase, no comma
   (`JUE 16 JUL`), and drops the year when it's the current one. Prose dates
   (`jue, 16 jul 2026`) stay inside a workout, where there's one of them.
-- **The session may reach outside the app, but only where it is already running.** The
-  session gets an Android notification carrying `+1 serie`, so a straight set costs one
-  tap on a locked phone instead of a wake, an unlock and two hunts. The rest countdown
-  *rides on* that notification when there is one — end time in the title, a buzz when it
-  runs out — but it is not what the notification is for, and the two are separate
-  settings. "I don't time my rests" and "I don't want to log from my pocket" are different
-  sentences; one control answering both meant choosing `Sin descanso` silently took the
-  lock screen away. Untimed, the same notification stands with the exercise as its title
-  and no clock anywhere. Rules it has to obey:
-  it is **never marked `silent`** — Android files silent notifications away from the lock
-  screen on several skins, and the shade is the one place this is useless; the quiet comes
-  from `renotify: false`, so a replacement under the same tag updates without re-alerting
-  and it sounds once a session; it **arrives again on the first hide after each set** —
-  because a locked screen draws what arrives while locked and redraws nothing already
-  sitting in the shade, and the page being hidden is the phone being pocketed — but
-  **once per set and no more**, since hidden also means "switched to WhatsApp" and an
-  arrival has to make a sound to count as one; it **names the set it would write**
-  (`Press banca ·
-  60 kg x 8`) because a button you press without unlocking has to say what it does; and it
-  **states an end time, never a countdown**, since notification text is written once and can
-  sit there for ten minutes. It survives the rest running out — that is the moment its
-  button is about to be used — and is closed only by a skip or by leaving the session.
-  Android allows **two actions and no more**, so they go to the two things that can only
-  happen there: `+1 serie` (the straight set) and a text field for a different one
-  (`32.5x12`). `Saltar` gave its slot up — a swipe already dismisses the notification and
-  the countdown runs out by itself, while a drop set had no way in at all. One field is
-  all the platform offers, so the parser takes every shape of the same sentence
-  (`32,5 x 12`, `30kg x 8`, `60 5`) — but never guesses: a lone number could be reps or
-  weight, and a set invented from a coin flip is worse than one not logged.
-- **A feature whose output lands outside the app has to report back inside it.** The
-  lock-screen notification is produced by another thread and displayed by the platform, so
-  the app can see none of it: a worker that never woke, a worker that threw, a permission
-  revoked behind our back, and Android silently dropping the notification all look
-  identical from the menu — like nothing happening. So the handover is a round trip, and
-  one muted line under the toggle says which of those it was, with the time of the last
-  successful one. It is not debug output; it is the only evidence the user can have.
 - **Border radius:** controls 6px · cards 8px · banners 8px · pill 9999px. (Sharper than
   the old 12–16px — instrument, not toy.)
 
-## Fuera de la app: widgets y notificación nativa (APK)
-Lo que se ve sin abrir Fitit en Android: los widgets de la pantalla de inicio y la
-notificación del entreno. La notificación **web** de la PWA sigue las reglas de «Layout»
-de arriba; esto es la app nativa. Especificación y fases: `docs/widgets-entreno.md`.
-Vistas previas aprobadas: `~/.gstack/projects/raullopeslopez-fitit/designs/widgets-20260926/`
-(`preview-v9` a `v17`).
+## Fuera de la app: widgets y avisos (APK)
+Lo que se ve sin abrir Fitit en Android: los widgets de la pantalla de inicio y dos avisos.
+Cómo funciona por dentro: `docs/widgets-entreno.md`.
 
-- **Tesis: una serie, un toque.** Cada superficie tiene **un solo relleno ámbar**, el toque
-  que registra (`+1`) o el que empieza (`Empezar entreno`). Lo raro —terminar, cambiar de
-  pantalla— va apagado. Es la misma regla del ámbar de la app, llevada a donde el usuario
-  mira de reojo entre series: un único color de acento se encuentra sin buscarlo; dos se
-  anulan (congestión visual, Rosenholtz). Máximo tres bloques de información a la vista.
-- **Tamaños.** 4×2 (358 dp de ancho) y 3×2 (≈253 dp medidos en el launcher del Xiaomi
-  del usuario; se había diseñado a ≈270), con el mismo diseño. **El alto de dos filas no
-  es 200 dp**: en ese launcher es ≈176, y a esa altura el diseño de abajo perdía la fila
-  de reps. Por eso hay dos medidas del mismo diseño, y la elige el alto que da el
-  launcher:
-  - **300 dp de ancho y 190 de alto, o más:** lo que se describe abajo, en tres partes
-    (nombre, tiempo, fila de ajuste de dos marcos). Es el 4×2.
-  - **Compacto (< 300 de ancho o < 190 de alto; APK 0.19.0):** ahí la fila de dos marcos
-    no cabe, y es un layout aparte (`widget_session_4x2_compact`) con el diseño anterior:
-    el tiempo en la línea del nombre, a la derecha, en Mono 24sp (a 30 no cabía ni
-    `Press banca` en 253 dp); el bloque apilado de dos filas de 44 dp —el mínimo de
-    toque— con 8 dp encima, y los márgenes de arriba y abajo a 10 dp. Estrecho además
-    (< 300 dp), mientras corre el tiempo se quita `· 4 series`: el nombre entero pesa más
-    que el número. Es siempre el caso del 3×2 (≈253 × 176 dp en el Xiaomi). Hasta la
-    0.18.0 el compacto era sólo por alto; un 3×2 de 270 × 200 llevaba el diseño entero.
-  El 4×1 tiene diseño propio (abajo, «El 4×1»). Toques de 44 dp como mínimo, siempre,
-  aunque el icono sea menor.
-- **Tipos y color.** Nombre del ejercicio en Geist 600 15sp; lo secundario en Geist 13sp
-  `--muted`; toda cifra en Geist Mono con tabulares, **también dentro de una frase**:
-  en `· 4 series` el `4` va en Mono (un texto de widget no mezcla fuentes propias, así
-  que son tres textos, `widget_series`). Colores de `widget_colors.xml`, que son los de
-  este documento; claro y oscuro los elige el sistema. Los grupos musculares tienen los
-  suyos (`widget_m_pecho` … `widget_m_core`, los `--m-*` claro y oscuro), **sólo para
-  marcar, nunca para texto**.
+- **Nada controla el entreno desde fuera** (#519, 2026-12-25). Se retiraron la notificación fija,
+  con su `+1` y su ajuste de peso, y los botones del entreno en los widgets. Un widget da para
+  cuatro acciones, el móvil bloqueado pone trabas en cada marca y el entreno no sigue un plan
+  fijo: registrar bien pide escribir, dictar o el marcador. Los widgets **informan y abren**.
+- **Un solo relleno** por superficie, `Empezar entreno`: lo que se busca de reojo.
+- **Tamaños.** 4×2 (358 dp de ancho) y 3×2 (≈253 × 176 dp medidos en el launcher del Xiaomi),
+  con el mismo diseño; el 4×1 tiene el suyo. Toques de 44 dp como mínimo.
+- **Tipos y color.** Aún con las letras y los colores de antes de la marca (`widget_colors.xml`):
+  pasarlos a Host Grotesk y cobalto es otra tarea de #517. Los grupos musculares tienen los
+  suyos, **sólo para marcar, nunca para texto**. Claro y oscuro los elige el sistema.
 - **Nada que se deslice a los lados.** El launcher se queda ese gesto para cambiar de página;
-  un widget no lo recibe. Lo que cambia de pantalla se **toca**.
+  lo que cambia de pantalla se **toca**.
 
-### Estados del 4×2 y el 3×2
-Un solo estado activo cada vez. Tocar cualquier zona sin botón (nombre, series) abre Fitit
-en ese entreno: **añadir o cambiar de ejercicio se hace dentro de la app**, no en el widget.
-
-- **Sin entreno — pestañas** (APK 0.19.0; antes, dos o tres pantallas con puntitos).
-  Arriba, `Pasos`, `Comida`, `Entreno` en Geist 600 13sp, 18 dp entre ellas; la fila
-  mide 40 dp a la vista y 44 de toque, que se mete en el margen de arriba (4 dp). La
-  elegida va en `--text` con un subrayado de 2 dp en `--text` del ancho de la palabra;
-  las otras, en `--muted`. Debajo, un filete de 1 dp `--border`. Tocar una pestaña la
-  elige y el widget **la recuerda por su nombre**, también al reiniciar: si mañana
-  desaparece `Pasos`, quien estaba en Entreno sigue en Entreno. Sin pasos de hoy no hay
-  `Pasos`; sin objetivo de proteína no hay `Comida`; `Entreno` está siempre. Márgenes
-  4 16 0. **El aire se reparte por igual** (space-evenly): el mismo hueco entre el
-  filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
-  - **Pasos:** `8.432` en Mono 44sp y, a su línea base y 10 dp detrás, `faltan 1.568`
-    (Geist 13sp `--muted`, la cifra en Mono `--text`); una barra de 6 dp, radio 3,
-    `--accent` sobre `--border`; y `Media semanal 7.910` en 12sp `--muted` (cifra en Mono).
-    Sin objetivo no hay `faltan` ni barra; cumplido, `faltan` desaparece y la barra se
-    queda llena. La barra dibuja un dato, no un tiempo: se repinta cuando cambian los
-    pasos, nunca cada segundo. Tocarla abre Fitit.
-  - **Comida** (anillos al estilo de los de actividad de un reloj): a la izquierda, dos
-    bloques a 14 dp: el sello `PROTEÍNA` (Mono 600 11sp, espaciado 0,1, `--muted`) y
-    `118` Mono 24sp + `/202` Mono 15sp + ` G` Mono 600 11sp, todo en `--accent-ink`; y el
-    sello `KCAL` con `1460/2569 KCAL` igual, en `--text`. A la derecha, los anillos
-    (`FoodRings`, un bitmap) de **136 dp**: fuera, 20 dp de `--accent` sobre un carril del
-    mismo ámbar al 22 %; 3 dp de hueco; dentro, 20 dp de `--text` sobre la tinta al 14 %.
-    Extremos redondos y **nada en el centro: cada cifra sale una vez** (antes, lo que
-    faltaba iba en el centro y las cifras otra vez a la derecha). Cerrada la proteína,
-    su anillo y su cifra pasan a `--pr`. Sin objetivo de kcal, ni anillo de dentro ni
-    bloque `KCAL`. Tocarla abre Comida.
-    - **En el 3×2** (≈253 dp) `1460/2569 KCAL` no deja sitio al anillo: se quitan ` G` y
-      ` KCAL` (la unidad ya la dice el sello) y el anillo mide lo que queda, unos 100 dp
-      (nunca menos de 88). Sólo se quitan si eso le da más anillo.
-    - Los datos los manda la app al abrirse y al volver a primer plano (`syncFood`), y
-      Comida al cargar hoy (`publishFood`); el widget no consulta el servidor, por
-      decisión del usuario (y porque despertaría a Render cada vez). Al instalar una APK
-      nueva y al encender el teléfono se repinta con lo guardado
-      (`WidgetRefreshReceiver`).
-    - El día de comida corta a las 04:00: a esa hora el widget se repinta solo y, si lo
-      guardado es de otro día, sale vacío con los mismos objetivos (`—/202 G`).
-  - **Entreno:** una franja vertical de 4 dp (radio 2) del color del grupo muscular del
-    último entreno y, 12 dp a su derecha, `2` en Mono 40sp + `días` en Geist 600 15sp;
-    6 dp debajo, `desde el último · Pierna` en 13sp `--muted` con el grupo en 600
-    `--text`. Con dos grupos, la franja va partida en dos mitades y dice
-    `Pierna · Core`; si no caben (en el 3×2 `Cuádriceps · Core` no cabe), se nombra
-    sólo el principal y la franja sigue con los dos colores. `1 día`; hoy, `Hoy` en Geist
-    600 en lugar del número, sin `días`, y debajo `último entreno · Pierna`. Cardio o un
-    grupo sin color: franja en `--border-strong`. Sin último entreno, sólo el botón.
-    Debajo, `Empezar entreno`, 44 dp a lo ancho, radio 12, `--accent`: el único relleno.
-- **Entrenando** (APK 0.19.0, «se lee como la serie»). Márgenes 14 16 16 y tres partes:
-  arriba `Press banca` (600, `--text`) `· 4 series` (`--muted`); en medio, una fila que
-  ocupa el alto que sobra, centrada en vertical, con el tiempo a la izquierda y, a la
-  derecha, el aro de pausa (margen derecho 4) y el de Terminar (margen derecho −5, para
-  que el aro de 34 quede en el borde); abajo, la **fila de ajuste** de 46 dp. Tocar el
-  nombre o el tiempo abre la app en ese entreno.
-- **Descansando.** El tiempo, `01:23` en Geist Mono 500 **40sp**, ocupa el ancho libre de
-  la fila de en medio. Sin descanso no hay tiempo, y Terminar se queda a la derecha.
-- **Pasado de tiempo.** Al llegar a cero, el mismo número pasa a `--accent-ink` y cuenta
-  hacia arriba con signo: `+00:12`, `+02:47`. No hay botón de saltar en ningún sitio:
-  registrar ya empieza la serie aunque quede descanso. **No se añade un amarillo**: no hay
-  tono de aviso en el sistema a propósito y el ámbar ya significa «ha pasado algo»; además
-  un amarillo sobre blanco no se lee. Contraste medido del ámbar como texto: 5,09 en claro
-  y 6,29 en oscuro.
-- **En pausa** (4×2 y 3×2; 2026-10-04). Descansando, a la izquierda de Terminar hay un
-  segundo aro, del mismo tamaño (34 dp, borde 1,5 dp, toque de 44) pero en
-  `--border-strong` y no en `--danger`, porque pausar se deshace; dentro, ❚❚ en
-  `--text`. Al tocarlo, el tiempo se queda quieto en `--muted` con lo que quedaba
-  (`01:23`) y el glifo pasa a ▶; tocarlo otra vez sigue desde ahí. Pasado de tiempo o
-  sin descanso, el aro no está. **También en el 3×2 estrecho y bajo** (el compacto del
-  Xiaomi, ≈253 × 176 dp), aunque ahí el nombre se corta con «…» mientras se descansa
-  (`Pre…`): en la 0.14.0 el botón era tocar el tiempo, sin icono, y el usuario no lo
-  encontró; sobre el render eligió el aro antes que un tiempo más pequeño (0.15.0).
-  **Y en la notificación**, cerrada y desplegada: el mismo aro a la derecha del tiempo. `+1` en pausa registra y empieza un descanso nuevo,
-  corriendo. El 4×1 no tiene botón, pero enseña el tiempo quieto igual; y Entreno, `En pausa` con `Reanudar` junto a `Saltar`. En pausa no vibra: la
-  alarma del fin se quita y vuelve al reanudar.
-- **Sin enviar.** La línea del ejercicio dice `5 series · 1 sin enviar`, con `1 sin enviar`
-  en `--accent-ink`. Se va sola al llegar las series al servidor.
-- **Sesión caducada.** `Sesión caducada` / `Abre Fitit para volver a entrar. Tus series
-  siguen guardadas.` y un botón con borde, **sin relleno**, `Abrir Fitit`: no registra nada,
-  así que no lleva ámbar.
-
-### El bloque de ajuste
-- **La fila de dos marcos** (4×2 y notificación desplegada; APK 0.19.0): 46 dp de alto,
-  `[marco peso]` 6 dp `[marco reps]` 6 dp `[+1]`. **Se lee como la serie**: `32,5 kg`
-  y `× 12`, juntos `32,5 kg × 12`, sin la palabra `reps`.
-  - **Cada marco**: 1 dp `--border-strong`, radio 14; `−` y `+` son zonas de toque de
-    44 dp en los extremos, y el valor va centrado sobre el marco entero. **Encima, no
-    entre ellas**: cada marco mide ≈129 dp y entre dos zonas de 44 no cabía `32,5 kg`; el
-    valor no se toca, así que un toque sobre él cae en la zona de debajo. Medido: hay al
-    menos 4 dp entre el valor y su glifo, también con `102,5 kg`.
-  - Peso: `32,5` Mono 16sp + 3 dp + `kg` Geist 11sp `--muted`, a la misma línea base.
-    Reps: `×` Mono 14sp `--muted` + 3 dp + `12` Mono 16sp.
-  - **`+1`**: 56 dp de ancho, todo el alto, radio 14, `--accent`, `+1` en Mono 600 18sp
-    `--on-accent`. Es el único relleno ámbar.
-  - **Sin peso** (dominadas): sólo el marco de reps, a lo ancho, y el `+1`.
-- **El bloque apilado** (el compacto: 3×2 y widgets bajos). Una sola pieza: las dos
-  filas de 44 dp apiladas (`− 32,5 kg +`, `− × 12 +`, con las mismas leyendas que la
-  fila, a la línea base de su cifra) y el `+1` como su extremo derecho, **56 dp**, a 6 dp
-  de las filas; marco común de 1 dp `--border-strong`, radio 14, y filete de 1 dp
-  `--border` entre filas.
-- **`−` y `+`**: glifos en `--text` (no ámbar: el ámbar es del `+1`). **Al pulsar**, su
-  zona se tiñe (`#FBE6DC` claro / `#3A2216` oscuro) y el glifo pasa a `--accent-ink`.
-  Suave y no sólido: sólido, el `+` de los kilos se fundía con el `+1` de al lado. Zonas
-  de 44 dp en los dos diseños (la 0.17.0 las había subido a 52 en el bloque apilado del
-  4×2; con la fila de marcos, el 4×2 ya no lo usa).
-- **Terminar**: un aro de 34 dp con borde 1,5 dp en `--danger` y un ■ de 14 dp dentro,
-  arriba a la derecha, zona de toque de 44 dp. Rojo porque terminar no se deshace. Riesgo
-  conocido: ■ es el símbolo universal de «parar» y está al lado de un cronómetro; si se lee
-  como «parar el descanso», la alternativa aprobada es una bandera de meta en el mismo aro.
+### Las pestañas (4×2 y 3×2)
+Arriba, `Pasos`, `Comida`, `Entreno` en Geist 600 13sp, 18 dp entre ellas; la fila
+mide 40 dp a la vista y 44 de toque, que se mete en el margen de arriba (4 dp). La
+elegida va en `--text` con un subrayado de 2 dp en `--text` del ancho de la palabra;
+las otras, en `--muted`. Debajo, un filete de 1 dp `--border`. Tocar una pestaña la
+elige y el widget **la recuerda por su nombre**, también al reiniciar: si mañana
+desaparece `Pasos`, quien estaba en Entreno sigue en Entreno. Sin pasos de hoy no hay
+`Pasos`; sin objetivo de proteína no hay `Comida`; `Entreno` está siempre. Márgenes
+4 16 0. **El aire se reparte por igual** (space-evenly): el mismo hueco entre el
+filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
+- **Pasos:** `8.432` en Mono 44sp y, a su línea base y 10 dp detrás, `faltan 1.568`
+  (Geist 13sp `--muted`, la cifra en Mono `--text`); una barra de 6 dp, radio 3,
+  `--accent` sobre `--border`; y `Media semanal 7.910` en 12sp `--muted` (cifra en Mono).
+  Sin objetivo no hay `faltan` ni barra; cumplido, `faltan` desaparece y la barra se
+  queda llena. La barra dibuja un dato, no un tiempo: se repinta cuando cambian los
+  pasos, nunca cada segundo. Tocarla abre Fitit.
+- **Comida** (anillos al estilo de los de actividad de un reloj): a la izquierda, dos
+  bloques a 14 dp: el sello `PROTEÍNA` (Mono 600 11sp, espaciado 0,1, `--muted`) y
+  `118` Mono 24sp + `/202` Mono 15sp + ` G` Mono 600 11sp, todo en `--accent-ink`; y el
+  sello `KCAL` con `1460/2569 KCAL` igual, en `--text`. A la derecha, los anillos
+  (`FoodRings`, un bitmap) de **136 dp**: fuera, 20 dp de `--accent` sobre un carril del
+  mismo ámbar al 22 %; 3 dp de hueco; dentro, 20 dp de `--text` sobre la tinta al 14 %.
+  Extremos redondos y **nada en el centro: cada cifra sale una vez** (antes, lo que
+  faltaba iba en el centro y las cifras otra vez a la derecha). Cerrada la proteína,
+  su anillo y su cifra pasan a `--pr`. Sin objetivo de kcal, ni anillo de dentro ni
+  bloque `KCAL`. Tocarla abre Comida.
+  - **En el 3×2** (≈253 dp) `1460/2569 KCAL` no deja sitio al anillo: se quitan ` G` y
+    ` KCAL` (la unidad ya la dice el sello) y el anillo mide lo que queda, unos 100 dp
+    (nunca menos de 88). Sólo se quitan si eso le da más anillo.
+  - Los datos los manda la app al abrirse y al volver a primer plano (`syncFood`), y
+    Comida al cargar hoy (`publishFood`); el widget no consulta el servidor, por
+    decisión del usuario (y porque despertaría a Render cada vez). Al instalar una APK
+    nueva y al encender el teléfono se repinta con lo guardado
+    (`WidgetRefreshReceiver`).
+  - El día de comida corta a las 04:00: a esa hora el widget se repinta solo y, si lo
+    guardado es de otro día, sale vacío con los mismos objetivos (`—/202 G`).
+- **Entreno:** una franja vertical de 4 dp (radio 2) del color del grupo muscular del
+  último entreno y, 12 dp a su derecha, `2` en Mono 40sp + `días` en Geist 600 15sp;
+  6 dp debajo, `desde el último · Pierna` en 13sp `--muted` con el grupo en 600
+  `--text`. Con dos grupos, la franja va partida en dos mitades y dice
+  `Pierna · Core`; si no caben (en el 3×2 `Cuádriceps · Core` no cabe), se nombra
+  sólo el principal y la franja sigue con los dos colores. `1 día`; hoy, `Hoy` en Geist
+  600 en lugar del número, sin `días`, y debajo `último entreno · Pierna`. Cardio o un
+  grupo sin color: franja en `--border-strong`. Sin último entreno, sólo el botón.
+  Debajo, `Empezar entreno`, 44 dp a lo ancho, radio 12, `--accent`: el único relleno.
 
 ### El 4×1
-`Sin entreno en curso` + `Empezar`; `Sesión caducada` + `Abrir`. Entrenando (358 × 84 dp,
-radio 22), márgenes 0 12 0 18 y una fila centrada: a la izquierda, `01:23` en Mono 500
-28sp + 10 dp + `Press banca` en Geist 600 15sp (con `…` si no cabe) y, 3 dp debajo,
-`32,5 kg × 12` en Mono 13sp `--text` + ` · 4 series` en 13sp `--muted` (el `4` en Mono);
-a la derecha, el `+1` de 60 × 56 dp, radio 14, `--accent`, Mono 600 20sp. El pasado de
-tiempo sigue la misma regla del ámbar.
+`Entreno` y el día (`jueves 25`), con `Empezar entreno` a la derecha: abre el de hoy, o lo
+empieza. 358 × 84 dp, radio 22.
 
-- **Descansando, el fondo es el descanso** (APK 0.17.0, «el descanso se vacía», opción 2a
-  de la maqueta). Una capa en `#FBE6DC` claro / `#3A2216` oscuro (la de la zona pulsada)
-  ocupa todo el alto y se retira de derecha a izquierda según lo que queda: llena al
-  registrar, vacía en el cero. A la izquierda sigue la esquina del widget; a la derecha,
-  corte recto. Encima, como antes: el tiempo en Mono **28sp** + `Press banca`, debajo
-  `32,5 kg × 12 · 4 series`, y el `+1` a la derecha.
-- **Pasado de tiempo o sin descanso, la barra no está.** En pausa se queda quieta con lo
-  que quedaba.
-- **Se mueve a saltos de 5 s.** Un widget sólo se actualiza solo con el cronómetro, así
-  que la barra se repinta cada 5 s mientras el descanso corre (5 % de un descanso de 90), con
-  una alarma inexacta que no despierta al teléfono. Acabado, en pausa, sin descanso o sin
-  4×1 puesto, no hay repintados.
+### Sesión caducada
+En los tres: `Sesión caducada` / `Abre Fitit para volver a entrar. Tus series siguen guardadas.`
+y un botón con borde, **sin relleno**, `Abrir Fitit` (en el 4×1, sin la frase y `Abrir`).
 
-### La notificación del entreno
-- **Diseño propio, no plantilla.** Cabecera y marco los pone Android (`Fitit · Entreno`);
-  lo de en medio es nuestro. Es una renuncia consciente: una notificación con diseño propio
-  **no puede ser «Live Update»**, así que no sube a la isla de HyperOS ni al chip de la
-  barra de estado. Se eligió tener el tiempo grande ya (HyperOS 3.0.3.0 aún no abre la isla
-  a terceros; llega con la 3.1). El tamaño de la tarjeta de YouTube Music no está al alcance:
-  es la plantilla multimedia, reservada a quien reproduce audio.
-- **Cerrada** (≈64 dp de contenido; APK 0.19.0): a la izquierda `Press banca` (Geist 600
-  15sp) / `32,5 kg × 12 · 4 series` (13sp; la serie en Mono `--text`, el resto `--muted`);
-  a la derecha, el tiempo en Mono 500 **30sp** y detrás el aro de pausa de 44 dp (▶ en
-  pausa; sin aro pasado de tiempo o sin descanso). Cabe en los 48 dp que da HyperOS.
-- **Desplegada**: la línea `Press banca · 4 series` y debajo **lo mismo que el 4×2**: el
-  tiempo en Mono 40sp con el aro de pausa, y la fila de ajuste de dos marcos y `+1`. **Sin
-  Terminar**: terminar no se deshace y se hace en el widget o en la app. La línea se
-  queda (el encargo decía «b + c») porque es lo único que dice qué ejercicio es y lo
-  único que abre la app.
-- **El cuerpo no abre la app** (APK 0.17.0). Lo único que abre Fitit es la línea del
-  ejercicio (cerrada: `Press banca` / `32,5 kg × 12 · 4 series`; desplegada: `Press banca ·
-  4 series`); un toque en cualquier otro sitio que no sea un botón no hace nada. Antes el
-  cuerpo abría la app, y con el móvil bloqueado un `−`/`+` que caía en él mientras la
-  tarjeta se repintaba pedía el código de desbloqueo.
-- **Toques seguidos en `−`/`+` se pintan una vez**: el peso y las reps cambian en cada
-  toque, pero la tarjeta y los widgets se repintan 300 ms después del último. El `+1` no
-  espera: registra con lo último y pinta al momento.
-- **Sin botones del sistema.** Desaparecen `+1 serie`, `Otra serie` y `Otro ejercicio`, y con
-  ellos **escribir desde fuera de la app** (`Remo 40x10`, `35x10`): Android sólo deja campos
-  de texto en sus propios botones, y el bloque ocupa ese sitio. Una serie distinta se ajusta
-  antes con `−`/`+`; otro ejercicio, dentro de la app.
-- El tiempo sigue la misma regla que en el widget: texto mientras baja, `--accent-ink` y
-  `+00:12` al pasarse.
-- **La tarjeta no suena; al acabar el descanso vibra ella misma, con cuenta atrás**
-  (APK 0.15.0; antes, dos pulsos en el cero). Antes del cero se publica en
-  el canal «Fin del descanso», todavía bajando, y **cuenta con toques cortos** (APK
-  0.18.0): `pi pi pi · pi pi · pi · piiiii`, tres toques de 80 ms en el 3, dos en el 2,
-  uno en el 1 (cada grupo al empezar su segundo) y uno de 500 ms que **acaba** en el cero.
-  Antes: en la 0.16.0, un toque por segundo que crecía (100, 250, 500 y 800 ms), y el
-  largo del 1 no llegaba entero en el Xiaomi; en la 0.15.0, toques iguales. Sin sonido y sin aviso aparte. Pasado el cero
-  se repinta en positivo en el canal mudo. Si la cuenta atrás llega más de medio segundo
-  tarde, no vibra; en pausa o saltado, tampoco.
+### El aviso del descanso
+- **`Descanso terminado`**, y nada más: sin botones, sin texto debajo y sin sonido. Vibra tres
+  veces, se asoma aunque estés en otra app o con el móvil bloqueado, y se quita solo al minuto.
+  Tocarlo abre Fitit.
+- **Sólo si no estás mirando.** Con la app delante vibra el marcador y no sale aviso. Mientras
+  descansas no hay nada en la bandeja. `Saltar` lo quita.
+- El permiso de notificaciones se pide una vez, al apuntar la primera serie; es el mismo que
+  usa el aviso de la revisión.
 
 ### El aviso de la revisión semanal
 - **Canal** `fitit_review`, «Revisión semanal», importancia normal (suena como una
-  notificación cualquiera: es el único aviso que Fitit da por iniciativa propia).
+  notificación cualquiera: es el único aviso que Fitit da sin que hayas hecho nada).
 - **Texto.** Título `Revisión semanal`; cuerpo `Tu semana está lista. ¿Ajustamos el
   objetivo?`. Se cierra al tocarla, y tocarla abre Comida, donde está la tarjeta de la
   revisión.
@@ -898,7 +735,7 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
 Fitit», tableros `EntrenoFilaC`, `EntrenoSeguirB`, `EntrenoListasC`; #476). Código:
 `EntrenoNuevo.jsx`, la fila en `Days.jsx`,
-estilos `.seguir*` y `.entreno-*`. La pantalla completa del entreno (`Workout`) no cambia.
+estilos `.seguir*` y `.entreno-*`. La pantalla de apuntar es otra: **Entrenando**, abajo.
 
 - **Arriba, sin subtítulo.** El h1 «Entreno» y nada repetido debajo (se fue la cabecera
   «Entreno · series que faltan»).
@@ -926,6 +763,66 @@ estilos `.seguir*` y `.entreno-*`. La pantalla completa del entreno (`Workout`) 
   antes 1; aceptado al elegir 14C). Tocar abre el entreno.
 - **Los detalles** («Por músculo», «Ejercicio») llevan «‹ Entreno» y su h1; el titular de
   la sección no se repite debajo.
+
+### Entrenando (#519, desde 2026-12-25)
+Donde se apuntan las series. Sirve igual para **mirarla mientras entrenas** y para
+**apuntarlo después**. Sustituye a la pantalla de un ejercicio a la vez (tira, fichas y
+anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.jsx`,
+`HojaEntreno.jsx`; estilos `.ent-*` y `.marc-*`, al final de `styles.css`.
+
+**La lista del día**
+- Cabecera tomate con el nombre del entreno y una línea: fecha, series y duración. Tocarla
+  abre `Este entreno`: `Fecha`, `Duración` (`Sin dato` si no se sabe) y `Borrar entreno`.
+  `Hecho` y cerrarla de cualquier forma hacen lo mismo: guardar.
+- Un ejercicio por fila: nombre (17/600), lo de hoy en grande (`4 × 10 · 55 kg`, 24/500) y
+  `Última vez` debajo **sólo si es distinta**. `Récord` en `--pr`; `Nuevo` en `--muted`.
+- Debajo, `Lo que más haces` (`Otros que haces` si ya hay series), con lo de la última vez.
+  Tocar la fila abre el marcador; el `+` apunta **lo mismo que la última vez**, todas las
+  series de una.
+- Tocar una fila de hoy la abre ahí mismo: cada serie con su cifra, y dos pasos (kg y reps;
+  en cardio, minutos y km) para todas o para la elegida. Además `Cambiar ejercicio`,
+  `Nota` y `Quitar serie 2` / `Quitar ejercicio`. Cerrarla no guarda nada: ya está guardado.
+- **Abrir la pantalla sin apuntar no crea un entreno.** Se crea con la primera serie.
+
+**La casilla** (`Escribe o dicta`), fija abajo
+- Entiende `Remo T 4x10 55`, `dominadas 15 15 12 10`, `cinta 25 min 3 km` y `45 min`. Al
+  escribir se ve encima lo entendido y los ejercicios que encajan, el que más haces primero;
+  el de hoy dice `Hoy …` y no lleva `+`. Si el nombre no es de nadie, `Crear «Hip thrust»`.
+- **Lo que no se entiende no se apunta**: se queda en la casilla. Un nombre dudoso toma el
+  que más haces, la fila dice `Escribiste «…»` y al abrirla ofrece los otros y `Es otro`.
+- El micrófono está en su lado mientras no hay letra; con letra es la flecha de apuntar.
+- **Lo escrito o dictado no cronometra.** Cinco ejercicios apuntados en cuatro minutos no son
+  un entreno de cuatro minutos. La duración sale de las series hechas en el marcador, o de lo
+  que digas, que manda.
+
+**El marcador**, a pantalla entera
+- Un ejercicio para leerlo con el móvil lejos: las cifras a 76/500 (54 si son largas) y un
+  solo botón, `Apuntar serie 3`. La siguiente ya viene puesta. La pantalla no se apaga.
+- Es la excepción a «una cifra grande por pantalla»: kilos y repeticiones son la misma lectura.
+- **El descanso vive en su cabecera**: empieza solo al apuntar, es uno para todo el entreno,
+  la cabecera se va llenando y al llegar a cero vibra y se quita. **Nunca cuenta hacia
+  arriba.** `−15`, `+15` y `Saltar`; lo que ajustas se recuerda en ese ejercicio. Volver a la
+  lista no lo para: sigue en su cabecera.
+- **Una serie hecha se toca y se corrige ahí**: se guarda al tocar, y `Seguir con la serie 4`
+  te devuelve a la siguiente con lo que tenías puesto. También `Quitar serie 2`. El descanso
+  no se para.
+
+**Todo se deshace**: cada cambio dice qué ha hecho (`Entreno cambiado`, `Entreno borrado`) con
+`Deshacer` al lado, sin diálogos. Sin conexión se guarda en el móvil y se envía después.
+
+**Letra**: 34/700, 24/500, 17/600, 17/400, 14/400, 14/600 y 13/500 en mayúsculas, y la cifra
+del marcador. Ninguna más; lo vigila `typeScale.test.js`.
+
+**Color**: tomate en la cabecera (es entreno), cobalto en lo que se toca, `--pr` en el récord.
+Nada más.
+
+**Movimiento** (`muelles.js`): dos muelles, uno que llega y se queda y otro con un poco de vida.
+El marcador sale de la fila tocada y vuelve a ella; la serie apuntada vuela a su sitio; lo que
+cambia de lugar en la lista va hasta él; las cifras suben o bajan según crezcan. Todo se puede
+interrumpir. Con «reducir movimiento», fundido o nada.
+
+**Toques**: igual que la última vez, 4 series: 5 → 1. En directo, 4 series: 5 → 5. Un entreno
+entero dictado: no se podía → 2. Editar, juntar y borrar ejercicios va aparte (#520).
 
 ### Hoja de editar una toma (E4.3, desde 2026-12-12)
 Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). Código:
@@ -1106,7 +1003,7 @@ interruptor viejo/nuevo, y durante unas semanas convivirán las dos pieles.
 | Comida (v4, 2026-10-18) | Con plan y mientras cumples, sin anillos ni subtotales: la tira del día arriba (kcal por comida, P/H/G dentro, lo comido apagado). Fuera del plan, vuelven los anillos y la comida dice cuánto descuadra |
 | Plan (2026-10-10) | Pestaña nueva: «Esta semana / La que viene» en control segmentado, la semana en tarjetas por día, la revisión y generar en la que viene |
 | Plan v2 (2026-10-13) | «Esta semana» sólo para seguir: tira de siete días fija arriba (letra, número y «3/4» en mono; un día sin plan es «—»; la letra de hoy en `--accent-ink`) que salta a cada día, la semana entera debajo, «· Lo siguiente» en tinta en la próxima comida de hoy, y de cómo va sólo «Donde se cae es …» en tarjeta tonal. «La que viene» es el domingo: «¿Ya compraste? · Subir ticket» en tarjeta tonal arriba mientras la lista mandada a Taski espera su ticket, luego revisión, generar, lista de la compra, tus platos y, al pie, subir o pegar una pauta. Diseño y decisiones en `docs/designs/plan-tab.md` |
-| Entreno (en curso, desde 2026-10-11) | Un ejercicio a la vez. **Los de hoy, en una tira de chips bajo la cabecera (2026-10-16):** punto del músculo, nombre y `1/3` (o `3 ✓` llegado a las de la última vez), el de pantalla con borde ámbar y velo tonal, un toque para ir a cualquiera; sólo con dos o más. El pie, pegado encima de la barra, guarda `Siguiente ›` (el siguiente sin empezar después del de pantalla), lo que sueles hacer, `Terminar entreno` y el buscador para añadir. La serie que toca: «N.ª serie» con la marca de la última vez y «A batir · … · una rep más». Peso y reps en fichas grandes rellenas con lo previsto. El descanso es un anillo en el centro con −15 s · Saltar · +15 s, y mientras corre las fichas se compactan. **Excepción a «una cifra Display por pantalla»:** sin descanso, las dos fichas llevan la cifra a tamaño Display (son lo que vas a registrar); descansando, sólo el anillo. Pack de diseño y decisiones en el lienzo «Fitit · Editar ejercicio». **Corregir una serie (2026-10-15):** tocar la fila la abre en su sitio con dos steppers en el orden de las fichas (kg \| reps), «+ Nota» y «Borrar serie»; sin «Guardar»: cerrar la fila (o abrir otra) guarda, y cerrarla sin cambios no manda nada. Lienzo «Fitit · Entreno: saltar entre ejercicios». **Terminar y nombrar (2026-10-15, alternativa C):** sin nombre puesto, el entreno se llama por sus dos músculos con más series («Pecho · Tríceps») con un sello `AUTO`, también en Días; tocar el título (o ⋯ › «Cambiar nombre») abre una hoja de un campo con tus nombres de otros días en chips, y cerrarla guarda (vacío = el automático). Empezar ya no pregunta el nombre. Con todo lo de hoy hecho, «Terminar entreno ✓» es el atajo principal del pie y lleva a Días. Lienzo «Terminar y nombrar entreno» |
+| Entreno (en curso, desde 2026-10-11) | **Historia desde 2026-12-25: la sustituye «Entrenando», en «El sistema».** Un ejercicio a la vez. **Los de hoy, en una tira de chips bajo la cabecera (2026-10-16):** punto del músculo, nombre y `1/3` (o `3 ✓` llegado a las de la última vez), el de pantalla con borde ámbar y velo tonal, un toque para ir a cualquiera; sólo con dos o más. El pie, pegado encima de la barra, guarda `Siguiente ›` (el siguiente sin empezar después del de pantalla), lo que sueles hacer, `Terminar entreno` y el buscador para añadir. La serie que toca: «N.ª serie» con la marca de la última vez y «A batir · … · una rep más». Peso y reps en fichas grandes rellenas con lo previsto. El descanso es un anillo en el centro con −15 s · Saltar · +15 s, y mientras corre las fichas se compactan. **Excepción a «una cifra Display por pantalla»:** sin descanso, las dos fichas llevan la cifra a tamaño Display (son lo que vas a registrar); descansando, sólo el anillo. Pack de diseño y decisiones en el lienzo «Fitit · Editar ejercicio». **Corregir una serie (2026-10-15):** tocar la fila la abre en su sitio con dos steppers en el orden de las fichas (kg \| reps), «+ Nota» y «Borrar serie»; sin «Guardar»: cerrar la fila (o abrir otra) guarda, y cerrarla sin cambios no manda nada. Lienzo «Fitit · Entreno: saltar entre ejercicios». **Terminar y nombrar (2026-10-15, alternativa C):** sin nombre puesto, el entreno se llama por sus dos músculos con más series («Pecho · Tríceps») con un sello `AUTO`, también en Días; tocar el título (o ⋯ › «Cambiar nombre») abre una hoja de un campo con tus nombres de otros días en chips, y cerrarla guarda (vacío = el automático). Empezar ya no pregunta el nombre. Con todo lo de hoy hecho, «Terminar entreno ✓» es el atajo principal del pie y lleva a Días. Lienzo «Terminar y nombrar entreno» |
 | Días (historial, 2026-10-12) | La lista se pliega con la edad: esta semana, la anterior y la de tu último entreno enteras; el resto del mes y del anterior, una fila por semana (siete casillas lunes–domingo con el color del músculo principal del día) bajo el nombre del mes, que se queda fijo arriba al bajar; antes, una fila por mes y otra por año. Cada fila se abre en su sitio. Los músculos de una sesión son **diez celdas fijas** en orden canónico, encendidas según sus series (sustituyen a la raya y al «Pecho +2»); una semana cerrada lleva una vez, bajo su regla, las diez celdas con nombre y cifra — no la que está en curso. Cabecera, tira de la semana y botón flotante, pendientes |
 | Progreso | fuera de esta tanda |
 
@@ -1187,9 +1084,6 @@ lo usan **dos** pantallas; antes vive en la suya.
   platos, Tus sitios, Tus reglas, Comer fuera, Ideas, Nuevo plato, Nuevo alimento…) suben
   24 px fundiéndose al abrir (320 ms, frena) y bajan al cerrar (200 ms, acelera), como copia
   muda en `movimientoHojas.js`. «Abrir un día» conserva la suya.
-- **Cambiar de ejercicio en Entreno (2026-10-23):** la tira es una fila; el ejercicio nuevo
-  entra 16 px desde el lado del chip tocado (200 ms) y el de antes sale hacia el otro
-  (100 ms). La mitad que la barra principal, porque es un nivel por debajo.
 - **Second exception, Series por músculo (2026-10-11):** opening its ten rows grows each
   bar from zero (400 ms `ease-out`, 30 ms between rows). The growth is the reading — which
   bars stop short of their rule — not decoration. Off under `prefers-reduced-motion`.
@@ -1206,6 +1100,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-25 | Entrenando: la lista del día, una casilla que entiende lo que escribes o dictas, y el marcador; fuera la notificación fija y los controles de los widgets | #519. El usuario apunta muchas veces al acabar, sin plan fijo, y la pantalla de antes sólo servía para ir serie a serie; además nombre, anillo y fichas competían. Registrar desde fuera de la app se probó muchas versiones y no fue fiable: cada móvil trata a su manera el bloqueo y los avisos. Ahora se escribe o se dicta todo de una, o se usa el marcador, que se lee de lejos y lleva el descanso dentro. Fuera de la app queda un aviso: `Descanso terminado`. Toques: igual que la última vez, 5 → 1; en directo, 5 → 5; dictado entero, 2. |
 | 2026-12-25 | La marca nueva: Host Grotesk, cobalto, limón, tomate y loza, medio disco y medio plato, y el arranque con el disco rodando | #516, primera tarea del rediseño (#517). El usuario la fue eligiendo pieza a pieza: pocos colores y aire, como Apple, pero con algo vivo que anime a actuar. Un trabajo por color para que el color diga dónde estás y qué se toca. El icono junta entreno y comida, que es lo que hace la app. El movimiento sólo sale si hay que esperar. Los toques no cambian. Reordenar las pantallas va aparte, una a una. |
 | 2026-12-19 | El nombre de un plato del diario se toca para cambiarlo | #504: el chat nombra él mismo el plato que le dictas sólo con ingredientes, y el usuario pidió poder renombrarlo. Se cambia en su sitio, en la cabecera de la hoja del plato, y no en una hoja aparte, porque esa hoja no abre otra encima. El lápiz en `--muted` es lo único que dice que el título se toca. Toques: 2 más escribir. |
 | 2026-12-19 | Un plato apuntado es una fila que abre su hoja | #503, propuesta «Platos en el diario» aprobada. Las cinco tomas de unas lentejas pasan a ser una fila con sus raciones, y su hoja reutiliza la de una toma: − / + de raciones arriba e «Ingredientes» debajo; un ingrediente se abre en la misma hoja con «‹ Plato», sin hoja sobre hoja. Se eligió hoja y no desplegar porque toda fila apuntada abre su hoja (desplegar es de «Lo de siempre», que es una sugerencia). Toques: ración 10+ → 2, borrar 5 → 1, ingrediente 1 → 2 (aprobado). |

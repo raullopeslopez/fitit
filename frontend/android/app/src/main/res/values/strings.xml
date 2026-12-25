@@ -1,30 +1,18 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">Fitit</string>
-    <!-- El widget del entreno (docs/widgets-entreno.md, fase 3). -->
+    <!-- El único aviso del entreno, y el nombre de su canal en Ajustes. -->
+    <string name="rest_over">Descanso terminado</string>
+    <!-- Los widgets (docs/widgets-entreno.md). -->
     <string name="widget_4x1_label">Fitit · Entreno 4×1</string>
-    <string name="widget_4x1_description">La serie que toca, el descanso y «+1» sin abrir la app.</string>
+    <string name="widget_4x1_description">Un toque y estás en el entreno de hoy.</string>
     <string name="widget_4x2_label">Fitit · Entreno 4×2</string>
-    <string name="widget_4x2_description">Ajusta peso y reps, registra la serie o termina el entreno, sin abrir la app.</string>
+    <string name="widget_4x2_description">Tus pasos, tu comida y el último entreno.</string>
     <string name="widget_3x2_label">Fitit · Entreno 3×2</string>
     <string name="widget_3x2_description">El mismo que el 4×2, en tres columnas.</string>
-    <!-- El +1 (DESIGN.md): lo que se ve, y cómo lo nombra un lector de pantalla. -->
-    <string name="widget_plus_one">+1</string>
-    <string name="widget_log">Registrar serie</string>
-    <!-- Terminar es un aro con ■, sin texto: esto es su nombre para el lector. -->
-    <string name="widget_end">Terminar entreno</string>
-    <string name="widget_rest_pause">Pausar descanso</string>
-    <string name="widget_rest_resume">Reanudar descanso</string>
-    <string name="widget_weight_unit">kg</string>
-    <!-- Delante de las reps en el bloque: «32,5 kg» y «× 12» se leen como la serie. -->
-    <string name="widget_reps_sign">×</string>
-    <string name="widget_weight_down">Menos 2,5 kg</string>
-    <string name="widget_weight_up">Más 2,5 kg</string>
-    <string name="widget_reps_down">Una rep menos</string>
-    <string name="widget_reps_up">Una rep más</string>
-    <string name="widget_idle_title">Sin entreno en curso</string>
+    <string name="widget_idle_title">Entreno</string>
     <string name="widget_start">Empezar entreno</string>
-    <!-- Sin entreno, las pestañas (DESIGN.md, «Sin entreno — pestañas»). -->
+    <!-- Las pestañas (DESIGN.md, «Las pestañas»). -->
     <string name="widget_tab_steps">Pasos</string>
     <string name="widget_tab_food">Comida</string>
     <string name="widget_tab_train">Entreno</string>

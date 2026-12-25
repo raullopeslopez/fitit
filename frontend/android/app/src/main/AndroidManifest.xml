@@ -11,9 +11,8 @@
         android:theme="@style/AppTheme">
 
 
-        <!-- Los botones de la notificación del entreno y sus alarmas
-             (docs/widgets-entreno.md, fase 2). No exportado: sólo lo despiertan
-             los PendingIntent de la propia app. -->
+        <!-- El fin del descanso, las pestañas del widget y el cambio de día. No
+             exportado: sólo lo despiertan los PendingIntent de la propia app. -->
         <receiver
             android:name=".session.SessionActionReceiver"
             android:exported="false" />
@@ -30,7 +29,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- El widget 4×1 del entreno (fase 3). Exportado porque quien lo pinta
+        <!-- El widget 4×1. Exportado porque quien lo pinta
              es el launcher, otra app. -->
         <receiver
             android:name=".session.SessionWidget"
@@ -44,7 +43,7 @@
                 android:resource="@xml/session_widget_4x1_info" />
         </receiver>
 
-        <!-- El widget 4×2 del entreno (fase 4), el que ajusta peso y reps. -->
+        <!-- El widget 4×2: Pasos, Comida y Entreno. -->
         <receiver
             android:name=".session.SessionWidget4x2"
             android:exported="true"
@@ -151,16 +150,16 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Para repintar los widgets al encender el teléfono (WidgetRefreshReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- La notificación en curso del entreno. Android 13+ lo pregunta una vez, al
-         registrar la primera serie del APK. -->
+    <!-- «Descanso terminado» y la revisión semanal. Android 13+ lo pregunta una vez,
+         al registrar la primera serie del APK. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- La alarma de fin de descanso, exacta: la inexacta llegaba tarde con el
-         teléfono bloqueado y la tarjeta no vibraba. USE_EXACT_ALARM se concede sola
+         teléfono bloqueado y no vibraba. USE_EXACT_ALARM se concede sola
          (Android 13+; es un temporizador); en 12 hace falta la otra, que ahí
          también se concede al instalar. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
-    <!-- La pulsación corta al tocar «+1 serie» en el widget. -->
+    <!-- El toque corto al apuntar una serie (@capacitor/haptics). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Dictar la comida (docs/registro-por-voz.md). El WebView pide el micro con
          getUserMedia y BridgeWebChromeClient de Capacitor pide estas dos en tiempo

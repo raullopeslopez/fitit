@@ -8,11 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Entrenando, rehecha (#519, rediseño #517).** La pantalla de apuntar es ahora la lista del día.
+  Abajo hay una casilla, `Escribe o dicta`, que entiende «Remo T 4x10 55», «dominadas 15 15 12 10»
+  o «cinta 25 min 3 km»; lo que no entiende no lo apunta. Cada ejercicio enseña la última vez, y el
+  `+` lo repite entero de un toque. Tocar un ejercicio abre el **marcador**: kilos y repeticiones en
+  grande, `Apuntar serie 3` y el descanso dentro, con `−15`, `+15` y `Saltar`. Una serie hecha se
+  corrige tocándola, en la lista o en el marcador, y todo se deshace. La cabecera abre la fecha y la
+  duración. Apuntar después no cuenta como tiempo de entreno, y abrir la pantalla sin apuntar nada
+  no crea uno. Toques: igual que la última vez, 5 → 1; en directo, los mismos; dictado entero, 2.
+- **Los widgets de Android ya no controlan el entreno (#519).** Enseñan pasos, comida y el último
+  entreno, y `Empezar entreno` abre el de hoy.
 - **La marca nueva en toda la app (#516, primera tarea del rediseño #517).** Letra Host Grotesk,
   que viaja dentro de la app; cobalto para lo que se toca, limón para la comida, tomate para el
   entreno y loza de fondo, de día y de noche. Entreno abre en tomate y Comida en cobalto. Icono y
   logo nuevos (medio disco, medio plato) en la web, la PWA y Android. Al arrancar, el disco rueda
   por el nombre mientras se espera y la app se abre desde su agujero. Los toques no cambian.
+
+### Removed
+- **La notificación fija del entreno (#519)**, con su `+1` y su ajuste de peso. En su lugar, un solo
+  aviso cuando acaba el descanso y no estás mirando la app: `Descanso terminado`. Vibra, no suena y
+  se quita solo. Al actualizar desaparecen la tarjeta vieja y sus canales de Ajustes. Se va también
+  el ajuste `Pantalla activa` de Tú: el marcador siempre la mantiene encendida.
 
 ### Added
 - **Series de fuerza desde el chat (MCP, #441).** «Press banca 60x10, 70x8, 80x6» ya no se queda

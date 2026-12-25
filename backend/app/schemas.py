@@ -124,6 +124,10 @@ class SetIn(BaseModel):
     # business moving it in time.
     # Spec: tests/features/set_moment.feature
     performed_at: datetime | None = None
+    # False for a set written or dictated after the fact: `performed_at` is then
+    # when it was told, not when it was done, and it does not time the session.
+    # Only honoured on create. Spec: tests/features/log_afterwards.feature
+    timed: bool = True
     # Stamped by the client when the set is logged, and resent unchanged on every
     # retry: a second arrival with the same id in the same workout is the same
     # set. Optional, like `performed_at`. Only honoured on create.
@@ -157,6 +161,8 @@ class SetOut(BaseModel):
     # phone can tell which of its queued sets this one is.
     # Spec: tests/features/log_set.feature
     client_id: str | None = None
+    # Whether `created_at` is when it was done. False for one told afterwards.
+    timed: bool = True
 
 
 class WorkoutIn(BaseModel):
@@ -167,9 +173,26 @@ class WorkoutIn(BaseModel):
 
 
 class WorkoutPatch(BaseModel):
+    """Only the fields sent are touched: moving the day leaves the name alone.
+
+    Spec: tests/features/log_afterwards.feature
+    """
+
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str | None = Field(default=None, max_length=80)
+    # Null puts it back to what its sets measure.
+    duration_seconds: int | None = Field(default=None, ge=60, le=86400)
+    # Null is ignored: a workout always belongs to a day.
+    date: Date | None = None
+
+
+class HeardOut(BaseModel):
+    """A dictated session, as text. 'unreadable' | 'quota' | 'busy' when it couldn't."""
+
+    transcript: str = ""
+    refusal: str | None = None
+    quota_scope: str | None = None
 
 
 class WorkoutOut(BaseModel):
@@ -179,12 +202,14 @@ class WorkoutOut(BaseModel):
     date: Date  # the day this workout belongs to
     name: str | None = None
     sets: list[SetOut] = []
-    # How long the session took, derived from the sets' own moments — never
-    # stored, so correcting or deleting a set can't leave a stale total behind.
+    # How long the session took: what I said, or else derived from the sets' own
+    # moments — the derived one is never stored, so correcting or deleting a set can't leave a stale total behind.
     # None when there is nothing honest to say: a single set has no span, and a
     # session typed in days later times the typing.
     # Spec: tests/features/session_length.feature
     duration_seconds: int | None = None
+    # Whether that length is the one I said, and not the one measured.
+    duration_stated: bool = False
 
 
 class DayOut(BaseModel):
@@ -244,6 +269,29 @@ class PreviousMarks(BaseModel):
     # day I trained. None when the lift has no history.
     last_date: Date | None = None
     kind: str | None = None  # the exercise's kind, or None if it doesn't exist yet
+
+
+class UsualSet(BaseModel):
+    reps: int | None = None
+    weight: float | None = None
+    duration_seconds: int | None = None
+    distance: float | None = None
+
+
+class UsualExercise(BaseModel):
+    """One of my exercises with what its line on the training screen needs.
+
+    Spec: tests/features/usual_exercises.feature
+    """
+
+    id: int
+    name: str
+    muscle_group: str | None
+    kind: str
+    note: str | None
+    last_date: Date | None
+    last_sets: list[UsualSet]
+    best_by_reps: list[RepMark]
 
 
 class NextExercise(BaseModel):

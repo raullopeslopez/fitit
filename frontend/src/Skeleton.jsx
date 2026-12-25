@@ -107,65 +107,6 @@ export function DaysSkeleton() {
   )
 }
 
-function ComposeFrame() {
-  return (
-    <div className="card card-compose">
-      <div className="field">
-        <label htmlFor="exercise-waiting">Ejercicio</label>
-        <input id="exercise-waiting" placeholder="Buscar o escribir…" disabled readOnly />
-      </div>
-      <button type="button" className="btn-full" disabled>
-        Añadir ejercicio
-      </button>
-    </div>
-  )
-}
-
-export function WorkoutSkeleton({ onExit }) {
-  return (
-    <section>
-      <div className="workout-head">
-        {/* Lo único que sigue funcionando mientras se espera, así que es real. */}
-        <button type="button" className="secondary head-back" aria-label="Volver" onClick={onExit}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </button>
-        {/* El nombre sobre la fecha, centrados entre los dos botones: la misma
-            caja que va a ocupar el título, para que al llegar no se mueva. */}
-        <span className="workout-title" style={{ gap: 6 }}>
-          <Bar w={96} h={16} />
-          <Bar w={132} h={11} />
-        </span>
-        <div className="head-menu">
-          {/* Un `button`, no un `span`: el marco de este control lo pinta
-              `button.secondary`, y sin el elemento el glifo se queda desnudo. */}
-          <button type="button" className="secondary set-action head-menu-btn" disabled>
-            ⋯
-          </button>
-        </div>
-      </div>
-
-      {[158, 126].map((w, i) => (
-        <div className="card card-quiet is-folded" key={i}>
-          <div className="card-toggle" style={{ alignItems: 'center' }}>
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <Bar w={i === 0 ? 74 : 62} h={11} />
-              <Bar w={w} h={17} />
-            </span>
-            <span className="card-chevron" aria-hidden="true" />
-          </div>
-          <p className="hint card-digest">
-            <Bar w={i === 0 ? 146 : 128} h={13} strong />
-          </p>
-        </div>
-      ))}
-
-      <ComposeFrame />
-    </section>
-  )
-}
-
 // La forma de la tarjeta: la cifra con su medidor de diez celdas y tres
 // filas de la lista de debajo. Los números no se inventan; sólo se reserva
 // su sitio.

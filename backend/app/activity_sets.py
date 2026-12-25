@@ -129,7 +129,7 @@ class SetOut(BaseModel):
     weight_kg: float | None
     rpe: float | None
     note: str | None
-    # 'chat' o null (no consta: la app y el histórico).
+    # 'chat', 'typed' (escrita o dictada en la app) o null (no consta).
     source: str | None
 
 

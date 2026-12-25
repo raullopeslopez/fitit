@@ -124,12 +124,27 @@ export function getWorkout(id) {
   return apiFetch(`/workouts/${id}`)
 }
 
-export function renameWorkout(id, name) {
-  return apiFetch(`/workouts/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
+// Sólo cambia lo que recibe: `name`, `date` o `duration_seconds` (null vuelve a
+// lo que midan las series).
+export function patchWorkout(id, fields) {
+  return apiFetch(`/workouts/${id}`, { method: 'PATCH', body: JSON.stringify(fields) })
 }
 
 export function deleteWorkout(id) {
   return apiFetch(`/workouts/${id}`, { method: 'DELETE' })
+}
+
+// Al salir de Entrenando sin nada apuntado: se va sólo si no tiene ni series ni
+// bloques del chat. El servidor lo comprueba; aquí no se decide.
+export function deleteEmptyWorkout(id) {
+  return apiFetch(`/workouts/${id}?only_empty=true`, { method: 'DELETE' })
+}
+
+// Un entreno dictado → su texto. No guarda nada: lo lee `leerEntreno.js`.
+export function hearWorkout(audio) {
+  const form = new FormData()
+  form.append('audio', audio, 'entreno.webm')
+  return apiFetch('/workouts/voice', { method: 'POST', body: form })
 }
 
 export function listDays() {
@@ -140,33 +155,13 @@ export function deleteDay(id) {
   return apiFetch(`/days/${id}`, { method: 'DELETE' })
 }
 
-// Muscle groups trained today or yesterday, most recent first — what is still
-// recovering when you open a session. Its own endpoint rather than a read over
-// `/days`: that one carries the whole log, which is hundreds of sets and
-// growing, to draw a single line.
-export function recentlyTrained(excludeWorkoutId = null) {
-  const params = new URLSearchParams()
-  if (excludeWorkoutId != null) params.set('exclude_workout_id', String(excludeWorkoutId))
-  const query = params.toString()
-  return apiFetch(`/exercises/recently-trained${query ? `?${query}` : ''}`)
-}
-
-// Lo que sueles hacer después de un ejercicio, lo más repetido primero (como
-// mucho 3). `excludeWorkoutId` es la sesión en curso, que aún no es costumbre.
-// Spec: backend/tests/features/next_exercise.feature
-export function nextExercises(after, excludeWorkoutId = null) {
-  const params = new URLSearchParams({ after })
-  if (excludeWorkoutId != null) params.set('exclude_workout_id', String(excludeWorkoutId))
-  return apiFetch(`/exercises/next?${params}`)
-}
-
-// The marks to beat for one exercise. `excludeWorkoutId` is the session you're
-// standing in: without it, a card rebuilt from an open workout is handed its
-// own sets as the thing to beat.
-export function getPreviousMarks(name, excludeWorkoutId = null) {
-  const params = new URLSearchParams({ name })
-  if (excludeWorkoutId != null) params.set('exclude_workout_id', String(excludeWorkoutId))
-  return apiFetch(`/exercises/previous?${params}`)
+// Tus ejercicios con lo que necesita su fila en Entrenando —la última vez y las
+// marcas por repeticiones—, el que más haces primero. `excludeWorkoutId` es el
+// entreno abierto, que no es su propia «última vez».
+// Spec: backend/tests/features/usual_exercises.feature
+export function usualExercises(excludeWorkoutId = null) {
+  const query = excludeWorkoutId != null ? `?exclude_workout_id=${excludeWorkoutId}` : ''
+  return apiFetch(`/exercises/usual${query}`)
 }
 
 export function listExercises() {
@@ -203,13 +198,6 @@ export function renameExercise(exerciseId, name) {
 // version: the sets reference it by id, so they go with it.
 export function deleteExercise(exerciseId) {
   return apiFetch(`/exercises/${exerciseId}`, { method: 'DELETE' })
-}
-
-// Take an exercise out of one workout: that workout's sets for it go, the
-// exercise and its history stay. A different address from `deleteExercise` on
-// purpose, so a dropped parameter can never turn one into the other.
-export function removeExerciseFromWorkout(workoutId, exerciseId) {
-  return apiFetch(`/workouts/${workoutId}/exercises/${exerciseId}`, { method: 'DELETE' })
 }
 
 // Fold a duplicate into the real exercise — its sets move over, then it's gone.
