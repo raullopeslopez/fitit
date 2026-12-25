@@ -62,7 +62,8 @@ mismo, así que las columnas cuadran.
   un plato. Entreno y comida, en un círculo. **Un solo dibujo** a todos los tamaños.
 - App, favicon y PWA: limón sobre cobalto. Aviso de Android: la silueta en blanco.
 - **Logo**: el icono delante y «fitit» detrás. Sobre claro, todo cobalto; de noche o sobre
-  cobalto, el disco en limón y las letras en loza.
+  cobalto, el disco en limón y las letras en loza. Una sola excepción: la pantalla de
+  **Entrar**, con el disco en sus dos colores.
 - El dibujo sale de `frontend/src/marca.js`. `npm run icons` (en `frontend/`) genera desde
   ahí `brand/`, `public/` y los de Android; no se editan a mano. Los iconos de dentro de la
   app (`icons.jsx`) son otra cosa y no cambian.
@@ -77,6 +78,24 @@ mismo, así que las columnas cuadran.
 - **Listo**: el disco va al centro y la app se abre desde su agujero. No bloquea: mientras se
   abre ya se puede tocar.
 - **Con «reducir movimiento»**: el logo quieto y un fundido.
+
+### Entrar
+`Login.jsx`, sobre `PantallaEntrar.jsx`. El logo del arranque sobre el fondo de la app, y debajo
+lo mínimo. Lienzo «Fitit: entrar».
+- **El disco, en dos colores**: la pesa en tomate y el plato en limón, también sobre claro. Es la
+  única pantalla que lo hace: sin él sería toda azul, y así dice lo que es la app sin una frase.
+  Las letras, en cobalto de día y en loza de noche. `LogoEntrada.jsx` lo coloca y lo mueve con
+  la cuenta de `arranque.js`.
+- **Google delante** (`Continuar con Google`) y `Entrar con contraseña` detrás, que abre con el
+  cursor ya en `Usuario`. En el APK el botón es nuestro; en la web lo pinta Google, blanco.
+- **Mientras contesta**: `Entrando…`, y el disco rueda por las letras pintándolas a su paso, de
+  tomate de día y de limón de noche. A los 4 s, `Puede tardar un minuto.`
+- **Al entrar**: el botón crece y se queda en la cabecera de Comida (`EntradaCapa.jsx`). La app ya
+  está montada debajo: no espera a la animación.
+- **Cuando no se puede, dice por qué**: `Usuario o contraseña incorrectos`, `Sin conexión. Inténtalo
+  otra vez`, `Fitit no responde. Inténtalo otra vez`, `Cuenta sin acceso`. Si te ha echado la sesión,
+  `Sesión caducada` / `Tus series siguen guardadas.`
+- **Con «reducir movimiento»**: el logo quieto y se entra sin transición.
 
 ## Typography
 > **Desde 2026-12-25, Host Grotesk para todo** (**Marca → Letra**). Los tamaños de la tabla
@@ -1132,6 +1151,7 @@ The current implicit system is competent but generic. To adopt this:
 | Date | Decision | Rationale |
 |------|----------|-----------|
 | 2026-12-25 | Un ejercicio se edita, se junta y se borra sin salir de Entrenando | #520. Cambiarle el nombre, el músculo o la nota obligaba a salir a Entreno → Récords → Todos los ejercicios, y desde Entrenando sólo se podía añadir. Una hoja sobre el marcador, abierta por el nombre. Dibujada, animada y recortada antes de construirla: «hay mucho texto, ¿no?», y se quedó casi sin rótulos. Juntar ya no exige saber que hay que teclear el otro nombre: el repetido se ofrece solo. Borrar vuelve a estar en el entreno, que se había quitado el 2026-09-27 porque ahí «Eliminar» sólo sacaba de la sesión: ahora las dos cosas están en la misma pregunta, con la que se deshace al lado de la que no. El servidor conserva la nota del que se va. Toques: abrir, 1; músculo, juntar o borrar, 3; la nota desde la lista, 2 → 3 (aprobado). |
+| 2026-12-25 | La pantalla de entrar es el arranque sobre fondo claro, con el disco en tomate y limón | El usuario descartó la primera (toda en cobalto: *"demasiado azul y no usas toda la paleta"*) y la segunda (un disco gigante con cifras), y eligió el logo grande de la primera con el fondo de la segunda y el disco rodando. El disco en dos colores es una excepción a la regla del logo, sólo aquí. La contraseña pasa detrás de un toque, y lo ahorra abriendo con el cursor puesto. Toques: Google 1 más elegir cuenta, contraseña 3, los de antes. La sesión se renueva sola: usando la app no se vuelve a ver. |
 | 2026-12-25 | Entrenando: la lista del día, una casilla que entiende lo que escribes o dictas, y el marcador; fuera la notificación fija y los controles de los widgets | #519. El usuario apunta muchas veces al acabar, sin plan fijo, y la pantalla de antes sólo servía para ir serie a serie; además nombre, anillo y fichas competían. Registrar desde fuera de la app se probó muchas versiones y no fue fiable: cada móvil trata a su manera el bloqueo y los avisos. Ahora se escribe o se dicta todo de una, o se usa el marcador, que se lee de lejos y lleva el descanso dentro. Fuera de la app queda un aviso: `Descanso terminado`. Toques: igual que la última vez, 5 → 1; en directo, 5 → 5; dictado entero, 2. |
 | 2026-12-25 | La marca nueva: Host Grotesk, cobalto, limón, tomate y loza, medio disco y medio plato, y el arranque con el disco rodando | #516, primera tarea del rediseño (#517). El usuario la fue eligiendo pieza a pieza: pocos colores y aire, como Apple, pero con algo vivo que anime a actuar. Un trabajo por color para que el color diga dónde estás y qué se toca. El icono junta entreno y comida, que es lo que hace la app. El movimiento sólo sale si hay que esperar. Los toques no cambian. Reordenar las pantallas va aparte, una a una. |
 | 2026-12-19 | El nombre de un plato del diario se toca para cambiarlo | #504: el chat nombra él mismo el plato que le dictas sólo con ingredientes, y el usuario pidió poder renombrarlo. Se cambia en su sitio, en la cabecera de la hoja del plato, y no en una hoja aparte, porque esa hoja no abre otra encima. El lápiz en `--muted` es lo único que dice que el título se toca. Toques: 2 más escribir. |

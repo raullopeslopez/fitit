@@ -7,6 +7,12 @@
 export const DISCO =
   'M0 -100A100 100 0 0 0 0 100V13A13 13 0 0 1 0 -13ZM-33.97 -69.66A77.5 77.5 0 0 0 -64.25 -43.34A12.5 12.5 0 0 0 -43.52 -29.36A52.5 52.5 0 0 1 -23.01 -47.19A12.5 12.5 0 0 0 -33.97 -69.66ZM-64.25 43.34A77.5 77.5 0 0 0 -33.97 69.66A12.5 12.5 0 0 0 -23.01 47.19A52.5 52.5 0 0 1 -43.52 29.36A12.5 12.5 0 0 0 -64.25 43.34ZM0 -100A100 100 0 0 1 0 100V89.19A89.19 89.19 0 0 0 0 -89.19ZM0 -63.85A63.85 63.85 0 0 1 0 63.85V56.08A56.08 56.08 0 0 0 0 -56.08Z'
 
+// Sus dos mitades por separado, para cuando cada una lleva su color (la pantalla
+// de entrar): la pesa con sus asas, y el plato entero en vez de sus dos bordes.
+export const PESA = DISCO.slice(0, DISCO.indexOf('M0 -100', 1))
+export const PLATO = 'M0 -100A100 100 0 0 1 0 100Z'
+export const BORDE_PLATO = 'M0 -83A83 83 0 0 1 0 83'
+
 // Host Grotesk en curvas: así el logo no espera a la letra. La y va hacia
 // arriba desde la línea de base. La i va sin punto, que es un círculo aparte.
 const F = 'M94.4 0V582.6Q94.4 637.7 108.4 667.5Q122.4 697.3 153.9 708.6Q185.3 720 237.3 720H291V643.1H253.1Q211 643.1 197.7 630.7Q184.4 618.3 184.4 576V0ZM21 419.7V496H291V419.7Z'

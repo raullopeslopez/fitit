@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import ColdStart from './ColdStart.jsx'
+import EntradaCapa from './EntradaCapa.jsx'
 import Perfil from './Perfil.jsx'
 import Login from './Login.jsx'
 import Register from './Register.jsx'
@@ -13,6 +14,7 @@ import { quitarDescanso } from './descanso.js'
 import { entrenoDeHoy } from './entrenoDeHoy.js'
 import { startNativeQueue, stopNativeQueue } from './offline.js'
 import { session } from './platform/session.js'
+import { renuevaSesion } from './sesion.js'
 import { getOpenWorkout, olvidarDisenoViejo, setOpenWorkout } from './prefs.js'
 import {
   BarraNueva,
@@ -67,6 +69,12 @@ export default function App() {
   // La pantalla de arranque sólo es de quien abre con la sesión puesta: después
   // de entrar no hay nada que arrancar.
   const [arrancando, setArrancando] = useState(() => Boolean(token))
+  // La pantalla de entrar no la has abierto tú: el servidor ha dado la sesión
+  // por caducada.
+  const [caducada, setCaducada] = useState(false)
+  // Entrando: `desde` es el botón del que crece la app y `tapada`, que ya cubre
+  // la pantalla de entrar.
+  const [entrada, setEntrada] = useState(null)
 
   function openWorkout(id, seed = null) {
     setOpenWorkoutId(id)
@@ -128,13 +136,27 @@ export default function App() {
 
   useEffect(() => {
     // A 401 from any API call drops us back to the login screen.
-    setUnauthorizedHandler(() => setTokenState(null))
+    setUnauthorizedHandler(() => {
+      setCaducada(true)
+      setEntrada(null)
+      setTokenState(null)
+    })
     setUpdateRequiredHandler(() => setUpdateRequired(true))
     return () => {
       setUnauthorizedHandler(null)
       setUpdateRequiredHandler(null)
     }
   }, [])
+
+  // Cada día que abres la app, la sesión vuelve a durar siete días (sesion.js).
+  // Con el servidor ya despierto: preguntar antes es una petición perdida.
+  const servidorDespierto = boot.phase === 'ready'
+  useEffect(() => {
+    if (!token || !servidorDespierto) return undefined
+    const renueva = () => renuevaSesion().then((nuevo) => nuevo && setTokenState(nuevo))
+    renueva()
+    return onResume(renueva)
+  }, [token, servidorDespierto])
 
   // Los pasos del teléfono y la comida de hoy para el widget, al entrar y cada
   // vez que la app vuelve a primer plano. Fuera del APK no hacen nada.
@@ -197,8 +219,18 @@ export default function App() {
   }, [openWorkoutId])
 
   function handleAuthenticated(newToken) {
+    const boton = animable() && document.querySelector('[data-entrar]')?.getBoundingClientRect()
+    if (boton?.width) setEntrada({ desde: boton, tapada: false })
+    else salDeEntrar()
+    setArrancando(false)
     setToken(newToken)
     setTokenState(newToken)
+  }
+
+  // La pantalla de entrar ya no se ve: la próxima vez abre como nueva.
+  function salDeEntrar() {
+    setCaducada(false)
+    setShowRegister(false)
   }
 
   function handleLogout() {
@@ -241,24 +273,25 @@ export default function App() {
     )
   }
 
-  if (!token) {
-    return showRegister ? (
-      <Register
-        onAuthenticated={handleAuthenticated}
-        onSwitchToLogin={() => setShowRegister(false)}
-      />
+  // Sin sesión, la pantalla de entrar; y un instante más con ella, mientras la app
+  // crece desde el botón. Va siempre en el mismo sitio del árbol para que ese
+  // instante sea la misma pantalla y no una nueva.
+  const puerta = (!token || (entrada && !entrada.tapada)) &&
+    (showRegister ? (
+      <Register onAuthenticated={handleAuthenticated} onSwitchToLogin={() => setShowRegister(false)} saliendo={Boolean(token)} />
     ) : (
       <Login
         onAuthenticated={handleAuthenticated}
         onSwitchToRegister={() => setShowRegister(true)}
+        caducada={caducada}
+        saliendo={Boolean(token)}
       />
-    )
-  }
+    ))
 
   // The launch gate. The app isn't mounted until there is something behind it:
   // `ready` has a backend, `local` works without one. The start screen covers it
   // from the first frame and stays on top while it opens (ColdStart.jsx).
-  const dentro = boot.phase === 'ready' || boot.phase === 'local'
+  const dentro = token && (boot.phase === 'ready' || boot.phase === 'local')
   const v = PESTANAS.includes(pestanaDe(view)) ? view : 'comida'
   const app = dentro && (
     // Con un entreno abierto, Entreno ocupa la pantalla: sin barra.
@@ -290,7 +323,18 @@ export default function App() {
   return (
     <>
       {app}
-      {arrancando && (
+      {puerta}
+      {entrada && (
+        <EntradaCapa
+          desde={entrada.desde}
+          onTapada={() => {
+            setEntrada((e) => e && { ...e, tapada: true })
+            salDeEntrar()
+          }}
+          onFin={() => setEntrada(null)}
+        />
+      )}
+      {token && arrancando && (
         <ColdStart
           key="arranque"
           phase={boot.phase}

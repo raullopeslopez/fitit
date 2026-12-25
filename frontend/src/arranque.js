@@ -259,6 +259,13 @@ function aplasta(n, x, y) {
   return Math.max(limita(m, 0, 0.4), 0.115 * cerca * Math.exp(-(((x - centro(a)) / 200) ** 2)))
 }
 
+// Lo mismo para la pantalla de entrar, que mueve el logo a su manera: dónde está
+// el disco parado delante de «fitit», dónde va tras `t` segundos rodando, y
+// cuánto queda de alta cada letra con él encima. En unidades de la letra.
+export const PARADO = { x: ORILLA, y: R, giro: 0 }
+export const rodando = (t) => rueda(Math.max(0, t) + PAUSA - 0.1)
+export const altoLetra = (n, disco) => 1 - aplasta(n, disco.x, disco.y)
+
 // La palabra y el disco quietos en su sitio: «reducir movimiento», y el error.
 export function escenaQuieta(escala = 1) {
   const k = ESCALA * escala

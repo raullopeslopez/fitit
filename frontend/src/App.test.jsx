@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import App from './App.jsx'
 import * as api from './api.js'
-import { notifyUpdateRequired, setToken } from './auth.js'
+import { getToken, notifyUnauthorized, notifyUpdateRequired, setToken } from './auth.js'
 import { conocer, conocido } from './cambios.js'
 import { leerDescanso } from './descanso.js'
 import * as offline from './offline.js'
@@ -236,8 +236,39 @@ describe('App', () => {
 
   it('shows the login screen when there is no token', () => {
     render(<App />)
-    expect(screen.getByLabelText(/usuario/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /entrar/i })).toBeInTheDocument()
+    expect(screen.getByLabelText('Usuario')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument()
+    expect(screen.queryByText('Sesión caducada')).toBeNull()
+  })
+
+  it('al entrar abre la app', async () => {
+    api.login.mockResolvedValue('tok')
+    render(<App />)
+    await userEvent.type(screen.getByLabelText('Usuario'), 'raul')
+    await userEvent.type(screen.getByLabelText('Contraseña'), 's3cret')
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByRole('navigation', { name: 'Navegación principal' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Usuario')).toBeNull()
+    expect(getToken()).toBe('tok')
+  })
+
+  it('cuando el servidor da la sesión por caducada, la pantalla de entrar lo dice', async () => {
+    setToken('tok')
+    render(<App />)
+    await screen.findByRole('navigation', { name: 'Navegación principal' })
+    act(() => notifyUnauthorized())
+    expect(screen.getByText('Sesión caducada')).toBeInTheDocument()
+    expect(screen.getByLabelText('Usuario')).toBeInTheDocument()
+  })
+
+  // Un día después de la última vez, abrir la app estrena sesión, y el nativo
+  // —que envía las series con la app cerrada— se queda con la nueva.
+  it('al abrir renueva la sesión y se la da al nativo', async () => {
+    localStorage.setItem('fitit_token', 'tok-viejo')
+    api.renewSession.mockResolvedValue('tok-nuevo')
+    render(<App />)
+    await vi.waitFor(() => expect(offline.startNativeQueue).toHaveBeenLastCalledWith('tok-nuevo'))
+    expect(getToken()).toBe('tok-nuevo')
   })
 
   it('switches to the register screen and back', async () => {

@@ -4,12 +4,10 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach } from 'vitest'
 
-import Wordmark from '../Wordmark.jsx'
-import { render } from '@testing-library/react'
-import { clearForcedTheme, contrastFloor, contrastRatio, backdropOf, forceTheme, parseColor, settle, textContrastReport } from './geometry.js'
+import { clearForcedTheme, contrastFloor, contrastRatio, forceTheme, parseColor, settle, textContrastReport } from './geometry.js'
 import { mountApp, mountComida, mountEntreno } from './screen.jsx'
 
-const [COBALTO, LIMON, TOMATE, LOZA] = [[29, 58, 158], [243, 218, 78], [255, 127, 97], [244, 246, 251]]
+const [COBALTO, LIMON, TOMATE] = [[29, 58, 158], [243, 218, 78], [255, 127, 97]]
 const rgb = (c) => c.slice(0, 3).map(Math.round)
 const pinta = (el, prop = 'backgroundColor') => rgb(parseColor(getComputedStyle(el)[prop]))
 const uno = (q) => document.querySelector(q)
@@ -71,17 +69,6 @@ describe('la marca, pintada', () => {
       await enTema(tema)
       expect(pinta(uno('.ent-cabecera')), tema).toEqual(TOMATE)
       seLee(uno('.ent-titulo h1'), tema)
-    }
-  })
-
-  it('el logo: todo cobalto de día; de noche, el disco en limón y las letras en loza', () => {
-    render(<Wordmark />)
-    const logo = uno('.wordmark')
-    for (const [tema, disco, letras] of [['light', COBALTO, COBALTO], ['dark', LIMON, LOZA]]) {
-      forceTheme(tema)
-      expect(pinta(uno('.wordmark-disco'), 'fill'), tema).toEqual(disco)
-      expect(pinta(logo.querySelector('g'), 'fill'), tema).toEqual(letras)
-      expect(contrastRatio(parseColor(getComputedStyle(logo).color), backdropOf(logo)), tema).toBeGreaterThanOrEqual(4.5)
     }
   })
 })

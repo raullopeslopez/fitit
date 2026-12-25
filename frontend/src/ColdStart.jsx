@@ -2,11 +2,11 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 
 import { CENTRO_Y, escena, escenaQuieta, FUNDIDO, preparaViajes, QUIETO } from './arranque.js'
 import { cardsForBoot, ESCAPE_AFTER_MS, FICHA_AFTER_MS, progressPct, ROTATE_MS } from './coldstart.js'
+import Letra from './Letra.jsx'
 import { ANCHO, DISCO, LETRAS, PUNTO } from './marca.js'
 import { muscleColor } from './muscles.js'
 import { getRestSeconds } from './prefs.js'
 import { ponTono } from './theme.js'
-import { Letra } from './Wordmark.jsx'
 
 // Fine enough for a 4px bar to move without a repaint per frame.
 const TICK_MS = 250

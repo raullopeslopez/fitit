@@ -23,7 +23,8 @@ class Settings(BaseSettings):
     # cualquiera que lo lea firma tokens. En producción no arranca (ver abajo).
     jwt_secret: str = DEFAULT_JWT_SECRET
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 60 * 24 * 7  # 7 days — it's a personal app
+    # Siete días desde la última vez que usas la app (`POST /auth/renew`).
+    jwt_expire_minutes: int = 60 * 24 * 7
     # Only read once, by the add_users_table migration, to seed the first
     # account (the user this app originally ran as) from the credentials that
     # used to be the whole auth system. Unused at runtime after that.
