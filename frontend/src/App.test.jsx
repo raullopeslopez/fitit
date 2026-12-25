@@ -49,10 +49,7 @@ describe('App', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.resetAllMocks()
-    // Entreno asks what is still recovering as soon as it mounts. These specs
-    // are about navigation, so the quiet answer is the right one — but it has
-    // to be a promise, or the auto-mock hands the effect an undefined.
-    api.recentlyTrained.mockResolvedValue([])
+    api.usualExercises.mockResolvedValue([])
     // La app abre en Comida: lo que pide, con respuestas tranquilas.
     api.getFoodDay.mockResolvedValue(DIA_VACIO)
     api.frequentFoods.mockResolvedValue([])
@@ -115,7 +112,7 @@ describe('App', () => {
 
       act(() => launch.listener({ action: 'open', workoutId: 4 }))
 
-      expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+      expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
       expect(api.getWorkout).toHaveBeenCalledWith(4)
     })
 
@@ -130,7 +127,7 @@ describe('App', () => {
 
       act(() => launch.listener({ action: 'start' }))
 
-      expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+      expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
       expect(api.getWorkout).toHaveBeenCalledWith(9)
       expect(api.createWorkout).not.toHaveBeenCalled()
     })
@@ -145,7 +142,7 @@ describe('App', () => {
 
       act(() => launch.listener({ action: 'start' }))
 
-      expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+      expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
       expect(api.createWorkout).toHaveBeenCalledTimes(1)
     })
 
@@ -204,7 +201,7 @@ describe('App', () => {
       await vi.waitFor(() => expect(launch.listener).toBeTypeOf('function'))
 
       act(() => launch.listener({ action: 'start' }))
-      expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+      expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
       await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
 
       expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
@@ -258,7 +255,7 @@ describe('App', () => {
     api.listExercises.mockResolvedValue([])
     render(<App />)
 
-    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
     expect(api.getWorkout).toHaveBeenCalledWith(4)
   })
 
@@ -373,7 +370,7 @@ describe('App', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }))
     await userEvent.click(await screen.findByRole('button', { name: /^Legs/ }))
-    await screen.findByLabelText('Ejercicio')
+    await screen.findByLabelText('Escribe o dicta tu entreno')
     await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
     await screen.findByRole('heading', { level: 1, name: 'Entreno' })
     unmount()
@@ -387,7 +384,7 @@ describe('las cuatro pestañas', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.resetAllMocks()
-    api.recentlyTrained.mockResolvedValue([])
+    api.usualExercises.mockResolvedValue([])
     api.getFoodDay.mockResolvedValue(DIA_VACIO)
     api.frequentFoods.mockResolvedValue([])
     api.habitualFoods.mockResolvedValue([])
@@ -419,7 +416,7 @@ describe('las cuatro pestañas', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Entreno' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Empezar' }))
 
-    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
     // Entreno ocupa la pantalla, como siempre: sin barra.
     expect(document.querySelector('.container')).toHaveClass('is-workout')
   })
@@ -501,7 +498,7 @@ describe('las cuatro pestañas', () => {
 
     // Un entreno de la lista se abre y, al salir, vuelves a Entreno.
     await userEvent.click(await screen.findByRole('button', { name: /^Legs, mié 15/ }))
-    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
     expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
   })
@@ -550,7 +547,7 @@ describe('sin el ajuste «Diseño nuevo»', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.resetAllMocks()
-    api.recentlyTrained.mockResolvedValue([])
+    api.usualExercises.mockResolvedValue([])
     api.getFoodDay.mockResolvedValue(DIA_VACIO)
     api.frequentFoods.mockResolvedValue([])
     api.habitualFoods.mockResolvedValue([])

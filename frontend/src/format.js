@@ -239,39 +239,36 @@ const SESSION_GAP_MS = 90 * 60 * 1000
 // and the session card deliberately hasn't got one — you asked for the number
 // at the end, not during. Once the last set is older than a rest could be, the
 // session is closed and the total appears.
+// La hora de la última serie apuntada mientras se hacía. La de una escrita o
+// dictada (`timed: false`) es la hora a la que lo contaste, y no cuenta.
+function ultimaSerie(workout) {
+  return (workout?.sets ?? [])
+    .filter((s) => s.timed !== false)
+    .map((s) => Date.parse(s.created_at))
+    .filter((t) => Number.isFinite(t))
+    .reduce((latest, t) => (t > latest ? t : latest), -Infinity)
+}
+
+// ¿Se sigue entrenando? El recién abierto, sin series, también. Un entreno
+// escrito de una vez no lo está nunca: ya había terminado al apuntarlo.
+export function sigueEnCurso(workout, now = Date.now()) {
+  if (!workout?.sets?.length) return true
+  return now - ultimaSerie(workout) < SESSION_GAP_MS
+}
+
 // How long a closed session took, in whole minutes, or null when there is
 // nothing to say. The gate is the interesting half and both formats below share
 // it, so "is this session over" is decided in exactly one place.
 function closedSessionMinutes(workout, now) {
   const seconds = workout?.duration_seconds
   if (!seconds || !Number.isFinite(seconds)) return null
-  const last = (workout.sets ?? [])
-    .map((s) => Date.parse(s.created_at))
-    .filter((t) => Number.isFinite(t))
-    .reduce((latest, t) => (t > latest ? t : latest), -Infinity)
-  if (now - last < SESSION_GAP_MS) return null
+  // La que has dicho tú ya es la buena: no hay nada que esperar.
+  if (!workout.duration_stated && now - ultimaSerie(workout) < SESSION_GAP_MS) return null
   // Under a minute is two sets logged back to back — a correction, a false
   // start. Rounding it up to "1 min" would put a session's worth of framing
   // around something that never happened.
   if (seconds < 60) return null
   return Math.round(seconds / 60)
-}
-
-// Lo que lleva la sesión en curso, en reloj: `32:10`, y `1:05:20` pasada la
-// hora. Cuenta desde la primera serie; vacío sin series o con la sesión ya
-// cerrada (más de SESSION_GAP_MS desde la última), que es cuando lo dice
-// `sessionLength`.
-export function liveElapsed(workout, now = Date.now()) {
-  const times = (workout?.sets ?? []).map((s) => Date.parse(s.created_at)).filter((t) => Number.isFinite(t))
-  if (times.length === 0) return ''
-  const first = Math.min(...times)
-  const last = Math.max(...times)
-  if (now - last >= SESSION_GAP_MS || now < first) return ''
-  const total = Math.floor((now - first) / 1000)
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const sec = total % 60
-  return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`
 }
 
 export function sessionLength(workout, now = Date.now()) {

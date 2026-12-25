@@ -65,12 +65,12 @@ describe('la marca, pintada', () => {
     }
   })
 
-  it('entrenando, la serie que toca va en tomate y se lee', async () => {
+  it('entrenando, la cabecera va en tomate y se lee', async () => {
     await mountEntreno()
     for (const tema of ['light', 'dark']) {
       await enTema(tema)
-      expect(pinta(uno('.serie-block')), tema).toEqual(TOMATE)
-      seLee(uno('.serie-block'), tema)
+      expect(pinta(uno('.ent-cabecera')), tema).toEqual(TOMATE)
+      seLee(uno('.ent-titulo h1'), tema)
     }
   })
 

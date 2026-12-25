@@ -27,35 +27,6 @@ export function setRestSeconds(seconds) {
   storage.setItem(REST_SECONDS_KEY, String(n))
 }
 
-// Keep the screen lit while a session is open. On by default: a phone that
-// locks itself between sets costs a wake, an unlock and a hunt for the card,
-// which is the most expensive thing left in logging a set. Off is there for the
-// session where the battery matters more than the trip.
-const SCREEN_AWAKE_KEY = 'fitit_screen_awake'
-
-export function getScreenAwake() {
-  return storage.getItem(SCREEN_AWAKE_KEY) !== 'off'
-}
-
-export function setScreenAwake(on) {
-  storage.setItem(SCREEN_AWAKE_KEY, on ? 'on' : 'off')
-}
-
-// The running timer is stored as an absolute deadline, not a remaining count:
-// a phone that sleeps mid-set, or a tab switch to Días and back, must not slow
-// the clock down or restart it. A deadline already in the past is simply gone.
-const REST_UNTIL_KEY = 'fitit_rest_until'
-
-export function getRestUntil() {
-  const stored = Number(storage.getItem(REST_UNTIL_KEY))
-  return Number.isFinite(stored) && stored > Date.now() ? stored : null
-}
-
-export function setRestUntil(timestamp) {
-  if (timestamp == null) storage.removeItem(REST_UNTIL_KEY)
-  else storage.setItem(REST_UNTIL_KEY, String(timestamp))
-}
-
 // The workout you currently have open. Reopening the PWA between sets used to
 // drop you on Días, one tap and one fetch from the set you were about to log —
 // so the open workout survives a relaunch. Stamped with the last time the app
@@ -98,59 +69,6 @@ export function getRepeatTemplate(workoutId) {
     return null
   }
 }
-
-// Skipping one from the queue. Without it the card is back the next time the
-// workout opens, because the template is exactly what stands it up again.
-export function dropFromRepeatTemplate(workoutId, name) {
-  const names = getRepeatTemplate(workoutId)
-  if (names?.includes(name)) setRepeatTemplate(workoutId, names.filter((n) => n !== name))
-}
-
-// Exercises added to a workout that have no sets yet. The cards are rebuilt on
-// every entry from the logged sets and the repeat template, and an exercise
-// with neither was simply gone: add it, leave the app before its first set,
-// come back and add it again. Same shape as the template — one slot, keyed by
-// workout — with the kind kept, since a new exercise takes its Fuerza/Cardio
-// from the toggle and nothing else remembers it until the first set.
-const ADDED_KEY = 'fitit_added_exercises'
-
-function readAdded() {
-  try {
-    const stored = JSON.parse(storage.getItem(ADDED_KEY))
-    return stored && Array.isArray(stored.exercises) ? stored : null
-  } catch {
-    return null
-  }
-}
-
-function writeAdded(workoutId, exercises) {
-  if (exercises.length === 0) storage.removeItem(ADDED_KEY)
-  else storage.setItem(ADDED_KEY, JSON.stringify({ workoutId, exercises }))
-}
-
-// [{ name, kind }], most recently added first.
-export function getAddedExercises(workoutId) {
-  const stored = readAdded()
-  return stored?.workoutId === workoutId ? stored.exercises : []
-}
-
-export function rememberAddedExercise(workoutId, { name, kind }) {
-  const rest = getAddedExercises(workoutId).filter((e) => e.name !== name)
-  writeAdded(workoutId, [{ name, kind }, ...rest])
-}
-
-export function forgetAddedExercise(workoutId, name) {
-  const list = getAddedExercises(workoutId)
-  if (list.some((e) => e.name === name)) writeAdded(workoutId, list.filter((e) => e.name !== name))
-}
-
-export function renameAddedExercise(workoutId, from, to) {
-  const list = getAddedExercises(workoutId)
-  if (list.some((e) => e.name === from)) {
-    writeAdded(workoutId, list.map((e) => (e.name === from ? { ...e, name: to } : e)))
-  }
-}
-
 
 // «Diseño nuevo» (E4.1–E4.6): fue un ajuste por dispositivo mientras el
 // rediseño se probaba. Ahora es el único diseño; lo que quedara guardado se

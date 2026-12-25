@@ -27,7 +27,16 @@ const SCALE_HOJA = new Set(['54px', '22px', '20px'])
 const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer)/
 const DEL_DISENO_NUEVO =
   /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(fase|palabra|dia-|sin-cargar|reintentar)|\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.hoja-toma|\.aviso-deshacer|\.seguir|\.entreno-|\.fase-)/
+// Entrenando (#519, DESIGN.md): siete estilos y una cifra. 24 es lo hecho en
+// cada línea; 76, el marcador y el descanso, que se leen con el móvil en el
+// banco; 54, un peso de cinco cifras, que a 76 no cabe con la letra agrandada.
+const SCALE_ENTRENANDO = new Set(['34px', '24px', '17px', '14px', '13px'])
+const SCALE_MARCADOR = new Set(['76px', '54px'])
+const DE_ENTRENANDO = /^(\.ent[ -]|\.marc-)/
+const DEL_MARCADOR = /^(\.ent )?\.marc-/
 const enEscala = (b) =>
+  (SCALE_ENTRENANDO.has(b.size) && DE_ENTRENANDO.test(b.selector)) ||
+  (SCALE_MARCADOR.has(b.size) && DEL_MARCADOR.test(b.selector)) ||
   SCALE.has(b.size) ||
   (SCALE_NUEVO.has(b.size) && DEL_DISENO_NUEVO.test(b.selector)) ||
   (SCALE_HOJA.has(b.size) && DE_LA_HOJA.test(b.selector))

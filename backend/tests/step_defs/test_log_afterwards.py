@@ -191,3 +191,13 @@ def then_still(client, ctx):
 @then("it is not found")
 def then_404(ctx):
     assert ctx["resp"].status_code == 404
+
+
+@then("that length is mine")
+def length_is_mine(client, ctx):
+    assert _get(client, ctx)["duration_stated"] is True
+
+
+@then("that length is measured")
+def length_is_measured(client, ctx):
+    assert _get(client, ctx)["duration_stated"] is False

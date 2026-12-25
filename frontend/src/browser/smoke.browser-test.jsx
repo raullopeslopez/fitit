@@ -16,10 +16,7 @@ describe('el banco de navegador', () => {
     expect(window.innerWidth).toBe(430)
     expect(window.innerHeight).toBe(932)
     // Lo que jsdom no puede dar: una caja con tamaño.
-    const card = document.querySelector('.card')
-    expect(card.getBoundingClientRect().height).toBeGreaterThan(0)
-    // Y una página con recorrido, que es la condición de todo barrido.
-    expect(document.documentElement.scrollHeight).toBeGreaterThan(window.innerHeight)
+    expect(document.querySelector('.ent-linea').getBoundingClientRect().height).toBeGreaterThan(0)
   })
 
   it('la barra de pestañas es fija, está delante y no es inert', async () => {

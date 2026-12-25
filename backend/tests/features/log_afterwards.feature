@@ -28,6 +28,7 @@ Feature: Logging a session after it happened
     And a set logged live 20 minutes ago
     When I say it took 45 minutes
     Then the workout took 45 minutes
+    And that length is mine
     And the day feed says it took 45 minutes
     And the activity of the day says 45 minutes, stated
 
@@ -38,6 +39,7 @@ Feature: Logging a session after it happened
     When I say it took 45 minutes
     And I take the length back
     Then the workout took 30 minutes
+    And that length is measured
 
   Scenario: Saying the length does not touch the name
     Given a workout today called "Espalda"

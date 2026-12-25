@@ -1,8 +1,8 @@
 import { act, render, screen } from '@testing-library/react'
 
 import Days from './Days.jsx'
+import Entrenando from './Entrenando.jsx'
 import Progress from './Progress.jsx'
-import Workout from './Workout.jsx'
 import * as api from './api.js'
 import { SHOW_AFTER_MS } from './Skeleton.jsx'
 
@@ -24,7 +24,7 @@ describe('placeholders de carga', () => {
     vi.resetAllMocks()
     localStorage.clear()
     api.listExercises.mockImplementation(never)
-    api.recentlyTrained.mockImplementation(never)
+    api.usualExercises.mockImplementation(never)
   })
 
   describe('Días', () => {
@@ -70,20 +70,17 @@ describe('placeholders de carga', () => {
     })
   })
 
-  describe('Entreno', () => {
+  describe('Entrenando', () => {
     beforeEach(() => vi.useFakeTimers())
     afterEach(() => vi.useRealTimers())
 
-    it('dibuja las tarjetas plegadas y la de añadir, no "Cargando…"', async () => {
+    it('la cabecera ya está, con la vuelta, y dice que carga si tarda', async () => {
       api.getWorkout.mockImplementation(never)
-      const { container } = render(<Workout workoutId={1} onExit={() => {}} />)
-      await tick(SHOW_AFTER_MS + 20)
-
+      render(<Entrenando workoutId={1} onExit={() => {}} />)
       expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
-      expect(container.querySelectorAll('.sk').length).toBeGreaterThan(0)
-      expect(container.querySelectorAll('.card-quiet')).toHaveLength(2)
-      // La vuelta (‹) es lo único que sigue funcionando aquí, así que es real.
       expect(screen.getByRole('button', { name: 'Volver' })).toBeInTheDocument()
+      await tick(SHOW_AFTER_MS + 20)
+      expect(screen.getByText('Cargando…')).toBeInTheDocument()
     })
   })
 

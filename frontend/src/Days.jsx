@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createWorkout, deleteDay, listDays } from './api.js'
 import { buildBootSummary } from './coldstart.js'
 import { autoWorkoutName, buildHistory, CARDIO, muscleCounts } from './daysHistory.js'
-import { formatDayStamp, sessionLength, sessionMinutes } from './format.js'
+import { formatDayStamp, sessionMinutes, sigueEnCurso } from './format.js'
 import { MUSCLE_GROUPS, muscleColor, UNGROUPED } from './muscles.js'
 import { cacheBootSummary, forgetWorkout } from './offline.js'
 import { setRepeatTemplate } from './prefs.js'
@@ -193,7 +193,7 @@ export default function Days({ onOpenWorkout }) {
 
   // 14C: una fila por entreno, dentro del grupo de su semana.
   function renderFilaNueva(day, w) {
-    const live = day.date === todayISO() && !sessionLength(w)
+    const live = day.date === todayISO() && sigueEnCurso(w)
     const took = sessionMinutes(w)
     const counts = muscleCounts(w.sets)
     const named = MUSCLE_GROUPS.filter((g) => counts[g]).sort((a, b) => counts[b] - counts[a])
@@ -484,7 +484,7 @@ export default function Days({ onOpenWorkout }) {
             aria-label={menuEntreno ? 'Acciones del entreno' : 'Acciones del día'}
             onClick={(e) => e.stopPropagation()}
           >
-            {menuEntreno && (menuEntreno.day.date !== todayISO() || sessionLength(menuEntreno.w)) && (
+            {menuEntreno && (menuEntreno.day.date !== todayISO() || !sigueEnCurso(menuEntreno.w)) && (
               <button
                 type="button"
                 className="sheet-item"

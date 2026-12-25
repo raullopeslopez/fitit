@@ -12,9 +12,8 @@ const plugin = vi.hoisted(() => ({
   flush: vi.fn(),
   setSession: vi.fn(),
   clearToken: vi.fn(),
-  publish: vi.fn(),
-  end: vi.fn(),
-  skipRest: vi.fn(),
+  restAlarm: vi.fn(),
+  clearRestAlarm: vi.fn(),
   ensureNotifications: vi.fn(),
   summary: vi.fn(),
   addListener: vi.fn(),
@@ -52,22 +51,19 @@ describe('platform/session en el APK', () => {
     expect(plugin.summary).toHaveBeenCalledWith({ summary: { stepsGoal: 10000 } })
   })
 
-  it('publica el control, lo termina, salta el descanso y pide el permiso', async () => {
-    const control = { workoutId: 1, exercise: 'Press banca' }
+  it('pide el aviso de «Descanso terminado» a su hora, lo calla y pide el permiso', async () => {
     plugin.ensureNotifications.mockResolvedValue({ granted: true })
 
-    await session.publish(control)
-    await session.skipRest()
-    await session.end()
+    await session.avisarDescanso(1_800_000_000_000)
+    await session.callarDescanso()
 
-    expect(plugin.publish).toHaveBeenCalledWith({ control })
-    expect(plugin.skipRest).toHaveBeenCalled()
-    expect(plugin.end).toHaveBeenCalled()
+    expect(plugin.restAlarm).toHaveBeenCalledWith({ at: 1_800_000_000_000 })
+    expect(plugin.clearRestAlarm).toHaveBeenCalled()
     await expect(session.ensureNotifications()).resolves.toEqual({ granted: true })
   })
 
-  it('no publica candidatos: fuera de la app ya no se cambia de ejercicio (fase 6)', () => {
-    expect('candidates' in session).toBe(false)
+  it('no hay control del entreno fuera de la app: ni notificación fija ni acciones', () => {
+    for (const de of ['publish', 'end', 'skipRest', 'resumeRest']) expect(de in session).toBe(false)
   })
 
   it('llama al nativo de uno en uno, en el orden en que se pidió', async () => {

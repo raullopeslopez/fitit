@@ -30,46 +30,15 @@ async function botonAnadir(slot) {
 }
 
 describe('Movimiento', () => {
-  it('la hoja entra en 320 ms, y el botón se hunde en 120 ms', async () => {
+  it('la hoja entra en 320 ms', async () => {
     await mountEntreno()
     const user = userEvent.setup()
-    const boton = screen.getByRole('button', { name: 'Acciones del entreno' })
-    const transicion = getComputedStyle(boton)
-    expect(transicion.transitionProperty).toContain('transform')
-    await user.click(boton)
+    await user.click(screen.getByRole('button', { name: 'Fecha y duración' }))
     await settle()
     const hoja = document.querySelector('.sheet-scrim > .sheet')
     const estilo = getComputedStyle(hoja)
     expect(estilo.animationName).toBe('mov-hoja')
     expect(estilo.animationDuration).toBe('0.32s')
-  })
-
-  it('las series ya registradas no se mueven al abrir la pantalla', async () => {
-    await mountEntreno()
-    for (const fila of document.querySelectorAll('.set-log > li')) {
-      expect(getComputedStyle(fila).animationName).toBe('none')
-    }
-  })
-
-  // La tira es una fila: el ejercicio nuevo entra 16 px desde el lado del chip
-  // tocado y el de antes sale hacia el otro como copia muda, que se va.
-  it('cambiar de ejercicio desde la tira entra por su lado', async () => {
-    const { container } = await mountEntreno()
-    const chips = [...container.querySelectorAll('.workout-strip .strip-chip')]
-    const aqui = chips.findIndex((c) => c.getAttribute('aria-current') === 'true')
-    const otro = aqui === 0 ? 1 : aqui - 1
-    const sentido = otro > aqui ? 'adelante' : 'atras'
-    const copias = () => [...document.body.children].filter((n) => n.inert && n.classList.contains('card'))
-    chips[otro].click()
-    await vi.waitFor(() => expect(container.querySelector('.workout-ejercicio')?.dataset.dir).toBe(sentido))
-    expect(copias().length).toBe(1)
-    const tarjeta = container.querySelector('.workout-ejercicio > .card')
-    expect(getComputedStyle(tarjeta).animationName).toBe(`mov-ejercicio-${sentido}`)
-    expect(getComputedStyle(tarjeta).animationDuration).toBe('0.2s')
-    await new Promise((r) => setTimeout(r, 400))
-    expect(copias().length).toBe(0)
-    expect(getComputedStyle(tarjeta).transform).toBe('none')
-    expect(getComputedStyle(tarjeta).opacity).toBe('1')
   })
 
   describe('las pantallas que se abren encima', () => {
@@ -109,7 +78,7 @@ describe('Movimiento', () => {
 
     async function abrirHoja() {
       await mountEntreno()
-      await userEvent.setup().click(screen.getByRole('button', { name: 'Acciones del entreno' }))
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Fecha y duración' }))
       await settle()
       return document.querySelector('.sheet-scrim > .sheet')
     }
@@ -118,7 +87,7 @@ describe('Movimiento', () => {
       const hoja = await abrirHoja()
       const top = hoja.getBoundingClientRect().top
       await arrastrar(hoja, top + 20, top + 20 + hoja.offsetHeight / 4)
-      expect(screen.getByRole('dialog', { name: 'Opciones del entreno' })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Este entreno' })).toBeInTheDocument()
       await espera(260)
       expect(hoja.getBoundingClientRect().top).toBeCloseTo(top, 0)
     })
@@ -127,7 +96,7 @@ describe('Movimiento', () => {
       const hoja = await abrirHoja()
       const top = hoja.getBoundingClientRect().top
       await arrastrar(hoja, top + 20, top + 20 + hoja.offsetHeight / 2)
-      expect(screen.queryByRole('dialog', { name: 'Opciones del entreno' })).toBeNull()
+      expect(screen.queryByRole('dialog', { name: 'Este entreno' })).toBeNull()
       const copia = document.querySelector('.sheet-scrim.is-saliendo')
       expect(copia).not.toBeNull()
       expect(copia.querySelector('.sheet').getBoundingClientRect().top).toBeGreaterThan(top + hoja.offsetHeight / 3)
@@ -149,9 +118,11 @@ describe('Movimiento', () => {
 
   it('mantener pulsado + repite cada 120 ms, y el click de soltar no suma otro', async () => {
     await mountEntreno()
-    const reps = document.querySelector('input[id^="reps-"]')
+    await userEvent.click(document.querySelector('.ent-linea'))
+    await userEvent.click(screen.getByRole('button', { name: 'Añadir serie' }))
+    const reps = screen.getByLabelText('reps')
     const antes = Number(reps.value)
-    const mas = screen.getByRole('button', { name: 'Sumar rep' })
+    const mas = screen.getByRole('button', { name: 'Más reps' })
     mas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     await espera(400 + 120 * 2 + 60)
     mas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))

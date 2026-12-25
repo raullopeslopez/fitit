@@ -403,172 +403,6 @@ h2 {
 .days-cta > .btn-full {
   min-height: 52px;
 }
-/* Between-sets countdown. Sits above the cards because it's the only thing on
-   screen that's running whether you look at it or not. */
-.rest-bar {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.9rem;
-  padding: 0.55rem 0.8rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.rest-label {
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-.rest-num {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.4rem;
-  font-weight: 500;
-}
-/* Paused from the widget: the same number, standing still and quieter. */
-.rest-num-paused {
-  color: var(--muted);
-}
-/* A 2px seam rather than a progress bar — it reads at a glance from the rack
-   without turning the countdown into a piece of furniture. */
-.rest-track {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 2px;
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-}
-.rest-track span {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  background: var(--accent);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .rest-track span {
-    transition: width 250ms linear;
-  }
-}
-/* El descanso en el centro de la tarjeta que descansa: un anillo acento que se
-   vacía, con la cifra dentro a tamaño Display — mientras descansas es el único
-   número que lees desde el banco. La barra de arriba sigue para cuando esa
-   tarjeta está plegada. */
-.rest-ring {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0.25rem 0 1rem;
-}
-.rest-ring-dial {
-  position: relative;
-  /* 11rem y no más: con el pie de Entreno debajo, uno mayor empuja
-     «Registrar» bajo el pie y la serie siguiente pide desplazar antes de
-     tocarla. */
-  width: 11rem;
-  height: 11rem;
-}
-.rest-ring-dial svg {
-  width: 100%;
-  height: 100%;
-}
-.rest-ring-track,
-.rest-ring-left {
-  fill: none;
-  stroke-width: 10;
-}
-.rest-ring-track {
-  stroke: var(--border);
-}
-.rest-ring-left {
-  stroke: var(--tomate);
-  stroke-linecap: round;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .rest-ring-left {
-    transition: stroke-dashoffset 250ms linear;
-  }
-}
-.rest-ring-face {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-}
-.rest-ring .rest-num {
-  font-size: 2.6rem;
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-.rest-total {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-.rest-ring-actions {
-  display: flex;
-  justify-content: center;
-  gap: 0.5rem;
-}
-.rest-ring-actions button {
-  min-height: 44px;
-  min-width: 4.5rem;
-}
-
-.workout-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 1.25rem;
-}
-.head-back {
-  flex: none;
-  white-space: nowrap;
-}
-/* ← Días is accent ink on a faint accent frame, not a fill. It was filled (#25),
-   and then the workout had three accent fills at once — back, «Añadir
-   ejercicio», «Registrar serie» — with going back as loud as logging a set.
-   The per-set action wins that space. Two-class selector so it outweighs
-   button.secondary later in the file. */
-.secondary.head-back {
-  color: var(--accent-ink);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-}
-.secondary.head-back:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-/* The workout is the anchor of this bar: name (display) over date (mono),
-   centered in the space between the back and overflow buttons. */
-.workout-title {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 0.1rem;
-  flex: 1;
-  min-width: 0;
-  line-height: 1.15;
-}
-.workout-title strong {
-  font-family: var(--font);
-  font-size: 1.15rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* El nombre y, si es el automático, su sello: el entreno se llama por sus
    músculos hasta que le pones otro. */
 .workout-name {
@@ -578,50 +412,11 @@ h2 {
   max-width: 100%;
   min-width: 0;
 }
-.workout-auto {
-  flex: none;
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.05rem 0.3rem;
-}
-.workout-name-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
 .workout-date {
   font-family: var(--font);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
-}
-.head-menu {
-  position: relative;
-  flex: none;
-}
-/* Options reads as a light icon affordance, not a twin of the framed back
-   button: no border or fill, a bigger muted glyph that inks up on press. */
-.head-menu-btn.head-menu-btn {
-  min-width: 44px;
-  padding-left: 0.5rem;
-  padding-right: 0.5rem;
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 1.5rem;
-  line-height: 1;
-}
-.head-menu-btn.head-menu-btn:hover:not(:disabled),
-.head-menu-btn[aria-expanded='true'] {
-  color: var(--text);
-  background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 .head-menu-pop {
   position: absolute;
@@ -637,12 +432,6 @@ h2 {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-}
-.head-menu-item {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  border-color: transparent;
 }
 /* Sticky prefs inside the overflow: label over control, so a four-option rest
    toggle doesn't force the popover wider than the phone. */
@@ -666,18 +455,6 @@ h2 {
   font-size: 0.8rem;
   color: var(--muted);
 }
-/* The repeat sits beside the log button, so it reads as part of the same act.
-   Its geometry belongs to that row — see .log-actions. */
-.repeat-set {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-}
-.rep-icon {
-  font-size: 1.05rem;
-  line-height: 1;
-}
 /* A quiet text affordance, not a control competing with Registrar. */
 /* The exercise's standing note, above the form because it is read before the
    first rep. Muted and italic like the per-set note it replaces — it is context
@@ -696,8 +473,7 @@ h2 {
    El título de la gráfica se cayó de esta lista: tocarlo ya no renombra. Era
    una puerta invisible a lo mismo que abre `Editar ejercicio` al pie, y dos
    puertas a un sitio es una de más. */
-.set-row,
-button.workout-title {
+.set-row {
   background: none;
   border: none;
   border-radius: var(--radius-control);
@@ -719,8 +495,7 @@ button.workout-title {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
-.set-row:active:not(:disabled),
-button.workout-title:active:not(:disabled) {
+.set-row:active:not(:disabled) {
   background: color-mix(in srgb, var(--text) 8%, transparent);
   transform: none;
 }
@@ -735,15 +510,6 @@ button.workout-title:active:not(:disabled) {
 }
 .chart-title h2 {
   margin: 0;
-}
-/* Destructive, inside the editor — red, per DESIGN.md's reservation. */
-.set-delete.set-delete {
-  color: var(--danger);
-  border-color: transparent;
-  margin-left: auto;
-}
-.set-delete.set-delete:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 /* The picker, folded into the Evolución card it drives — no border of its own,
@@ -766,12 +532,6 @@ button.workout-title:active:not(:disabled) {
   width: 100%;
   font-family: var(--font);
   font-weight: 600;
-}
-/* The create row is the exception in the list, not one more result: lighter
-   than the names above it so the eye still lands on what you already lift. */
-.search-results .set-row-new {
-  font-weight: 500;
-  color: var(--muted);
 }
 /* La misma lista bajo el nombre del editor de Entreno: pegada al campo que la
    abre, con el aire de una fila entre ella y el grupo. */
@@ -806,16 +566,6 @@ button.workout-title:active:not(:disabled) {
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
-}
-button.editor-quit {
-  flex: none;
-  min-height: 44px;
-  padding: 0 0.75rem;
-  border: 0;
-  background: none;
-  color: var(--danger);
-  font-weight: 600;
-  font-size: 1rem;
 }
 .editor-search-field {
   width: 100%;
@@ -928,14 +678,6 @@ button.editor-quit {
   .unit-fix.exercise-edit:hover:not([aria-expanded='true'])::after {
     transform: translateX(3px);
   }
-}
-/* Two-class selector so this outweighs `button.secondary` (which is later in
-   the file): destructive actually wears the red DESIGN.md reserves for it. */
-.head-menu-item.head-menu-danger {
-  color: var(--danger);
-}
-.head-menu-item.head-menu-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 /* Deleting an exercise takes its whole history with it. Red, and never
    full-width: it sits at the end of the corrections row, not across it. */
@@ -1856,26 +1598,9 @@ button.editor-row-danger {
   padding: 1.15rem var(--card-pad-x);
   margin-bottom: 1rem;
 }
-
-/* Three surfaces, so a screen full of cards says which one you're working in.
-   *hero* is the exercise you're logging: the only card wearing the accent, and
-   only as a wash. *raised* is the one card a screen is about. *quiet* is
-   everything already done — sunk toward the background rather than framed. */
-.card-hero {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent) 7%, var(--surface-raised)),
-    var(--surface-raised) 60%
-  );
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--border));
-}
 .card-raised {
   background: var(--surface-raised);
   border-color: color-mix(in srgb, var(--text) 12%, var(--border));
-}
-.card-quiet {
-  background: color-mix(in srgb, var(--surface) 50%, var(--bg));
-  box-shadow: none;
 }
 /* Not a fourth surface — the opposite of one. The add-exercise form is the
    mechanism, not the log, and drawn as a card it read as another exercise in
@@ -1888,158 +1613,12 @@ button.editor-row-danger {
   border-style: dashed;
   box-shadow: none;
 }
-/* ── El pie de Entreno ───────────────────────────────────────────────────────
-   Lo que no es el ejercicio en pantalla vive aquí, pegado al pulgar y encima de
-   la barra de pestañas: volver al anterior, el siguiente y el buscador. Pegajoso
-   y no fijo: al final de la página se posa en su sitio y no tapa nada. Los
-   resultados crecen hacia arriba, hacia el ejercicio, y se cortan con scroll
-   antes de taparlo entero. */
-/* La pantalla ocupa al menos el alto que queda entre la cabecera de la app y la
-   barra de pestañas, y el pie empuja hasta el fondo con `margin-top: auto`. */
-.workout-screen {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100dvh - 9rem - env(safe-area-inset-bottom));
-}
-.workout-dock {
-  position: sticky;
-  /* Pegado al borde, con la barra flotando encima de su relleno. */
-  bottom: 0;
-  z-index: 5;
-  margin: auto -1rem calc(-1 * (var(--nav-top) + 1rem));
-  padding: 0.75rem 1rem calc(var(--nav-top) + 0.75rem);
-  background: var(--bg);
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.workout-dock .card-compose {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-height: 60vh;
-  overflow-y: auto;
-}
-.workout-dock .card-compose .field {
-  margin: 0;
-}
-.workout-dock .search-results {
-  margin: 0;
-}
-.dock-shortcuts {
-  display: flex;
-  gap: 0.5rem;
-}
-.dock-shortcut {
-  flex: 1;
-  min-height: 44px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ── Entreno: la tira de los de hoy ──────────────────────────────────────────
-   Una fila de chips bajo la cabecera, que se desliza de lado cuando no caben.
-   Sangra hasta el borde de la pantalla para que un chip cortado diga «hay
-   más». El de pantalla lleva el velo acento y el borde: está aquí, no es un
-   récord. La cifra, en mono como toda cifra. */
-.workout-strip {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0.5rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-  /* Sube a comerse parte del aire de la cabecera y no lleva regla debajo:
-     cada píxel que roba lo paga «Registrar», que descansando tiene que
-     seguir entero por encima del pie (browser-test de Entreno). */
-  margin: -0.75rem -1rem 0.75rem;
-  padding: 0 1rem;
-}
-.workout-strip::-webkit-scrollbar {
-  display: none;
-}
-.strip-chip {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 44px;
-  padding: 0 0.25rem;
-  /* Marcador: pestañas, no chips. La de pantalla la subraya el tomate; las
-     demás van apagadas. El borde inferior transparente reserva su alto. */
-  border: 0;
-  border-bottom: 3px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font-family: var(--font);
-  font-size: 0.85rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.strip-chip[aria-current='true'] {
-  border-bottom-color: var(--tomate);
-  color: var(--text);
-}
-.strip-count {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  color: var(--muted);
-}
-.strip-chip[aria-current='true'] .strip-count {
-  color: var(--text);
-}
-/* Rótulo de sello: anota la lista de «sueles hacer», no se lee como frase. */
-.dock-heading {
-  margin: 0 0 0.25rem;
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-/* El rótulo «Ejercicio» se queda para el lector de pantalla; a la vista, el
-   marcador de posición del campo ya dice para qué es. */
-.dock-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-.workout-empty {
-  margin: 2rem 0;
-  text-align: center;
-}
-/* What is still recovering, sitting between the header and the add form. No
-   card, no border, no colour: it is a note on the session, not a surface in it,
-   and colour here would read as a verdict on a line whose whole point is that
-   it only informs. Muted for the same reason — it is context you read once,
-   not a control you come back to. */
-.recent-note {
-  margin: 0 0 0.75rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-  line-height: 1.45;
-}
 /* On paper a card is lifted by its shadow; on a dark screen there is no light
    to cast one, so the top edge catches it instead. */
 :where(:root[data-theme='dark']) .card {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.045),
     var(--shadow);
-}
-:where(:root[data-theme='dark']) .card-quiet {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.02);
 }
 :where(:root:not([data-theme='dark'])) .card-raised {
   box-shadow:
@@ -2156,13 +1735,8 @@ button.primary {
   /* Las superficies que se tocan para editar contestan al puntero como
      contestan al dedo: un velo, no un relleno. */
   button.set-row:hover:not(:disabled),
-  button.editor-row:hover:not(:disabled),
-  button.workout-title:hover:not(:disabled) {
+  button.editor-row:hover:not(:disabled) {
     background: color-mix(in srgb, var(--text) 6%, transparent);
-  }
-  /* Un chip de serie ya lleva el tinte de su músculo; el puntero lo ahonda. */
-  button.set-chip:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--chip, var(--muted)) 28%, transparent);
   }
 }
 button:active:not(:disabled) {
@@ -2229,71 +1803,6 @@ button.set-action {
   margin: 0 0 0.9rem;
   border-bottom: 1px solid var(--border);
 }
-/* Muted, not accent. A static label that never changes shouldn't wear the
-   effort colour: it spends the accent on decoration and leaves the record
-   below it looking like more of the same. (It also failed AA at 3.70.) */
-.target-label {
-  font-family: var(--font);
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 0.15rem;
-}
-.target-line {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-.target-today {
-  font-size: 2.6rem;
-  font-weight: 500;
-  color: var(--text);
-}
-/* The reps ride beside the weight at reading size: "82.5" is the figure you
-   act on, "kg × 5" is what makes it mean anything. */
-.target-unit {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 1rem;
-  color: var(--muted);
-}
-/* El paso siguiente a la marca. En tinta y no apagado: es lo único del bloque
-   que dice qué hacer. Tamaño Meta, para que no compita con la cifra grande. */
-.target-next {
-  margin-top: 0.5rem;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.85rem;
-  color: var(--text);
-  white-space: nowrap;
-}
-/* ¿Cuántas te quedaban? Una fila tras registrar, con los chips a 44 px. El
-   activo va en tinta, no en acento: contestar no es un récord ni una llamada a
-   la acción. */
-.rir-ask {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0.7rem 0 0;
-}
-.rir-label {
-  margin-right: auto;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-.chip.rir-chip {
-  --chip: var(--text);
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-}
 .target-meta {
   margin-top: 0.35rem;
   font-family: var(--font);
@@ -2345,11 +1854,6 @@ button.set-action {
   font-weight: 400;
   padding: 0;
 }
-.stepper-btn.stepper-plus {
-  border-right: none;
-  border-left: 1px solid var(--border);
-  color: var(--accent-ink);
-}
 .stepper-btn:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 5%, transparent);
 }
@@ -2380,125 +1884,6 @@ button.set-action {
   font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--text);
-}
-
-/* ── Entreno: la serie que toca ───────────────────────────────────────────────
-   «3.ª serie» a la izquierda y, en la misma línea, la marca de la última vez;
-   debajo, lo que hay que batir y cómo se llega desde ahí. Sin cifra Display:
-   en esta pantalla la tiene el descanso (o las fichas, sin descanso). */
-.serie-block {
-  border-bottom: none;
-  padding-bottom: 0.25rem;
-  margin-bottom: 0.6rem;
-}
-.serie-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-.serie-n {
-  font-family: var(--font);
-  font-size: 1.15rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-.serie-block .target-label {
-  margin: 0;
-  font-size: 0.85rem;
-  letter-spacing: 0;
-  text-transform: none;
-  text-align: right;
-}
-.serie-block .target-line {
-  display: inline;
-  letter-spacing: 0;
-}
-.serie-block .target-today,
-.serie-block .target-unit {
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--muted);
-}
-.serie-goal {
-  margin-top: 0.4rem;
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  column-gap: 0.4rem;
-}
-.serie-goal .target-next {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.target-why {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-/* Fichas grandes: la cifra arriba, a todo el ancho de la ficha, y − + debajo
-   pegados a ella. Vienen rellenas con lo previsto, así que lo normal es no
-   tocarlas. Dos cifras Display en la misma pantalla es la excepción a la regla
-   de una por pantalla que se eligió al diseñar Entreno (2026-10-11): son lo
-   que vas a registrar, y sin descanso no hay otra. Descansando, el anillo
-   recupera el sitio y las fichas vuelven a una fila. */
-.log-form-tiles .stepper {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-areas:
-    'value value'
-    'minus plus';
-  border-radius: var(--radius-card, 20px);
-  background: var(--surface-raised);
-}
-.log-form-tiles .stepper input {
-  grid-area: value;
-  min-height: 4.5rem;
-  font-size: 2.6rem;
-  font-weight: 400;
-  letter-spacing: -0.02em;
-}
-.log-form-tiles .stepper-btn {
-  grid-area: minus;
-  min-height: 48px;
-  border-right: none;
-  border-top: 1px solid var(--border);
-}
-.log-form-tiles .stepper-btn.stepper-plus {
-  grid-area: plus;
-  border-left: 1px solid var(--border);
-}
-.log-form-tiles.is-resting .stepper {
-  display: flex;
-}
-.log-form-tiles.is-resting .stepper input {
-  min-height: 0;
-  font-size: 1.4rem;
-  font-weight: 500;
-}
-.log-form-tiles.is-resting .stepper-btn {
-  border-top: none;
-  border-right: 1px solid var(--border);
-}
-.log-form-tiles.is-resting .stepper-btn.stepper-plus {
-  border-right: none;
-}
-
-.btn-log {
-  font-size: 1rem;
-  min-height: 52px;
-}
-
-/* Sticky weight-unit toggle: a small segmented control, not a per-set field. */
-.prefs-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-bottom: 1rem;
 }
 .prefs-label {
   font-size: 0.8rem;
@@ -2537,20 +1922,6 @@ button.set-action {
 .unit-option:not([aria-pressed='true']):hover {
   background: color-mix(in srgb, var(--text) 5%, transparent);
   color: var(--text);
-}
-
-/* Overflow menu keeps Editar/Borrar out of the readout until asked for. */
-.set-menu-btn {
-  margin-left: 0;
-  min-width: 44px;
-  min-height: 44px;
-  line-height: 1;
-}
-.set-menu {
-  flex-basis: 100%;
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
 }
 
 .alert {
@@ -2657,40 +2028,6 @@ button.set-action {
   font-size: 0.85rem;
   font-family: var(--font);
 }
-/* The badge on the set that broke the record. Amber outline, not a fill — the
-   PR banner is the celebration; this is just the mark in the log. */
-.pr-flag {
-  display: inline-block;
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.35rem;
-  border: 1px solid color-mix(in srgb, var(--pr) 45%, transparent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--pr) 12%, transparent);
-  color: var(--pr);
-  font-family: var(--font);
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  vertical-align: 0.1em;
-}
-/* Why the card is showing numbers but withholding records. Muted, small, one
-   line — it explains a missing badge, it isn't a warning about the network. */
-.target-stale {
-  margin-top: 0.5rem;
-  color: var(--muted);
-  font-family: var(--font);
-  font-size: 0.8rem;
-  letter-spacing: 0.02em;
-}
-
-/* A set that is on screen but not yet on the server. Deliberately quiet: with
-   optimistic logging this is the normal state of every set for a second or two,
-   so it can't read as a warning. No accent (spent on the PR), no border, no
-   banner — the numbers stay full strength and a muted dot carries the status.
-   The row keeps .set-row's metrics so nothing shifts when the set lands. */
-.set-pending {
-  cursor: default;
-}
 .pending-dot {
   display: inline-block;
   width: 5px;
@@ -2711,19 +2048,6 @@ button.set-action {
     animation: none;
     opacity: 0.55;
   }
-}
-.set-summary {
-  margin: 0.6rem 0 0;
-  font-size: 0.85rem;
-  color: var(--muted);
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-}
-.set-note {
-  flex-basis: 100%;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-style: italic;
 }
 /* Stating which unit a block was logged in, and offering the fix. A correction
    you reach for once in a while, so it reads as a quiet line of text rather
@@ -2757,66 +2081,6 @@ button.set-action {
 .set-action {
   padding: 0.25rem 0.6rem;
   font-size: 0.85rem;
-}
-/* Corregir una serie: la fila se abre en su sitio, sobre una superficie
-   elevada, con dos steppers en el orden de las fichas (kg | reps). */
-.set-edit {
-  /* Los márgenes negativos anulan el relleno de la fila por los dos lados;
-     el ancho tiene que sumarlos, o la caja se queda corta por la derecha. */
-  box-sizing: border-box;
-  width: calc(100% + 1rem);
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: -0.6rem -0.5rem;
-  padding: 0 0.5rem 0.4rem;
-  border-radius: var(--radius-control);
-  background: var(--surface-raised);
-  /* En claro la superficie elevada es el mismo blanco que la tarjeta: el
-     borde es lo que dice dónde empieza y acaba la serie abierta. */
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-.set-edit > .set-row {
-  width: calc(100% + 0.35rem);
-}
-.set-edit-chev {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 1rem;
-}
-.set-edit-steppers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-.set-edit-steppers .stepper-btn {
-  flex-basis: 2.75rem;
-  min-height: 44px;
-}
-.set-edit-steppers .stepper input {
-  font-size: 1.15rem;
-  font-weight: 600;
-  padding: 0;
-}
-.set-edit-steppers input.set-edit-note {
-  grid-column: 1 / -1;
-}
-.set-edit-actions {
-  display: flex;
-  justify-content: space-between;
-}
-.set-edit-link {
-  min-height: 44px;
-  padding: 0 0.35rem;
-  border: 0;
-  background: none;
-  /* «+ Nota» es una acción, en tinta acento como «← Días». «Borrar serie»
-     la pisa con el rojo de lo destructivo (.set-delete). */
-  color: var(--accent-ink);
-  font-family: var(--font);
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 /* One swipeable line. A filter over a closed, memorised set of seven can hide
@@ -2865,13 +2129,6 @@ button.set-action {
   flex: none;
   display: inline-block;
 }
-/* Cardio has no muscle group to colour by. An outline, not a fill, so it
-   doesn't compete with the PR/CTA fill — the one explicit exception to
-   "accent is effort/PR only" outside the categorical muscle palette. */
-.dot-cardio {
-  background: transparent;
-  border: 1.5px solid var(--accent);
-}
 /* A name that does not exist yet has no muscle to colour by either. Dashed and
    unfilled, the same "empty slot" the compose card is drawn with — it reads as
    a lift you are about to make, not as one of the ones listed above it. */
@@ -2879,147 +2136,12 @@ button.set-action {
   background: transparent;
   border: 1.5px dashed var(--muted);
 }
-
-/* Muscle tag on an exercise heading (Workout). */
-.exercise-title {
-  margin: 0;
-}
-/* The whole header folds the card: a full-width thumb target, not a 24px
-   chevron you have to aim at one-handed with a bar in the other. */
-.card-toggle {
-  position: relative;
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  width: 100%;
-  min-height: 44px;
-  /* Room for the chevron, which is pinned rather than laid out: an exercise
-     name long enough to wrap was pushing it onto a line of its own. */
-  padding: 0 1.25rem 0 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.card-name {
-  font-family: var(--font);
-  font-size: 1.15rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-/* Marcador: el ejercicio de pantalla no es tarjeta — va sobre el fondo y su
-   nombre es el titular (sección, 1.6rem: el lienzo pide 52 px, pero «Fondos
-   en paralelas» no cabe a esa talla junto al músculo y el pliegue). */
-.card.card-hero {
-  --card-pad-x: 0px;
-  padding-inline: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.card-hero .card-name {
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-/* Las fichas: la cifra sin caja, `−` en contorno y `+` relleno con la tinta
-   de acción (DESIGN.md, Marcador · Formas). */
-.log-form-tiles .stepper.stepper {
-  gap: 8px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  overflow: visible;
-}
-.log-form-tiles .stepper .stepper-btn {
-  min-height: 48px;
-  border: 1px solid var(--border);
-  border-radius: 9999px;
-  color: var(--text);
-}
-.log-form-tiles .stepper .stepper-btn.stepper-plus {
-  border-color: transparent;
-  background: var(--surface-raised);
-  color: var(--accent-ink);
-}
-/* Folded, the row still has to answer "did I do this, and what did I hit" —
-   so it reads as a spec-sheet line: label left, numbers right, tabular. */
-.card-digest {
-  margin-left: auto;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-/* The headline figure of the row — the working weight (or, for cardio, the
-   time) — lifted out of the muted line into ink so it reads first. Hierarchy,
-   not colour: accent stays reserved for the PR, so this static readout can't use
-   it. The count and "× reps" around it stay muted, and the number keeps its
-   place in the tabular mono column. */
-.card-digest .d-key {
-  color: var(--text);
-  font-weight: 500;
-}
-/* "tope" is a qualifier, not data: a small ink-less tag that says "this is your
-   peak set" without competing with the weight it labels. */
-.card-digest .d-tope {
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-/* Pinned right and vertically centred, out of the wrapping flow entirely, so a
-   two-line header keeps one chevron on the right instead of orphaning it. */
-.card-chevron {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-right: 1.5px solid var(--muted);
-  border-bottom: 1.5px solid var(--muted);
-  transform: translateY(-70%) rotate(45deg);
-  transition: transform 150ms ease-in-out;
-}
-.card-toggle[aria-expanded='true'] .card-chevron {
-  transform: translateY(-30%) rotate(-135deg);
-}
 /* A folded card is a row, not a card. Less padding, no shadow competing with
    the open one above it. */
 .card.is-folded {
   padding-top: 0.35rem;
   padding-bottom: 0.35rem;
   box-shadow: none;
-}
-/* Folded, the digest always takes its own line, right-aligned under the name —
-   never inline. Left to flow, it sat inline when the name was short and wrapped
-   below when the name was long, so otherwise-identical rows looked different.
-   Pinning it below makes every folded row read the same: name (+ dot) left,
-   digest right, whatever the name's length — and no name is ever truncated. */
-.card.is-folded .card-digest {
-  flex: 1 0 100%;
-  margin-left: 0;
-  text-align: right;
-}
-@media (prefers-reduced-motion: reduce) {
-  .card-chevron {
-    transition: none;
-  }
-}
-.muscle-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-family: var(--font);
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--muted);
 }
 /* The tag leads the header, ahead of the name: what it is, then what you call
    it. Digest (folded) still hugs the right via its own auto margin. */
@@ -4195,100 +3317,11 @@ button.set-action {
   font-size: 0.8rem;
   line-height: 1.45;
 }
-
-/* --- Today's log ------------------------------------------------------------
-
-   Zebra instead of rules: at four or five sets a bordered list reads as one
-   block of lines, and you lose your place counting them. Scoped to the session
-   log so the day list in Días keeps its plain rows. */
-.set-log li {
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.6rem 0.5rem;
-  border-bottom: none;
-  border-radius: var(--radius-control);
-}
-/* Marcador: las series son filas con una raya entre ellas, no bandas alternas. */
-.set-log li {
-  border-radius: 0;
-}
-.set-log li + li {
-  border-top: 1px solid var(--border);
-}
-/* A fixed-width index column, so every value starts on the same vertical. */
-.set-ix {
-  flex: none;
-  width: 1.7rem;
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-.set-val {
-  flex: 1;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-
-/* Registrar and its repeat share a row: one act, two ways to say it. The
-   repeat is grey on purpose — a second accent button would be a second CTA. */
-.log-actions {
-  display: flex;
-  gap: 0.6rem;
-}
-.log-actions > .btn-log {
-  flex: 1;
-  width: auto;
-}
-.log-actions > .repeat-set {
-  flex: 0 0 auto;
-  min-height: 52px;
-  padding: 0.7rem 1rem;
-  white-space: nowrap;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  font-weight: 600;
-}
-
-/* A folded exercise shows what you already did to it today — the sets as chips,
-   then one line of summary. Enough to know you don't need to open it. */
-.set-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin: 0.5rem 0 0.45rem;
-}
 /* Tinted by the exercise's muscle group (`--chip`, set on the row from the
    same categorical palette as the heatmap and Evolución) instead of a flat
    grey — a folded card's chips read as "what did I hit" at a glance, the
    same colour language as the rest of the app. Falls back to muted for an
    unclassified exercise (`muscleColor` already returns `var(--muted)`). */
-/* Sized for a thumb, not for the ink: a chip is a tap-to-edit surface now, so
-   it takes the 44px target every control owes (DESIGN.md). The type stays small
-   — the chip still reads as a digest, it just stands on a target you can hit
-   one-handed between sets. */
-.set-chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
-  font-weight: 400;
-  padding: 0 0.6rem;
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--chip, var(--muted)) 18%, transparent);
-  color: var(--text);
-}
-/* The press is the only affordance, same as the set rows: a chip that filled
-   accent would read as the CTA. */
-button.set-chip:active:not(:disabled) {
-  background: color-mix(in srgb, var(--chip, var(--muted)) 34%, transparent);
-  transform: none;
-}
 
 /* --- El arranque (ColdStart; DESIGN.md → Marca → Arranque) ------------------ */
 /* Una capa cobalto encima de la app: el disco espera quieto, rueda por las
@@ -7688,69 +6721,6 @@ button.set-chip:active:not(:disabled) {
   min-height: 44px;
 }
 
-/* ── Terminado ─────────────────────────────────────────────────────────────
-   Hoy ya llevas tantas series como la última vez: la serie que toca y las
-   fichas dejan sitio al resumen. Tu mejor serie de hoy es la cifra Display de
-   la pantalla; si el descanso sigue en marcha, la cifra es el anillo y ésta
-   baja un paso. «Otra serie» en gris: lo principal está en el pie. */
-.done-block {
-  border-bottom: none;
-  padding-bottom: 0.25rem;
-  margin-bottom: 0.75rem;
-}
-.done-block .target-next {
-  margin: 0 0 0.5rem;
-}
-.done-figure {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-.done-num {
-  font-size: 2.6rem;
-  font-weight: 500;
-  color: var(--text);
-}
-.done-block.is-resting .done-num {
-  font-size: 1.6rem;
-}
-.done-unit {
-  font-size: 1rem;
-  color: var(--muted);
-}
-.done-sub {
-  margin-top: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-.otra-serie {
-  min-height: 48px;
-}
-
-/* «Después de press banca sueles hacer»: al terminar, lo de siempre a un
-   toque, encima del atajo y del buscador. En gris: el principal sigue siendo
-   uno solo. */
-.dock-usual {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-.dock-usual .dock-heading {
-  margin: 0;
-}
-.dock-usual-row {
-  display: flex;
-  gap: 0.5rem;
-}
-.dock-usual-btn {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Lo que se sale del plan en una comida: cuánto descuadra, en la tinta de una
    cifra y no en `--muted` — es lo único con número mientras cumples. */
 .food-fuera {
@@ -7867,99 +6837,6 @@ button.set-chip:active:not(:disabled) {
 }
 .container.is-workout .bottom-nav {
   display: none;
-}
-.workout-screen .workout-head {
-  min-height: 64px;
-}
-.workout-screen .secondary.head-back,
-.workout-screen .secondary.head-back:hover:not(:disabled) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 22px;
-  background: transparent;
-  color: var(--text);
-}
-.workout-screen .workout-name strong {
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.workout-clock {
-  font-family: var(--font);
-  font-size: 1rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-.card.card-hero .card-name {
-  font-size: 2.6rem;
-  line-height: 0.95;
-  letter-spacing: -0.02em;
-}
-/* «Una rep más»: la serie que toca es una banda a sangre en tomate, el color del
-   entreno, sea del músculo que sea: el músculo lo dice su punto, arriba. */
-.card-hero .serie-block {
-  margin: 1.1rem -1rem 1.25rem;
-  padding: 14px 1rem;
-  background: var(--tomate);
-  color: var(--tinta);
-}
-.card-hero .serie-block * {
-  color: var(--tinta);
-}
-.card-hero .serie-goal .target-next {
-  font-family: var(--font);
-  font-size: 1.4rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-/* Las fichas: la cifra grande sin caja y debajo − en contorno y + relleno,
-   redondos de 56. La segunda, separada por una raya vertical. */
-.log-form-tiles:not(.is-resting) .stepper.stepper {
-  grid-template-columns: 56px 56px;
-  grid-template-areas:
-    'value value'
-    'minus plus';
-  justify-content: start;
-  gap: 14px 10px;
-}
-.log-form-tiles:not(.is-resting) .stepper input {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  font-family: var(--font);
-  font-size: 3.375rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-.log-form-tiles:not(.is-resting) .stepper .stepper-btn {
-  width: 56px;
-  height: 56px;
-  min-height: 56px;
-  padding: 0;
-  border-radius: 28px;
-  font-size: 1.6rem;
-}
-.log-form-tiles:not(.is-resting) .row > .field + .field {
-  padding-left: 1rem;
-  border-left: 1px solid var(--border);
-}
-.log-actions > .btn-log {
-  min-height: 64px;
-  border-radius: 32px;
-  font-size: 1rem;
 }
 
 /* ── Semana (Marcador) ─────────────────────────────────────────────────────
@@ -8377,34 +7254,6 @@ button.set-chip:active:not(:disabled) {
   color: var(--bg);
 }
 
-/* Entreno → las series (Marcador): «01 · 82,5 × 8», y las que faltan para
-   igualar la última vez en su sitio: «ahora» en acento, «—» apagado. */
-.set-log-hint {
-  margin: 1.25rem 0 0.4rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.set-falta .set-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 44px;
-  cursor: default;
-}
-.set-falta .set-val {
-  font-family: var(--font);
-  color: var(--muted);
-}
-.set-falta .set-val.is-ahora {
-  color: var(--accent-ink);
-}
-.workout-dock .secondary.dock-shortcut,
-.workout-dock .secondary.dock-shortcut:hover:not(:disabled) {
-  border: 0;
-  background: transparent;
-  color: var(--text);
-}
-
 /* Tú → el titular con tus iniciales al lado, y «Ver la cuenta» en la banda. */
 .tu-head {
   display: flex;
@@ -8529,15 +7378,6 @@ button.set-chip:active:not(:disabled) {
   background: var(--m-cuadriceps);
 }
 
-/* Entreno → sin conexión: una línea, arriba, en la tinta de siempre. */
-.workout-offline {
-  margin: 0 0 0.75rem;
-  padding: 10px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  font-size: 0.85rem;
-}
-
 /* Hay que actualizar: la pantalla entera en cobalto, en los dos temas. */
 .container.update-required {
   display: flex;
@@ -8591,73 +7431,6 @@ button.set-chip:active:not(:disabled) {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
-}
-
-/* Entreno → corregir una serie (Marcador): la fila dice que se está
-   corrigiendo y que cerrarla guarda; las cifras sin caja, − y + redondos. */
-.set-corrigiendo {
-  margin-left: auto;
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-}
-.set-edit-steppers .stepper.stepper {
-  gap: 6px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  overflow: visible;
-}
-.set-edit-steppers .stepper input {
-  border: 0;
-  background: transparent;
-  font-family: var(--font);
-  font-size: 1.4rem;
-  font-weight: 500;
-}
-.set-edit-steppers .stepper .stepper-btn {
-  flex: none;
-  width: 44px;
-  min-height: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 22px;
-  color: var(--text);
-}
-.set-edit-steppers .stepper .stepper-btn.stepper-plus {
-  border-color: transparent;
-  background: var(--surface-raised);
-  color: var(--accent-ink);
-}
-
-.set-edit .set-val {
-  white-space: nowrap;
-}
-.set-edit-pista {
-  margin: 0 0 0.4rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-/* Entreno → opciones, en hoja: una fila por opción, a todo el ancho. */
-.head-menu-hoja {
-  display: flex;
-  flex-direction: column;
-}
-.head-menu-hoja .head-menu-item,
-.head-menu-hoja .head-menu-item:hover:not(:disabled) {
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 52px;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  font-size: 1rem;
-  text-align: left;
 }
 
 /* Tus platos (Marcador): «+» en la cabecera y filtro por comida en píldoras,
@@ -8858,96 +7631,6 @@ button:active:not(:disabled) {
     transform: none;
   }
 }
-@keyframes mov-record {
-  0% {
-    color: var(--text);
-    transform: scale(1);
-  }
-  40% {
-    color: var(--pr);
-    transform: scale(1.06);
-  }
-  100% {
-    color: var(--pr);
-    transform: scale(1);
-  }
-}
-@keyframes mov-sello {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.set-log > li.is-nuevo {
-  animation: mov-fila-entra 240ms var(--ease) both;
-}
-.set-log > li.is-record .set-val {
-  display: inline-block;
-  transform-origin: left center;
-  animation: mov-record 600ms var(--ease) both;
-}
-.set-log > li.is-record .pr-flag {
-  animation: mov-sello 240ms var(--ease) 240ms both;
-}
-
-/* Cifra que rueda: 160 ms en la dirección del cambio. Dos nombres por
-   sentido para que la misma dirección dos veces vuelva a arrancar. */
-@keyframes rueda-up-a {
-  from {
-    opacity: 0;
-    transform: translateY(40%);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes rueda-up-b {
-  from {
-    opacity: 0;
-    transform: translateY(40%);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes rueda-down-a {
-  from {
-    opacity: 0;
-    transform: translateY(-40%);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes rueda-down-b {
-  from {
-    opacity: 0;
-    transform: translateY(-40%);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.rueda-up-a {
-  animation: rueda-up-a 160ms var(--ease);
-}
-.rueda-up-b {
-  animation: rueda-up-b 160ms var(--ease);
-}
-.rueda-down-a {
-  animation: rueda-down-a 160ms var(--ease);
-}
-.rueda-down-b {
-  animation: rueda-down-b 160ms var(--ease);
-}
 
 /* Hoja: entra en 320 ms y frena al llegar; el fondo se oscurece a la vez. */
 @keyframes mov-hoja {
@@ -9038,27 +7721,6 @@ button:active:not(:disabled) {
 .food-screen.is-saliendo {
   animation: none;
 }
-/* Cambiar de ejercicio desde la tira de Entreno: la tira es una fila y el
-   nuevo entra 16 px desde el lado del chip tocado (200 ms, frena); el de antes
-   sale hacia el otro en 100 ms (Workout.jsx). */
-@keyframes mov-ejercicio-adelante {
-  from {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-}
-@keyframes mov-ejercicio-atras {
-  from {
-    opacity: 0;
-    transform: translateX(-16px);
-  }
-}
-.workout-ejercicio[data-dir='adelante'] > .card {
-  animation: mov-ejercicio-adelante 200ms var(--ease-out) 40ms backwards;
-}
-.workout-ejercicio[data-dir='atras'] > .card {
-  animation: mov-ejercicio-atras 200ms var(--ease-out) 40ms backwards;
-}
 /* Entrar en Entreno es un modo y se nota: la pantalla crece 320 ms. */
 @keyframes mov-modo {
   from {
@@ -9102,21 +7764,8 @@ button:active:not(:disabled) {
     transform: none;
   }
 }
-@keyframes mov-franja-baja {
-  from {
-    opacity: 0;
-    transform: translateY(-100%);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 .retag-undo {
   animation: mov-aviso-sube 200ms var(--ease) both;
-}
-.workout-offline {
-  animation: mov-franja-baja 240ms var(--ease) both;
 }
 
 /* Un músculo deja de faltar: «−2» pasa a «✓» con un empuje (240 ms) y,
@@ -9177,28 +7826,6 @@ button:active:not(:disabled) {
   animation: mov-fila-sale 400ms var(--ease-out) reverse backwards;
 }
 
-/* Fin del descanso (lienzo «Movimiento»): mientras corre el anillo, Registrar
-   espera en gris; al llegar a cero pasa a acento (200 ms) y las fichas
-   vuelven a su tamaño (320 ms, frena al final). */
-.log-form-tiles .btn-log {
-  transition:
-    background-color 200ms var(--ease),
-    color 200ms var(--ease),
-    transform 120ms var(--ease);
-}
-.log-form-tiles.is-resting .btn-log {
-  background: color-mix(in srgb, var(--text) 12%, var(--bg));
-  color: var(--text);
-}
-@keyframes mov-ficha-crece {
-  from {
-    font-size: 1.4rem;
-  }
-}
-.log-form-tiles.is-crece .stepper input {
-  animation: mov-ficha-crece 320ms var(--ease-out);
-}
-
 /* Comido (lienzo «Movimiento»): de previsto a hecho. La línea de debajo pasa
    de lo previsto a lo comido y el «✓» entra donde estaba el contorno
    discontinuo, 200 ms. Las cifras que cambian ruedan (Rueda.jsx). */
@@ -9241,32 +7868,6 @@ button:active:not(:disabled) {
 }
 .bottom-nav.is-sube {
   animation: mov-nav-sube 320ms var(--ease-out) backwards;
-}
-
-/* Sin conexión: un punto oro por serie pendiente; se apagan uno a uno al
-   subir, y la franja se recoge (al revés de como bajó) cuando sube la última. */
-.workout-offline-puntos {
-  display: flex;
-  gap: 6px;
-  margin-top: 6px;
-}
-.workout-offline-punto {
-  width: 8px;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--limon);
-  opacity: 0;
-  transform: scale(0.4);
-  transition:
-    opacity 200ms var(--ease),
-    transform 200ms var(--ease);
-}
-.workout-offline-punto.is-on {
-  opacity: 1;
-  transform: none;
-}
-.workout-offline.is-recoge {
-  animation: mov-franja-baja 240ms var(--ease-in) 200ms reverse forwards;
 }
 
 /* ── Mientras piensa (comida simple, fase 3; lienzo fila 6) ──────────────────
@@ -11122,4 +9723,765 @@ button:active:not(:disabled) {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ── Entrenando (#519; DESIGN.md → «Entrenando») ───────────────────────────
+   La lista del día, la casilla de abajo y, encima, el marcador. Ocupa la
+   pantalla entera: la cabecera y la casilla no se mueven, la lista se desliza.
+   Siete estilos de letra y la cifra del marcador; ninguno más. */
+.ent {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  max-width: 480px;
+  margin: 0 auto;
+  background: var(--bg);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.ent-fondo {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+/* Sin peso propio: cualquier clase de abajo lo pisa. */
+:where(.ent) button {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
+.ent input {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+.ent input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.ent button {
+  transition: opacity 120ms linear;
+}
+.ent button:active:not(:disabled) {
+  opacity: 0.55;
+}
+.ent :focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.ent svg {
+  display: block;
+  flex: none;
+}
+
+/* Las letras. */
+.ent-titulo h1,
+.marc-cabecera h2 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+.ent-cifra,
+.ent-paso input {
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.ent-nombre,
+.ent-cabecera.es-chica h1,
+.ent-series button,
+.ent-aviso button,
+.ent-hoja-hecho,
+.ent-hoja-borrar,
+.ent-leido b,
+.ent-pista b,
+.ent-crear,
+.es-descanso h2,
+.marc-linea button,
+.marc-reloj button,
+.marc-hechas button,
+.marc-cual strong,
+.marc-quitar,
+.marc-apuntar {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+.ent-titulo p,
+.ent-casilla input,
+.ent-oyendo,
+.ent-aviso,
+.ent-leido p,
+.ent-pista,
+.ent-campos,
+.marc-cabecera p,
+.marc-cifra label,
+.ent-paso input.es-varios {
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+.ent-detalle,
+.es-chica .ent-titulo p,
+.ent-series small,
+.ent-paso span,
+.ent-nuevo,
+.ent-nota,
+.marc-hechas small,
+.marc-cual span {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.ent-record,
+.ent-nuevo,
+.ent-acciones button,
+.ent-opciones button {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.ent-rotulo {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* La cabecera: dónde estás. Toda ella abre la fecha y la duración. */
+.ent-cabecera {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: calc(52px + env(safe-area-inset-top)) 16px 18px;
+  border-radius: 0 0 28px 28px;
+  overflow: hidden;
+}
+.ent .ent-volver {
+  position: absolute;
+  top: calc(6px + env(safe-area-inset-top));
+  left: 6px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.ent-titulo {
+  flex: 1;
+  min-width: 0;
+}
+.ent-titulo p {
+  margin: 4px 0 0;
+}
+.ent-chevron {
+  padding-bottom: 2px;
+}
+.ent .ent-abrir-hoja {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.ent .ent-abrir-hoja:focus-visible {
+  outline-offset: -6px;
+  border-radius: 28px;
+}
+.ent-cabecera.es-chica {
+  padding: calc(8px + env(safe-area-inset-top)) 16px 12px 52px;
+}
+.es-chica .ent-titulo p {
+  margin-top: 0;
+}
+
+/* La lista. */
+.ent-lista {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+}
+.ent-lista[hidden] {
+  display: block;
+  visibility: hidden;
+}
+.ent ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ent-grupo {
+  border-radius: 16px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.ent-rotulo {
+  margin: 0;
+  padding: 2px 16px 8px;
+}
+.ent-grupo.es-hoy + .ent-rotulo {
+  padding-top: 22px;
+}
+.ent-fila {
+  background: var(--surface);
+}
+.ent-fila + .ent-fila {
+  border-top: 1px solid var(--border);
+}
+.ent-fila.es-doble {
+  display: flex;
+}
+.ent .ent-linea {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  padding: 11px 16px;
+}
+.ent .ent-linea:active:not(:disabled) {
+  opacity: 1;
+  transform: none;
+  background: var(--gris);
+}
+.ent-linea-nombre {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.ent-nombre {
+  display: block;
+  flex: 1;
+}
+.ent-cifra {
+  display: block;
+}
+.ent-detalle {
+  display: block;
+  margin-top: 2px;
+}
+.ent-detalle i {
+  font-style: normal;
+  color: var(--muted);
+}
+.ent-record {
+  color: var(--pr);
+}
+.ent-nuevo {
+  color: var(--muted);
+}
+.ent .ent-igual {
+  flex: none;
+  width: 56px;
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+}
+
+/* La línea abierta: cada serie con su cifra, y dos pasos. */
+.ent-editor {
+  padding: 2px 16px 8px;
+}
+.ent-series {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.ent .ent-series button {
+  min-height: 52px;
+  padding: 4px 0;
+  border-radius: 14px;
+  background: var(--gris);
+  text-align: center;
+}
+.ent .ent-series button[aria-pressed='true'],
+.ent .marc-hechas button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.ent-series small,
+.marc-hechas small {
+  display: block;
+}
+.ent .ent-series .ent-otra {
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--accent-ink);
+}
+.ent-pasos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ent-paso {
+  min-width: 0;
+  padding: 8px 4px 6px;
+  border-radius: 16px;
+  background: var(--gris);
+  text-align: center;
+}
+.ent-paso div {
+  display: flex;
+  align-items: center;
+}
+.ent-paso button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+}
+.ent .ent-paso button {
+  display: grid;
+}
+.ent .ent-paso input {
+  height: 44px;
+  text-align: center;
+}
+.ent .ent-paso input {
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.ent .ent-paso input.es-varios {
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.ent-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 12px;
+}
+.ent .ent-opciones button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  background: var(--gris);
+  color: var(--accent-ink);
+}
+.ent .ent-nota {
+  height: 44px;
+  margin-top: 8px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--gris);
+  font-size: 14px;
+}
+.ent-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+  margin-top: 4px;
+}
+.ent .ent-acciones button {
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--accent-ink);
+}
+.ent .ent-acciones .es-quitar {
+  color: var(--danger);
+}
+
+/* El pie: lo último que ha pasado y la casilla. */
+.ent-pie {
+  position: relative;
+  flex: none;
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.ent-casilla {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.ent .ent-casilla input {
+  flex: 1;
+  height: 52px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  background: var(--surface);
+}
+.ent-oyendo {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  margin: 0;
+  padding: 8px 18px;
+  border-radius: 26px;
+}
+.ent .ent-boton {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 26px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.ent .ent-boton:disabled {
+  background: var(--gris);
+  color: var(--muted);
+  opacity: 1;
+}
+.ent-casilla {
+  isolation: isolate;
+}
+.ent-boton.es-oyendo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 26px;
+  background: var(--tomate);
+  animation: ent-oye 900ms ease-in-out infinite alternate;
+}
+@keyframes ent-oye {
+  from {
+    transform: scale(1.06);
+  }
+  to {
+    transform: scale(1.32);
+  }
+}
+.ent-aviso {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  margin-bottom: 8px;
+  padding: 2px 6px 2px 16px;
+  border-radius: 16px;
+  background: var(--tinta);
+  color: var(--loza);
+  animation: ent-sube 280ms var(--ease-out) backwards;
+}
+:root[data-theme='dark'] .ent-aviso {
+  background: var(--gris);
+}
+.ent .ent-aviso button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+}
+.ent-aviso :focus-visible {
+  outline-color: var(--loza);
+}
+@keyframes ent-sube {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+/* El buscador, sobre la casilla: crece hacia arriba y se desliza. */
+.ent-buscador {
+  max-height: min(350px, 52dvh);
+  margin-bottom: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.ent-leido p,
+.ent-pista {
+  margin: 0;
+  padding: 14px 16px;
+}
+.ent-leido .ent-opciones {
+  padding: 0 16px 14px;
+}
+.ent-leido + .ent-leido,
+.ent-leido + ul:not(:empty),
+.ent-buscador ul:not(:empty) + *,
+.ent-leido + ul:empty + * {
+  border-top: 1px solid var(--border);
+}
+.ent .ent-crear {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  padding: 11px 16px;
+  color: var(--accent-ink);
+}
+
+/* «Este entreno». */
+.ent .ui-sheet {
+  position: relative;
+}
+.ent .ent-hoja-hecho {
+  position: absolute;
+  top: 21px;
+  right: 20px;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--accent-ink);
+  text-align: right;
+}
+.ent-campos label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  margin: 0;
+  padding: 0 16px;
+  color: var(--text);
+  font: inherit;
+}
+.ent-campos label + label {
+  border-top: 1px solid var(--border);
+}
+.ent-campos b {
+  flex: 1;
+  font-weight: 400;
+  text-align: right;
+}
+.ent-campos i {
+  font-style: normal;
+}
+/* Sin dato no lleva unidad. */
+.ent-campos input:placeholder-shown + i {
+  display: none;
+}
+.ent-campos input {
+  height: 44px;
+  text-align: right;
+}
+.ent-campos input[type='date'] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+.ent-campos label:focus-within:has(input[type='date']:focus-visible) {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+  border-radius: 16px;
+}
+.ent .ent-hoja-borrar {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--danger);
+  text-align: center;
+}
+.ent .ui-sheet {
+  background: var(--bg);
+}
+
+/* El marcador: un ejercicio en grande. */
+.marc {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  outline: none;
+}
+.ent .marc:focus-visible {
+  outline: none;
+}
+.marc.is-cerrando {
+  pointer-events: none;
+}
+.marc-cuerpo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(142px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.marc-cabecera {
+  position: relative;
+  flex: none;
+  padding: calc(52px + env(safe-area-inset-top)) 16px 18px;
+  border-radius: 0 0 28px 28px;
+  overflow: hidden;
+}
+.marc-cabecera p {
+  margin: 4px 0 0;
+}
+.marc-cabecera.es-descanso {
+  padding: calc(6px + env(safe-area-inset-top)) 16px 14px;
+}
+.marc-llenado {
+  position: absolute;
+  inset: 0;
+  background: rgba(244, 246, 251, 0.38);
+  transform-origin: 100% 0;
+}
+.marc-linea,
+.marc-reloj {
+  position: relative;
+}
+.marc-linea {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding-left: 36px;
+}
+.marc-linea button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+.marc-reloj {
+  display: grid;
+  grid-template-columns: 64px 1fr 64px;
+  align-items: center;
+  text-align: center;
+}
+.ent .marc-reloj button {
+  height: 64px;
+  border-radius: 32px;
+  background: rgba(16, 26, 63, 0.1);
+  text-align: center;
+}
+.marc-reloj span,
+.marc-cifra input {
+  font-size: 76px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.marc-hechas {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  min-height: 66px;
+  padding: 14px 16px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ent .marc-hechas button {
+  flex: none;
+  min-width: 56px;
+  min-height: 52px;
+  padding: 4px 8px;
+  border-radius: 14px;
+  background: var(--gris);
+  text-align: center;
+}
+.marc-serie {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 0 16px;
+}
+.marc-cual {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+.marc-cifra {
+  display: grid;
+  grid-template-columns: 64px 1fr 64px;
+  align-items: center;
+}
+.ent .marc-cifra button {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border-radius: 32px;
+  background: var(--gris);
+  color: var(--accent-ink);
+}
+.marc-cifra label {
+  margin: 0;
+  color: var(--text);
+  text-align: center;
+}
+.ent .marc-cifra input {
+  display: block;
+  font-size: 76px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-align: center;
+}
+/* «102,5»: cinco cifras no caben a 76 con la letra del móvil agrandada. */
+.ent .marc-cifra input.es-larga {
+  font-size: 54px;
+}
+.marc-pie {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  gap: 8px;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom));
+}
+.marc-pie .ent-aviso {
+  margin: 0;
+}
+.ent .marc-apuntar {
+  width: 100%;
+  min-height: 64px;
+  border-radius: 32px;
+  background: var(--accent);
+  color: var(--on-accent);
+  text-align: center;
+}
+.ent .marc-quitar {
+  min-height: 48px;
+  color: var(--danger);
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ent-boton.es-oyendo::before {
+    animation: none;
+    transform: scale(1.12);
+  }
+  .ent-aviso {
+    animation-name: ent-aparece;
+  }
+  @keyframes ent-aparece {
+    from {
+      opacity: 0;
+    }
+  }
 }

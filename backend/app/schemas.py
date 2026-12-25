@@ -208,6 +208,8 @@ class WorkoutOut(BaseModel):
     # session typed in days later times the typing.
     # Spec: tests/features/session_length.feature
     duration_seconds: int | None = None
+    # Whether that length is the one I said, and not the one measured.
+    duration_stated: bool = False
 
 
 class DayOut(BaseModel):

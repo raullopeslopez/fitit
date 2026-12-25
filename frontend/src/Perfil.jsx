@@ -8,9 +8,7 @@ import ObjetivoSheet, { conMiles, procedencia, ritmo } from './Objetivo.jsx'
 import {
   REST_OPTIONS,
   getRestSeconds,
-  getScreenAwake,
   setRestSeconds,
-  setScreenAwake,
 } from './prefs.js'
 import TusSitios from './TusSitios.jsx'
 import { applyTheme, getThemePref, setThemePref } from './theme.js'
@@ -423,11 +421,10 @@ function HojaSexo({ perfil, onClose, onSaved }) {
   )
 }
 
-// El descanso entre series y la pantalla encendida: se eligen una vez y valen
-// para todas las sesiones. Vivían en el menú ⋯ de Entreno; Entreno sólo las lee.
+// El descanso entre series: el de partida para todos los ejercicios. El que
+// ajustas en el marcador se recuerda en su ejercicio (descanso.js).
 function PreferenciasEntreno() {
   const [rest, setRest] = useState(getRestSeconds)
-  const [awake, setAwake] = useState(getScreenAwake)
 
   return (
     <>
@@ -446,29 +443,6 @@ function PreferenciasEntreno() {
               }}
             >
               {s === 0 ? 'Sin' : `${s}s`}
-            </button>
-          ))}
-        </div>
-      </div>
-      {/* La pantalla que no se apaga ahorra el viaje al bolsillo entre series. */}
-      <div className="menu-pref">
-        <span className="prefs-label">Pantalla activa</span>
-        <div className="unit-toggle" role="group" aria-label="Mantener la pantalla encendida">
-          {[
-            [true, 'Sí'],
-            [false, 'No'],
-          ].map(([on, label]) => (
-            <button
-              key={label}
-              type="button"
-              className="unit-option"
-              aria-pressed={awake === on}
-              onClick={() => {
-                setScreenAwake(on)
-                setAwake(on)
-              }}
-            >
-              {label}
             </button>
           ))}
         </div>

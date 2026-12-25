@@ -42,12 +42,10 @@ export const session = {
     run(() => FititSession.setSession({ token, apiBase, clientVersion })),
   clearToken: () => run(() => FititSession.clearToken()),
 
-  // El control del entreno (fase 2): lo que enseña la notificación en curso.
-  publish: (control) => run(() => FititSession.publish({ control })),
-  end: () => run(() => FititSession.end()),
-  skipRest: () => run(() => FititSession.skipRest()),
-  // El descanso que se pausó desde el widget sigue con lo que le quedaba.
-  resumeRest: () => run(() => FititSession.resumeRest()),
+  // El único aviso del entreno: «Descanso terminado», a la hora de fin y sólo si
+  // no estás mirando la app. Otra llamada mueve la hora; `callar` lo quita.
+  avisarDescanso: (at) => run(() => FititSession.restAlarm({ at })),
+  callarDescanso: () => run(() => FititSession.clearRestAlarm()),
   // Android 13+ lo pregunta una vez; contesta `{ granted }`.
   ensureNotifications: () => run(() => FititSession.ensureNotifications()),
 

@@ -111,6 +111,7 @@ def _to_workout_out(workout: Workout, day_date: date) -> WorkoutOut:
         name=workout.name,
         sets=[_set_out(s, s.exercise) for s in workout.sets],
         duration_seconds=workout_seconds(workout, day_date),
+        duration_stated=workout.stated_seconds is not None,
     )
 
 

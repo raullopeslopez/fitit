@@ -38,7 +38,7 @@ import {
   settle,
   textContrastReport,
 } from './geometry.js'
-import { MAIN, mountApp, mountEntreno, mountProgreso, openDrawer, openEditor } from './screen.jsx'
+import { MAIN, mountApp, mountProgreso, openDrawer, openEditor } from './screen.jsx'
 
 // DESIGN.md, «Layout / Touch targets»: 44 px mínimo en todo control
 // interactivo, porque esto se usa con una mano y a media serie.
@@ -63,10 +63,7 @@ const navBar = () => document.querySelector('nav.bottom-nav')
 /** Lo que el dedo encuentra en un punto de la pantalla. */
 const hitAt = (x, y) => document.elementFromPoint(x, y)
 
-// En Entreno la hoja sólo toca la sesión: ni grupo ni nota, y quitar es
-// «Quitar», arriba junto al aspa. El grupo es del ejercicio entero y vive en Progreso.
 for (const [screenName, mount, deleteLabel, hasGroups] of [
-  ['Entreno', () => mountEntreno(), 'Quitar', false],
   ['Progreso', () => mountProgreso(), 'Eliminar ejercicio', true],
 ]) {
   describe(`${screenName} · la hoja del editor`, () => {
@@ -260,28 +257,6 @@ describe('Ningún botón hereda un relleno que no pidió', () => {
       expect(seen).toBeGreaterThan(8)
       expect(amber).toBeGreaterThan(0)
       expect(fails).toEqual([])
-    })
-
-    it(`Entreno · tema ${theme}, y el editor abierto sobre él`, async () => {
-      await mountEntreno()
-      forceTheme(theme)
-      const undo = freezeTransitions()
-      const suelto = await hoverAudit('Entreno')
-      const panel = await openEditor(user)
-      const nombre = await hoverAudit('editor · nombre', panel)
-      await openDrawer(user)
-      await settle()
-      const cajon = await hoverAudit('editor · cajón', screen.getByRole('dialog'))
-      undo()
-      expect(suelto.seen).toBeGreaterThan(12)
-      expect(suelto.amber).toBeGreaterThan(0)
-      // Cuatro: el aspa y `Grupo y nota` en el primer paso, la vuelta y el
-      // aspa en el cajón. Eran seis mientras hubo `Guardar nombre` y
-      // `Guardar nota`; el suelo baja con ellos porque lo que este número
-      // guarda es que el audit haya mirado el panel entero, no que el panel
-      // tenga un tamaño concreto.
-      expect(nombre.seen + cajon.seen).toBeGreaterThan(3)
-      expect([...suelto.fails, ...nombre.fails, ...cajon.fails]).toEqual([])
     })
 
     it(`Progreso · tema ${theme}, donde viven los chips y el borrado`, async () => {

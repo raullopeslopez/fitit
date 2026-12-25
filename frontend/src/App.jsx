@@ -4,7 +4,7 @@ import ColdStart from './ColdStart.jsx'
 import Perfil from './Perfil.jsx'
 import Login from './Login.jsx'
 import Register from './Register.jsx'
-import Workout from './Workout.jsx'
+import Entrenando from './Entrenando.jsx'
 import { clearToken, getToken, setToken, setUnauthorizedHandler, setUpdateRequiredHandler } from './auth.js'
 import { CLIENT_VERSION } from './platform/http.js'
 import { useColdStart } from './coldstart.js'
@@ -264,7 +264,7 @@ export default function App() {
     <div className={`container${openWorkoutId ? ' is-workout' : ''}${saliendoEntreno ? ' is-saliendo-entreno' : ''}`}>
       <main className="app-main">
         {openWorkoutId ? (
-          <Workout workoutId={openWorkoutId} initialWorkout={openWorkoutSeed} onExit={salirDelEntreno} />
+          <Entrenando workoutId={openWorkoutId} initialWorkout={openWorkoutSeed} onExit={salirDelEntreno} />
         ) : v === 'resumen' ? (
           <RepResumen onIr={go} />
         ) : v === 'cuerpo' ? (
