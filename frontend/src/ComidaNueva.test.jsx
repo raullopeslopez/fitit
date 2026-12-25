@@ -3,12 +3,11 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
+import { abreComidas } from './pruebaComida.js'
 import { foodDayIso, shiftDay } from './food.js'
 
-// E4.2 (#474): Comida con el diseño nuevo (docs/rediseno.md §4). Lo elegido en
-// el canvas «Sistema de diseño Fitit»: fila de toma A (dos líneas), semana C
-// (cada día contra su objetivo), número C (la fase bajo el título y una raya
-// del día) y lo de siempre B (una fila con «Apuntar»).
+// Comida: el día, una línea por comida (#524). La semana y los iconos por familia
+// vienen de E4.2 (#474).
 vi.mock('./api.js')
 
 const HOY = foodDayIso()
@@ -25,6 +24,8 @@ const SLOTS = ['desayuno', 'comida', 'cena', 'snack', null].map((slot) => ({
   totals: VACIO,
   unknown: CERO,
 }))
+
+const conKcal = (slot, kcal) => SLOTS.map((s) => (s.slot === slot ? { ...s, totals: { ...VACIO, kcal } } : s))
 
 function entrada(over = {}) {
   return {
@@ -106,19 +107,19 @@ beforeEach(() => {
   api.logFood.mockResolvedValue({})
 })
 
-describe('Comida con el diseño nuevo: arriba, la fase y un número', () => {
-  it('«Comida», la fase debajo y lo que queda, sin las faltas de cada macro', async () => {
+describe('arriba, el día y un número', () => {
+  it('«Hoy» y lo que queda, sin la fase ni las faltas de cada macro', async () => {
     render(<Comida />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
-    expect(await screen.findByText('Bajar')).toHaveClass('comida-fase')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     const numero = await screen.findByRole('button', {
       name: 'Ver las cifras del día',
     })
     expect(numero).toHaveTextContent('2238 kcal quedan')
     // La raya del día: lo comido sobre el objetivo, en gris y tinta.
     expect(within(numero).getByRole('img', { name: '331 de 2569 kcal' })).toBeInTheDocument()
-    // Fuera de la vista: el marcador de siempre con sus «faltan».
+    // La fase vive en Resumen y Tú.
+    expect(screen.queryByText('Bajar')).not.toBeInTheDocument()
     expect(screen.queryByText(/faltan/)).not.toBeInTheDocument()
   })
 
@@ -145,7 +146,6 @@ describe('Comida con el diseño nuevo: arriba, la fase y un número', () => {
     })
     await waitFor(() => expect(numero).toHaveTextContent('331 kcal hoy'))
     expect(within(numero).queryByRole('img')).not.toBeInTheDocument()
-    expect(screen.queryByText('Bajar')).not.toBeInTheDocument()
   })
 
   it('NULL no es 0: unas kcal que no se saben se escriben «—»', async () => {
@@ -181,9 +181,10 @@ describe('la semana: cada día contra su objetivo', () => {
 })
 
 describe('las tomas: icono de su familia, nombre corto y sólo la medida', () => {
-  it('cabecera sin kcal, y en la fila el nombre corto y los gramos', async () => {
-    api.getFoodDay.mockResolvedValue(dia({ entries: [entrada()] }))
+  it('la comida lleva sus kcal; cada alimento, su nombre corto y sus gramos', async () => {
+    api.getFoodDay.mockResolvedValue(dia({ entries: [entrada()], by_slot: conKcal('comida', 336) }))
     render(<Comida />)
+    await abreComidas()
 
     const fila = await screen.findByRole('button', {
       name: /Contramuslo de pollo/,
@@ -192,11 +193,7 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
     expect(fila.querySelector('.toma-icono')).toHaveClass('familia-proteina')
     // Nada a la derecha: ni la proteína ni las kcal.
     expect(fila).not.toHaveTextContent(/P$|kcal/)
-    const cabecera = screen.getByRole('heading', {
-      level: 3,
-      name: /^Comida · \d\d:\d\d$/,
-    })
-    expect(cabecera).not.toHaveTextContent(/kcal/)
+    expect(screen.getByRole('button', { name: 'Comida, 336 kcal' })).toBeInTheDocument()
   })
 
   it('una medida casera se dice con la medida, y lo estimado con «≈»', async () => {
@@ -222,6 +219,7 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
       }),
     )
     render(<Comida />)
+    await abreComidas()
     expect(await screen.findByRole('button', { name: /Aceite de oliva/ })).toHaveTextContent('Aceite de oliva2 cdas')
     expect(screen.getByRole('button', { name: /Patata nueva/ })).toHaveTextContent('Patata nueva≈ 340 g')
   })
@@ -245,7 +243,7 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
 
   it('«Entrenar» ya no está en Comida: su sitio es la pestaña Entreno', async () => {
     render(<Comida />)
-    await screen.findByRole('heading', { level: 1, name: 'Comida' })
+    await screen.findByRole('heading', { level: 1, name: 'Hoy' })
     expect(screen.queryByRole('button', { name: /Entrenar/ })).not.toBeInTheDocument()
   })
 })
@@ -262,7 +260,12 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
     const fila = await screen.findByRole('group', {
       name: 'Lo de siempre en desayuno',
     })
-    expect(fila).toHaveTextContent('Evocasein 2.0 · Leche entera sin lactosa')
+    // Se ven los iconos; los nombres, al tocar o al oído.
+    expect(fila).toHaveTextContent('DesayunoLo de siempreApuntar')
+    expect(fila.querySelectorAll('.toma-icono.is-previsto')).toHaveLength(2)
+    expect(
+      within(fila).getByRole('button', { name: 'Desayuno, lo de siempre: Evocasein 2.0, Leche entera sin lactosa' }),
+    ).toBeInTheDocument()
 
     await userEvent.click(within(fila).getByRole('button', { name: 'Apuntar' }))
 
@@ -289,7 +292,7 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
     const fila = await screen.findByRole('group', {
       name: 'Lo de siempre en desayuno',
     })
-    await userEvent.click(within(fila).getByRole('button', { name: /^Lo de siempre/ }))
+    await userEvent.click(within(fila).getByRole('button', { name: /^Desayuno, lo de siempre/ }))
 
     await userEvent.click(
       screen.getByRole('button', {
@@ -313,8 +316,9 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
     const fila = await screen.findByRole('group', {
       name: 'Lo de siempre en desayuno',
     })
-    expect(fila).toHaveTextContent('Leche entera sin lactosa')
-    expect(fila).not.toHaveTextContent('Evocasein')
+    expect(
+      within(fila).getByRole('button', { name: 'Desayuno, lo de siempre: Leche entera sin lactosa' }),
+    ).toBeInTheDocument()
   })
 
   it('en un día pasado no hay previsto', async () => {
@@ -327,4 +331,91 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
       expect(screen.queryByRole('group', { name: 'Lo de siempre en desayuno' })).not.toBeInTheDocument(),
     )
   })
+})
+
+describe('una línea por comida (#524)', () => {
+  const COMIDA = [
+    entrada(),
+    entrada({ id: 2, food_id: 5, short_name: 'Patata cocida', familia: 'pan', grams: 80, quantity_estimated: true }),
+  ]
+
+  it('cerrada: su nombre, sus kcal y un icono por alimento, sin nombres a la vista', async () => {
+    api.getFoodDay.mockResolvedValue(dia({ entries: COMIDA, by_slot: conKcal('comida', 512) }))
+    render(<Comida />)
+    const comida = await screen.findByRole('button', {
+      name: 'Comida, 512 kcal: Contramuslo de pollo, Patata cocida',
+    })
+    expect(comida).toHaveTextContent(/^Comida512 kcal$/)
+    expect(comida).toHaveAttribute('aria-expanded', 'false')
+    expect([...comida.querySelectorAll('.toma-icono')].map((i) => i.className)).toEqual([
+      'toma-icono familia-proteina',
+      'toma-icono familia-pan',
+    ])
+  })
+
+  it('tocarla la abre en su sitio y tocarla otra vez la cierra; abrir una no cierra otra', async () => {
+    api.getFoodDay.mockResolvedValue(
+      dia({ entries: [...COMIDA, entrada({ id: 3, meal_slot: 'desayuno', short_name: 'Yogur' })] }),
+    )
+    render(<Comida />)
+    await userEvent.click(await screen.findByRole('button', { name: /^Comida,/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Desayuno,/ }))
+    expect(screen.getByText('Patata cocida')).toBeInTheDocument()
+    expect(screen.getByText('Yogur')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^Comida,/ }))
+    expect(screen.queryByText('Patata cocida')).not.toBeInTheDocument()
+    expect(screen.getByText('Yogur')).toBeInTheDocument()
+  })
+
+  it('en el orden en que se comen, con lo que no se asignó al final', async () => {
+    api.getFoodDay.mockResolvedValue(
+      dia({ entries: ['cena', null, 'snack', 'desayuno'].map((meal_slot, i) => entrada({ id: i + 1, meal_slot })) }),
+    )
+    render(<Comida />)
+    await screen.findByRole('button', { name: /^Cena,/ })
+    expect([...document.querySelectorAll('.comida-nombre')].map((e) => e.textContent)).toEqual([
+      'Desayuno',
+      'Snack',
+      'Cena',
+      'Sin asignar',
+    ])
+  })
+
+  it('NULL no es 0: una comida con algo sin medir dice «— kcal»', async () => {
+    api.getFoodDay.mockResolvedValue(dia({ entries: [entrada({ kcal: null })] }))
+    render(<Comida />)
+    expect(await screen.findByRole('button', { name: /^Comida, — kcal/ })).toBeInTheDocument()
+  })
+})
+
+describe('la proteína, en la segunda línea (#524)', () => {
+  const con = (over) => dia({ target_protein: 202, ...over })
+  it.each([
+    ['lo que queda', { totals: { ...VACIO, kcal: 1347, protein: 136.3 }, remaining_protein: 65.7 }, 'y 66 g de proteína'],
+    [
+      'con las kcal ya pasadas, dice que quedan',
+      { totals: { ...VACIO, kcal: 2600, protein: 136 }, remaining_kcal: -31, remaining_protein: 66 },
+      'Quedan 66 g de proteína',
+    ],
+    ['pasada', { totals: { ...VACIO, protein: 222.5 }, remaining_protein: -20.6 }, '21 g de proteína por encima'],
+    ['sin medir, «—» y nunca 0', { entries: [entrada({ protein: null })], remaining_protein: 202 }, 'y — g de proteína'],
+  ])('%s', async (_, over, texto) => {
+    api.getFoodDay.mockResolvedValue(con(over))
+    render(<Comida />)
+    expect(await screen.findByText(texto)).toHaveClass('comida-proteina')
+  })
+
+  it('sin objetivo de proteína no hay línea', async () => {
+    render(<Comida />)
+    await screen.findByText('kcal quedan')
+    expect(document.querySelector('.comida-proteina')).toBeNull()
+  })
+})
+
+it('el calendario de arriba lleva a Semana y compra', async () => {
+  const onSemana = vi.fn()
+  render(<Comida onSemana={onSemana} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Semana y compra' }))
+  expect(onSemana).toHaveBeenCalled()
 })

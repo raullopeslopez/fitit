@@ -1,40 +1,51 @@
 import { useState } from 'react'
 
-import { FASES } from './fases.js'
-import { formatAmount, formatMacro, measureLabel, slotLabel } from './food.js'
+import { formatAmount, formatMacro, measureLabel, shiftDay, slotLabel } from './food.js'
+import { IconoSemana } from './iconosNuevos.jsx'
 
-// Comida con el diseño nuevo (E4.2, #474; docs/rediseno.md §4). Las piezas que
-// se eligieron en el canvas «Sistema de diseño Fitit» el 2026-12-12 y que
-// DESIGN.md describe en «El sistema» → «Comida»: el número con la fase bajo el
-// título y una raya del día (C), la semana con cada día contra su objetivo
-// (C), la toma en dos líneas (A) y lo de siempre en una fila (B).
+// Las piezas de Comida: el día, una línea por comida (#524, DESIGN.md → «El
+// sistema» → «Comida»). Cerrada, una comida es su nombre, sus kcal y un icono por
+// alimento; abierta, sus alimentos. Vienen de E4.2 (#474) la semana, los iconos por
+// familia y «Lo de siempre».
 
-// La meta del perfil, dicha como fase. Hasta E4.5 no hay «semana 2».
-// Con el mismo nombre que en Resumen y Tú (#477): «Volumen», no «Subir».
+const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+
+// «Hoy», «Ayer», «Domingo 20».
+export function tituloDia(dayIso, hoyIso) {
+  if (dayIso === hoyIso) return 'Hoy'
+  if (dayIso === shiftDay(hoyIso, -1)) return 'Ayer'
+  const f = fecha(dayIso)
+  return `${DIAS[f.getDay()]} ${f.getDate()}`
+}
 
 const kcal = (v) => formatMacro(v == null ? null : Math.abs(v))
 
-// Lo de arriba: «Comida», la fase, y un número. El desglose, al tocarlo.
+// La proteína, en la segunda línea. Lo que falta lo resta el servidor, que a ese
+// único efecto cuenta lo desconocido como no comido; aquí un total sin medir se
+// escribe «—» (CLAUDE.md: NULL no es 0).
+function lineaProteina(day, isToday, pasado) {
+  if (day.target_protein == null || day.remaining_protein == null) return null
+  const queda = Math.round(day.remaining_protein)
+  const g = day.totals?.protein == null && day.entries?.length ? '—' : Math.abs(queda)
+  if (g !== '—' && queda < 0) return `${g} g de proteína por encima`
+  if (!isToday) return `${g} g de proteína por debajo`
+  return pasado ? `Quedan ${g} g de proteína` : `y ${g} g de proteína`
+}
+
+// Lo de arriba: el día, un número y la proteína. El desglose, al tocarlo.
 // Sin día todavía (cargando, o no ha llegado), sólo el título: es el mismo
 // nodo antes y después, así que no parpadea ni se anuncia dos veces.
-export function CabeceraNueva({ day, isToday, onDesglose }) {
-  if (!day) {
-    return (
-      <header className="comida-cabecera">
-        <h1 className="rep-titulo comida-titulo">Comida</h1>
-      </header>
-    )
-  }
-  const fase = FASES[day.goal]
-  const target = day.target_kcal ?? null
-  const comido = day.totals?.kcal ?? null
-  const queda = day.remaining_kcal ?? null
+export function CabeceraNueva({ titulo, day, isToday, onDesglose, onSemana = null }) {
+  const target = day?.target_kcal ?? null
+  const comido = day?.totals?.kcal ?? null
+  const queda = day?.remaining_kcal ?? null
+  const pasado = queda != null && queda < 0
   let cifra
   let palabra
   if (target == null) {
     cifra = kcal(comido)
     palabra = isToday ? 'kcal hoy' : 'kcal ese día'
-  } else if (queda != null && queda < 0) {
+  } else if (pasado) {
     cifra = kcal(queda)
     palabra = 'kcal por encima'
   } else {
@@ -43,20 +54,30 @@ export function CabeceraNueva({ day, isToday, onDesglose }) {
     palabra = isToday ? 'kcal quedan' : 'kcal por debajo'
   }
   const lleno = target && comido != null ? Math.min(comido / target, 1) : 0
+  const proteina = day && lineaProteina(day, isToday, pasado)
   return (
     <header className="comida-cabecera">
-      <h1 className="rep-titulo comida-titulo">Comida</h1>
-      {fase && <p className="comida-fase">{fase}</p>}
-      <button type="button" className="comida-numero" aria-label="Ver las cifras del día" onClick={onDesglose}>
-        <span className="comida-numero-linea">
-          <span className="comida-cifra">{cifra}</span> <span className="comida-palabra">{palabra}</span>
-        </span>
-        {target != null && (
-          <span className="comida-raya" role="img" aria-label={`${kcal(comido)} de ${kcal(target)} kcal`}>
-            <span className="comida-raya-lleno" style={{ width: `${lleno * 100}%` }} />
-          </span>
+      <div className="comida-arriba">
+        <h1 className="rep-titulo comida-titulo">{titulo}</h1>
+        {onSemana && (
+          <button type="button" className="comida-plan" aria-label="Semana y compra" onClick={onSemana}>
+            <IconoSemana />
+          </button>
         )}
-      </button>
+      </div>
+      {day && (
+        <button type="button" className="comida-numero" aria-label="Ver las cifras del día" onClick={onDesglose}>
+          <span className="comida-numero-linea">
+            <span className="comida-cifra">{cifra}</span> <span className="comida-palabra">{palabra}</span>
+          </span>
+          {target != null && (
+            <span className="comida-raya" role="img" aria-label={`${kcal(comido)} de ${kcal(target)} kcal`}>
+              <span className="comida-raya-lleno" style={{ width: `${lleno * 100}%` }} />
+            </span>
+          )}
+          {proteina && <span className="comida-proteina">{proteina}</span>}
+        </button>
+      )}
     </header>
   )
 }
@@ -97,9 +118,6 @@ export function SemanaNueva({ semana, dayIso, onPick }) {
             <span className="comida-dia-letra" aria-hidden="true">
               {LETRAS[f.getDay()]}
             </span>
-            <span className="comida-dia-num" aria-hidden="true">
-              {f.getDate()}
-            </span>
           </button>
         )
       })}
@@ -119,11 +137,13 @@ const DIBUJOS = {
 
 // `dibujo` cambia el trazo sin cambiar el color: la cazuela de un plato (#503)
 // lleva el gris de «sin familia».
-export function IconoFamilia({ familia, previsto = false, pequeno = false, dibujo = null }) {
+// `clave` lo sigue de la línea de su comida a su fila (movimientoComidas.js).
+export function IconoFamilia({ familia, previsto = false, dibujo = null, clave }) {
   const f = DIBUJOS[familia] ? familia : 'sin'
   return (
     <span
-      className={`toma-icono familia-${f}${previsto ? ' is-previsto' : ''}${pequeno ? ' is-pequeno' : ''}`}
+      className={`toma-icono familia-${f}${previsto ? ' is-previsto' : ''}`}
+      data-icono={clave}
       aria-hidden="true"
     >
       <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -141,12 +161,11 @@ export function medidaDe(item) {
   return estimada ? `≈ ${base}` : base
 }
 
-// El contenido de la fila de una toma: icono, nombre corto y medida. Nada a la
-// derecha (rediseño §2c).
-export function TomaContenido({ entry, provisional = false }) {
+// El contenido de la fila de una toma: icono, nombre corto y medida.
+export function TomaContenido({ entry, provisional = false, clave }) {
   return (
     <>
-      <IconoFamilia familia={entry.familia} />
+      <IconoFamilia familia={entry.familia} clave={clave} />
       <span className="toma-texto">
         <span className="toma-nombre">{entry.short_name ?? entry.food_name}</span>
         <span className="toma-medida">
@@ -158,85 +177,122 @@ export function TomaContenido({ entry, provisional = false }) {
   )
 }
 
-// «COMIDA · 14:20»: la hora de la primera toma. Sin kcal.
-export function cabeceraDe(slot, entries) {
-  const label = slotLabel(slot)
-  if (!entries.length) return label
-  const hora = new Date(entries[0].logged_at).toLocaleTimeString('es-ES', {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-  return `${label} · ${hora}`
-}
-
-// Añadir lo que no es lo de siempre. Una sola vez en la pantalla (2026-12-24).
-export function OtraCosa({ onClick }) {
+function Flecha() {
   return (
-    <button type="button" className="toma toma-otra" onClick={onClick}>
-      <span className="toma-otra-icono" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <circle cx="11" cy="11" r="6" />
-          <path d="M20 20l-4.5-4.5" />
-        </svg>
-      </span>
-      <span className="toma-nombre">Otra cosa…</span>
-    </button>
+    <svg className="comida-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 9l6 6 6-6" />
+    </svg>
   )
 }
 
-// Lo de siempre (opción B): una fila con lo que sueles tomar en esa comida y
-// «Apuntar», que lo apunta todo de un toque. Tocar la fila la despliega en sus
-// alimentos, cada uno apuntable por separado (dos toques para uno solo).
-export function LoDeSiempre({ slot, items, ocupado, onApuntar }) {
-  const [abierta, setAbierta] = useState(false)
-  const nombre = (i) => i.short_name ?? i.name
+// Una comida del día. Cerrada: nombre, kcal y sus iconos, sin nombres de alimento;
+// el lector de pantalla sí los dice. Tocarla la abre en su sitio, con `children`.
+// Las kcal son el subtotal del servidor: sin medir, «—».
+export function FilaComida({ nombre, kcal: total, alimentos, iconos, abierta, onAbrir, children }) {
+  const cifra = `${formatMacro(total ?? null)} kcal`
   return (
-    <li className="siempre" role="group" aria-label={`Lo de siempre en ${slotLabel(slot).toLowerCase()}`}>
-      <div className="siempre-fila">
+    <>
+      <h2 className="comida-nombre-linea">
         <button
           type="button"
-          className="toma siempre-toggle"
+          className="comida-abre"
           aria-expanded={abierta}
+          aria-label={abierta ? `${nombre}, ${cifra}` : `${nombre}, ${cifra}: ${alimentos.join(', ')}`}
+          onClick={onAbrir}
+        >
+          <span className="comida-linea">
+            <span className="comida-nombre">{nombre}</span>
+            <span className="comida-kcal">{cifra}</span>
+            <Flecha />
+          </span>
+          {!abierta && <span className="comida-iconos">{iconos}</span>}
+        </button>
+      </h2>
+      {abierta && <ul className="toma-lista comida-dentro">{children}</ul>}
+    </>
+  )
+}
+
+// La comida que toca, todavía sin comer (#524): sus iconos en discontinuo y
+// «Apuntar», que la registra entera de un toque. `origen` dice de dónde sale: «Lo
+// de siempre» o «Como ayer». Tocar la fila enseña qué se va a apuntar.
+export function FilaPrevista({ nombre, origen, alimentos, iconos, ocupado, onApuntar, children }) {
+  const [abierta, setAbierta] = useState(false)
+  return (
+    <div role="group" aria-label={`${origen} en ${nombre.toLowerCase()}`}>
+      <div className="comida-prevista">
+        <button
+          type="button"
+          className="comida-abre"
+          aria-expanded={abierta}
+          aria-label={`${nombre}, ${origen.toLowerCase()}: ${alimentos.join(', ')}`}
           onClick={() => setAbierta((v) => !v)}
         >
-          <span className="siempre-iconos" aria-hidden="true">
-            {items.slice(0, 2).map((i) => (
-              <IconoFamilia key={i.food_id} familia={i.familia} previsto pequeno />
-            ))}
+          <span className="comida-linea">
+            <span className="comida-nombre">{nombre}</span>
+            <span className="comida-origen">{origen}</span>
           </span>
-          <span className="toma-texto">
-            <span className="toma-nombre">Lo de siempre</span>
-            <span className="siempre-lista">{items.map(nombre).join(' · ')}</span>
-          </span>
+          <span className="comida-iconos">{iconos}</span>
         </button>
-        <button type="button" className="siempre-apuntar" disabled={ocupado} onClick={() => onApuntar(items)}>
+        <button type="button" className="siempre-apuntar" disabled={ocupado} onClick={onApuntar}>
           Apuntar
         </button>
       </div>
-      {abierta && (
-        <ul className="siempre-items">
-          {items.map((i) => (
-            <li key={i.food_id}>
-              <button
-                type="button"
-                className="toma"
-                aria-label={`Apuntar ${nombre(i)}, ${medidaDe(i)}`}
-                disabled={ocupado}
-                onClick={() => onApuntar([i])}
-              >
-                <IconoFamilia familia={i.familia} previsto />
-                <span className="toma-texto">
-                  <span className="toma-nombre">{nombre(i)}</span>
-                  <span className="toma-medida">{medidaDe(i)}</span>
-                </span>
-                <span className="siempre-mas" aria-hidden="true">
-                  +
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {abierta && <ul className="toma-lista comida-dentro">{children}</ul>}
+    </div>
+  )
+}
+
+// Uno solo de «Lo de siempre»: dos toques, la fila y su «+».
+export function SiempreItem({ item, ocupado, onApuntar }) {
+  const nombre = item.short_name ?? item.name
+  return (
+    <li>
+      <button
+        type="button"
+        className="toma"
+        aria-label={`Apuntar ${nombre}, ${medidaDe(item)}`}
+        disabled={ocupado}
+        onClick={onApuntar}
+      >
+        <IconoFamilia familia={item.familia} previsto />
+        <span className="toma-texto">
+          <span className="toma-nombre">{nombre}</span>
+          <span className="toma-medida">{medidaDe(item)}</span>
+        </span>
+        <span className="siempre-mas" aria-hidden="true">
+          +
+        </span>
+      </button>
     </li>
+  )
+}
+
+// La casilla, fija sobre la barra de pestañas y una sola en la pantalla: abre
+// Añadir; el micrófono, el dictado. Sin voz no lo ofrece.
+export function Casilla({ dia, onEscribir, onDictar = null, sinRed = false }) {
+  const para = dia === 'Hoy' ? '' : ` para ${dia === 'Ayer' ? 'ayer' : `el ${dia.toLowerCase()}`}`
+  return (
+    <div className="comida-casilla">
+      <div className="comida-casilla-dentro">
+        <button type="button" className="comida-casilla-texto" onClick={onEscribir}>
+          {onDictar ? `Escribe o dicta${para}` : `Escribe qué has comido${para && para.replace(' para', '')}`}
+        </button>
+        {onDictar && (
+          <button
+            type="button"
+            className="comida-casilla-micro"
+            aria-label={sinRed ? 'Dictar necesita conexión' : 'Dictar'}
+            disabled={sinRed}
+            onClick={onDictar}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />
+            </svg>
+          </button>
+        )}
+      </div>
+    </div>
   )
 }

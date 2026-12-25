@@ -492,13 +492,21 @@ export async function mountComida({ catalogue = FOODS, routes = [] } = {}) {
   const view = await mountApp({ catalogue, routes })
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: /^Comida$/ }, { timeout: 5000 }))
-  // Por el primer grupo de tomas: es lo primero que se dibuja con el día ya
-  // cargado, así que esperar a uno basta. Desde E4.2 no hay nada plegado.
+  // Por la primera comida: es lo primero que se dibuja con el día ya cargado, así
+  // que esperar a una basta. Llegan cerradas (#524): `abreComidas`.
   await vi.waitFor(() => expect(document.querySelector('.toma-grupo')).not.toBeNull(), {
     timeout: 5000,
   })
   await settle()
   return view
+}
+
+/** Abre todas las comidas del día, y espera a que se asienten. */
+export async function abreComidas() {
+  for (const b of document.querySelectorAll('.comida-nombre-linea .comida-abre[aria-expanded="false"]')) b.click()
+  await vi.waitFor(() => expect(document.querySelector('.comida-dentro .toma')).not.toBeNull())
+  await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+  await settle()
 }
 
 /** Semana, en «Esta semana», con los días ya dibujados: Comida → «Semana y compra». */

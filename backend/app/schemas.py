@@ -1479,6 +1479,14 @@ class GroupRestoreIn(BaseModel):
     entries: list[GroupEntryIn] = Field(min_length=1, max_length=40)
 
 
+class RepeatMealIn(BaseModel):
+    """«Como ayer» (#524): la comida entera de otro día, otra vez ahora."""
+
+    from_date: Date
+    meal_slot: MealSlot
+    logged_at: datetime | None = None
+
+
 class DishGenerateIn(BaseModel):
     """Qué pedirle al modelo. Todo opcional: sin nada, la despensa es lo que has
     registrado alguna vez y las condiciones las pone el prompt."""

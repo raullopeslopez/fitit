@@ -69,17 +69,17 @@ export function racionesTexto(n) {
 // La cazuela, en el gris de «sin familia»: los platos compuestos ya son grises.
 const OLLA = 'M5 11h14v4a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM3 11h18M9 11V9a3 3 0 0 1 6 0v2'
 
-export function IconoPlato() {
-  return <IconoFamilia familia="sin" dibujo={OLLA} />
+export function IconoPlato({ clave, previsto = false }) {
+  return <IconoFamilia familia="sin" dibujo={OLLA} clave={clave} previsto={previsto} />
 }
 
 // La fila: icono, el nombre del plato y debajo las raciones, en Mono y en
 // tinta. Sin kcal y sin chevrón, como las demás. El «≈» va en cada
 // ingrediente, no aquí.
-export function PlatoContenido({ plato }) {
+export function PlatoContenido({ plato, clave }) {
   return (
     <>
-      <IconoPlato />
+      <IconoPlato clave={clave} />
       <span className="toma-texto">
         <span className="toma-nombre">{plato.nombre}</span>
         <span className="toma-medida">{racionesTexto(plato.raciones).texto}</span>

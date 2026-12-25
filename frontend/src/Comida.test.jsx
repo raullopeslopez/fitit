@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
+import { CASILLA, abreComidas } from './pruebaComida.js'
 import { foodDayIso } from './food.js'
 
 vi.mock('./api.js')
@@ -41,8 +42,10 @@ function slots(kcal = {}) {
 // Los nombres de comida que hay en pantalla, en el orden en que se pintan. La
 // cabecera lleva la hora de la primera toma («Desayuno · 09:00»): sólo cuenta
 // el nombre.
+// Las veces que se ha leído ese día. El de ayer se lee una, para «Como ayer».
+const lecturasDe = (dia) => api.getFoodDay.mock.calls.filter(([d]) => d === dia).length
 const slotNames = () =>
-  [...document.querySelectorAll('.toma-grupo .toma-cabecera')].map((e) => e.textContent.split(' · ')[0])
+  [...document.querySelectorAll('.toma-grupo .comida-nombre')].map((e) => e.textContent)
 
 // Los días de la semana de arriba, del martes 25 al lunes 31: cada uno lleva a
 // su día.
@@ -118,7 +121,7 @@ function entry(overrides = {}) {
 // Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
 // elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: 'Otra cosa…' }))
+  await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
   return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 
@@ -193,18 +196,20 @@ describe('Comida', () => {
           : null,
       )
       render(<Comida />)
+      await abreComidas()
       const sinDecir = await screen.findByRole('region', { name: 'Sin decir' })
-      const ultima = document.querySelector('.toma-ahora')
+      const ultima = document.querySelector('.comida-vacio')
       expect(ultima).toBeDefined()
       expect(ultima.compareDocumentPosition(sinDecir) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
   })
 
-  it('un día vacío enseña la comida que toca, sin comidas vacías ni ceros', async () => {
+  it('un día vacío lo dice, sin comidas vacías ni ceros', async () => {
     render(<Comida />)
+    await abreComidas()
     // Sin subtotal en cero: un 0 afirmaría que se sabe que no comiste nada.
-    expect(await screen.findByRole('region', { name: 'Ahora · Comida' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Otra cosa…' })).toHaveLength(1)
+    expect(await screen.findByText('Nada apuntado')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: CASILLA })).toHaveLength(1)
     expect(slotNames()).toEqual([])
     expect(screen.queryByText('0 kcal')).not.toBeInTheDocument()
   })
@@ -222,6 +227,7 @@ describe('Comida', () => {
       }),
     )
     render(<Comida />)
+    await abreComidas()
     await screen.findByText('Tortilla')
     // Una comida vacía ya no es la puerta para apuntar en ella (2026-12-24):
     // la puerta es una, arriba, y no se mueve. Lo que no elegiste va al final.
@@ -246,11 +252,12 @@ describe('Comida', () => {
       }),
     )
     render(<Comida />)
+    await abreComidas()
     await screen.findByText('Tortilla')
 
     const tarjeta = (nombre) =>
       [...document.querySelectorAll('.toma-grupo')].find(
-        (el) => el.querySelector('.toma-cabecera').textContent.split(' · ')[0] === nombre,
+        (el) => el.querySelector('.comida-nombre').textContent === nombre,
       )
 
     // Las que tienen algo dentro.
@@ -264,10 +271,12 @@ describe('Comida', () => {
 
   describe('dictar', () => {
     // Comida simple: el micro ya no flota en Hoy; vive dentro de añadir.
-    it('el micro está dentro de «Añadir a», no flotando en Hoy', async () => {
+    it('el micro está en la casilla y también dentro de «Añadir a»', async () => {
       render(<Comida />)
+      expect(await screen.findByRole('button', { name: 'Dictar' })).toBeInTheDocument()
       await userEvent.click(await botonAnadir('desayuno'))
-      expect(screen.getByRole('button', { name: 'Dictar' })).toBeInTheDocument()
+      const pantalla = screen.getByRole('dialog', { name: 'Añadir a desayuno' })
+      expect(within(pantalla).getByRole('button', { name: 'Dictar' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Dictar comida' })).not.toBeInTheDocument()
     })
 
@@ -280,8 +289,7 @@ describe('Comida', () => {
 
     it('tocar el micro empieza a escuchar', async () => {
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.click(screen.getByRole('button', { name: 'Dictar' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Dictar' }))
       // jsdom no tiene micrófono: la grabación falla al instante y lo dice.
       expect(await screen.findByText('No se ha podido escuchar. Prueba otra vez.')).toBeInTheDocument()
     })
@@ -1072,11 +1080,12 @@ describe('Comida', () => {
       api.searchFoods.mockResolvedValue([PAN])
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
+      await abreComidas()
       await userEvent.click(await botonAnadir('desayuno'))
       await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
       await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
       await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
-      await waitFor(() => expect(api.getFoodDay).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(lecturasDe('2026-08-31')).toBe(2))
     })
   })
 
@@ -1090,6 +1099,7 @@ describe('Comida', () => {
     it('tocar la fila abre su hoja, y cerrarla guarda lo cambiado', async () => {
       api.correctFoodEntry.mockResolvedValue(entry({ grams: 90 }))
       render(<Comida />)
+      await abreComidas()
       await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
       await userEvent.click(screen.getByRole('button', { name: 'Diez gramos más' }))
       await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
@@ -1098,6 +1108,7 @@ describe('Comida', () => {
 
     it('un toque sin arrastre abre la hoja, sin «Guardar» ni «Borrar» suelto', async () => {
       render(<Comida />)
+      await abreComidas()
       const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
       await userEvent.click(row)
       expect(screen.getByRole('button', { name: 'Borrar toma' })).toBeInTheDocument()
@@ -1107,6 +1118,7 @@ describe('Comida', () => {
 
     it('deslizar la fila revela «Borrar», fuera del formulario', async () => {
       render(<Comida />)
+      await abreComidas()
       const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
       // Cerrada, la acción no es alcanzable — ni por el ojo ni por un lector.
       expect(screen.queryByRole('button', { name: 'Borrar Pan de la panadería' })).not.toBeInTheDocument()
@@ -1117,6 +1129,7 @@ describe('Comida', () => {
     it('borra desde el «Borrar» revelado al deslizar, y dejar un Deshacer en su sitio', async () => {
       api.deleteFoodEntry.mockResolvedValue(null)
       render(<Comida />)
+      await abreComidas()
       const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
       swipeOpen(row)
       await userEvent.click(screen.getByRole('button', { name: 'Borrar Pan de la panadería' }))
@@ -1133,6 +1146,7 @@ describe('Comida', () => {
       api.deleteFoodEntry.mockResolvedValue(null)
       api.logFood.mockResolvedValue({})
       render(<Comida />)
+      await abreComidas()
       const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
       swipeOpen(row)
       await userEvent.click(screen.getByRole('button', { name: 'Borrar Pan de la panadería' }))
@@ -1216,11 +1230,12 @@ describe('Comida', () => {
     it('el buscador se abre a pantalla completa, con el destino ya resuelto', async () => {
       api.searchFoods.mockResolvedValue([])
       render(<Comida />)
+      await abreComidas()
       await userEvent.click(await botonAnadir('snack'))
       const panel = await screen.findByLabelText('Buscar alimento')
       // Ya no es un panel dentro de la tarjeta que lo abrió, ni una hoja anclada
       // al pie: es una pantalla, porque la lista es larga y hay cámara.
-      expect(document.querySelector('.toma-ahora').contains(panel)).toBe(false)
+      expect(document.querySelector('.comida-casilla').contains(panel)).toBe(false)
       const pantalla = screen.getByRole('dialog', { name: 'Añadir a snack' })
       expect(pantalla.contains(panel)).toBe(true)
       // Y la cabecera afirma el destino: has elegido Snack, y arriba, en
@@ -1388,6 +1403,7 @@ describe('Comida', () => {
     async function pedirBorrado(day_ = CENA()) {
       api.getFoodDay.mockResolvedValue(day_)
       render(<Comida />)
+      await abreComidas()
       const fila = await screen.findByRole('button', { name: /Arroz con pollo/ })
       swipeOpen(fila)
       await userEvent.click(screen.getByRole('button', { name: 'Borrar Arroz con pollo' }))
@@ -1858,7 +1874,7 @@ describe('Comida', () => {
       api.logFood.mockResolvedValue({})
       await abrirAnadir()
       await userEvent.click(await screen.findByRole('button', { name: 'Apuntar Huevo cocido' }))
-      await waitFor(() => expect(api.getFoodDay).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(lecturasDe('2026-08-31')).toBe(2))
       // El repertorio general, otra vez (el de esta comida es de la hoja, que
       // ya se ha cerrado).
       expect(api.frequentFoods.mock.calls.filter((c) => !c[1])).toHaveLength(2)
@@ -1873,12 +1889,10 @@ describe('Comida', () => {
     it('hay una sola puerta para añadir, y dice a qué comida va', async () => {
       api.frequentFoods.mockResolvedValue(SIEMPRE)
       render(<Comida />)
-      // Dentro de la tarjeta de la comida que toca: la pregunta «¿a cuál?» ya
-      // viene contestada, y cambiarla cuesta un toque.
-      const ahora = await screen.findByRole('region', { name: 'Ahora · Comida' })
-      expect(within(ahora).getByRole('button', { name: 'Otra cosa…' })).toBeInTheDocument()
+      await abreComidas()
+      // La pregunta «¿a cuál?» ya viene contestada, y cambiarla cuesta un toque.
       expect(screen.queryByRole('button', { name: 'Añadir alimento' })).not.toBeInTheDocument()
-      expect(screen.getAllByRole('button', { name: 'Otra cosa…' })).toHaveLength(1)
+      expect(screen.getAllByRole('button', { name: CASILLA })).toHaveLength(1)
     })
 
     it('entrar por una comida deja ese destino ya puesto', async () => {
@@ -1907,7 +1921,8 @@ describe('Comida', () => {
     it('si el repertorio no se puede leer, la pantalla sigue en pie', async () => {
       api.frequentFoods.mockRejectedValue(new Error('offline'))
       render(<Comida />)
-      expect(await screen.findByRole('region', { name: 'Ahora · Comida' })).toBeInTheDocument()
+      await abreComidas()
+      expect(screen.getByRole('button', { name: CASILLA })).toBeInTheDocument()
       expect(screen.queryByText('Lo de siempre')).not.toBeInTheDocument()
     })
   })
@@ -1926,6 +1941,7 @@ describe('Comida', () => {
         }),
       )
       render(<Comida />)
+      await abreComidas()
       const nota = { name: '— no es cero: 1 entrada sin fibra.' }
       expect(await screen.findByText('Pan')).toBeInTheDocument()
       expect(screen.getByText('Pollo')).toBeInTheDocument()
@@ -2283,6 +2299,7 @@ describe('alimentos con hueso', () => {
     )
     api.weighLeftoverBone.mockResolvedValue({ entry: entry(), refuse_pct: 20, food_updated: false })
     render(<Comida />)
+    await abreComidas()
     await userEvent.click(await screen.findByRole('button', { name: new RegExp(MUSLO.name) }))
     await userEvent.type(screen.getByLabelText('Hueso que ha sobrado'), '60')
     await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
