@@ -32,8 +32,8 @@ export const Atras = () => (
     <path d="M15 5l-7 7 7 7" />
   </Trazo>
 )
-export const Abajo = () => (
-  <Trazo grueso={2.2}>
+export const Abajo = (p) => (
+  <Trazo grueso={2.2} {...p}>
     <path d="M6 9l6 6 6-6" />
   </Trazo>
 )

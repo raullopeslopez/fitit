@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **La línea abierta en Entrenando (#520):** `Cambiar ejercicio`, `Nota` y `Quitar ejercicio` pasan
+  a `Es otro`, `Editar` y `Quitar`. La nota se lee ahí y se cambia en la hoja.
 - **Entrenando, rehecha (#519, rediseño #517).** La pantalla de apuntar es ahora la lista del día.
   Abajo hay una casilla, `Escribe o dicta`, que entiende «Remo T 4x10 55», «dominadas 15 15 12 10»
   o «cinta 25 min 3 km»; lo que no entiende no lo apunta. Cada ejercicio enseña la última vez, y el
@@ -31,6 +33,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   el ajuste `Pantalla activa` de Tú: el marcador siempre la mantiene encendida.
 
 ### Added
+- **Editar, juntar y borrar un ejercicio sin salir de Entrenando (#520, rediseño #517).** Tocar el
+  nombre en el marcador —o `Editar` en la línea abierta— abre su hoja: nombre, nota, músculo y
+  `Borrar ejercicio`. Cerrarla guarda y se deshace; el descanso sigue y lo puesto no se pierde. Si
+  hay otro que parece el mismo, ofrece `Juntar con …`, y al escribir salen los que ya tienes.
+  Borrar dice cuántas series se van y ofrece `Solo de este entreno`. Las series sin enviar siguen
+  al ejercicio, y uno renombrado, juntado o borrado no vuelve a aparecer. Sin conexión se lee pero
+  no se cambia. Toques: abrir, 1; cambiar el músculo, juntar un repetido o borrar, 3.
+- **Juntar dos ejercicios conserva la nota** del que desaparece, si el otro no tenía
+  (`POST /exercises/{id}/merge`).
 - **Series de fuerza desde el chat (MCP, #441).** «Press banca 60x10, 70x8, 80x6» ya no se queda
   en una nota: `log_sets` las apunta como series de la app (ejercicio, kilos y repeticiones), a
   una sesión que ya tenías o a una nueva, detrás de las que hubiera y sin tocarlas. Libras se

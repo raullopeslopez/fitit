@@ -13,6 +13,7 @@ import {
 import { downloadCsv } from './csv.js'
 import { deloadWeeks } from './deload.js'
 import { DeleteConfirm, damageFromDays } from './DeleteExercise.jsx'
+import { pareceElMismo } from './parecidos.js'
 import { ExerciseEditor, MusclePicker } from './ExerciseEditor.jsx'
 import { EditTrouble, NoteUndo, clashTrouble, focusEditorTrigger } from './EditTrouble.jsx'
 import { fold, formatIsoDayMonth, formatMonth, formatRange } from './format.js'
@@ -859,27 +860,6 @@ const PERIODOS = [
 function isoDaysAgo(n, now = new Date()) {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - n)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-// Dos ejercicios que parecen el mismo: las mismas palabras una vez quitadas
-// las de relleno («de», «con», «en»…), sin tildes ni mayúsculas, y sin el
-// nombre exacto (ese es el choque de renombrar, que ya tiene su aviso).
-const RELLENO = new Set(['de', 'del', 'la', 'el', 'las', 'los', 'con', 'en', 'a', 'al', 'y'])
-const huella = (name) =>
-  fold(name)
-    .split(/[^a-z0-9ñ]+/)
-    .filter((w) => w && !RELLENO.has(w))
-    .sort()
-    .join(' ')
-
-export function pareceElMismo(current, exercises) {
-  const suya = huella(current.name)
-  if (!suya) return null
-  return (
-    exercises.find(
-      (e) => e.id !== current.id && e.name !== current.name && (e.kind ?? 'strength') === (current.kind ?? 'strength') && huella(e.name) === suya,
-    ) ?? null
-  )
 }
 
 // Las tres secciones que fueron la pestaña Progreso, repartidas ahora entre

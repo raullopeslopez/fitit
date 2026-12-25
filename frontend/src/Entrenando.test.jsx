@@ -295,7 +295,7 @@ describe('corregir una línea', () => {
   it('quitar el ejercicio espera a que no haya «Deshacer», y sale con lo siguiente', async () => {
     const { user } = await abre()
     await user.click(linea('Remo T'))
-    await user.click(boton('Quitar ejercicio'))
+    await user.click(boton('Quitar Remo T del entreno'))
     expect(screen.getByRole('status')).toHaveTextContent('Remo T quitado')
     await act(async () => {})
     expect(api.deleteSet).not.toHaveBeenCalled()
@@ -306,21 +306,15 @@ describe('corregir una línea', () => {
   it('cambiar de ejercicio mueve las series de hoy', async () => {
     const { user } = await abre()
     await user.click(linea('Remo T'))
-    await user.click(boton('Cambiar ejercicio'))
+    await user.click(boton('Es otro ejercicio'))
     await user.click(boton('Dominadas'))
     await waitFor(() => expect(bd.sets.every((s) => s.exercise_name === 'Dominadas')).toBe(true))
   })
 
-  it('la nota del ejercicio, y si no se guarda se dice', async () => {
+  it('la nota se lee en la línea abierta; se cambia en la hoja del ejercicio', async () => {
     const { user } = await abre()
     await user.click(linea('Remo T'))
-    const nota = screen.getByLabelText('Nota de Remo T')
-    expect(nota).toHaveValue('Pecho apoyado')
-    api.setExerciseNote.mockRejectedValueOnce(new TypeError())
-    await user.clear(nota)
-    await user.type(nota, 'Agarre ancho{Enter}')
-    expect(api.setExerciseNote).toHaveBeenCalledWith(2, 'Agarre ancho')
-    expect(await screen.findByText('La nota no se ha guardado. Necesita conexión')).toBeVisible()
+    expect(screen.getByText('Pecho apoyado')).toBeVisible()
   })
 
   it('el récord se dice en su línea, con datos frescos', async () => {
@@ -570,7 +564,7 @@ describe('salir', () => {
     servidor([remo(10, 55), { exercise_name: 'Dominadas', reps: 10 }])
     const { user } = await abre()
     await user.click(linea('Remo T'))
-    await user.click(boton('Quitar ejercicio'))
+    await user.click(boton('Quitar Remo T del entreno'))
     await user.click(boton('Volver'))
     await waitFor(() => expect(hechas()).toEqual([['Dominadas', 10, null]]))
   })

@@ -21,6 +21,15 @@ afterEach(async () => {
   await page.viewport(430, 932)
 })
 
+// Desde el marcador, tocando su nombre.
+const abreEjercicio = async () => {
+  await dedo.click(uno('.ent-linea'))
+  await dedo.click(boton('Añadir serie'))
+  await espera(500)
+  await dedo.click(uno('.marc-nombre'))
+  await espera(400)
+}
+
 const ESTADOS = {
   'la lista': async () => {},
   'una línea abierta, con una serie elegida': async () => {
@@ -47,6 +56,20 @@ const ESTADOS = {
   },
   'la hoja del entreno': async () => {
     await dedo.click(boton('Fecha y duración'))
+  },
+  'la hoja del ejercicio': async () => {
+    await abreEjercicio()
+  },
+  'la hoja del ejercicio, juntando con otro': async () => {
+    await abreEjercicio()
+    await dedo.fill(screen.getByLabelText('Nombre'), 'Remo con barra')
+    await dedo.click(boton('Hecho'))
+    await screen.findByRole('button', { name: 'Juntar' })
+  },
+  'la hoja del ejercicio, borrándolo': async () => {
+    await abreEjercicio()
+    await dedo.click(boton('Borrar ejercicio'))
+    await screen.findByRole('button', { name: 'Solo de este entreno' })
   },
 }
 // Lo que se ve encima de todo: lo de detrás no se lee ni se toca.

@@ -46,11 +46,10 @@ function Paso({ etiqueta, valor, onPaso, onEscribir }) {
 // La misma cifra en todas, o «varios».
 const comun = (sets, de) => (sets.every((s) => de(s) === de(sets[0])) ? cifra(de(sets[0])) : 'varios')
 
-function Editor({ linea, duda, otros, nota, onCambiar, onQuitar, onQuitarLinea, onOtra, onEsOtro, onNota }) {
+function Editor({ linea, duda, otros, nota, onCambiar, onQuitar, onQuitarLinea, onOtra, onEsOtro, onEditar }) {
   const { sets, kind, name } = linea
   const [elegida, setElegida] = useState(null)
   const [cambiando, setCambiando] = useState(false)
-  const [anotando, setAnotando] = useState(false)
   const indice = sets.findIndex((s) => refSerie(s) === elegida)
   const suyas = indice >= 0 ? [sets[indice]] : sets
   const cual = sets.length < 2 ? '' : indice >= 0 ? `, serie ${indice + 1}` : ', todas'
@@ -111,31 +110,16 @@ function Editor({ linea, duda, otros, nota, onCambiar, onQuitar, onQuitarLinea, 
         <Paso {...(cardio ? minutos : kg)} />
         <Paso {...(cardio ? km : reps)} />
       </div>
-      {(nota || anotando) && (
-        <input
-          className="ent-nota"
-          aria-label={`Nota de ${name}`}
-          placeholder="Nota del ejercicio"
-          defaultValue={nota ?? ''}
-          // eslint-disable-next-line jsx-a11y/no-autofocus
-          autoFocus={anotando}
-          onBlur={(e) => {
-            setAnotando(false)
-            const texto = e.target.value.trim()
-            if (texto !== (nota ?? '')) onNota(texto)
-          }}
-          onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
-        />
-      )}
+      {nota && <p className="ent-nota">{nota}</p>}
       <div className="ent-acciones">
         {!duda && otros.length > 0 && (
-          <button type="button" aria-expanded={cambiando} onClick={() => setCambiando((c) => !c)}>
-            Cambiar ejercicio
+          <button type="button" aria-label="Es otro ejercicio" aria-expanded={cambiando} onClick={() => setCambiando((c) => !c)}>
+            Es otro
           </button>
         )}
-        {!nota && !anotando && onNota && (
-          <button type="button" onClick={() => setAnotando(true)}>
-            Nota
+        {!duda && (
+          <button type="button" aria-label={`Editar ${name}`} aria-haspopup="dialog" onClick={onEditar}>
+            Editar
           </button>
         )}
         {indice >= 0 && sets.length > 1 ? (
@@ -150,8 +134,8 @@ function Editor({ linea, duda, otros, nota, onCambiar, onQuitar, onQuitarLinea, 
             Quitar serie {indice + 1}
           </button>
         ) : (
-          <button type="button" className="es-quitar" onClick={onQuitarLinea}>
-            Quitar ejercicio
+          <button type="button" className="es-quitar" aria-label={`Quitar ${name} del entreno`} onClick={onQuitarLinea}>
+            Quitar
           </button>
         )}
       </div>

@@ -289,6 +289,7 @@ async def merge_exercise(
     What renaming can't do — the target name is taken, which is exactly why you
     are here. History, records and the mark to beat all read through the target
     afterwards, because they read through the exercise id the sets now carry.
+    The note comes along too, unless the target already has one of its own.
     """
     source = await _get_owned_exercise(session, exercise_id, user_id)
     target = await _get_owned_exercise(session, payload.into_id, user_id)
@@ -303,6 +304,7 @@ async def merge_exercise(
     await session.execute(
         update(SetEntry).where(SetEntry.exercise_id == source.id).values(exercise_id=target.id)
     )
+    target.note = target.note or source.note
     await session.delete(source)
     await session.flush()
     await _reindex(session, touched)

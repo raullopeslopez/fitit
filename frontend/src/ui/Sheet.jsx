@@ -9,8 +9,11 @@ import { useEffect, useId } from 'react'
  *
  * Se echa abajo tocando fuera o con Escape (el Atrás de Android llega así);
  * tocar dentro no la cierra.
+ *
+ * Sin `title`, el título lo pone su contenido y `label` es como la nombra un
+ * lector de pantalla. `hoja` es una ref a la hoja, para quien la mueva.
  */
-export default function Sheet({ open, title, onClose, children }) {
+export default function Sheet({ open, title = null, label, hoja, onClose, children }) {
   const titleId = useId()
 
   useEffect(() => {
@@ -31,11 +34,20 @@ export default function Sheet({ open, title, onClose, children }) {
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="sheet ui-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div
+        ref={hoja}
+        className="sheet ui-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title ? undefined : label}
+        aria-labelledby={title ? titleId : undefined}
+      >
         <span className="sheet-grip" aria-hidden="true" />
-        <h2 id={titleId} className="ui-sheet-title">
-          {title}
-        </h2>
+        {title && (
+          <h2 id={titleId} className="ui-sheet-title">
+            {title}
+          </h2>
+        )}
         {children}
       </div>
     </div>

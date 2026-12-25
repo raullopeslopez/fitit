@@ -1,22 +1,36 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 
-import { deleteEmptyWorkout, deleteWorkout, getWorkout, setExerciseNote, usualExercises } from './api.js'
+import {
+  createExercise,
+  deleteEmptyWorkout,
+  deleteExercise,
+  deleteWorkout,
+  getWorkout,
+  listExercises,
+  mergeExercise,
+  updateExercise,
+  usualExercises,
+} from './api.js'
 import {
   alEnviar,
   cancelarBorrado,
   conCambios,
+  conColaParada,
   conocer,
   conocido,
   corregirEntreno,
   corregirSerie,
   enviar,
+  olvidarEjercicio,
   porEnviar,
   quitarSerie,
   refSerie,
+  renombrarEjercicio,
   soltarBorrados,
 } from './cambios.js'
-import { quitarDescanso } from './descanso.js'
+import { leerDescanso, olvidarDescanso, quitarDescanso, renombrarDescanso } from './descanso.js'
 import { foodDayIso, foodMomentIso } from './food.js'
+import { fold } from './format.js'
 import {
   cachedUsual,
   cachedWorkout,
@@ -29,6 +43,7 @@ import {
 } from './offline.js'
 import { isKnownOffline } from './platform/network.js'
 import { nativeSession, session } from './platform/session.js'
+import { renameInRepeatTemplate } from './prefs.js'
 
 // El entreno abierto: lo que hay, lo que se le hace y cómo se deshace. La
 // pantalla (Entrenando.jsx) sólo pinta.
@@ -40,6 +55,7 @@ import { nativeSession, session } from './platform/session.js'
 
 const CAMPOS = ['exercise_name', 'reps', 'weight', 'duration_seconds', 'distance']
 const AVISO_RECHAZO = 'Una serie no se ha podido guardar. Apúntala otra vez'
+export const NO_GUARDADO = 'No se ha guardado'
 // Cuánto se espera al servidor al salir. Lo que no llegue sale igual después.
 const ESPERA_AL_SALIR = 800
 
@@ -53,7 +69,12 @@ const dicho = (w) => ({
   duration_seconds: w.duration_stated ? w.duration_seconds : null,
 })
 
-export function useEntreno(workoutId, inicial, onExit) {
+// Cuántas series hay de cada ejercicio.
+const porNombre = (sets) => sets.reduce((m, s) => m.set(s.exercise_name, (m.get(s.exercise_name) ?? 0) + 1), new Map())
+
+// `oyente.current` cuenta a la pantalla lo que cambia de un ejercicio:
+// `alCambiarNombre(viejo, nuevo)` y `alChocar(nombre, conCual)`.
+export function useEntreno(workoutId, inicial, onExit, oyente) {
   const [servidor, setServidorEstado] = useState(() => (inicial?.id === workoutId ? inicial : null))
   const [fallo, setFallo] = useState(false)
   const [usuales, setUsuales] = useState(() => ({ lista: cachedUsual(), frescos: false }))
@@ -69,18 +90,26 @@ export function useEntreno(workoutId, inicial, onExit) {
   const ahora = () => conCambios(servidorRef.current)
   const avisoRef = useRef(null)
   avisoRef.current = aviso
+  const avisar = (nuevo) => {
+    avisoRef.current = nuevo
+    setAviso(nuevo)
+  }
   const tmp = useRef({ prefijo: `tmp-${Date.now()}`, n: 0 })
   const permisoPedido = useRef(false)
   // «Borrar entreno» quita lo que se ve; el entreno en sí se va al salir, que es
   // cuando ya no queda «Deshacer».
   const borrado = useRef(false)
 
+  const usualesRef = useRef(usuales)
+  const ponUsuales = (nuevos) => {
+    usualesRef.current = nuevos
+    cacheUsual(nuevos.lista)
+    setUsuales(nuevos)
+  }
   const pedirUsuales = () =>
     usualExercises(workoutId)
       .then((lista) => {
-        if (!Array.isArray(lista)) return
-        cacheUsual(lista)
-        setUsuales({ lista, frescos: true })
+        if (Array.isArray(lista)) ponUsuales({ lista, frescos: true })
       })
       .catch(() => {})
 
@@ -186,7 +215,26 @@ export function useEntreno(workoutId, inicial, onExit) {
     return () => clearTimeout(id)
   }, [pendiente])
 
-  const workout = conCambios(servidor)
+  // Un ejercicio que se está cambiando: `{ de, a, campos }`. Mientras el servidor
+  // contesta, en el móvil todo sigue con el nombre que él conoce y lo nuevo se
+  // pinta encima; si falla, basta con dejar de pintarlo.
+  const [vuelo, setVuelo] = useState(null)
+  const vueloRef = useRef(null)
+  const ponVuelo = (v) => {
+    vueloRef.current = v
+    setVuelo(v)
+  }
+  const real = (nombre) => (vueloRef.current?.a === nombre ? vueloRef.current.de : nombre)
+  // Cómo se llama hoy cada ejercicio que ha cambiado: una foto de antes no puede
+  // devolver a una serie un nombre que ya no es de nadie.
+  const movidos = useRef(new Map())
+
+  const conVuelo = (w) =>
+    vuelo && w ? { ...w, sets: w.sets.map((s) => (s.exercise_name === vuelo.de ? { ...s, exercise_name: vuelo.a } : s)) } : w
+  const workout = conVuelo(conCambios(servidor))
+  const pintados = vuelo
+    ? { ...usuales, lista: usuales.lista.map((x) => (x.name === vuelo.de ? { ...x, ...vuelo.campos } : x)) }
+    : usuales
   const esHoy = workout?.date === foodDayIso()
 
   // Todo lo que se puede deshacer pasa por aquí: `foto` es cómo estaba antes.
@@ -195,9 +243,7 @@ export function useEntreno(workoutId, inicial, onExit) {
   function hacer(texto, foto, que, alDeshacer) {
     if (avisoRef.current?.foto !== foto) soltarBorrados()
     const hecho = que()
-    const nuevo = { texto, foto, alDeshacer }
-    avisoRef.current = nuevo
-    setAviso(nuevo)
+    avisar({ texto, foto, alDeshacer })
     repintar()
     enviar()
     return hecho
@@ -206,7 +252,8 @@ export function useEntreno(workoutId, inicial, onExit) {
   function volverA(foto) {
     const estan = new Set(ahora().sets.map(refSerie))
     for (const s of foto.sets) if (!estan.has(refSerie(s))) cancelarBorrado(workoutId, s)
-    const de = new Map(foto.sets.map((s) => [refSerie(s), s]))
+    const seLlama = (nombre) => movidos.current.get(nombre) ?? nombre
+    const de = new Map(foto.sets.map((s) => [refSerie(s), { ...s, exercise_name: seLlama(s.exercise_name) }]))
     for (const s of ahora().sets) {
       const antes = de.get(refSerie(s))
       if (!antes) quitarSerie(workoutId, s, { retener: false })
@@ -221,13 +268,16 @@ export function useEntreno(workoutId, inicial, onExit) {
   }
 
   function deshacer() {
-    const { foto, alDeshacer } = avisoRef.current ?? {}
-    if (!foto) return
+    const { foto, alDeshacer, deshacer: aSuManera } = avisoRef.current ?? {}
+    if (!foto && !aSuManera) return
+    avisar(null)
+    if (aSuManera) {
+      aSuManera()
+      return
+    }
     volverA(foto)
     borrado.current = false
     alDeshacer?.()
-    avisoRef.current = null
-    setAviso(null)
     repintar()
     enviar()
   }
@@ -244,24 +294,136 @@ export function useEntreno(workoutId, inicial, onExit) {
       const { tmpId, payload } = enqueueSet({
         tmpId: `${tmp.current.prefijo}-${(tmp.current.n += 1)}`,
         workoutId,
-        payload: { ...serie, timed: cronometra && esHoy, performed_at: foodMomentIso() },
+        payload: { ...serie, exercise_name: real(serie.exercise_name), timed: cronometra && esHoy, performed_at: foodMomentIso() },
       })
       return refSerie({ ...payload, id: tmpId, pending: true })
     })
   }
 
-  // La nota es del ejercicio, no de la sesión, y no tiene cola: sin red se dice.
-  async function anotar(ejercicioId, nota) {
-    const poner = (note) =>
-      setUsuales((u) => ({ ...u, lista: u.lista.map((e) => (e.id === ejercicioId ? { ...e, note } : e)) }))
-    const antes = usuales.lista.find((e) => e.id === ejercicioId)?.note ?? null
-    poner(nota || null)
-    try {
-      await setExerciseNote(ejercicioId, nota || null)
-    } catch {
-      poner(antes)
-      setAviso({ texto: 'La nota no se ha guardado. Necesita conexión' })
+  // ── El ejercicio ──────────────────────────────────────────────────────────
+  // Nombre, músculo y nota son suyos, no de la sesión, y no tienen cola: sin red
+  // no se cambian. Lo que sí tiene cola son sus series, que van detrás del nombre.
+
+  // Todo lo que en este móvil llama al ejercicio por su nombre.
+  function mover(viejo, nuevo) {
+    if (viejo === nuevo) return
+    renombrarEjercicio(viejo, nuevo)
+    renombrarDescanso(viejo, nuevo)
+    renameInRepeatTemplate(viejo, nuevo)
+    for (const [k, v] of movidos.current) if (v === viejo) movidos.current.set(k, nuevo)
+    movidos.current.set(viejo, nuevo)
+    movidos.current.delete(nuevo)
+    const w = servidorRef.current
+    if (w) {
+      setServidor(
+        conocido(workoutId) ?? {
+          ...w,
+          sets: w.sets.map((s) => (s.exercise_name === viejo ? { ...s, exercise_name: nuevo } : s)),
+        },
+      )
     }
+  }
+
+  // Cambia lo que venga en `campos` (`name`, `muscle_group`, `note`). Se ve ya; si
+  // el servidor no lo guarda, vuelve a estar como estaba y se puede reintentar.
+  // Deshacer es cambiarlo otra vez, y no ofrece deshacerse a su vez.
+  async function editarEjercicio({ id, name: de }, campos, { deshaciendo = false } = {}) {
+    soltarBorrados()
+    const suyo = usualesRef.current.lista.find((x) => x.name === de)
+    const antes = { name: de, muscle_group: suyo?.muscle_group ?? null, note: suyo?.note ?? null }
+    const a = campos.name ?? de
+    let quien = { id: id ?? suyo?.id ?? null, name: a }
+    const mio = { de, a, campos }
+    ponVuelo(mio)
+    if (a !== de) oyente.current.alCambiarNombre(de, a)
+    avisar(
+      deshaciendo
+        ? null
+        : {
+            texto: 'Cambiado',
+            deshacer: () =>
+              editarEjercicio(quien, Object.fromEntries(Object.keys(campos).map((k) => [k, antes[k]])), { deshaciendo: true }),
+          },
+    )
+    try {
+      await conColaParada(async () => {
+        // Uno creado en este entreno: su número sólo lo sabe el servidor.
+        const suId = quien.id ?? (await listExercises()).find((x) => fold(x.name) === fold(de))?.id
+        const nuevo = suId != null ? await updateExercise(suId, campos) : await crearEjercicio({ ...campos, name: a })
+        quien = { id: nuevo.id, name: nuevo.name }
+        mover(de, nuevo.name)
+        const suyos = { id: nuevo.id, name: nuevo.name, kind: nuevo.kind, muscle_group: nuevo.muscle_group, note: nuevo.note }
+        const { lista } = usualesRef.current
+        ponUsuales({
+          ...usualesRef.current,
+          lista: lista.some((x) => x.id === nuevo.id)
+            ? lista.map((x) => (x.id === nuevo.id ? { ...x, ...suyos } : x))
+            : [...lista, { ...suyos, last_date: null, last_sets: [], best_by_reps: [] }],
+        })
+        if (vueloRef.current === mio) ponVuelo(null)
+        // El servidor tiene la última palabra sobre cómo se escribe.
+        if (nuevo.name !== a) oyente.current.alCambiarNombre(a, nuevo.name)
+      })
+    } catch (err) {
+      // Ya se ha cambiado otra cosa encima: manda lo último.
+      if (vueloRef.current !== mio) return
+      ponVuelo(null)
+      if (a !== de) oyente.current.alCambiarNombre(a, de)
+      const choque = err?.status === 409 ? err.detail?.exercise : null
+      avisar(choque ? null : { texto: NO_GUARDADO, reintentar: () => editarEjercicio({ id, name: de }, campos, { deshaciendo }) })
+      if (choque) oyente.current.alChocar(de, choque)
+    }
+  }
+
+  async function crearEjercicio({ note, ...campos }) {
+    const nuevo = await createExercise(campos)
+    return note ? updateExercise(nuevo.id, { note }) : nuevo
+  }
+
+  // Juntar y borrar no se deshacen, así que no se dan por hechos: primero
+  // contesta el servidor. Si falla, lo dice quien pregunta.
+  async function juntarEjercicios(sale, queda) {
+    soltarBorrados()
+    await conColaParada(async () => {
+      const junto = await mergeExercise(sale.id, queda.id)
+      mover(sale.name, junto.name)
+      const { lista } = usualesRef.current
+      ponUsuales({
+        ...usualesRef.current,
+        lista: lista.filter((x) => x.id !== sale.id).map((x) => (x.id === junto.id ? { ...x, note: junto.note } : x)),
+      })
+      oyente.current.alCambiarNombre(sale.name, junto.name)
+      avisar({ texto: 'Juntados' })
+    })
+    // Su última vez y sus marcas son ahora las de los dos.
+    pedirUsuales()
+  }
+
+  async function borrarEjercicio({ id, name }) {
+    soltarBorrados()
+    await conColaParada(async () => {
+      await deleteExercise(id)
+      olvidarEjercicio(name)
+      if (leerDescanso()?.ejercicio === name) quitarDescanso()
+      olvidarDescanso(name)
+      renameInRepeatTemplate(name, null)
+      const w = servidorRef.current
+      setServidor(conocido(workoutId) ?? { ...w, sets: w.sets.filter((s) => s.exercise_name !== name) })
+      ponUsuales({ ...usualesRef.current, lista: usualesRef.current.lista.filter((x) => x.id !== id) })
+      avisar({ texto: `${name} borrado` })
+    })
+  }
+
+  // Todos tus ejercicios con cuántas series tiene cada uno, contando las que aún
+  // no han salido de aquí y sin las que acabas de quitar.
+  async function pedirFichas() {
+    await enviar()
+    const lista = await listExercises()
+    const [seVen, tiene] = [ahora(), conocido(workoutId) ?? servidorRef.current].map((w) => porNombre(w?.sets ?? []))
+    return lista.map((x) => ({
+      ...x,
+      set_count: Math.max(0, (x.set_count ?? 0) + (seVen.get(x.name) ?? 0) - (tiene.get(x.name) ?? 0)),
+    }))
   }
 
   function borrarEntreno() {
@@ -299,7 +461,7 @@ export function useEntreno(workoutId, inicial, onExit) {
     workout,
     esHoy,
     fallo,
-    usuales,
+    usuales: pintados,
     aviso,
     setAviso,
     sinEnviar: atrasado && pendiente,
@@ -307,10 +469,14 @@ export function useEntreno(workoutId, inicial, onExit) {
     hacer,
     deshacer,
     apuntarSeries,
-    corregir: (s, fields) => corregirSerie(workoutId, s, fields),
+    corregir: (s, fields) =>
+      corregirSerie(workoutId, s, fields.exercise_name ? { ...fields, exercise_name: real(fields.exercise_name) } : fields),
     quitar: (s) => quitarSerie(workoutId, s),
     corregirEntreno: (campos) => corregirEntreno(workoutId, campos),
-    anotar,
+    editarEjercicio,
+    juntarEjercicios,
+    borrarEjercicio,
+    pedirFichas,
     borrarEntreno,
     salir,
   }

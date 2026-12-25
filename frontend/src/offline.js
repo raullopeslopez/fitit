@@ -53,13 +53,53 @@ export function enqueueSet(entry) {
     // Hasta que el nativo conteste, la serie sólo está en la copia: ninguna
     // cola que llegue de él mientras tanto puede borrarla de la pantalla.
     inFlight.set(stamped.tmpId, stamped)
-    session
-      .enqueue(stamped)
-      .then(adoptNativeQueue)
-      .catch(() => {})
-      .finally(() => inFlight.delete(stamped.tmpId))
+    if (held) held.push(stamped.tmpId)
+    else handOver(stamped.tmpId)
   }
   return stamped
+}
+
+function handOver(tmpId) {
+  // Se borró o se renombró mientras esperaba: va lo que haya ahora.
+  const entry = inFlight.get(tmpId)
+  if (!entry) return
+  session
+    .enqueue(entry)
+    .then(adoptNativeQueue)
+    .catch(() => {})
+    .finally(() => inFlight.delete(tmpId))
+}
+
+// Mientras un ejercicio cambia de nombre en el servidor (cambios.js →
+// conColaParada), las series nuevas se quedan en la página: el nativo las
+// enviaría por su cuenta, con un nombre que ya no es de nadie. Siguen en la
+// copia, así que cerrar la app no las pierde: se adoptan al abrirla.
+let held = null
+export function holdQueue() {
+  held = []
+}
+export function releaseQueue() {
+  const waiting = held ?? []
+  held = null
+  waiting.forEach(handOver)
+}
+
+// En el APK pedir un envío no espera a que termine. Esto sí, hasta `ms`: sin red
+// no va a terminar, y lo que venga detrás ya dirá que no ha podido.
+export function nativeQueueEmpty(ms = 4000) {
+  if (!nativeSession() || readQueue().length === 0) return Promise.resolve()
+  return new Promise((done) => {
+    const finish = () => {
+      clearTimeout(id)
+      stop()
+      done()
+    }
+    const id = setTimeout(finish, ms)
+    const stop = session.onChanged((event) => {
+      adoptNativeQueue(event)
+      if (readQueue().length === 0) finish()
+    })
+  })
 }
 
 export function dropQueued(tmpId) {
@@ -72,6 +112,11 @@ export function dropQueued(tmpId) {
 // set would quietly stand the old exercise back up on the next drain — the very
 // duplicate the rename was there to get rid of.
 export function renameQueued(from, to) {
+  for (const [tmpId, e] of inFlight) {
+    if (e.payload?.exercise_name === from) {
+      inFlight.set(tmpId, { ...e, payload: { ...e.payload, exercise_name: to } })
+    }
+  }
   if (nativeSession()) session.rename(from, to).then(adoptNativeQueue).catch(() => {})
   const entries = readQueue()
   if (!entries.some((e) => e.payload?.exercise_name === from)) return
@@ -89,6 +134,7 @@ export function renameQueued(from, to) {
 // queued set drained after the delete would stand the exercise straight back up
 // — with one set, under the name you just threw away.
 export function dropQueuedFor(name) {
+  for (const [tmpId, e] of inFlight) if (e.payload?.exercise_name === name) inFlight.delete(tmpId)
   if (nativeSession()) session.dropFor(name).then(adoptNativeQueue).catch(() => {})
   const entries = readQueue()
   const left = entries.filter((e) => e.payload?.exercise_name !== name)

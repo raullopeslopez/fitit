@@ -12,6 +12,7 @@ import {
   leerDescanso,
   quedan,
   quitarDescanso,
+  renombrarDescanso,
 } from './descanso.js'
 import { session } from './platform/session.js'
 import { setRestSeconds } from './prefs.js'
@@ -73,5 +74,26 @@ describe('el descanso', () => {
     expect(session.avisarDescanso).toHaveBeenLastCalledWith(fin + 15_000)
     quitarDescanso()
     expect(session.callarDescanso).toHaveBeenCalled()
+  })
+})
+
+describe('un ejercicio que cambia de nombre', () => {
+  it('se lleva lo que descansas en él, y el que está en marcha', () => {
+    empezarDescanso(1, 'Remo T')
+    ajustarDescanso(30)
+    renombrarDescanso('Remo T', 'Remo en punta')
+    expect(descansoDe('Remo en punta')).toBe(120)
+    expect(descansoDe('Remo T')).toBe(90)
+    ajustarDescanso(15)
+    expect(descansoDe('Remo en punta')).toBe(135)
+  })
+
+  it('juntado con otro que ya tenía lo suyo, manda el que se queda', () => {
+    empezarDescanso(1, 'Remo sentado')
+    ajustarDescanso(-30)
+    empezarDescanso(1, 'Remo T')
+    ajustarDescanso(30)
+    renombrarDescanso('Remo T', 'Remo sentado')
+    expect(descansoDe('Remo sentado')).toBe(60)
   })
 })

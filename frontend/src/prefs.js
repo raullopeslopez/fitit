@@ -70,6 +70,18 @@ export function getRepeatTemplate(workoutId) {
   }
 }
 
+// El ejercicio de la plantilla cambia de nombre, o se va (`nuevo` nulo).
+export function renameInRepeatTemplate(viejo, nuevo) {
+  try {
+    const stored = JSON.parse(storage.getItem(REPEAT_TEMPLATE_KEY))
+    if (!stored?.names?.includes(viejo)) return
+    const names = stored.names.map((n) => (n === viejo ? nuevo : n)).filter(Boolean)
+    setRepeatTemplate(stored.workoutId, [...new Set(names)])
+  } catch {
+    // Una plantilla rota no se renombra: ya no vale para nada.
+  }
+}
+
 // «Diseño nuevo» (E4.1–E4.6): fue un ajuste por dispositivo mientras el
 // rediseño se probaba. Ahora es el único diseño; lo que quedara guardado se
 // borra al abrir la app y no cambia nada.

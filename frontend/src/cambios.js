@@ -2,10 +2,15 @@ import { deleteSet, editSet, getWorkout, logSet, patchWorkout } from './api.js'
 import {
   cacheWorkout,
   dropQueued,
+  dropQueuedFor,
   flushNatively,
   forgetWorkout,
+  holdQueue,
+  nativeQueueEmpty,
   queuedFor,
   readQueue,
+  releaseQueue,
+  renameQueued,
   retryable,
   sendsNatively,
 } from './offline.js'
@@ -192,6 +197,8 @@ const soltar = (c) => {
 // otro contestaría con otro aviso, y así sin fin.
 let ida = null
 let otra = null
+// Mientras se cambia un ejercicio en el servidor, nada sale de aquí.
+let parada = null
 
 export function enviar({ series = true } = {}) {
   if (ida) {
@@ -201,6 +208,7 @@ export function enviar({ series = true } = {}) {
   ida = (async () => {
     let vuelta = { series }
     while (vuelta) {
+      while (parada) await parada
       otra = null
       if (vuelta.series) await enviarSeries()
       await enviarCambios()
@@ -321,6 +329,68 @@ async function intentar(c, hacer) {
   }
   soltar(c)
   avisar({ workout: conocidos.get(c.workoutId) })
+}
+
+// ── Un ejercicio que cambia de nombre, se junta o se borra ───────────────────
+//
+// El servidor busca el ejercicio de cada serie por su nombre y, si no está, lo
+// crea. Un nombre viejo que salga de este móvil después del cambio vuelve a
+// levantar el ejercicio que se acaba de quitar.
+
+// `hacer` habla con el servidor. Antes sale lo pendiente, con el nombre que él
+// conoce; mientras contesta no sale nada, y lo apuntado entre tanto sale después,
+// ya con el nombre que haya quedado. Dos a la vez van en fila.
+export async function conColaParada(hacer) {
+  while (parada) await parada
+  await enviar()
+  await nativeQueueEmpty()
+  while (parada) await parada
+  // Algo pidió otra ida justo al acabar la primera.
+  if (ida) return conColaParada(hacer)
+  let seguir
+  parada = new Promise((r) => (seguir = r))
+  holdQueue()
+  try {
+    return await hacer()
+  } finally {
+    releaseQueue()
+    parada = null
+    seguir()
+    enviar()
+  }
+}
+
+const enConocidos = (cambiar) => {
+  for (const w of [...conocidos.values()]) conocer({ ...w, sets: cambiar(w.sets) })
+}
+
+export function renombrarEjercicio(viejo, nuevo) {
+  renameQueued(viejo, nuevo)
+  const lista = leer()
+  if (lista.some((c) => c.fields?.exercise_name === viejo)) {
+    escribir(
+      lista.map((c) =>
+        c.fields?.exercise_name === viejo ? { ...c, fields: { ...c.fields, exercise_name: nuevo } } : c,
+      ),
+    )
+  }
+  enConocidos((sets) => sets.map((s) => (s.exercise_name === viejo ? { ...s, exercise_name: nuevo } : s)))
+}
+
+export function olvidarEjercicio(nombre) {
+  dropQueuedFor(nombre)
+  const suyas = [...conocidos.values()].flatMap((w) => w.sets.filter((s) => s.exercise_name === nombre))
+  escribir(
+    leer().flatMap((c) => {
+      // Movida a él y sin enviar: se veía suya, así que se va con él.
+      if (c.fields?.exercise_name === nombre) {
+        const { fields: _, ...queda } = c
+        return [{ ...queda, borrar: true }]
+      }
+      return !c.entreno && suyas.some((s) => esDe(c, s)) ? [] : [c]
+    }),
+  )
+  enConocidos((sets) => sets.filter((s) => s.exercise_name !== nombre))
 }
 
 // Un entreno borrado se lleva lo que se le debía (offline.js → forgetWorkout).

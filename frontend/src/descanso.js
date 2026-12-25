@@ -64,6 +64,20 @@ export function ajustarDescanso(segundos) {
   return guardar(fin > Date.now() ? { ...d, fin, total } : null)
 }
 
+// Lo que descansas en un ejercicio va con él al renombrarlo. Al juntarlo con otro
+// que ya tenía lo suyo, manda lo del que se queda.
+export function renombrarDescanso(viejo, nuevo) {
+  const { [fold(viejo)]: suyo, ...resto } = recordados()
+  if (suyo != null) storage.setItem(POR_EJERCICIO, JSON.stringify({ [fold(nuevo)]: suyo, ...resto }))
+  const d = leerDescanso()
+  if (d?.ejercicio === viejo) storage.setItem(CLAVE, JSON.stringify({ ...d, ejercicio: nuevo }))
+}
+
+export function olvidarDescanso(ejercicio) {
+  const { [fold(ejercicio)]: _, ...resto } = recordados()
+  storage.setItem(POR_EJERCICIO, JSON.stringify(resto))
+}
+
 export function quitarDescanso() {
   return guardar(null)
 }
