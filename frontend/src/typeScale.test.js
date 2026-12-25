@@ -26,7 +26,7 @@ const SCALE_NUEVO = new Set(['34px', '17px', '14px', '13px'])
 const SCALE_HOJA = new Set(['54px', '22px', '20px'])
 const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer)/
 const DEL_DISENO_NUEVO =
-  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(fase|palabra|dia-|sin-cargar|reintentar)|\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.hoja-toma|\.aviso-deshacer|\.seguir|\.entreno-|\.fase-)/
+  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(fase|palabra|dia-|sin-cargar|reintentar)|\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.hoja-toma|\.aviso-deshacer|\.seguir|\.entreno-|\.entrar-|\.fase-)/
 // Entrenando (#519, DESIGN.md): siete estilos y una cifra. 24 es lo hecho en
 // cada línea; 76, el marcador y el descanso, que se leen con el móvil en el
 // banco; 54, un peso de cinco cifras, que a 76 no cabe con la letra agrandada.

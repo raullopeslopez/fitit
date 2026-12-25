@@ -25,7 +25,7 @@ import { App } from '@capacitor/app'
 import { KeepAwake } from '@capacitor-community/keep-awake'
 import { SocialLogin } from '@capgo/capacitor-social-login'
 
-import GoogleSignIn from '../GoogleSignIn.jsx'
+import Login from '../Login.jsx'
 import { handleBackButton } from './backButton.js'
 import { showGoogleSignIn } from './googleIdentity.js'
 import { registerServiceWorker } from './serviceWorker.js'
@@ -99,6 +99,11 @@ describe('platform/ dentro del APK', () => {
       })
     })
 
+    it('el botón dice lo que le pidan', () => {
+      showGoogleSignIn({ clientId: 'x', slot: () => slot, isLive: () => true, texto: 'Usar otra cuenta de Google', onCredential: vi.fn() })
+      expect(slot.querySelector('button').textContent).toBe('Usar otra cuenta de Google')
+    })
+
     it('cerrar el selector no cuenta como fallo', async () => {
       SocialLogin.login.mockRejectedValue({ code: 'USER_CANCELLED' })
       const onCredential = vi.fn()
@@ -122,12 +127,12 @@ describe('platform/ dentro del APK', () => {
     it('es el de siempre, sin el motivo técnico', async () => {
       vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'web-client.apps.googleusercontent.com')
       SocialLogin.login.mockRejectedValue(new Error('[28444] Developer console is not set up correctly.'))
-      render(<GoogleSignIn onAuthenticated={() => {}} />)
+      render(<Login onAuthenticated={() => {}} />)
 
       fireEvent.click(await screen.findByRole('button', { name: 'Continuar con Google' }))
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'No se pudo entrar con Google. Inténtalo otra vez.',
+        'No se pudo entrar con Google. Inténtalo otra vez',
       )
       expect(screen.queryByText(/Detalle:/)).toBeNull()
       vi.unstubAllEnvs()

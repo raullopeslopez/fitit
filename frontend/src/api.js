@@ -2,46 +2,34 @@ import { foodDayIso, foodMomentIso } from './food.js'
 import { clearToken, getToken, notifyUnauthorized, notifyUpdateRequired } from './auth.js'
 import { apiUrl, clientHeaders } from './platform/http.js'
 
-export async function login(username, password) {
-  const res = await fetch(apiUrl('/auth/login'), {
+// Las puertas de entrar: mandan lo que sea y reciben un token nuestro. Sin
+// sesión todavía, así que no pasan por `apiFetch`: ahí un 401 es «te has quedado
+// fuera», y aquí es la respuesta. El `status` viaja en el error; sin él, fue la
+// red (la pantalla no puede decir «contraseña mal» en los dos casos).
+async function pideToken(path, body) {
+  const res = await fetch(apiUrl(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...clientHeaders() },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify(body),
   })
   if (!res.ok) {
-    throw new Error('invalid credentials')
+    if (res.status === 426) notifyUpdateRequired()
+    throw Object.assign(new Error(`${path} rejected`), { status: res.status })
   }
-  const data = await res.json()
-  return data.access_token
+  return (await res.json()).access_token
 }
 
-export async function register(username, password) {
-  const res = await fetch(apiUrl('/auth/register'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...clientHeaders() },
-    body: JSON.stringify({ username, password }),
-  })
-  if (!res.ok) {
-    const body = await res.json().catch(() => null)
-    throw Object.assign(new Error(body?.detail || 'registration failed'), { status: res.status })
-  }
-  const data = await res.json()
-  return data.access_token
-}
+export const login = (username, password) => pideToken('/auth/login', { username, password })
+
+export const register = (username, password) => pideToken('/auth/register', { username, password })
 
 // Trades the ID token Google handed the page for one of ours. Same shape of
 // answer as login/register, so the caller cannot tell which door was used.
-export async function googleLogin(credential) {
-  const res = await fetch(apiUrl('/auth/google'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...clientHeaders() },
-    body: JSON.stringify({ credential }),
-  })
-  if (!res.ok) {
-    throw Object.assign(new Error('google sign-in rejected'), { status: res.status })
-  }
-  const data = await res.json()
-  return data.access_token
+export const googleLogin = (credential) => pideToken('/auth/google', { credential })
+
+// Cambia la sesión de ahora por otra que vuelve a durar siete días (sesion.js).
+export async function renewSession() {
+  return (await apiFetch('/auth/renew', { method: 'POST' })).access_token
 }
 
 // Authenticated request against the backend. Attaches the stored JWT and the

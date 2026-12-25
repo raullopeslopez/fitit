@@ -1,6 +1,6 @@
-import { apiFetch, deleteExercise, logFood, mergeExercise, register } from './api.js'
+import { apiFetch, deleteExercise, googleLogin, logFood, login, mergeExercise, register } from './api.js'
 import { foodDayIso } from './food.js'
-import { getToken, setToken, setUnauthorizedHandler } from './auth.js'
+import { getToken, setToken, setUnauthorizedHandler, setUpdateRequiredHandler } from './auth.js'
 import { CLIENT_VERSION } from './platform/http.js'
 
 describe('apiFetch', () => {
@@ -217,6 +217,38 @@ describe('register', () => {
     )
 
     await expect(register('amigo', 's3cretpass')).rejects.toMatchObject({ status: 500 })
+  })
+})
+
+// Las tres puertas de entrar. La pantalla distingue «contraseña mal» de «sin red»
+// por el `status`, así que tiene que llegar entero por las tres.
+describe.each([
+  ['login', () => login('raul', 's3cret')],
+  ['googleLogin', () => googleLogin('id-token')],
+  ['register', () => register('raul', 's3cretpass')],
+])('%s', (_, entrar) => {
+  const responde = (status) =>
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => ({}) }))
+
+  it('lleva el estado del rechazo', async () => {
+    responde(401)
+    await expect(entrar()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('sin red, el error no trae estado', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const error = await entrar().catch((e) => e)
+    expect(error.status).toBeUndefined()
+  })
+
+  // Con un APK que el servidor ya no acepta, esto era «contraseña incorrecta».
+  it('una versión que ya no vale lleva a «Actualizar»', async () => {
+    const avisa = vi.fn()
+    setUpdateRequiredHandler(avisa)
+    responde(426)
+    await entrar().catch(() => {})
+    expect(avisa).toHaveBeenCalled()
+    setUpdateRequiredHandler(null)
   })
 })
 

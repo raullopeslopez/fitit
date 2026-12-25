@@ -7,9 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **La sesión ya no te echa cada semana.** Duraba siete días desde que entrabas, aunque usaras la app
+  a diario. Ahora cuentan desde la última vez que la abres: la app la renueva sola, como mucho una
+  vez al día (`POST /auth/renew`), y se la pasa al APK para que siga enviando series con la app cerrada.
+- **Entrar dice qué ha fallado.** Sin red, con el servidor caído o con una versión que ya no vale decía
+  `Usuario o contraseña incorrectos`. Ahora: `Sin conexión. Inténtalo otra vez`, `Fitit no responde.
+  Inténtalo otra vez`, o la pantalla de `Actualizar`.
+
 ### Changed
 - **La línea abierta en Entrenando (#520):** `Cambiar ejercicio`, `Nota` y `Quitar ejercicio` pasan
   a `Es otro`, `Editar` y `Quitar`. La nota se lee ahí y se cambia en la hoja.
+- **La pantalla de entrar, con la marca nueva (rediseño #517).** El logo grande sobre fondo claro, con el
+  disco en tomate y limón; `Continuar con Google` y, detrás de `Entrar con contraseña`, el
+  formulario, que abre con el cursor puesto y deja ver la contraseña. Mientras contesta, el disco
+  rueda por las letras, y a los 4 s avisa de que `Puede tardar un minuto.` Al entrar, el botón crece
+  hasta ser la cabecera de Comida. Si la sesión ha caducado lo dice: `Sesión caducada` / `Tus series
+  siguen guardadas.` Los toques no cambian.
 - **Entrenando, rehecha (#519, rediseño #517).** La pantalla de apuntar es ahora la lista del día.
   Abajo hay una casilla, `Escribe o dicta`, que entiende «Remo T 4x10 55», «dominadas 15 15 12 10»
   o «cinta 25 min 3 km»; lo que no entiende no lo apunta. Cada ejercicio enseña la última vez, y el

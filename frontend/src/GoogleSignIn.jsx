@@ -1,67 +1,39 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
-import { googleLogin } from './api.js'
 import { showGoogleSignIn } from './platform/googleIdentity.js'
 
+// Si este build puede hablar con Google. Sin `VITE_GOOGLE_CLIENT_ID` —un
+// servidor de desarrollo, una preview, un despliegue que la olvidó— no puede, y
+// es mejor no enseñar el botón que enseñar uno que falla al tocarlo.
+export const hayGoogle = () => Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID)
+
 /**
- * The "Continuar con Google" button, plus the One Tap card Google shows by
- * itself to anyone already signed in on the device.
- *
- * Renders nothing when `VITE_GOOGLE_CLIENT_ID` is unset. That is the honest
- * state of a build that cannot talk to Google — a dev server, a preview, a
- * deploy where the variable was forgotten — and it is better than a button
- * that looks alive and fails on the tap.
+ * El sitio del botón «Continuar con Google», más la tarjeta One Tap que Google
+ * enseña por su cuenta a quien ya tiene la sesión abierta en el dispositivo.
+ * `onCredential` recibe el ID token, o `null` si el selector no pudo.
  */
-export default function GoogleSignIn({ onAuthenticated }) {
+export default function GoogleSignIn({ texto, onCredential }) {
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
   const slot = useRef(null)
-  const [error, setError] = useState('')
+  // Google se queda con la función que le dan al empezar; la pantalla cambia.
+  const avisa = useRef(onCredential)
+  avisa.current = onCredential
 
   useEffect(() => {
     if (!clientId) return undefined
     let live = true
-
     const hide = showGoogleSignIn({
       clientId,
+      texto,
       slot: () => slot.current,
       isLive: () => live,
-      onCredential: async (credential) => {
-        setError('')
-        try {
-          // `null` es el selector nativo diciendo que no pudo: mismo aviso.
-          if (!credential) throw new Error('no credential')
-          onAuthenticated(await googleLogin(credential))
-        } catch (err) {
-          // 403: el servidor no abre cuentas nuevas a este email (producción,
-          // ALLOWED_EMAILS). Reintentar no lo arregla, y decirlo es lo honesto.
-          setError(
-            err?.status === 403
-              ? 'Esta cuenta de Google no tiene acceso a Fitit.'
-              : 'No se pudo entrar con Google. Inténtalo otra vez.',
-          )
-        }
-      },
+      onCredential: (credential) => avisa.current(credential),
     })
-
     return () => {
       live = false
       hide()
     }
-  }, [clientId, onAuthenticated])
+  }, [clientId, texto])
 
-  if (!clientId) return null
-
-  return (
-    <div className="google-signin">
-      <div ref={slot} className="google-signin-slot" />
-      {error && (
-        <p role="alert" className="alert">
-          {error}
-        </p>
-      )}
-      <div className="google-signin-or">
-        <span>o</span>
-      </div>
-    </div>
-  )
+  return clientId ? <div ref={slot} className="entrar-google" /> : null
 }
