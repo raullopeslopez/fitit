@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import Aviso from './Aviso.jsx'
+import Aviso, { botonDe } from './Aviso.jsx'
 import Cuenta, { reloj } from './Cuenta.jsx'
 import EntrenoLinea from './EntrenoLinea.jsx'
+import HojaEjercicio from './HojaEjercicio.jsx'
 import HojaEntreno from './HojaEntreno.jsx'
 import Marcador from './Marcador.jsx'
 import { refSerie } from './cambios.js'
@@ -19,7 +20,7 @@ import { getRepeatTemplate } from './prefs.js'
 import { ponTono } from './theme.js'
 import { useWaitFlag } from './Skeleton.jsx'
 import { useDictado } from './useDictado.js'
-import { useEntreno } from './useEntreno.js'
+import { NO_GUARDADO, useEntreno } from './useEntreno.js'
 import { useMovimientoLista } from './useMovimientoLista.js'
 
 // Entrenando (DESIGN.md → «Entrenando»; #519): la lista del día y una casilla
@@ -34,7 +35,8 @@ const OFRECIDOS_VACIA = 7
 const TARDE_MS = 2500
 
 export default function Entrenando({ workoutId, initialWorkout = null, onExit }) {
-  const e = useEntreno(workoutId, initialWorkout, onExit)
+  const oyente = useRef({})
+  const e = useEntreno(workoutId, initialWorkout, onExit, oyente)
   const { workout, esHoy, usuales, aviso, setAviso, hacer, foto } = e
 
   const [texto, setTexto] = useState('')
@@ -43,6 +45,10 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
   const [dudas, setDudas] = useState({})
   const [hoja, setHoja] = useState(false)
   const [marcador, setMarcador] = useState(null)
+  // La hoja de un ejercicio, sobre el marcador o sobre la lista: `{ nombre, choque }`.
+  const [ejercicio, setEjercicio] = useState(null)
+  const hayHoja = useRef(false)
+  hayHoja.current = ejercicio != null
   const [descanso, setDescanso] = useState(leerDescanso)
   // Cómo estaba el entreno al abrir la línea: lo que se le haga se deshace junto.
   const fotoLinea = useRef(null)
@@ -51,6 +57,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
   const cabecera = useRef(null)
   const fondo = useRef(null)
   const llevar = useRef(null)
+  const vez = useRef(0)
 
   const lineas = useMemo(() => lineasDe(workout?.sets ?? []), [workout?.sets])
   // Los tuyos, y los que has creado hoy y el servidor aún no cuenta entre ellos.
@@ -76,8 +83,8 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
 
   // Lo de detrás no se toca ni se lee mientras el marcador está encima.
   useEffect(() => {
-    if (fondo.current) fondo.current.inert = marcador != null
-  }, [marcador])
+    if (fondo.current) fondo.current.inert = marcador != null || ejercicio != null
+  }, [marcador, ejercicio])
 
   // El descanso termina a su hora: vibra si estás delante y se quita.
   useEffect(() => {
@@ -214,7 +221,8 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
     setTexto('')
     setAbierta(null)
     if (aviso) setAviso(null)
-    setMarcador({ nombre, empieza: { reps: base.reps, weight: base.weight ?? null } })
+    vez.current += 1
+    setMarcador({ vez: vez.current, nombre, empieza: { reps: base.reps, weight: base.weight ?? null } })
   }
 
   // El hueco de una fila en la pantalla, para que el marcador salga de ella y
@@ -237,6 +245,65 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
       () => setDescanso(quitarDescanso()),
     )
     if (esHoy) setDescanso(empezarDescanso(workoutId, nombre))
+  }
+
+  // ── La hoja del ejercicio ──
+  // Lo que está abierto sigue al ejercicio cuando cambia de nombre: el marcador
+  // conserva lo puesto, y la línea sigue abierta.
+  function llevarNombre(viejo, nuevo) {
+    const suyo = (nombre) => (nombre === viejo ? nuevo : nombre)
+    setMarcador((m) => m && { ...m, nombre: suyo(m.nombre) })
+    setAbierta(suyo)
+    setDudas((d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [suyo(k), v])))
+    setDescanso(leerDescanso())
+  }
+  oyente.current = {
+    alCambiarNombre: llevarNombre,
+    alChocar: (nombre, choque) => setEjercicio({ nombre, choque }),
+  }
+
+  const fichaDe = (nombre) => {
+    const x = de(nombre)
+    return { id: x?.id ?? null, name: nombre, kind: x?.kind ?? 'strength', muscle_group: x?.muscle_group ?? null, note: x?.note ?? null }
+  }
+
+  function cerrarEjercicio(campos, { id, nuevo, esOtro: elegido } = {}) {
+    const { nombre } = ejercicio
+    setEjercicio(null)
+    if (!campos) return
+    if (elegido) abrirMarcador(campos.name)
+    // Sin series y sin más que el nombre, no hay nada que contarle al servidor.
+    else if (nuevo && Object.keys(campos).join() === 'name') llevarNombre(nombre, campos.name)
+    else e.editarEjercicio({ id, name: nombre }, campos)
+  }
+
+  // Se va de la pantalla, del todo o de este entreno: el marcador se recoge donde
+  // estaba su fila, con lo que tenía puesto.
+  async function recoger(nombre, irse) {
+    const salida = hueco(nombre)
+    const sets = lineas.find((l) => l.name === nombre)?.sets ?? []
+    await irse(sets)
+    setEjercicio(null)
+    setAbierta(null)
+    setDescanso(leerDescanso())
+    setMarcador((m) => (m?.nombre === nombre ? { ...m, salida, sets } : m))
+  }
+
+  // Lo que falla lo dice la hoja que lo preguntó; si ya la cerraste, el aviso.
+  const siSeFue = (hecho) =>
+    hecho.catch((err) => {
+      if (!hayHoja.current) setAviso({ texto: NO_GUARDADO })
+      throw err
+    })
+
+  const alAviso = () => {
+    if (aviso.foto || aviso.deshacer) {
+      e.deshacer()
+      if (aviso.foto) setAbierta(null)
+    } else {
+      setAviso(null)
+      aviso.reintentar()
+    }
   }
 
   const fila = (x) => {
@@ -311,7 +378,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
             <ul className="ent-grupo es-hoy" aria-label="Lo de este entreno">
               {lineas.map((l) => {
                 const x = de(l.name)
-                const nueva = usuales.frescos && !usuales.lista.some((y) => y.name === l.name)
+                const nueva = usuales.frescos && !x?.last_date
                 const duda = dudas[l.name]
                 const record = !duda && usuales.frescos && traeRecord(l.sets, x)
                 return (
@@ -336,7 +403,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
                     }}
                     onOtra={() => abrirMarcador(l.name)}
                     onEsOtro={(otro) => esOtro(l, otro)}
-                    onNota={x?.id != null ? (t) => e.anotar(x.id, t) : null}
+                    onEditar={() => setEjercicio({ nombre: l.name })}
                   />
                 )
               })}
@@ -369,16 +436,8 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
             <Aviso
               key={aviso.texto}
               texto={aviso.texto}
-              boton={aviso.foto ? 'Deshacer' : aviso.reintentar ? 'Reintentar' : null}
-              onBoton={() => {
-                if (aviso.foto) {
-                  e.deshacer()
-                  setAbierta(null)
-                } else {
-                  setAviso(null)
-                  aviso.reintentar()
-                }
-              }}
+              boton={botonDe(aviso)}
+              onBoton={alAviso}
             />
           )}
           <form
@@ -437,13 +496,17 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
 
       {marcador && (
         <Marcador
+          key={marcador.vez}
           nombre={marcador.nombre}
           empieza={marcador.empieza}
           nota={nota(marcador.nombre)}
-          sets={lineas.find((l) => l.name === marcador.nombre)?.sets ?? []}
+          sets={marcador.sets ?? lineas.find((l) => l.name === marcador.nombre)?.sets ?? []}
           ultima={ultima(de(marcador.nombre))}
           descanso={descanso}
-          aviso={aviso}
+          aviso={marcador.salida ? null : aviso}
+          tapado={ejercicio != null}
+          salida={marcador.salida}
+          onEditar={() => setEjercicio({ nombre: marcador.nombre })}
           onApuntar={apuntarEnMarcador}
           onCorregir={(s, campos, n) => {
             // Los toques seguidos sobre la misma serie se deshacen juntos.
@@ -451,7 +514,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
             hacer(que, aviso?.texto === que ? aviso.foto : foto(), () => e.corregir(s, campos))
           }}
           onQuitar={(s, n) => hacer(`Serie ${n} quitada`, foto(), () => e.quitar(s))}
-          onDeshacer={e.deshacer}
+          onAviso={alAviso}
           onAjustar={(d) => {
             const queda = ajustarDescanso(d)
             if (!queda) doble()
@@ -461,7 +524,26 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit })
           hueco={() => hueco(marcador.nombre)}
           onCerrar={() => {
             setMarcador(null)
-            setAviso(null)
+            if (!marcador.salida) setAviso(null)
+          }}
+        />
+      )}
+
+      {ejercicio && (
+        <HojaEjercicio
+          key={`${ejercicio.nombre} ${ejercicio.choque?.id ?? ''}`}
+          ficha={fichaDe(ejercicio.nombre)}
+          mios={mios}
+          pedirFichas={e.pedirFichas}
+          conHoy={deHoy.has(ejercicio.nombre)}
+          sinRed={sinRed}
+          choque={ejercicio.choque}
+          onCerrar={cerrarEjercicio}
+          onJuntar={(sale, queda) => siSeFue(e.juntarEjercicios(sale, queda))}
+          onBorrar={(ficha) => siSeFue(recoger(ejercicio.nombre, () => e.borrarEjercicio(ficha)))}
+          onQuitar={() => {
+            const { nombre } = ejercicio
+            recoger(nombre, (sets) => hacer(`${nombre} quitado`, foto(), () => sets.forEach(e.quitar)))
           }}
         />
       )}

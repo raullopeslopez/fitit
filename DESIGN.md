@@ -768,7 +768,7 @@ estilos `.seguir*` y `.entreno-*`. La pantalla de apuntar es otra: **Entrenando*
 Donde se apuntan las series. Sirve igual para **mirarla mientras entrenas** y para
 **apuntarlo después**. Sustituye a la pantalla de un ejercicio a la vez (tira, fichas y
 anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.jsx`,
-`HojaEntreno.jsx`; estilos `.ent-*` y `.marc-*`, al final de `styles.css`.
+`HojaEntreno.jsx`, `HojaEjercicio.jsx`; estilos `.ent-*` y `.marc-*`, al final de `styles.css`.
 
 **La lista del día**
 - Cabecera tomate con el nombre del entreno y una línea: fecha, series y duración. Tocarla
@@ -780,8 +780,10 @@ anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.js
   Tocar la fila abre el marcador; el `+` apunta **lo mismo que la última vez**, todas las
   series de una.
 - Tocar una fila de hoy la abre ahí mismo: cada serie con su cifra, y dos pasos (kg y reps;
-  en cardio, minutos y km) para todas o para la elegida. Además `Cambiar ejercicio`,
-  `Nota` y `Quitar serie 2` / `Quitar ejercicio`. Cerrarla no guarda nada: ya está guardado.
+  en cardio, minutos y km) para todas o para la elegida. Debajo, su nota si la tiene y tres
+  palabras: `Es otro` (mueve sólo las series de hoy), `Editar` (abre su hoja) y `Quitar`
+  (o `Quitar serie 2`), que lo saca de este entreno y nada más. Cerrarla no guarda nada: ya
+  está guardado.
 - **Abrir la pantalla sin apuntar no crea un entreno.** Se crea con la primera serie.
 
 **La casilla** (`Escribe o dicta`), fija abajo
@@ -807,8 +809,28 @@ anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.js
   te devuelve a la siguiente con lo que tenías puesto. También `Quitar serie 2`. El descanso
   no se para.
 
+**La hoja del ejercicio** (#520)
+- Se abre tocando su nombre en el marcador, que lleva `⌄`, también descansando; y con `Editar`
+  en la lista, que es el único camino del cardio. Se pone encima de lo que hubiera: el
+  descanso sigue y lo puesto para la serie siguiente no se pierde.
+- **Casi sin rótulos.** El nombre es el título y se toca para cambiarlo; debajo, la nota
+  (`Nota` si está vacía) y las diez fichas de músculo, sin su color: aquí manda el cobalto.
+  Las fichas y no un desplegable, que en la APK parpadeaba (2026-09-27). Al final,
+  `Borrar ejercicio`. Lo largo se lee entero: los campos crecen.
+- **Cerrarla guarda**, por cualquier salida, y dice `Cambiado` con `Deshacer`.
+- **Juntar.** Si otro parece el mismo, sale `Juntar con Remo en T` con sus series; al escribir,
+  los que encajan. La pregunta es `Juntarlos en Remo T`, con las dos filas a la vista. Se
+  queda el que más series tiene; si lo has escrito tú, el que has dicho (`Ya tienes …`). La
+  nota del que se va se conserva si el otro no tenía. Cardio y fuerza no se juntan.
+- **Borrar.** `¿Borrar Remo T y sus 128 series?` · `De todos tus entrenos. No se puede
+  deshacer.` · `Borrar` / `Solo de este entreno` / `Cancelar`. La segunda se deshace.
+- Juntar y borrar esperan al servidor, porque no tienen vuelta. Si falla: `No se ha guardado`,
+  y la pregunta sigue ahí. Si falla cambiar, vuelve a estar como estaba, con `Reintentar`.
+- **Sin conexión** se lee y lo dice (`Sin conexión`), pero no se cambia.
+- Uno nuevo, sin series, admite músculo y nota antes de la primera, y no ofrece borrarse.
+
 **Todo se deshace**: cada cambio dice qué ha hecho (`Entreno cambiado`, `Entreno borrado`) con
-`Deshacer` al lado, sin diálogos. Sin conexión se guarda en el móvil y se envía después.
+`Deshacer` al lado, sin diálogos. Menos juntar y borrar un ejercicio, que se preguntan. Sin conexión se guarda en el móvil y se envía después.
 
 **Letra**: 34/700, 24/500, 17/600, 17/400, 14/400, 14/600 y 13/500 en mayúsculas, y la cifra
 del marcador. Ninguna más; lo vigila `typeScale.test.js`.
@@ -818,11 +840,16 @@ Nada más.
 
 **Movimiento** (`muelles.js`): dos muelles, uno que llega y se queda y otro con un poco de vida.
 El marcador sale de la fila tocada y vuelve a ella; la serie apuntada vuela a su sitio; lo que
-cambia de lugar en la lista va hasta él; las cifras suben o bajan según crezcan. Todo se puede
-interrumpir. Con «reducir movimiento», fundido o nada.
+cambia de lugar en la lista va hasta él, y lo que se va se apaga donde estaba; las cifras suben
+o bajan según crezcan. La hoja del ejercicio crece o encoge al pasar a una pregunta; la ficha
+elegida se rellena en su sitio y nada más se mueve. **Al juntar**, la fila que se va se mete en
+la que se queda y las series suben hasta la suma: ver **Motion**. Todo se puede interrumpir. Con
+«reducir movimiento», fundido o nada.
 
 **Toques**: igual que la última vez, 4 series: 5 → 1. En directo, 4 series: 5 → 5. Un entreno
-entero dictado: no se podía → 2. Editar, juntar y borrar ejercicios va aparte (#520).
+entero dictado: no se podía → 2. Editar un ejercicio, abrirlo: salir a otra pantalla → 1;
+cambiarle el músculo, juntarlo con su repetido o borrarlo: 3. La nota desde la lista: 2 → 3
+(desde el marcador, 2; antes no se podía).
 
 ### Hoja de editar una toma (E4.3, desde 2026-12-12)
 Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). Código:
@@ -1084,6 +1111,10 @@ lo usan **dos** pantallas; antes vive en la suya.
   platos, Tus sitios, Tus reglas, Comer fuera, Ideas, Nuevo plato, Nuevo alimento…) suben
   24 px fundiéndose al abrir (320 ms, frena) y bajan al cerrar (200 ms, acelera), como copia
   muda en `movimientoHojas.js`. «Abrir un día» conserva la suya.
+- **Fourth exception, juntar dos ejercicios (2026-12-25, #520):** the row that goes slides under
+  the one that stays (380 ms) and its sets count up to the sum; the sheet lowers itself a second
+  later, or at a tap. It cannot be undone, and the movement is what shows which one stays. Off
+  under `prefers-reduced-motion`.
 - **Second exception, Series por músculo (2026-10-11):** opening its ten rows grows each
   bar from zero (400 ms `ease-out`, 30 ms between rows). The growth is the reading — which
   bars stop short of their rule — not decoration. Off under `prefers-reduced-motion`.
@@ -1100,6 +1131,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-25 | Un ejercicio se edita, se junta y se borra sin salir de Entrenando | #520. Cambiarle el nombre, el músculo o la nota obligaba a salir a Entreno → Récords → Todos los ejercicios, y desde Entrenando sólo se podía añadir. Una hoja sobre el marcador, abierta por el nombre. Dibujada, animada y recortada antes de construirla: «hay mucho texto, ¿no?», y se quedó casi sin rótulos. Juntar ya no exige saber que hay que teclear el otro nombre: el repetido se ofrece solo. Borrar vuelve a estar en el entreno, que se había quitado el 2026-09-27 porque ahí «Eliminar» sólo sacaba de la sesión: ahora las dos cosas están en la misma pregunta, con la que se deshace al lado de la que no. El servidor conserva la nota del que se va. Toques: abrir, 1; músculo, juntar o borrar, 3; la nota desde la lista, 2 → 3 (aprobado). |
 | 2026-12-25 | Entrenando: la lista del día, una casilla que entiende lo que escribes o dictas, y el marcador; fuera la notificación fija y los controles de los widgets | #519. El usuario apunta muchas veces al acabar, sin plan fijo, y la pantalla de antes sólo servía para ir serie a serie; además nombre, anillo y fichas competían. Registrar desde fuera de la app se probó muchas versiones y no fue fiable: cada móvil trata a su manera el bloqueo y los avisos. Ahora se escribe o se dicta todo de una, o se usa el marcador, que se lee de lejos y lleva el descanso dentro. Fuera de la app queda un aviso: `Descanso terminado`. Toques: igual que la última vez, 5 → 1; en directo, 5 → 5; dictado entero, 2. |
 | 2026-12-25 | La marca nueva: Host Grotesk, cobalto, limón, tomate y loza, medio disco y medio plato, y el arranque con el disco rodando | #516, primera tarea del rediseño (#517). El usuario la fue eligiendo pieza a pieza: pocos colores y aire, como Apple, pero con algo vivo que anime a actuar. Un trabajo por color para que el color diga dónde estás y qué se toca. El icono junta entreno y comida, que es lo que hace la app. El movimiento sólo sale si hay que esperar. Los toques no cambian. Reordenar las pantallas va aparte, una a una. |
 | 2026-12-19 | El nombre de un plato del diario se toca para cambiarlo | #504: el chat nombra él mismo el plato que le dictas sólo con ingredientes, y el usuario pidió poder renombrarlo. Se cambia en su sitio, en la cabecera de la hoja del plato, y no en una hoja aparte, porque esa hoja no abre otra encima. El lápiz en `--muted` es lo único que dice que el título se toca. Toques: 2 más escribir. |

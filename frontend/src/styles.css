@@ -9810,6 +9810,12 @@ button:active:not(:disabled) {
 .ent-aviso button,
 .ent-hoja-hecho,
 .ent-hoja-borrar,
+.ent-ej-hecho,
+.ent-ej-boton,
+.ent-ej-titulo,
+.ent-ej-juntar span,
+.ent-ej-filas b,
+.ent .ent-ej-cabeza textarea,
 .ent-leido b,
 .ent-pista b,
 .ent-crear,
@@ -9832,6 +9838,10 @@ button:active:not(:disabled) {
 .ent-leido p,
 .ent-pista,
 .ent-campos,
+.ent-ej-texto,
+.ent-ej-fallo,
+.ent-ej-filas p,
+.ent .ent-ej-nota,
 .marc-cabecera p,
 .marc-cifra label,
 .ent-paso input.es-varios {
@@ -9846,6 +9856,7 @@ button:active:not(:disabled) {
 .ent-paso span,
 .ent-nuevo,
 .ent-nota,
+.ent-ej-juntar small,
 .marc-hechas small,
 .marc-cual span {
   font-size: 14px;
@@ -9855,6 +9866,7 @@ button:active:not(:disabled) {
 .ent-record,
 .ent-nuevo,
 .ent-acciones button,
+.ent-ej-musculos button,
 .ent-opciones button {
   font-size: 14px;
   font-weight: 600;
@@ -10087,13 +10099,9 @@ button:active:not(:disabled) {
   background: var(--gris);
   color: var(--accent-ink);
 }
-.ent .ent-nota {
-  height: 44px;
-  margin-top: 8px;
-  padding: 0 14px;
-  border-radius: 12px;
-  background: var(--gris);
-  font-size: 14px;
+.ent-nota {
+  margin: 10px 0 0;
+  color: var(--muted);
 }
 .ent-acciones {
   display: flex;
@@ -10307,6 +10315,199 @@ button:active:not(:disabled) {
   background: var(--bg);
 }
 
+/* La hoja de un ejercicio: su nombre es el título, y lo demás se entiende sin
+   rótulo. Las fichas no llevan el color del músculo: aquí manda el cobalto de lo
+   que se toca. */
+.ent-ej {
+  outline: none;
+}
+.ent .ent-ej:focus-visible {
+  outline: none;
+}
+.ent-ej textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-family: inherit;
+  resize: none;
+  /* Lo largo se lee entero: crece con lo escrito. */
+  field-sizing: content;
+  max-height: 120px;
+}
+.ent-ej textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.ent-ej textarea:disabled {
+  color: var(--muted);
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+}
+.ent-ej-cabeza {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.ent .ent-ej-cabeza textarea {
+  flex: 1;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.ent .ent-ej-hecho {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--accent-ink);
+  text-align: right;
+}
+.ent .ent-ej-juntar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--accent-ink);
+  text-align: left;
+}
+.ent-ej-juntar small {
+  flex: none;
+  color: var(--muted);
+}
+.ent .ent-ej-nota {
+  min-height: 56px;
+  padding: 17px 16px;
+}
+.ent-ej-musculos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--border);
+}
+.ent .ent-ej-musculos button {
+  position: relative;
+  isolation: isolate;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  background: var(--gris);
+  color: var(--text);
+  transition: color 120ms linear;
+}
+/* La elegida se rellena en su sitio, y nada más se mueve. */
+.ent-ej-musculos button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--accent);
+  opacity: 0;
+  transform: scale(0.7);
+  transition:
+    opacity 120ms linear,
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* El fondo llega cuando el relleno ya lo tapa: así el color es de verdad del
+   botón, y no sólo de lo que lleva dibujado detrás. */
+.ent .ent-ej-musculos button[aria-checked='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  transition:
+    color 120ms linear,
+    background-color 1ms linear 260ms;
+}
+.ent-ej-musculos button[aria-checked='true']::before {
+  opacity: 1;
+  transform: none;
+}
+.ent .ent-ej button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.ent-ej-musculos button:disabled::before {
+  background: var(--muted);
+}
+.ent .ent-ej-musculos button[aria-checked='true']:disabled {
+  background: var(--muted);
+  color: var(--surface);
+}
+.ent .ent-ej-boton {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 8px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  text-align: center;
+}
+.ent-grupo + .ent-ej-boton {
+  margin-top: 12px;
+}
+.ent .ent-ej-boton.es-peligro {
+  color: var(--danger);
+}
+.ent-ej-titulo {
+  margin: 0 0 8px;
+}
+.ent-ej-texto,
+.ent-ej-fallo {
+  margin: 0 0 12px;
+}
+.ent-ej-texto.es-apagado {
+  color: var(--muted);
+}
+.ent-ej-fallo {
+  color: var(--danger);
+}
+.ent-ej-filas + .ent-ej-fallo {
+  margin-top: 12px;
+}
+/* La que se queda va por encima: la otra entra por debajo de ella. */
+.ent-ej-filas p {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--surface);
+}
+.ent-ej-filas p:first-child {
+  z-index: 1;
+}
+.ent-ej-filas p + p {
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+}
+.ent-ej-filas span {
+  flex: none;
+}
+
+/* La fila que se ha ido de la lista, mientras se va. */
+.ent-fantasma {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 16px;
+  list-style: none;
+  pointer-events: none;
+}
+
 /* El marcador: un ejercicio en grande. */
 .marc {
   position: absolute;
@@ -10340,6 +10541,29 @@ button:active:not(:disabled) {
 }
 .marc-cabecera.es-descanso {
   padding: calc(6px + env(safe-area-inset-top)) 16px 14px;
+}
+/* El nombre es la puerta de su hoja: se toca entero, y el trazo lo dice. */
+.ent .marc-nombre {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+.marc-nombre span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.marc-linea h2 {
+  min-width: 0;
 }
 .marc-llenado {
   position: absolute;
@@ -10472,6 +10696,10 @@ button:active:not(:disabled) {
   text-align: center;
 }
 @media (prefers-reduced-motion: reduce) {
+  .ent .ent-ej-musculos button,
+  .ent-ej-musculos button::before {
+    transition: none;
+  }
   .ent-boton.es-oyendo::before {
     animation: none;
     transform: scale(1.12);

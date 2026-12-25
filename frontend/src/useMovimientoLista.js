@@ -3,8 +3,9 @@ import { useLayoutEffect, useRef } from 'react'
 import { animar, CALMA, desplazado, quieto, VIVO } from './muelles.js'
 
 // La lista del día en movimiento: lo que cambia de sitio va hasta él, lo que
-// llega sube y aparece, y la cabecera encoge al escribir. Compara cómo estaba
-// todo la última vez que se pintó con cómo está ahora.
+// llega sube y aparece, lo que se va se apaga donde estaba, y la cabecera encoge
+// al escribir. Compara cómo estaba todo la última vez que se pintó con cómo está
+// ahora.
 //
 // Mide con `offsetTop`, que no ve ni el desplazamiento de la lista ni las
 // animaciones en marcha; lo que falte de una animación a medias se suma aparte.
@@ -12,6 +13,21 @@ const caminoHasta = (el, raiz) => {
   let y = 0
   for (let e = el; e && e !== raiz; e = e.offsetParent) y += e.offsetTop
   return y
+}
+
+// React ya la ha quitado: se apaga una copia muda, en el sitio que ocupaba.
+function despedir(raiz, { el, y, x, ancho, alto }) {
+  const copia = el.cloneNode(true)
+  copia.classList.add('ent-fantasma')
+  copia.removeAttribute('data-fila')
+  copia.setAttribute('aria-hidden', 'true')
+  copia.inert = true
+  Object.assign(copia.style, { top: `${y}px`, left: `${x}px`, width: `${ancho}px`, height: `${alto}px` })
+  const sale = animar(copia, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { ms: 200, sale: true })
+  if (!sale) return
+  raiz.appendChild(copia)
+  const quitar = () => copia.remove()
+  sale.finished.then(quitar, quitar)
 }
 
 export function useMovimientoLista(lista, cabecera) {
@@ -26,11 +42,17 @@ export function useMovimientoLista(lista, cabecera) {
     if (raiz.hidden) ahora.filas = previo?.filas ?? ahora.filas
     else {
       for (const el of raiz.querySelectorAll('[data-fila]')) {
-        ahora.filas.set(el.dataset.fila, { el, y: caminoHasta(el, raiz) })
+        const { offsetLeft: x, offsetWidth: ancho, offsetHeight: alto } = el
+        ahora.filas.set(el.dataset.fila, { el, y: caminoHasta(el, raiz), x, ancho, alto })
       }
     }
     antes.current = ahora
     if (!previo) return
+    if (!raiz.hidden) {
+      for (const [clave, fila] of previo.filas) {
+        if (!ahora.filas.has(clave) && !fila.el.isConnected) despedir(raiz, fila)
+      }
+    }
     let nuevas = 0
     for (const [clave, { el, y }] of raiz.hidden ? [] : ahora.filas) {
       const estaba = previo.filas.get(clave)

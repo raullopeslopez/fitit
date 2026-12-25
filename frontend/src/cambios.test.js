@@ -13,12 +13,15 @@ import {
   alEnviar,
   cancelarBorrado,
   conCambios,
+  conColaParada,
   conocer,
   corregirEntreno,
   corregirSerie,
   enviar,
   olvidarConocidos,
+  olvidarEjercicio,
   quitarSerie,
+  renombrarEjercicio,
   soltarBorrados,
 } from './cambios.js'
 import { enqueueSet, forgetWorkout, readQueue } from './offline.js'
@@ -245,5 +248,88 @@ describe('las series', () => {
     expect(readQueue()).toEqual([])
     expect(oido).toHaveBeenCalledWith(expect.objectContaining({ rechazado: true }))
     expect(oido).toHaveBeenCalledWith(expect.objectContaining({ workout: expect.objectContaining({ id: 1 }) }))
+  })
+})
+
+// El servidor busca el ejercicio de una serie por su nombre y, si no está, lo
+// crea. Un nombre viejo que quede en cualquier rincón del móvil vuelve a
+// levantar el ejercicio que se acaba de renombrar, juntar o borrar.
+describe('cambiar un ejercicio', () => {
+  const apuntar = (tmpId, exercise_name = 'Remo T') =>
+    enqueueSet({ tmpId, workoutId: 1, payload: { exercise_name, reps: 10, weight: 55 } })
+  const nombres = () => readQueue().map((e) => e.payload.exercise_name)
+
+  it('renombrado, corregir una serie hecha manda el nombre nuevo', async () => {
+    conocer(entreno([serie(7)]))
+    renombrarEjercicio('Remo T', 'Remo en punta')
+    corregirSerie(1, serie(7, { exercise_name: 'Remo en punta' }), { weight: 60 })
+    await enviar()
+    expect(editSet).toHaveBeenCalledWith(7, expect.objectContaining({ exercise_name: 'Remo en punta', weight: 60 }))
+  })
+
+  it('lo que no ha salido todavía va detrás: series nuevas y series movidas a él', () => {
+    apuntar('tmp-1')
+    corregirSerie(1, serie(8, { exercise_name: 'Curl' }), { exercise_name: 'Remo T' })
+    renombrarEjercicio('Remo T', 'Remo en punta')
+    expect(nombres()).toEqual(['Remo en punta'])
+    expect(guardado()[0].fields).toEqual({ exercise_name: 'Remo en punta' })
+  })
+
+  it('antes de cambiarlo sale lo pendiente, y lo que se apunta mientras tanto espera al nombre nuevo', async () => {
+    const orden = []
+    logSet.mockImplementation(async (_, s) => {
+      orden.push(`serie de ${s.exercise_name}`)
+      return entreno([])
+    })
+    apuntar('tmp-1')
+    let contesta
+    const cambio = conColaParada(async () => {
+      orden.push('cambio')
+      await new Promise((r) => (contesta = r))
+      renombrarEjercicio('Remo T', 'Remo en punta')
+    })
+    await vi.waitFor(() => expect(orden).toEqual(['serie de Remo T', 'cambio']))
+    apuntar('tmp-2')
+    enviar()
+    await Promise.resolve()
+    expect(orden).toHaveLength(2)
+    contesta()
+    await cambio
+    await vi.waitFor(() => expect(orden).toEqual(['serie de Remo T', 'cambio', 'serie de Remo en punta']))
+  })
+
+  it('si no sale, la cola sigue con el nombre que el servidor conoce', async () => {
+    logSet.mockResolvedValue(entreno([]))
+    const cambio = conColaParada(async () => {
+      apuntar('tmp-1')
+      throw sinRed()
+    })
+    await expect(cambio).rejects.toThrow()
+    await vi.waitFor(() => expect(logSet).toHaveBeenCalledWith(1, expect.objectContaining({ exercise_name: 'Remo T' })))
+  })
+
+  it('dos cambios seguidos van de uno en uno', async () => {
+    const orden = []
+    const uno = conColaParada(async () => {
+      await new Promise((r) => setTimeout(r, 10))
+      orden.push('uno')
+    })
+    const dos = conColaParada(async () => orden.push('dos'))
+    await Promise.all([uno, dos])
+    expect(orden).toEqual(['uno', 'dos'])
+  })
+
+  it('borrado, no queda nada suyo que lo levante otra vez', async () => {
+    conocer(entreno([serie(7), serie(8, { exercise_name: 'Curl' }), serie(9, { exercise_name: 'Curl' })]))
+    apuntar('tmp-1')
+    corregirSerie(1, serie(7), { weight: 60 })
+    corregirSerie(1, serie(8, { exercise_name: 'Curl' }), { exercise_name: 'Remo T' })
+    olvidarEjercicio('Remo T')
+    expect(readQueue()).toEqual([])
+    expect(conCambios(entreno([serie(8, { exercise_name: 'Curl' }), serie(9, { exercise_name: 'Curl' })])).sets.map((s) => s.id)).toEqual([9])
+    await enviar()
+    expect(editSet).not.toHaveBeenCalled()
+    // La que se había movido a él se va con él, que es lo que se veía.
+    expect(deleteSet).toHaveBeenCalledWith(8)
   })
 })

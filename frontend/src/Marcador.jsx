@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import Aviso from './Aviso.jsx'
+import Aviso, { botonDe } from './Aviso.jsx'
 import Cuenta from './Cuenta.jsx'
 import { refSerie } from './cambios.js'
 import { cifra, numero } from './entrenoModelo.js'
-import { Atras, Mas, Menos } from './iconosEntreno.jsx'
+import { Abajo, Atras, Mas, Menos } from './iconosEntreno.jsx'
 import { animar, quieto, VIVO } from './muelles.js'
 import { tap } from './platform/haptics.js'
 import { holdScreenAwake } from './platform/wakelock.js'
@@ -14,7 +14,8 @@ import { useAtras } from './useAtras.js'
 // El marcador (DESIGN.md → «Entrenando» → El marcador): un ejercicio en grande,
 // para mirarlo con el móvil lejos y apuntar con un toque. La serie siguiente ya
 // viene puesta; el descanso vive en su cabecera; una serie hecha se toca y se
-// corrige aquí mismo, sin perder lo que tenías puesto para la siguiente.
+// corrige aquí mismo, sin perder lo que tenías puesto para la siguiente. Tocar el
+// nombre abre la hoja del ejercicio (HojaEjercicio.jsx), que se pone encima.
 
 const PASO_KG = 2.5
 
@@ -73,10 +74,13 @@ export default function Marcador({
   empieza,
   descanso,
   aviso,
+  tapado,
+  salida,
+  onEditar,
   onApuntar,
   onCorregir,
   onQuitar,
-  onDeshacer,
+  onAviso,
   onAjustar,
   onSaltar,
   onCerrar,
@@ -117,7 +121,7 @@ export default function Marcador({
 
   function cerrar() {
     if (cerrando) return
-    const hasta = hueco()
+    const hasta = salida ?? hueco()
     const sale = animar(
       cuerpo.current,
       [
@@ -133,6 +137,25 @@ export default function Marcador({
     sale.finished.then(onCerrar, onCerrar)
   }
   useAtras(true, cerrar)
+
+  // Con su hoja encima, lo de aquí no se toca ni se lee.
+  useEffect(() => {
+    raiz.current.inert = Boolean(tapado)
+  }, [tapado])
+
+  // Borrado o quitado del entreno: se recoge en el sitio donde estaba su fila.
+  useEffect(() => {
+    if (salida) cerrar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salida])
+
+  // El nombre nuevo entra; el de siempre no se mueve.
+  const seLlamaba = useRef(nombre)
+  useLayoutEffect(() => {
+    if (seLlamaba.current === nombre) return
+    seLlamaba.current = nombre
+    animar(cabecera.current.querySelector('h2'), [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }])
+  }, [nombre])
 
   // La cabecera crece y encoge al empezar y acabar el descanso.
   const alto = useRef(null)
@@ -208,6 +231,15 @@ export default function Marcador({
     setElegida(null)
   }
 
+  const titulo = (
+    <h2>
+      <button type="button" className="marc-nombre" aria-label={`Editar ${nombre}`} aria-haspopup="dialog" onClick={onEditar}>
+        <span>{nombre}</span>
+        <Abajo lado={18} />
+      </button>
+    </h2>
+  )
+
   return (
     <div
       ref={raiz}
@@ -227,7 +259,7 @@ export default function Marcador({
           {descansando ? (
             <>
               <div className="marc-linea">
-                <h2>{nombre}</h2>
+                {titulo}
                 <button type="button" onClick={onSaltar}>
                   Saltar
                 </button>
@@ -244,7 +276,7 @@ export default function Marcador({
             </>
           ) : (
             <>
-              <h2>{nombre}</h2>
+              {titulo}
               {nota && <p>{nota}</p>}
             </>
           )}
@@ -303,7 +335,7 @@ export default function Marcador({
           </>
         ) : (
           <>
-            {aviso && <Aviso key={aviso.texto} texto={aviso.texto} boton={aviso.foto && 'Deshacer'} onBoton={onDeshacer} />}
+            {aviso && <Aviso key={aviso.texto} texto={aviso.texto} boton={botonDe(aviso)} onBoton={onAviso} />}
             <button type="button" className="marc-apuntar" onClick={apuntar}>
               Apuntar serie {n}
             </button>

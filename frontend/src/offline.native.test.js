@@ -23,8 +23,11 @@ import {
   dropQueuedFor,
   enqueueSet,
   forgetWorkout,
+  holdQueue,
+  nativeQueueEmpty,
   onNativeSend,
   readQueue,
+  releaseQueue,
   renameQueued,
   sendsNatively,
   startNativeQueue,
@@ -111,6 +114,56 @@ describe('la cola en el APK', () => {
 
     expect(session.rename).toHaveBeenCalledWith('Bench Press', 'Press banca')
     expect(session.dropFor).toHaveBeenCalledWith('Press banca')
+  })
+
+  // El nativo envía por su cuenta: una serie que le llegase con el nombre viejo
+  // mientras el servidor lo cambia volvería a crear el ejercicio.
+  it('mientras un ejercicio cambia, la serie nueva espera aquí y sale ya renombrada', async () => {
+    holdQueue()
+    enqueueSet(bench('t-1'))
+    expect(session.enqueue).not.toHaveBeenCalled()
+    expect(readQueue()).toHaveLength(1)
+
+    renameQueued('Bench Press', 'Press banca')
+    releaseQueue()
+
+    expect(session.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: expect.objectContaining({ exercise_name: 'Press banca' }) }),
+    )
+  })
+
+  it('y si el ejercicio se borra mientras tanto, no sale', () => {
+    holdQueue()
+    enqueueSet(bench('t-1'))
+    dropQueuedFor('Bench Press')
+    releaseQueue()
+    expect(session.enqueue).not.toHaveBeenCalled()
+  })
+
+  it('espera a que el nativo acabe de enviar, pero no para siempre', async () => {
+    vi.useFakeTimers()
+    try {
+      localStorage.setItem('fitit_outbox', JSON.stringify([bench('t-1')]))
+      let hear
+      session.onChanged.mockImplementation((listener) => {
+        hear = listener
+        return () => {}
+      })
+      const done = vi.fn()
+      nativeQueueEmpty(4000).then(done)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(done).not.toHaveBeenCalled()
+      hear({ queue: [] })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(done).toHaveBeenCalledTimes(1)
+
+      localStorage.setItem('fitit_outbox', JSON.stringify([bench('t-2')]))
+      nativeQueueEmpty(4000).then(done)
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(done).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('un entreno borrado se olvida también en el nativo', async () => {

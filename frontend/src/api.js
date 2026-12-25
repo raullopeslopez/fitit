@@ -186,6 +186,17 @@ export function setExerciseNote(exerciseId, note) {
   })
 }
 
+// Name, muscle and note in one request: the server changes only what is sent, and
+// all of it or none — a refused name leaves the note alone too.
+export function updateExercise(exerciseId, fields) {
+  return apiFetch(`/exercises/${exerciseId}`, { method: 'PATCH', body: JSON.stringify(fields) })
+}
+
+// One with no sets yet, so it can carry a muscle and a note before the first.
+export function createExercise(fields) {
+  return apiFetch('/exercises', { method: 'POST', body: JSON.stringify(fields) })
+}
+
 // Rename an exercise in place; every past set follows (they reference it by id).
 export function renameExercise(exerciseId, name) {
   return apiFetch(`/exercises/${exerciseId}`, {
