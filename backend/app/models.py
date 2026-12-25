@@ -144,6 +144,9 @@ class Workout(Base):
     # consta», que es lo que vale para todo el histórico: no se le inventa
     # un origen que nadie registró.
     source: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Lo que duró, dicho por ti (#519). Manda sobre lo que miden sus series; NULL
+    # es «no lo dijiste», y entonces se mide (`session_length.workout_seconds`).
+    stated_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     day: Mapped["Day"] = relationship(back_populates="workouts")
     sets: Mapped[list["SetEntry"]] = relationship(
@@ -283,10 +286,11 @@ class SetEntry(Base):
     # client that sends none — and NULLs never collide under the unique index,
     # so two such sets stay two sets. Spec: tests/features/log_set.feature
     client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Por dónde entró: 'chat' para lo que apuntó el MCP (#441). NULL es «no
-    # consta» —la app y todo el histórico—. Una serie del chat no tiene un
-    # momento que medir (se cuenta a toro pasado), así que no cronometra la
-    # sesión (`timing_moments`), y es lo único que `correct_sets` puede tocar.
+    # Por dónde entró: 'chat' para lo que apuntó el MCP (#441), 'typed' para lo
+    # que escribiste o dictaste en la app (#519). NULL es «no consta»: el marcador
+    # y todo el histórico. Las dos primeras se cuentan a toro pasado y no tienen
+    # un momento que medir, así que no cronometran la sesión (`timing_moments`).
+    # Las del chat son lo único que `correct_sets` puede tocar.
     source: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     __table_args__ = (

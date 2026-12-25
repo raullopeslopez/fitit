@@ -880,7 +880,8 @@ def _register_activity_tools(
         sets, how long each took, and the steps the phone synced. Up to 31 days.
 
         Each session's time is counted once: by its blocks when it has them
-        (`timed_by: blocks`), else inferred from its sets. A day with no sessions is
+        (`timed_by: blocks`), else what the user said in the app (`stated`), else
+        inferred from its sets. A day with no sessions is
         `none_recorded`: unknown, never a confirmed rest day. Steps null are unknown,
         never zero; today's steps are still `counting`. There are no kcal here.
         """

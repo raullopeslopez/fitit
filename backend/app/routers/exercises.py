@@ -26,6 +26,8 @@ from ..schemas import (
     RecentMuscle,
     RepMark,
     SetOut,
+    UsualExercise,
+    UsualSet,
 )
 
 router = APIRouter(tags=["exercises"])
@@ -458,6 +460,87 @@ async def recently_trained(
 # Un hábito que dejaste hace meses no es lo que sueles hacer.
 NEXT_WINDOW = 8
 NEXT_LIMIT = 3
+
+
+# Lo que cuenta para «lo que más haces»: las sesiones de los últimos tres meses.
+USUAL_WINDOW_DAYS = 90
+
+
+@router.get("/exercises/usual", response_model=list[UsualExercise])
+async def usual_exercises(
+    exclude_workout_id: int | None = None,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[UsualExercise]:
+    """Every exercise of mine, the ones I do most first, each with its last sets.
+
+    One answer carries the whole training screen — the list, the last time, and
+    the bar for a record — so the phone keeps it and opens with no signal.
+    "Most" is sessions in the last USUAL_WINDOW_DAYS, not sets: six sets in one
+    day are one day. Ties go to the most recent. `exclude_workout_id` keeps the
+    session being logged from being its own last time, as in `previous`.
+
+    Spec: tests/features/usual_exercises.feature
+    """
+    exercises = (
+        await session.scalars(select(Exercise).where(Exercise.user_id == user_id))
+    ).all()
+    query = (
+        select(
+            SetEntry.exercise_id,
+            SetEntry.workout_id,
+            Day.date,
+            SetEntry.reps,
+            SetEntry.weight,
+            SetEntry.duration_seconds,
+            SetEntry.distance,
+        )
+        .join(Workout, Workout.id == SetEntry.workout_id)
+        .join(Day, Day.id == Workout.day_id)
+        .where(Day.user_id == user_id)
+        .order_by(Day.date, Workout.id, SetEntry.set_index)
+    )
+    if exclude_workout_id is not None:
+        query = query.where(SetEntry.workout_id != exclude_workout_id)
+
+    since = date.today() - timedelta(days=USUAL_WINDOW_DAYS)
+    recent: dict[int, set[int]] = {}
+    last: dict[int, tuple[date, int]] = {}
+    last_sets: dict[int, list[UsualSet]] = {}
+    bars: dict[int, dict[int, float]] = {}
+    for exercise_id, workout_id, day, reps, weight, seconds, distance in await session.execute(query):
+        if day >= since:
+            recent.setdefault(exercise_id, set()).add(workout_id)
+        # En orden de día y de entreno: cada sesión nueva sustituye a la anterior.
+        if last.get(exercise_id) != (day, workout_id):
+            last[exercise_id] = (day, workout_id)
+            last_sets[exercise_id] = []
+        last_sets[exercise_id].append(
+            UsualSet(reps=reps, weight=weight, duration_seconds=seconds, distance=distance)
+        )
+        if weight is not None and reps is not None:
+            best = bars.setdefault(exercise_id, {})
+            best[reps] = max(best.get(reps, weight), weight)
+
+    def order(e: Exercise) -> tuple:
+        day, workout_id = last.get(e.id, (date.min, 0))
+        return (-len(recent.get(e.id, ())), -day.toordinal(), -workout_id, e.name.lower())
+
+    return [
+        UsualExercise(
+            id=e.id,
+            name=e.name,
+            muscle_group=e.muscle_group or group_for(e.name, e.kind),
+            kind=e.kind,
+            note=e.note,
+            last_date=last[e.id][0] if e.id in last else None,
+            last_sets=last_sets.get(e.id, []),
+            best_by_reps=[
+                RepMark(reps=r, weight=w) for r, w in sorted(bars.get(e.id, {}).items())
+            ],
+        )
+        for e in sorted(exercises, key=order)
+    ]
 
 
 @router.get("/exercises/next", response_model=list[NextExercise])
