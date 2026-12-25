@@ -1,7 +1,7 @@
 {
   "name": "fitit-frontend",
   "private": true,
-  "version": "0.53.0",
+  "version": "0.54.0",
   "type": "module",
   "scripts": {
     "icons": "node tools/make_icons.mjs",
