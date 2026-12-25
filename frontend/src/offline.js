@@ -67,10 +67,6 @@ export function dropQueued(tmpId) {
   if (nativeSession()) session.drop(tmpId).then(adoptNativeQueue).catch(() => {})
 }
 
-export function clearQueued() {
-  writeQueue([])
-}
-
 // An exercise renamed while sets are still unsent. The outbox names its
 // exercise by string and the server takes that name at face value, so a queued
 // set would quietly stand the old exercise back up on the next drain — the very
@@ -102,9 +98,7 @@ export function dropQueuedFor(name) {
 // A workout deleted — here, from Días, or found gone on the server. Nothing it
 // left behind is owed to anyone: its unsent sets would only earn a 404, and its
 // cached copy is what would stand it back up as a live session the next time it
-// is opened. In the APK the native side holds more than the copy knows about (a
-// +1 from the widget) and the control the widget and the notification show, so
-// it is told to forget the workout too.
+// is opened. In the APK the queue is the native side's, so it is told too.
 export function forgetWorkout(workoutId) {
   if (nativeSession()) session.forget(workoutId).then(adoptNativeQueue).catch(() => {})
   const entries = readQueue()
@@ -116,7 +110,7 @@ export function forgetWorkout(workoutId) {
 
 // ---------------------------------------------------------------------------
 // En el APK la cola la tiene el nativo, y la envía él con la app abierta o
-// cerrada (docs/widgets-entreno.md, fase 1). `fitit_outbox` pasa a ser una copia
+// cerrada (docs/widgets-entreno.md). `fitit_outbox` pasa a ser una copia
 // para pintar las filas «sin enviar» sin esperar al puente: cada cambio de
 // arriba se escribe en ella y se le manda al nativo como una operación suelta, y
 // lo que el nativo conteste manda sobre la copia. En la web nada de esto hace
@@ -157,13 +151,11 @@ export function stopNativeQueue() {
 
 // Al abrir Entreno: la cola al día, y cuántas series rechazó el servidor
 // mientras nadie miraba (con la app cerrada, el aviso no tuvo a quién llegar).
-export async function checkInNativeQueue(onControl) {
+export async function checkInNativeQueue() {
   if (!nativeSession()) return 0
   try {
     const result = await session.snapshot()
     adoptNativeQueue(result)
-    // El control en curso, para quien quiera seguir su descanso (Entreno).
-    onControl?.(result?.control ?? null)
     return result?.rejected ?? 0
   } catch {
     return 0

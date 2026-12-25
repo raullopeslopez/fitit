@@ -4,12 +4,14 @@ import userEvent from '@testing-library/user-event'
 import App from './App.jsx'
 import * as api from './api.js'
 import { notifyUpdateRequired, setToken } from './auth.js'
+import { conocer, conocido } from './cambios.js'
+import { leerDescanso } from './descanso.js'
 import * as offline from './offline.js'
 import { foodDayIso } from './food.js'
 
 vi.mock('./api.js')
-// El puente con el APK. `onLaunch` es la orden con la que el widget o la
-// notificación abrieron la app; el resto no hace nada, como en la web.
+// El puente con el APK. `onLaunch` es la orden con la que el widget o un
+// aviso abrieron la app; el resto no hace nada, como en la web.
 const launch = vi.hoisted(() => ({ listener: null }))
 vi.mock('./platform/session.js', async (original) => {
   const real = await original()
@@ -89,11 +91,28 @@ describe('App', () => {
 
       expect(offline.stopNativeQueue).toHaveBeenCalled()
     })
+
+    it('al salir no queda un descanso contando ni el entreno de quien estaba', async () => {
+      setToken('tok')
+      stubPerfil()
+      localStorage.setItem(
+        'fitit_rest',
+        JSON.stringify({ fin: Date.now() + 60_000, total: 90, ejercicio: 'Remo T', workoutId: 1 }),
+      )
+      conocer({ id: 1, sets: [] })
+      render(<App />)
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
+      await userEvent.click(await screen.findByRole('button', { name: /^salir$/i }))
+
+      expect(leerDescanso()).toBeNull()
+      expect(conocido(1)).toBeNull()
+    })
   })
 
-  // Fase 3: tocar el widget o la notificación abre la app con una orden.
-  // Spec: docs/widgets-entreno.md, «2 · Widget».
-  describe('abrir desde el widget o la notificación', () => {
+  // Tocar el widget o un aviso abre la app con una orden.
+  // Spec: docs/widgets-entreno.md.
+  describe('abrir desde el widget o un aviso', () => {
     // El «hoy» de la app: corta a las 04:00 locales. Con la fecha local a
     // secas esta prueba fallaba cada noche entre las 00:00 y las 04:00.
     const todayISO = () => foodDayIso()
@@ -101,19 +120,6 @@ describe('App', () => {
     beforeEach(() => {
       launch.listener = null
       api.listExercises.mockResolvedValue([])
-    })
-
-    it('«abre este entreno» abre ese entreno', async () => {
-      setToken('tok')
-      api.listDays.mockResolvedValue([])
-      api.getWorkout.mockResolvedValue({ id: 4, date: '2026-07-15', name: 'Legs', sets: [] })
-      render(<App />)
-      await vi.waitFor(() => expect(launch.listener).toBeTypeOf('function'))
-
-      act(() => launch.listener({ action: 'open', workoutId: 4 }))
-
-      expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
-      expect(api.getWorkout).toHaveBeenCalledWith(4)
     })
 
     it('«Empezar entreno» continúa el de hoy si ya lo hay', async () => {

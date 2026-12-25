@@ -32,23 +32,7 @@ import org.json.JSONObject;
             @Permission(alias = "notifications", strings = {Manifest.permission.POST_NOTIFICATIONS})
         })
 public class SessionPlugin extends Plugin {
-    private final SessionEvents.Listener listener = new SessionEvents.Listener() {
-        @Override
-        public void onSent(QueueDrainer.Outcome outcome) {
-            SessionPlugin.this.onSent(outcome);
-        }
-
-        @Override
-        public void onChanged() {
-            // Algo entró o cambió desde la notificación: la página pinta la
-            // serie nueva (pendiente) y sigue el descanso que empezó.
-            JSObject data = withControl(queueOnly());
-            // Sin control tras un cambio es que se terminó (widget, dos horas):
-            // la página para su descanso. Un envío sin control no lo dice.
-            if (store().control() == null) data.put("ended", true);
-            notifyListeners("changed", data);
-        }
-    };
+    private final SessionEvents.Listener listener = this::onSent;
 
     private SessionStore store() {
         return Session.store(getContext());
@@ -57,7 +41,8 @@ public class SessionPlugin extends Plugin {
     @Override
     public void load() {
         SessionEvents.add(listener);
-        // La app arrancó desde el widget o la notificación: la orden espera a
+        RestAlarm.retireOldCard(getContext());
+        // La app arrancó desde el widget o un aviso: la orden espera a
         // que la página se ponga a escuchar (retenida hasta entonces).
         announceLaunch(getActivity() == null ? null : getActivity().getIntent());
     }
@@ -80,14 +65,28 @@ public class SessionPlugin extends Plugin {
         }
     }
 
+    /** Con la app delante, el fin del descanso lo da la página. */
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        RestAlarm.watching(getContext(), true);
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        RestAlarm.watching(getContext(), false);
+    }
+
     @Override
     protected void handleOnDestroy() {
+        RestAlarm.watching(getContext(), false);
         SessionEvents.remove(listener);
     }
 
     /** Un envío terminó: la cola que queda, lo que contestó el servidor y lo rechazado. */
     private void onSent(QueueDrainer.Outcome outcome) {
-        JSObject data = withControl(withRejected(queueOnly()));
+        JSObject data = withRejected(queueOnly());
         data.put("sent", outcome.sent);
         if (outcome.lastWorkout != null) {
             try {
@@ -115,17 +114,6 @@ public class SessionPlugin extends Plugin {
      */
     private JSObject withRejected(JSObject data) {
         data.put("rejected", store().takeRejected());
-        return data;
-    }
-
-    /** Y el control en curso, o null: la página sigue su descanso. */
-    private JSObject withControl(JSObject data) {
-        JSONObject control = store().control();
-        try {
-            data.put("control", control == null ? JSONObject.NULL : JSObject.fromJSONObject(control));
-        } catch (JSONException e) {
-            data.put("control", JSONObject.NULL);
-        }
         return data;
     }
 
@@ -175,7 +163,7 @@ public class SessionPlugin extends Plugin {
         call.resolve(queueOnly());
     }
 
-    /** Un entreno borrado en la app: sus series y, si era el suyo, el control. */
+    /** Un entreno borrado en la app: sus series sin enviar. */
     @PluginMethod
     public void forget(PluginCall call) {
         Integer workoutId = call.getInt("workoutId");
@@ -183,7 +171,7 @@ public class SessionPlugin extends Plugin {
             call.reject("workoutId is required");
             return;
         }
-        SessionController.forget(getContext(), workoutId);
+        store().forgetWorkout(workoutId);
         call.resolve(queueOnly());
     }
 
@@ -220,34 +208,47 @@ public class SessionPlugin extends Plugin {
         }
         // Un token nuevo es justo lo que esperaba una cola parada por un 401, y
         // lo que quita «Sesión caducada» de los widgets.
-        SessionController.renew(getContext(), token, apiBase, call.getString("clientVersion"));
+        store().setSession(token, apiBase, call.getString("clientVersion"));
+        SessionWidget.updateAll(getContext());
+        SessionSender.schedule(getContext());
+        // Cada APK con sesión entrega el token al arrancar: ahí se programa el aviso
+        // de la revisión, sin que nadie tenga que hacer nada tras actualizar.
+        ReviewScheduler.schedule(getContext());
         call.resolve();
     }
 
-    /** Cerrar sesión: el token y el control se van; la notificación con ellos. */
+    /** Cerrar sesión: el token se va, y lo que enseñaban los widgets con él. */
     @PluginMethod
     public void clearToken(PluginCall call) {
         store().clearToken();
-        SessionController.end(getContext());
+        RestAlarm.clear(getContext());
+        SessionWidget.updateAll(getContext());
         call.resolve();
     }
 
-    // --- El control del entreno (fase 2) -----------------------------------
+    // --- El descanso --------------------------------------------------------
 
-    /** Entreno registró una serie de fuerza: la notificación pasa a enseñarla. */
+    /** «Descanso terminado» a la hora {@code at} (epoch ms). Otra llamada la mueve. */
     @PluginMethod
-    public void publish(PluginCall call) {
-        JSObject control = call.getObject("control");
-        if (control == null) {
-            call.reject("control is required");
+    public void restAlarm(PluginCall call) {
+        Long at = call.getLong("at");
+        if (at == null) {
+            call.reject("at is required");
             return;
         }
-        SessionController.publish(getContext(), control, System.currentTimeMillis());
+        RestAlarm.arm(getContext(), at);
+        call.resolve();
+    }
+
+    /** Saltado, deshecho o terminado: ni alarma ni aviso. */
+    @PluginMethod
+    public void clearRestAlarm(PluginCall call) {
+        RestAlarm.clear(getContext());
         call.resolve();
     }
 
     /**
-     * Lo que enseña el widget sin entreno (último entreno, pasos de hoy, objetivo),
+     * Lo que enseña el widget (último entreno, pasos de hoy, objetivo),
      * en piezas que se juntan con lo que ya había. Ver widgetSummary.js.
      */
     @PluginMethod
@@ -259,27 +260,6 @@ public class SessionPlugin extends Plugin {
         }
         store().mergeSummary(summary);
         SessionWidget.updateAll(getContext());
-        call.resolve();
-    }
-
-    /** «Terminar entreno» en el menú de Entreno: lo mismo que «Terminar» en el widget. */
-    @PluginMethod
-    public void end(PluginCall call) {
-        SessionController.end(getContext());
-        call.resolve();
-    }
-
-    /** Saltar el descanso en la app: la notificación quita su reloj también. */
-    @PluginMethod
-    public void skipRest(PluginCall call) {
-        SessionController.skipRest(getContext(), System.currentTimeMillis());
-        call.resolve();
-    }
-
-    /** «Reanudar» en la app: el descanso pausado desde el widget sigue contando. */
-    @PluginMethod
-    public void resumeRest(PluginCall call) {
-        SessionController.resumeRest(getContext(), System.currentTimeMillis());
         call.resolve();
     }
 
@@ -299,11 +279,6 @@ public class SessionPlugin extends Plugin {
 
     @PermissionCallback
     private void notificationsAnswered(PluginCall call) {
-        // Concedido después de publicar: la tarjeta que no pudo salir, sale ahora.
-        JSONObject control = store().control();
-        if (control != null) {
-            SessionController.publish(getContext(), control, System.currentTimeMillis());
-        }
         answerNotifications(call);
     }
 

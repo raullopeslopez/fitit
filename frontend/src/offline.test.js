@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   cacheWorkout,
   cachedWorkout,
-  clearQueued,
   dropQueued,
   enqueueSet,
   forgetWorkout,
@@ -106,13 +105,6 @@ describe('the outbox', () => {
     localStorage.setItem('fitit_outbox', '{not json')
 
     // A parse error must not be able to take the log screen down with it.
-    expect(readQueue()).toEqual([])
-  })
-
-  it('empties completely', () => {
-    enqueueSet(bench('tmp-1'))
-    clearQueued()
-
     expect(readQueue()).toEqual([])
   })
 

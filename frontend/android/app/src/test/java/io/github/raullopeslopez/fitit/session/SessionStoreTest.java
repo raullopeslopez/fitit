@@ -3,7 +3,6 @@ package io.github.raullopeslopez.fitit.session;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -181,17 +180,6 @@ public class SessionStoreTest {
     }
 
     @Test
-    public void forgettingTheWorkoutOfTheControlEndsTheControl() throws Exception {
-        store.saveControl(new JSONObject().put("workoutId", 1).put("exercise", "Press banca"));
-
-        assertFalse(store.forgetWorkout(2));
-        assertNotNull(store.control());
-
-        assertTrue(store.forgetWorkout(1));
-        assertNull(store.control());
-    }
-
-    @Test
     public void keepsTheTokenAndWhereToSendIt() {
         store.setSession("jwt-abc", "https://fitit.example/api", "0.5.0");
 
@@ -234,35 +222,7 @@ public class SessionStoreTest {
         assertEquals(1, store.queue().size());
     }
 
-    @Test
-    public void keepsTheControlAcrossAProcessDeath() throws Exception {
-        store.saveControl(new JSONObject().put("exercise", "Press banca").put("count", 4));
-
-        JSONObject control = new SessionStore(context, cipher).control();
-        assertEquals("Press banca", control.getString("exercise"));
-        assertEquals(4, control.getInt("count"));
-    }
-
-    @Test
-    public void withNoSessionThereIsNoControl() throws Exception {
-        assertNull(store.control());
-        store.saveControl(new JSONObject().put("exercise", "Press banca"));
-        store.clearControl();
-        assertNull(store.control());
-    }
-
-    @Test
-    public void signingOutEndsTheControlToo() throws Exception {
-        // Spec: «Cerrar sesión en la app → se borra el token nativo y el control».
-        store.setSession("jwt-abc", "https://fitit.example/api", "0.5.0");
-        store.saveControl(new JSONObject().put("exercise", "Press banca"));
-
-        store.clearToken();
-
-        assertNull(store.control());
-    }
-
-    // --- Lo que enseña el widget sin entreno (DESIGN.md, «Sin entreno») -------
+    // --- Lo que enseñan las pestañas del widget -------------------------------
 
     @Test
     public void theSummaryArrivesInPiecesAndEachPieceKeepsTheOthers() throws Exception {
@@ -278,6 +238,18 @@ public class SessionStoreTest {
         store.mergeSummary(new JSONObject().put("stepsGoal", JSONObject.NULL));
         assertTrue(store.summary().isNull("stepsGoal"));
         assertEquals(8432, store.summary().getJSONObject("steps").getInt("today"));
+    }
+
+    @Test
+    public void theControlOfAnOlderVersionIsThrownAway() {
+        // Hasta la 0.53 la tarjeta fija guardaba aquí el entreno en curso.
+        android.content.SharedPreferences prefs =
+                context.getSharedPreferences(SessionStore.PREFS, Context.MODE_PRIVATE);
+        prefs.edit().putString("control", "{\"workoutId\":1}").apply();
+
+        store.setSession("jwt-abc", "https://fitit.example/api", "0.54.0");
+
+        assertFalse(prefs.contains("control"));
     }
 
     @Test

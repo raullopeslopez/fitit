@@ -51,10 +51,8 @@ más. Apache-2.0 y MIT no ponen condiciones prácticas.
 | Biometría (`native-biometric`, `biometric-auth`) | Ahora mismo no resuelve nada |
 
 **Sin open source fiable, en Swift/Kotlin propio** (sólo si se quieren): widget de
-pantalla de inicio y Live Activity del descanso. El control del entreno en Android
-(notificación en curso + widget) está especificado en `widgets-entreno.md` (2026-09-25):
-de cero, con un dueño nativo del estado y sin dependencia nueva; sustituye al aviso de
-descanso de la fase 2.
+pantalla de inicio y Live Activity del descanso. En Android, los widgets y el aviso de fin
+de descanso están en `widgets-entreno.md`: nativos y sin dependencia nueva.
 
 ## Fases
 
@@ -135,8 +133,7 @@ nativos desde la fase 2 (abajo).
   para ML Kit. La web sigue con el `<input capture>`.
 - ~~`@capacitor/local-notifications` + `haptics`: el fin del descanso avisa y vibra.~~
   Se hizo y se **retiró** en la fase 0 de `widgets-entreno.md`: nunca funcionó de forma
-  fiable. Lo sustituye el control nativo (notificación en curso y widget) de esa spec,
-  que además no suena ni vibra al acabar el descanso.
+  fiable. Desde 2026-12-25 avisa la propia app, con una alarma exacta (misma spec).
 - Opcional: `document-scanner` para la tabla (sólo Android si no se confirma iOS).
 - **Qué notarás:** en Comida, escanear pasa a ser apuntar con la cámara sin hacer
   foto. (El aviso del descanso, que también estaba aquí, lo cubre ahora

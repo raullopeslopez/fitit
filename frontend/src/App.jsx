@@ -7,7 +7,9 @@ import Register from './Register.jsx'
 import Entrenando from './Entrenando.jsx'
 import { clearToken, getToken, setToken, setUnauthorizedHandler, setUpdateRequiredHandler } from './auth.js'
 import { CLIENT_VERSION } from './platform/http.js'
+import { olvidarConocidos } from './cambios.js'
 import { useColdStart } from './coldstart.js'
+import { quitarDescanso } from './descanso.js'
 import { entrenoDeHoy } from './entrenoDeHoy.js'
 import { startNativeQueue, stopNativeQueue } from './offline.js'
 import { session } from './platform/session.js'
@@ -154,16 +156,13 @@ export default function App() {
     if (token) startNativeQueue(token)
   }, [token])
 
-  // Abierta desde el widget o la notificación (docs/widgets-entreno.md, fase 3):
-  // «abre este entreno», o «empieza el de hoy» con la regla de siempre, la de
-  // «Empezar» en Entreno (entrenoDeHoy.js). Sólo con sesión: sin ella la orden
+  // Abierta desde un widget o un aviso (docs/widgets-entreno.md): «empieza el de
+  // hoy» con la regla de siempre, la de «Empezar» en Entreno (entrenoDeHoy.js). Sólo con sesión: sin ella la orden
   // espera en el nativo a que entres. En la web no llega nunca.
   useEffect(() => {
     if (!token) return undefined
-    return session.onLaunch(({ action, workoutId } = {}) => {
-      if (action === 'open' && workoutId) {
-        openWorkout(workoutId)
-      } else if (action === 'start') {
+    return session.onLaunch(({ action } = {}) => {
+      if (action === 'start') {
         // Al salir del entreno se vuelve a Entreno, como si se hubiera entrado
         // por «Empezar». Si no se puede abrir, te quedas allí con su botón.
         openWorkout(null)
@@ -205,6 +204,8 @@ export default function App() {
   function handleLogout() {
     clearToken()
     stopNativeQueue()
+    quitarDescanso()
+    olvidarConocidos()
     setTokenState(null)
     openWorkout(null)
     setView('comida')

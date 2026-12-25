@@ -19,6 +19,7 @@ public class WidgetRefreshReceiver extends BroadcastReceiver {
         String action = intent == null ? null : intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            RestAlarm.retireOldCard(context);
             SessionWidget.updateAll(context);
         }
     }

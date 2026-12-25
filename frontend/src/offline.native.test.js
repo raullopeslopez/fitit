@@ -114,8 +114,7 @@ describe('la cola en el APK', () => {
   })
 
   it('un entreno borrado se olvida también en el nativo', async () => {
-    // El nativo tiene series que la copia no ve (un +1 del widget) y el control
-    // del widget y la notificación: las dos cosas son suyas de quitar.
+    // La cola es suya: si no, seguiría mandando series a un entreno que no está.
     localStorage.setItem(
       'fitit_outbox',
       JSON.stringify([bench('t-1'), { ...bench('t-2'), workoutId: 2 }]),
