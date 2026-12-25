@@ -16,10 +16,11 @@
     </style>
 
 
-    <!-- Arranque: el fondo claro de la app y el icono adaptativo encima, sin la
-         imagen de ejemplo de Capacitor. -->
+    <!-- Arranque: el disco en limón sobre cobalto, la misma imagen con la que
+         abre la app (ColdStart.jsx), así que pasar de una a otra no se nota. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/fitit_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_disco</item>
         <item name="android:background">@color/fitit_background</item>
     </style>
 </resources>

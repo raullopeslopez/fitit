@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { listDays } from './api.js'
+import CabeceraColor from './CabeceraColor.jsx'
 import Comida from './Comida.jsx'
 import Days from './Days.jsx'
 import { PorMusculo, Records, SeguirEntreno } from './EntrenoNuevo.jsx'
@@ -56,8 +57,10 @@ export function RepEntreno({ onTrain, onOpenWorkout, onIr }) {
   const hoy = foodDayIso()
   return (
     <section className="rep entreno-nuevo">
-      <h1 className="rep-titulo">Entreno</h1>
-      <SeguirEntreno days={days} hoy={hoy} onTrain={onTrain} />
+      <CabeceraColor tono="tomate" className="cabecera-entreno">
+        <h1 className="rep-titulo">Entreno</h1>
+        <SeguirEntreno days={days} hoy={hoy} onTrain={onTrain} />
+      </CabeceraColor>
       {days && days.length > 0 && (
         <>
           <PorMusculo

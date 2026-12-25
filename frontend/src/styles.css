@@ -1,58 +1,41 @@
 :root {
-  /* Claro de la base común (E4.1, DESIGN.md → «Base común»): el fondo
-     agrupado de iOS, grupos en blanco y tinta negra. */
-  --bg: #f2f2f7;
+  /* La marca (DESIGN.md → «La marca nueva», 2026-12-25): cuatro colores y un
+     trabajo para cada uno. No cambian con el tema. */
+  --cobalto: #1d3a9e; /* lo que se toca */
+  --limon: #f3da4e; /* la comida */
+  --tomate: #ff7f61; /* el entreno */
+  --loza: #f4f6fb; /* el fondo */
+  /* La tinta que va encima del limón (12,0) y del tomate (6,8). */
+  --tinta: #101a3f;
+  /* Lo apagado sobre cobalto: 6,5. */
+  --loza-suave: #c9d3f3;
+
+  --bg: #f4f6fb;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --text: #000000;
-  /* 4,69 sobre `--bg`. Cabeceras y segundas líneas, nunca cifras. */
-  --muted: #6c6c70;
-  --accent: #e4571b;
-  /* En claro el hover aclara, no oscurece. Este token valía `#c2440f` — byte a
-     byte el mismo valor que `--accent-ink`, o sea un color diseñado para ser
-     *texto sobre papel* reutilizado como *relleno debajo de texto*. Con
-     `--on-accent` encima medía 3.50 y suspendía AA; el propio `--accent` da
-     4.81, así que oscurecer al pasar el dedo se comía el poco margen que había.
-     `#f06a2e` da 5.76 y además es la dirección que un hover tiene sobre fondo
-     claro. Tercera vez en esta hoja que un token se valida contra la superficie
-     equivocada — ver `--danger` y el rojo comprobado contra blanco en vez de
-     contra el papel. */
-  --accent-hover: #f06a2e;
-  /* Text/glyphs sitting ON the amber fill. White text fails AA on amber (3.70
-     light, 2.86 dark); this near-black ink passes both (5.8 / 6.23). One value
-     for both themes — the accent is bright enough in each. See DESIGN.md. */
-  --on-accent: #16181b;
-  /* Amber used AS text (not a fill) has to go deeper than the accent to clear
-     AA on paper: #e4571b is only 3.2–3.7 on the light background, #c2440f is
-     4.5+. On dark, amber text already passes (6.3+), so dark keeps the accent. */
-  --accent-ink: #b83f0c;
-  /* The record colour can't be the dark glow (#FFA733 scores 1.94 on white,
-     under the 3.0 floor). On paper you can't get louder than the accent by
-     going brighter, so the record goes deeper: hotter iron, not brighter
-     flame. Worst case across every --pr use is 5.35. See DESIGN.md. */
-  /* Marcador: el récord es oro, no ámbar más fuerte. El mandarina queda sólo
-     para la acción. El oro hondo da 5,34 sobre Tiza y 5,93 sobre Papel. */
-  --pr: #8a5a00;
-  /* Rojo destructivo. Se comprobó siempre contra blanco puro (4,829) y el
-     fondo de tema claro de DESIGN.md es papel cálido `#F4F2EE`: sobre papel
-     `#DC2626` daba **4,319**, y con el velo de `:hover` (6 % de `--text`)
-     **4,276** — suspendiendo por debajo del suelo de 4,5, y peor al pasar el
-     dedo que en reposo. `#CE1F1F` pasa en los tres sitios: 5,469 sobre
-     blanco, 4,891 sobre papel, 4,842 en hover. */
-  /* Marcador: `#C62828`, 5,07 sobre Tiza y 5,62 sobre Papel. */
-  --danger: #c62828;
-  /* La tinta que va *encima* del rojo, como `--on-accent` va encima del
-     ámbar. Los dos temas no pueden compartirla: sobre `#CE1F1F` el blanco da
-     5,469 y la tinta oscura 3,25; sobre el `#F87171` de oscuro es al revés,
-     2,77 el blanco y 7,08 la tinta. Un rojo claro pide tinta oscura, igual
-     que el ámbar. */
+  --text: #101a3f;
+  /* 5,37 sobre `--bg`. Cabeceras y segundas líneas, nunca cifras. */
+  --muted: #59648a;
+  --accent: #1d3a9e;
+  --accent-hover: #2a4bbd;
+  --on-accent: #f4f6fb;
+  /* El acento como texto. En claro es el mismo cobalto: 9,0 sobre la loza. */
+  --accent-ink: #1d3a9e;
+  /* El récord es del entreno: tomate. Como texto en claro va más hondo, porque
+     el tomate da 2,3 sobre la loza; este da 5,69. */
+  --pr: #a8401c;
+  /* El rojo de borrar y de los errores. Carmesí, lejos del tomate y de su
+     versión honda: uno dice «entreno» y el otro «cuidado». 6,40 sobre la loza. */
+  --danger: #b3122a;
   --on-danger: #ffffff;
-  --border: #e3e3e8;
-  --ring: rgba(228, 87, 27, 0.25);
+  --border: #dfe4f1;
+  /* El relleno gris: círculos sin familia, botones apagados. */
+  --gris: #edf0f9;
+  --ring: rgba(29, 58, 158, 0.25);
   --radius: 8px;
   --radius-control: 6px;
-  --shadow: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
-  /* Los músculos (Marcador, lienzo «Paleta»): sobre Tiza, la versión honda,
+  --shadow: 0 1px 3px rgba(16, 26, 63, 0.06), 0 1px 2px rgba(16, 26, 63, 0.04);
+  /* Los músculos (Marcador, lienzo «Paleta»): de día, la versión honda,
      porque aquí pintan puntos, trazos y velos finos y el pastel se pierde en el
      fondo claro. Nunca son texto. */
   --m-pecho: #d9542b;
@@ -65,7 +48,7 @@
   --m-gluteo: #c46a12;
   --m-gemelo: #138e99;
   --m-core: #7d776a;
-  /* El pastel de cada músculo, para cuando es relleno con tinta negra encima
+  /* El pastel de cada músculo, para cuando es relleno con tinta encima
      (chip elegido): el mismo en los dos temas, como en el lienzo. */
   --mf-pecho: #ff9b7a;
   --mf-espalda: #8fd3ff;
@@ -77,19 +60,22 @@
   --mf-gluteo: #ffb86b;
   --mf-gemelo: #7fe0e8;
   --mf-core: #e8e2d0;
-  /* El hidrato, en coral: lo único que se mueve en el día (épica de cuatro
-     comidas, 2026-10-18; aprobado como desviación de DESIGN.md). Relleno para
-     la tira; `--carbs-ink` para cuando es texto: el coral claro da 1,8 sobre
-     papel, y `#b04a25` da 4,88 sobre papel y 5,45 sobre blanco. */
-  --carbs: #f08a68;
-  --carbs-ink: #b04a25;
-  /* La letra del sistema para todo el texto (Roboto en el APK); Geist Mono
-     para las cifras. */
-  --font-display: -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
-  --font-body: -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', 'Cascadia Mono', monospace;
+  /* El hidrato es comida: limón de relleno, y un limón hondo cuando es texto
+     (5,32 sobre la loza). */
+  --carbs: #f3da4e;
+  --carbs-ink: #7a6400;
+  /* Una sola letra para todo, cifras incluidas: las suyas miden todas igual. */
+  --font: 'Host Grotesk', system-ui, -apple-system, Roboto, sans-serif;
   /* Let native controls (date picker, scrollbars) follow the theme. */
   color-scheme: light;
+}
+
+@font-face {
+  font-family: 'Host Grotesk';
+  font-weight: 300 800;
+  font-style: normal;
+  font-display: swap;
+  src: url('./fonts/host-grotesk.woff2') format('woff2');
 }
 
 /* The theme is `<html data-theme>`, never the media query: `src/theme.js`
@@ -101,31 +87,30 @@
    dark `.card` the way it did there. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  /* Oscuro de la base común: negro, grupos en `#1C1C1E`, tinta blanca. */
-  --bg: #000000;
-  --surface: #1c1c1e;
-  --surface-raised: #2c2c2e;
-  --text: #ffffff;
-  /* 5,94 sobre `--surface`. */
-  --muted: #98989f;
-  --accent: #ff6a2c;
-  --accent-hover: #e4571b;
-  /* Amber text passes AA on the dark surface as-is, so ink == accent here. */
-  --accent-ink: #ff6a2c;
-  /* Oro: 9,45 o más sobre las tres superficies. */
-  --pr: #ffc53d;
-  /* `#EF4444` daba 4,345 sobre `--surface-raised` y 3,676 con el velo de
-     `:hover`: suspendía en reposo y suspendía más al tocarlo. 16 px a 600
-     no es «texto grande» para WCAG, así que el suelo es 4,5 y no 3.
-     `#F87171`: 5,911 en reposo, 5,001 en hover. */
-  /* Marcador: `#FF5A5F`, 4,89 sobre el relieve más claro. */
-  --danger: #ff5a5f;
-  --on-danger: #101113;
-  --border: #38383a;
-  --ring: rgba(255, 106, 44, 0.3);
+  /* De noche, el fondo es un azul muy hondo de la misma familia. */
+  --bg: #0e1430;
+  --surface: #172048;
+  --surface-raised: #202b5c;
+  --text: #f4f6fb;
+  /* 7,54 sobre `--surface`. */
+  --muted: #a9b3d3;
+  /* El cobalto se pierde en el fondo oscuro (1,9): lo que se toca pasa a loza
+     con letra cobalto. */
+  --accent: #f4f6fb;
+  --accent-hover: #c9d3f3;
+  --on-accent: #1d3a9e;
+  --accent-ink: #f4f6fb;
+  /* De noche el tomate ya se lee como texto: 5,42 en el peor sitio. */
+  --pr: #ff7f61;
+  /* Más frío que el tomate, para no confundirse con él. 4,78 en el peor sitio. */
+  --danger: #ff6680;
+  --on-danger: #101a3f;
+  --border: #2c386b;
+  --gris: #202b5c;
+  --ring: rgba(244, 246, 251, 0.3);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
-  /* Los músculos sobre Carbón: el pastel del lienzo, que encima sólo lleva
-     tinta negra. */
+  /* Los músculos de noche: el pastel del lienzo, que encima sólo lleva
+     tinta. */
   --m-pecho: #ff9b7a;
   --m-espalda: #8fd3ff;
   --m-hombro: #ffd45c;
@@ -136,9 +121,47 @@
   --m-gluteo: #ffb86b;
   --m-gemelo: #7fe0e8;
   --m-core: #e8e2d0;
-  /* Sobre el fondo oscuro el coral pasa de sobra como texto (9,5 / 8,7). */
-  --carbs: #ff9b7a;
-  --carbs-ink: #ff9b7a;
+  --carbs: #f3da4e;
+  --carbs-ink: #f3da4e;
+}
+
+/* Un bloque de color de la marca cambia los tokens de lo que lleva dentro, no
+   cada regla: así un botón, un hueco de carga o el foco salen bien solos. */
+.sobre-cobalto {
+  --bg: var(--cobalto);
+  --surface: #2a47ab;
+  --surface-raised: #2a47ab;
+  --text: var(--loza);
+  --muted: var(--loza-suave);
+  --accent: var(--limon);
+  --accent-hover: var(--limon);
+  --on-accent: var(--tinta);
+  --accent-ink: var(--limon);
+  --pr: var(--loza);
+  --border: rgba(244, 246, 251, 0.18);
+  --ring: rgba(243, 218, 78, 0.35);
+  background: var(--cobalto);
+  color: var(--text);
+}
+.sobre-tomate {
+  --bg: var(--tomate);
+  --text: var(--tinta);
+  --muted: var(--tinta);
+  --accent: var(--cobalto);
+  --accent-hover: var(--cobalto);
+  --on-accent: var(--loza);
+  --accent-ink: var(--tinta);
+  --border: rgba(16, 26, 63, 0.2);
+  --ring: rgba(29, 58, 158, 0.35);
+  background: var(--tomate);
+  color: var(--text);
+}
+/* La cabecera de Entreno y la de Comida: a sangre, por debajo de la barra de
+   estado del teléfono, con las esquinas de abajo redondeadas. */
+.cabecera-color {
+  margin: calc(-1.25rem - env(safe-area-inset-top)) -1rem 20px;
+  padding: calc(1.25rem + env(safe-area-inset-top)) 1rem 24px;
+  border-radius: 0 0 28px 28px;
 }
 
 * {
@@ -149,7 +172,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-body);
+  font-family: var(--font);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -164,15 +187,15 @@ button {
 }
 
 h1 {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 h2 {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   text-wrap: balance;
@@ -187,33 +210,28 @@ h2 {
      Arriba, la barra de estado: en el APK la app se pinta debajo de ella. */
   padding: calc(1.25rem + env(safe-area-inset-top)) 1rem calc(var(--nav-top) + 1rem);
 }
-/* The wordmark is the brand kit's horizontal lockup, rebuilt in CSS: the
-   "celda" isotype beside the name, all lowercase. The proportions come from
-   `brand/fitit-logo-horizontal.svg`, expressed in `em` so the whole lockup
-   scales off the font-size wherever it's used: isotype 76u against a 96u
-   type size (0.79em), the air between them 28u (0.29em), tracking −0.055em.
-   The isotype is inline SVG, not an image — see Wordmark.jsx: its ink has to
-   follow the theme, and a PNG can't.
-   The capital-I swap is gone with the old bar-and-plates mark it echoed; the
-   kit sets the name in one weight, one case. */
+/* El logo: el disco delante y «fitit» detrás, en curvas (Wordmark.jsx). De día
+   va entero en cobalto, que el limón no se ve sobre claro; de noche y sobre
+   cobalto, el disco en limón y las letras en loza. */
 .wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.29em;
-  font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: -0.055em;
+  margin: 0;
+  line-height: 0;
+  color: var(--cobalto);
 }
-.wordmark-icon {
-  height: 0.79em;
-  width: 0.79em;
+.wordmark svg {
   display: block;
-  /* The lockup sits the isotype a touch below the cap line, as in the kit,
-     where the grid's baseline drops just under the type's. */
-  margin-top: 0.04em;
-  flex: none;
+  height: 36px;
+  width: auto;
 }
-/* Salir: a text link, never a frame — framed and amber it was the second-loudest
+:root[data-theme='dark'] .wordmark,
+.sobre-cobalto .wordmark {
+  color: var(--loza);
+}
+:root[data-theme='dark'] .wordmark-disco,
+.sobre-cobalto .wordmark-disco {
+  fill: var(--limon);
+}
+/* Salir: a text link, never a frame — framed and accent it was the second-loudest
    thing on the screen you open mid-set, for something you press once a month.
    But quiet had gone as far as illegible: 13.6px in `--muted` in the corner
    hardest to reach one-handed, with a 36px target. Ink and 15px, at a real 44px,
@@ -298,7 +316,7 @@ h2 {
 .tab.is-active:hover:not(:disabled) {
   flex-grow: 1.3;
   background: var(--accent);
-  color: #16181b;
+  color: var(--on-accent);
 }
 .tab-ind {
   display: flex;
@@ -375,10 +393,10 @@ h2 {
 /* Marcador: «Días» como titular de pantalla, igual que «Hoy» y «Plan». */
 .days-title {
   margin: 0.2rem 0 1.25rem;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 3.375rem;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 0.92;
 }
 /* The primary action fills the bar, at a height a thumb finds without aiming. */
@@ -406,7 +424,7 @@ h2 {
   font-weight: 600;
 }
 .rest-num {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1.4rem;
   font-weight: 500;
@@ -437,7 +455,7 @@ h2 {
     transition: width 250ms linear;
   }
 }
-/* El descanso en el centro de la tarjeta que descansa: un anillo ámbar que se
+/* El descanso en el centro de la tarjeta que descansa: un anillo acento que se
    vacía, con la cifra dentro a tamaño Display — mientras descansas es el único
    número que lees desde el banco. La barra de arriba sigue para cuando esa
    tarjeta está plegada. */
@@ -469,7 +487,7 @@ h2 {
   stroke: var(--border);
 }
 .rest-ring-left {
-  stroke: var(--accent);
+  stroke: var(--tomate);
   stroke-linecap: round;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -493,7 +511,7 @@ h2 {
   line-height: 1;
 }
 .rest-total {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   color: var(--muted);
@@ -518,8 +536,8 @@ h2 {
   flex: none;
   white-space: nowrap;
 }
-/* ← Días is amber ink on a faint amber frame, not a fill. It was filled (#25),
-   and then the workout had three amber fills at once — back, «Añadir
+/* ← Días is accent ink on a faint accent frame, not a fill. It was filled (#25),
+   and then the workout had three accent fills at once — back, «Añadir
    ejercicio», «Registrar serie» — with going back as loud as logging a set.
    The per-set action wins that space. Two-class selector so it outweighs
    button.secondary later in the file. */
@@ -543,7 +561,7 @@ h2 {
   line-height: 1.15;
 }
 .workout-title strong {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -562,7 +580,7 @@ h2 {
 }
 .workout-auto {
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -579,7 +597,7 @@ h2 {
   margin-top: 0.75rem;
 }
 .workout-date {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
@@ -697,7 +715,7 @@ button.workout-title {
   min-height: 44px;
   padding: 0 0.35rem;
   margin-left: -0.35rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
@@ -746,7 +764,7 @@ button.workout-title:active:not(:disabled) {
 }
 .search-results .set-row {
   width: 100%;
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-weight: 600;
 }
 /* The create row is the exception in the list, not one more result: lighter
@@ -784,7 +802,7 @@ button.workout-title:active:not(:disabled) {
 .editor-title {
   flex: 1;
   min-width: 0;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -820,7 +838,7 @@ button.editor-quit {
 }
 .editor-match-count {
   margin-left: auto;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.85rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -837,14 +855,14 @@ button.editor-quit {
    el mismo color, el mismo tamaño y la misma sangría que el `.hint` de al lado,
    y en Entreno caía pegada al `.target-label` —0 px de separación— entre dos
    leyendas. Lo único que la distinguía era el peso 600. Cuatro cosas la separan
-   ahora, y ninguna gasta ámbar:
+   ahora, y ninguna gasta acento:
 
    1. La tinta. `--muted` mide 6.19:1 sobre la tarjeta, el 39 % de la luminancia
       de tinta plena, que es exactamente el registro de una leyenda; a `--text`
       mide 14.52:1. `.link-row` ya tenía escrito el contrato correcto —`color:
       inherit` en la fila y `--muted` sólo en el `::after`— y aquí se había
       copiado el chevrón sin la tinta. Esto no contradice a DESIGN.md: lo que
-      ese documento prohíbe gastar en una etiqueta quieta es el **ámbar**, no el
+      ese documento prohíbe gastar en una etiqueta quieta es el **acento**, no el
       contraste. Una corrección no es contenido, pero tampoco es un pie de foto.
    2. El chevrón. `.link-row` en Días ya usa `›` para decir "esto lleva a otro
       sitio"; es el vocabulario de la casa y ninguna leyenda lo lleva. Un glifo
@@ -1024,14 +1042,14 @@ button.editor-quit {
    its total, stamped on the list rather than read as a sentence. 0.6875rem was
    a value invented for this one rule. */
 .week-label {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
   color: var(--text);
 }
 .week-totals {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   letter-spacing: 0.06em;
@@ -1055,7 +1073,7 @@ button.editor-quit {
   min-width: 0;
 }
 .wm-name {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   text-transform: uppercase;
   font-weight: 600;
@@ -1072,7 +1090,7 @@ button.editor-quit {
 }
 .wm-count {
   min-height: 1.1em;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--text);
@@ -1099,9 +1117,9 @@ button.editor-quit {
 }
 .hist-month-name {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 .hist-before {
@@ -1109,7 +1127,7 @@ button.editor-quit {
   color: var(--muted);
 }
 .hist-totals {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--muted);
@@ -1133,7 +1151,7 @@ button.editor-quit {
 .hist-range {
   flex: none;
   width: 8.5rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   font-weight: 600;
@@ -1160,7 +1178,7 @@ button.editor-quit {
 .hist-sets {
   width: 2.5rem;
   text-align: right;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   color: var(--text);
@@ -1244,7 +1262,7 @@ button.editor-quit {
   flex-direction: column;
   align-items: flex-start;
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   font-weight: 500;
@@ -1345,7 +1363,7 @@ button.editor-quit {
   border: none;
   background: transparent;
   color: var(--muted);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   /* A mono glyph used as an icon sits at Body, same as `.tab-icon`. 17px was
      the only bare pixel size left on this screen. */
   font-size: 1rem;
@@ -1397,7 +1415,7 @@ button.editor-quit {
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 600;
   text-align: center;
@@ -1522,7 +1540,7 @@ button.editor-quit {
   flex: 1;
   min-width: 0;
   min-height: 44px;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -1589,7 +1607,7 @@ button.editor-row {
 .editor-row-label {
   flex: none;
   width: 3.4rem;
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -1607,7 +1625,7 @@ button.editor-row {
   border: 0;
   border-radius: 0;
   background: none;
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 1rem;
   color: var(--text);
 }
@@ -1652,19 +1670,19 @@ button.editor-row:focus-visible {
 }
 /* La confirmación de la nota, dentro de su propia fila para no costar otra.
    ── Y apagada hasta que haya algo que confirmar ──────────────────────────
-   Era ámbar siempre. Legal por la letra —es un `<button type="submit">`, no
+   Era acento siempre. Legal por la letra —es un `<button type="submit">`, no
    un rótulo, y mide 5,72— y equivocada por el motivo: con el cajón abierto en
    Entreno se sienta 153 px por encima de `Registrar serie`, que es un
-   *relleno* ámbar, y de las banderas `PR peso`, que llevan `--pr`. Tres
-   ámbares en una columna de ~300 px haciendo tres trabajos que no se parecen
+   *relleno* acento, y de las banderas `PR peso`, que llevan `--pr`. Tres
+   acentos en una columna de ~300 px haciendo tres trabajos que no se parecen
    —una acción secundaria en reposo, la acción primaria, el récord ganado—, y
-   DESIGN.md apoya el ámbar entero en que es escaso: «amber means something
+   DESIGN.md apoya el acento entero en que es escaso: «accent means something
    happened». El único de los tres que está encendido *antes* de que pase
    nada, y siempre, se gasta la escasez de la que viven los otros dos. Por el
    camino grita más que el punto de color del grupo, que es el dato de la
    fila.
 
-   Así que el ámbar es el estado y no el botón: `--muted` mientras el borrador
+   Así que el acento es el estado y no el botón: `--muted` mientras el borrador
    sea el texto guardado, `--accent-ink` en cuanto lo hayas cambiado — que es
    exactamente cuando hay algo que guardar. (`--accent-ink` y no `--accent`:
    es el único hondo que pasa AA sobre papel.) */
@@ -1864,7 +1882,7 @@ button.editor-row-danger {
    a stack of exercises: same fill, same border, same shadow, sitting between
    the hero and the quiet ones. An empty dashed slot on the page background
    cannot be mistaken for something you already did. No fill, no shadow, and
-   no colour — amber stays spent on the PR. */
+   no colour — accent stays spent on the PR. */
 .card-compose {
   background: transparent;
   border-style: dashed;
@@ -1928,7 +1946,7 @@ button.editor-row-danger {
 /* ── Entreno: la tira de los de hoy ──────────────────────────────────────────
    Una fila de chips bajo la cabecera, que se desliza de lado cuando no caben.
    Sangra hasta el borde de la pantalla para que un chip cortado diga «hay
-   más». El de pantalla lleva el velo ámbar y el borde: está aquí, no es un
+   más». El de pantalla lleva el velo acento y el borde: está aquí, no es un
    récord. La cifra, en mono como toda cifra. */
 .workout-strip {
   display: flex;
@@ -1952,25 +1970,25 @@ button.editor-row-danger {
   gap: 0.5rem;
   min-height: 44px;
   padding: 0 0.25rem;
-  /* Marcador: pestañas, no chips. La de pantalla la subraya el mandarina; las
-     demás van en Ceniza. El borde inferior transparente reserva su alto. */
+  /* Marcador: pestañas, no chips. La de pantalla la subraya el tomate; las
+     demás van apagadas. El borde inferior transparente reserva su alto. */
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 0;
   background: transparent;
   color: var(--muted);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
 .strip-chip[aria-current='true'] {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--tomate);
   color: var(--text);
 }
 .strip-count {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   color: var(--muted);
@@ -1981,7 +1999,7 @@ button.editor-row-danger {
 /* Rótulo de sello: anota la lista de «sueles hacer», no se lee como frase. */
 .dock-heading {
   margin: 0 0 0.25rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -2032,7 +2050,7 @@ button.editor-row-danger {
 .card-eyebrow {
   display: inline-block;
   margin-bottom: 0.55rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -2040,7 +2058,7 @@ button.editor-row-danger {
   color: var(--muted);
 }
 .card-eyebrow.live {
-  color: var(--accent-ink);
+  color: var(--text);
 }
 .card-eyebrow.live::before {
   content: '';
@@ -2048,7 +2066,7 @@ button.editor-row-danger {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--tomate);
   margin-right: 0.4rem;
   vertical-align: 0.08em;
 }
@@ -2084,15 +2102,15 @@ select:focus {
 }
 
 /* El relleno de CTA es opt-in, no herencia.
-   Esto pintaba de ámbar **todo** `<button>`, y como la mayoría de los controles
+   Esto pintaba de acento **todo** `<button>`, y como la mayoría de los controles
    de esta app son texto —una fila, una pestaña, un `⋯`, una acción de una hoja—
    cada uno tenía que excluirse a mano. La lista de excepciones llegó a catorce
    selectores en cuatro bloques, y ninguna de sus cuatro ampliaciones fue
-   preventiva: `Borrar día` se envió en rojo sobre un bloque ámbar, `Guardar
-   nota` en ámbar sobre ámbar, y las filas de serie se rellenaban bajo el ratón.
+   preventiva: `Borrar día` se envió en rojo sobre un bloque acento, `Guardar
+   nota` en acento sobre acento, y las filas de serie se rellenaban bajo el ratón.
    La quinta, la ✕ del editor, llevaba viva desde que se escribió (3,33:1).
    Invertido: un botón nace sin relleno y con la tinta de su sitio, que es lo
-   que es la mayoría, y el ámbar lo pide quien lo quiere con `.primary`. El
+   que es la mayoría, y el acento lo pide quien lo quiere con `.primary`. El
    `background: none` y el `color: inherit` son explícitos porque la hoja del
    navegador pone `buttonface`/`buttontext` si no. */
 button {
@@ -2111,8 +2129,8 @@ button {
 }
 /* La acción primaria de una pantalla. Pareja de `button.secondary`, que ya
    existía: el vocabulario no cambia, sólo cuál de los dos es el silencio por
-   defecto. Tinta casi negra sobre el ámbar, nunca blanca — DESIGN.md: el
-   blanco sobre ámbar no pasa AA (3,70 en claro, 2,86 en oscuro). */
+   defecto. Encima va `--on-accent`: loza sobre cobalto de día (9,0) y cobalto
+   sobre loza de noche. */
 button.primary {
   background: var(--accent);
   color: var(--on-accent);
@@ -2128,7 +2146,7 @@ button.primary {
   /* Lo que queda aquí ya no excluye nada: son los tres hovers que *hacen* algo,
      y cada uno sigue estando por una razón propia. La lista de exclusiones que
      los acompañaba —siete selectores devolviendo `background: none` a controles
-     que nunca debieron tener relleno— se ha ido con el ámbar por defecto. */
+     que nunca debieron tener relleno— se ha ido con el acento por defecto. */
 
   /* Una fila de hoja ya es una superficie; el puntero la levanta en vez de
      sustituirla. */
@@ -2211,11 +2229,11 @@ button.set-action {
   margin: 0 0 0.9rem;
   border-bottom: 1px solid var(--border);
 }
-/* Muted, not amber. A static label that never changes shouldn't wear the
+/* Muted, not accent. A static label that never changes shouldn't wear the
    effort colour: it spends the accent on decoration and leaves the record
    below it looking like more of the same. (It also failed AA at 3.70.) */
 .target-label {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -2226,7 +2244,7 @@ button.set-action {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -2239,7 +2257,7 @@ button.set-action {
 /* The reps ride beside the weight at reading size: "82.5" is the figure you
    act on, "kg × 5" is what makes it mean anything. */
 .target-unit {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1rem;
   color: var(--muted);
@@ -2248,14 +2266,14 @@ button.set-action {
    que dice qué hacer. Tamaño Meta, para que no compita con la cifra grande. */
 .target-next {
   margin-top: 0.5rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   color: var(--text);
   white-space: nowrap;
 }
 /* ¿Cuántas te quedaban? Una fila tras registrar, con los chips a 44 px. El
-   activo va en tinta, no en ámbar: contestar no es un récord ni una llamada a
+   activo va en tinta, no en acento: contestar no es un récord ni una llamada a
    la acción. */
 .rir-ask {
   display: flex;
@@ -2273,12 +2291,12 @@ button.set-action {
   justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
 }
 .target-meta {
   margin-top: 0.35rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--muted);
@@ -2306,7 +2324,7 @@ button.set-action {
   text-align: center;
   border: none;
   border-radius: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1.4rem;
   font-weight: 500;
@@ -2348,18 +2366,18 @@ button.set-action {
   border-radius: 0;
   background: transparent;
   color: var(--text);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1rem;
 }
 .stepper .food-unit:focus {
   box-shadow: none;
 }
-/* «≈ 30 g»: una cifra, así que Geist Mono y en tinta (DESIGN.md), no el gris
+/* «≈ 30 g»: una cifra, así que letra de cifras y en tinta (DESIGN.md), no el gris
    de una pista. Con `.hint` delante: esa regla va después en el fichero y
    ganaría a igual especificidad. */
 .hint.food-unit-grams {
   margin: 0.35rem 0 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -2380,7 +2398,7 @@ button.set-action {
   gap: 0.75rem;
 }
 .serie-n {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -2416,7 +2434,7 @@ button.set-action {
   font-weight: 600;
 }
 .target-why {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   color: var(--muted);
@@ -2492,7 +2510,7 @@ button.set-action {
   font-size: 0.8rem;
 }
 /* Marcador: una píldora sobre `--surface`, y la opción elegida en tinta, como
-   «Esta semana / La que viene» en Plan. El mandarina es para la acción. */
+   «Esta semana / La que viene» en Plan. El acento es para la acción. */
 .unit-toggle {
   display: inline-flex;
   gap: 3px;
@@ -2507,7 +2525,7 @@ button.set-action {
   color: var(--muted);
   border: none;
   border-radius: 18px;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   font-weight: 600;
@@ -2597,7 +2615,7 @@ button.set-action {
      de 4,5 — o sea que el único dato accionable de la pantalla suspendía la AA.
      Lo que la mantiene en segundo plano es el cuerpo y la caja, no el apagado. */
   color: var(--text);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   line-height: 1.45;
   white-space: pre-wrap;
@@ -2630,14 +2648,14 @@ button.set-action {
 }
 /* Numbers are the product — the set value reads like an instrument readout. */
 .sets li > span:first-child {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 .set-index {
   color: var(--muted);
   font-size: 0.85rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
 }
 /* The badge on the set that broke the record. Amber outline, not a fill — the
    PR banner is the celebration; this is just the mark in the log. */
@@ -2649,7 +2667,7 @@ button.set-action {
   border-radius: 4px;
   background: color-mix(in srgb, var(--pr) 12%, transparent);
   color: var(--pr);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -2660,14 +2678,14 @@ button.set-action {
 .target-stale {
   margin-top: 0.5rem;
   color: var(--muted);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   letter-spacing: 0.02em;
 }
 
 /* A set that is on screen but not yet on the server. Deliberately quiet: with
    optimistic logging this is the normal state of every set for a second or two,
-   so it can't read as a warning. No amber (spent on the PR), no border, no
+   so it can't read as a warning. No accent (spent on the PR), no border, no
    banner — the numbers stay full strength and a muted dot carries the status.
    The row keeps .set-row's metrics so nothing shifts when the set lands. */
 .set-pending {
@@ -2698,7 +2716,7 @@ button.set-action {
   margin: 0.6rem 0 0;
   font-size: 0.85rem;
   color: var(--muted);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
 }
 .set-note {
@@ -2720,7 +2738,7 @@ button.set-action {
   border: 0;
   background: none;
   color: var(--muted);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.85rem;
   text-align: left;
   cursor: pointer;
@@ -2792,10 +2810,10 @@ button.set-action {
   padding: 0 0.35rem;
   border: 0;
   background: none;
-  /* «+ Nota» es una acción, en tinta ámbar como «← Días». «Borrar serie»
+  /* «+ Nota» es una acción, en tinta acento como «← Días». «Borrar serie»
      la pisa con el rojo de lo destructivo (.set-delete). */
   color: var(--accent-ink);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
@@ -2849,7 +2867,7 @@ button.set-action {
 }
 /* Cardio has no muscle group to colour by. An outline, not a fill, so it
    doesn't compete with the PR/CTA fill — the one explicit exception to
-   "amber is effort/PR only" outside the categorical muscle palette. */
+   "accent is effort/PR only" outside the categorical muscle palette. */
 .dot-cardio {
   background: transparent;
   border: 1.5px solid var(--accent);
@@ -2887,7 +2905,7 @@ button.set-action {
   cursor: pointer;
 }
 .card-name {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -2905,7 +2923,7 @@ button.set-action {
 }
 .card-hero .card-name {
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 /* Las fichas: la cifra sin caja, `−` en contorno y `+` relleno con la tinta
@@ -2932,14 +2950,14 @@ button.set-action {
    so it reads as a spec-sheet line: label left, numbers right, tabular. */
 .card-digest {
   margin-left: auto;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   color: var(--muted);
 }
 /* The headline figure of the row — the working weight (or, for cardio, the
    time) — lifted out of the muted line into ink so it reads first. Hierarchy,
-   not colour: amber stays reserved for the PR, so this static readout can't use
+   not colour: accent stays reserved for the PR, so this static readout can't use
    it. The count and "× reps" around it stay muted, and the number keeps its
    place in the tabular mono column. */
 .card-digest .d-key {
@@ -2949,7 +2967,7 @@ button.set-action {
 /* "tope" is a qualifier, not data: a small ink-less tag that says "this is your
    peak set" without competing with the weight it labels. */
 .card-digest .d-tope {
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -2997,7 +3015,7 @@ button.set-action {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -3070,7 +3088,7 @@ button.set-action {
 /* ── El lado irreversible, vestido de irreversible ─────────────────────────
    El peso estaba del revés. `Fusionar` iba de `.secondary` —fantasma bordeado,
    el vocabulario de «esto no rompe nada»— a un toque de plegar meses de
-   registro, y `Cambiar el nombre`, que es la marcha atrás, llevaba el ámbar,
+   registro, y `Cambiar el nombre`, que es la marcha atrás, llevaba el acento,
    que en el resto de la app significa «esto es lo que has venido a hacer». El
    acento estaba puesto en la salida de emergencia.
 
@@ -3108,7 +3126,7 @@ button.set-action {
   border-radius: var(--radius);
   background: var(--danger);
   color: var(--on-danger);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
@@ -3126,12 +3144,12 @@ button.set-action {
   border: 0;
   background: none;
   color: var(--accent-ink);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
 }
-/* Dentro de la caja roja el ámbar no tiene nada que hacer: el suelo de
+/* Dentro de la caja roja el acento no tiene nada que hacer: el suelo de
    contraste está medido contra el fondo de la app, no contra un lavado de
    `--danger`. Hereda la tinta del aviso, que es la que ya pasa ahí. */
 .alert.edit-trouble .edit-trouble-action {
@@ -3147,7 +3165,7 @@ button.set-action {
 /* The way back from a re-tag, inside the same fold that made it — not a toast.
    An overlay that times out is the shape DESIGN.md rejected for the PR banner,
    and an undo you can miss by looking away is not an undo. Muted sentence,
-   amber-as-text action (`--accent-ink`, the one deep enough to clear AA on
+   accent-as-text action (`--accent-ink`, the one deep enough to clear AA on
    paper), 44px on the tap target like every other control. */
 .retag-undo {
   display: flex;
@@ -3165,7 +3183,7 @@ button.set-action {
   border: 0;
   background: none;
   color: var(--accent-ink);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
@@ -3187,7 +3205,7 @@ button.set-action {
    counts, and the records written out. */
 .evo-kicker {
   margin: 0.75rem 0 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -3200,7 +3218,7 @@ button.set-action {
 .evo-kicker + .chart-title h2 {
   font-size: 1.6rem;
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 .evo-big {
   display: flex;
@@ -3209,7 +3227,7 @@ button.set-action {
   margin: 0.4rem 0 0;
 }
 .evo-big-n {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 2.6rem;
   font-weight: 400;
@@ -3217,7 +3235,7 @@ button.set-action {
   line-height: 1;
 }
 .evo-big-unit {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1rem;
   color: var(--muted);
 }
@@ -3228,7 +3246,7 @@ button.set-action {
   white-space: nowrap;
 }
 .evo-gain > span {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1rem;
   font-weight: 500;
@@ -3248,7 +3266,7 @@ button.set-action {
 }
 .chart-record {
   fill: var(--surface);
-  stroke: var(--pr);
+  stroke: var(--tomate);
   stroke-width: 2;
 }
 .evo-stats {
@@ -3272,13 +3290,13 @@ button.set-action {
   padding-left: 0;
 }
 .evo-stat-n {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1.4rem;
   font-weight: 600;
 }
 .evo-stat-lab {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -3305,7 +3323,7 @@ button.set-action {
   border-bottom: 0;
 }
 .evo-mark-date {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -3313,19 +3331,19 @@ button.set-action {
   color: var(--muted);
 }
 .evo-mark-set {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1rem;
   font-weight: 500;
 }
 .evo-mark-up {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--pr);
 }
 .chart-tick {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -3417,19 +3435,19 @@ button.set-action {
    el bloque al desplazarte; la píldora dice dónde estás. */
 .seccion-titulo {
   margin: 0 0 1rem;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.6rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 /* Marcador: «Progreso» como titular de pantalla, igual que «Días» y «Plan». */
 .prog-title {
   margin: 0.2rem 0 1rem;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 3.375rem;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 0.92;
 }
 /* Los músculos de Evolución, como los dibuja el lienzo: sin elegir, contorno
@@ -3467,7 +3485,7 @@ button.set-action {
 .chip.muscle-chip.is-active:hover:not(:disabled) {
   border-color: transparent;
   background: var(--chip-fill, var(--text));
-  color: var(--chip-ink, #101113);
+  color: var(--chip-ink, var(--tinta));
 }
 
 /* The card's name, kept for the screen reader: the tab above already says it
@@ -3577,7 +3595,7 @@ button.set-action {
 }
 .rhythm-last-lab {
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -3599,7 +3617,7 @@ button.set-action {
   font-size: 0.85rem;
 }
 .rhythm-ex-sets {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
@@ -3611,7 +3629,7 @@ button.set-action {
   gap: 4px;
 }
 .rhythm-cal-head {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -3623,7 +3641,7 @@ button.set-action {
 }
 .rhythm-week-lab {
   align-self: center;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -3636,7 +3654,7 @@ button.set-action {
   justify-content: center;
   height: 30px;
   border-radius: 4px;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--muted);
@@ -3708,7 +3726,7 @@ button.set-action {
    labels and running text, and reads plainly under the 1.15rem Space Grotesk
    h2 above it instead of arguing with it. */
 .sum-nav h3 {
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 1rem;
   font-weight: 400;
   letter-spacing: 0;
@@ -3750,13 +3768,13 @@ button.set-action {
 }
 /* The denominator of everything below: `Día 1 de 7`, `1.6 semanas`. Ink,
    because it is the token that stops the rest of the card being read as a
-   finished week, and it was the quietest thing on the line. Geist Mono and
+   finished week, and it was the quietest thing on the line. letra de cifras and
    tabular because it is a figure over a denominator (DESIGN.md: numbers are
-   Geist Mono), and because the denominator has to hold its column as the day
+   letra de cifras), and because the denominator has to hold its column as the day
    count walks 1 → 7 rather than shuffling the words after it. No colour: a
    position in the week is neither a record nor a destructive act. */
 .sum-stage {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   color: var(--text);
@@ -3780,7 +3798,7 @@ button.set-action {
   margin: 0;
 }
 .sum-tally-n {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 2.6rem;
   font-weight: 400;
@@ -3789,14 +3807,14 @@ button.set-action {
   color: var(--text);
 }
 .sum-tally-of {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1.4rem;
   color: var(--muted);
 }
 .sum-tally-lab {
   margin-left: auto;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -3844,7 +3862,7 @@ button.set-action {
 .sum-block-lab,
 .sum-block-col {
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -3884,7 +3902,7 @@ button.set-action {
 /* Muted while the week can still supply the sets; ink once it is judged, and
    always for an excess, which is work already done. */
 .sum-item-n {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1.4rem;
   font-weight: 500;
@@ -3955,7 +3973,7 @@ button.set-action {
   border-top: 1px solid var(--border);
 }
 .sum-collab {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -4009,7 +4027,7 @@ button.set-action {
   align-items: center;
   justify-content: flex-end;
   white-space: nowrap;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1rem;
   font-weight: 500;
@@ -4112,7 +4130,7 @@ button.set-action {
   position: absolute;
   top: 0.2rem;
   transform: translateX(-50%);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -4201,7 +4219,7 @@ button.set-action {
 .set-ix {
   flex: none;
   width: 1.7rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -4209,13 +4227,13 @@ button.set-action {
 }
 .set-val {
   flex: 1;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 
 /* Registrar and its repeat share a row: one act, two ways to say it. The
-   repeat is grey on purpose — a second amber button would be a second CTA. */
+   repeat is grey on purpose — a second accent button would be a second CTA. */
 .log-actions {
   display: flex;
   gap: 0.6rem;
@@ -4256,7 +4274,7 @@ button.set-action {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   font-weight: 400;
@@ -4266,42 +4284,61 @@ button.set-action {
   color: var(--text);
 }
 /* The press is the only affordance, same as the set rows: a chip that filled
-   amber would read as the CTA. */
+   accent would read as the CTA. */
 button.set-chip:active:not(:disabled) {
   background: color-mix(in srgb, var(--chip, var(--muted)) 34%, transparent);
   transform: none;
 }
 
-/* --- La espera que solo existe cuando la hay (ColdStart) ------------------ */
-/* El backend duerme en el plan gratuito de Render, así que el primer arranque
-   del día puede tardar. Esta pantalla no cuenta eso: cuenta la sesión que vienes
-   a registrar. Sin nav inferior — no hay a dónde ir hasta que haya datos — así
-   que recupera el padding que `.container` reserva para la barra. */
-.cold,
-.cold-blank {
-  min-height: 100dvh;
-  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+/* --- El arranque (ColdStart; DESIGN.md → Marca → Arranque) ------------------ */
+/* Una capa cobalto encima de la app: el disco espera quieto, rueda por las
+   letras si el servidor tarda y se abre desde su agujero cuando hay app. Es la
+   misma imagen con la que abre Android, así que no hay salto entre las dos. */
+.arranque {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden;
 }
+.arranque.is-saliendo {
+  pointer-events: none;
+}
+.arranque-escena {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+}
+/* Lo que se lee mientras esperas, debajo del logo. `top` lo pone el JS, que es
+   quien sabe dónde queda el disco en su punto más bajo. */
 .cold {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  padding-top: calc(1.25rem + env(safe-area-inset-top));
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 1rem calc(1.25rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  animation: cold-rise 0.6s ease both;
 }
-/* La marca arriba y lo demás en el centro del hueco que queda: con una sola
-   tarjeta, apilarlo todo arriba dejaba media pantalla vacía debajo. Los dos
-   márgenes `auto` se reparten el sobrante a partes iguales; la salida, cuando
-   aparece, cae dentro del bloque centrado. */
-.cold-card,
-.cold-fail-title {
+/* El hueco que queda bajo el logo se reparte arriba y abajo. */
+.cold > :first-child {
   margin-top: auto;
 }
 .cold > :last-child {
   margin-bottom: auto;
 }
-.cold-brand {
-  display: flex;
-  align-items: center;
+.is-saliendo .cold {
+  opacity: 0;
+  animation: none;
+  transition: opacity 200ms var(--ease);
 }
 
 /* La tarjeta manda: alto fijo para que el cambio de dato no mueva la barra ni
@@ -4356,11 +4393,11 @@ button.set-chip:active:not(:disabled) {
   min-height: 2.6rem;
 }
 .cold-stat-value {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 2.6rem;
   font-weight: 500;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   line-height: 1;
   color: var(--text);
 }
@@ -4369,7 +4406,7 @@ button.set-chip:active:not(:disabled) {
   color: var(--muted);
   white-space: nowrap;
 }
-/* Ámbar para lo que se mueve, el ámbar profundo del récord para la marca. Las
+/* El acento para lo que se mueve, el tomate del récord para la marca. Las
    dos únicas excepciones al texto en tinta, y las dos por lo mismo: el número
    dice que ha pasado algo. */
 .cold-stat.tone-accent .cold-stat-value {
@@ -4432,6 +4469,10 @@ button.set-chip:active:not(:disabled) {
   flex-direction: column;
   gap: 0.6rem;
   animation: cold-rise 0.35s ease both;
+}
+.cold-escape button,
+.cold-actions button {
+  min-height: 48px;
 }
 .cold-escape .hint {
   margin: 0;
@@ -4620,7 +4661,7 @@ button.set-chip:active:not(:disabled) {
   margin: 0;
 }
 .energia-lectura h3 {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   margin-block-end: 0.5rem;
 }
@@ -4636,7 +4677,7 @@ button.set-chip:active:not(:disabled) {
 .energia-estado time {
   margin: 0;
   color: var(--text);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
 }
 .energia-lectura dd {
@@ -4662,7 +4703,7 @@ button.set-chip:active:not(:disabled) {
 .energia-cena input {
   flex: 1;
   min-width: 7rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
 }
 .energia-volver {
   margin-block-start: 0.75rem;
@@ -4698,18 +4739,18 @@ button.set-chip:active:not(:disabled) {
 }
 .food-title {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 3.375rem;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 0.92;
 }
 .plan-title {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 3.375rem;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 0.92;
 }
 
@@ -4771,7 +4812,7 @@ button.set-chip:active:not(:disabled) {
   white-space: nowrap;
 }
 .food-entry-amount {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
@@ -4781,7 +4822,7 @@ button.set-chip:active:not(:disabled) {
   color: var(--text);
 }
 .food-entry-protein {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
   color: var(--text);
@@ -4930,7 +4971,7 @@ button.set-chip:active:not(:disabled) {
   gap: 0.15rem;
 }
 .food-screen-slot {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -4983,7 +5024,7 @@ button.set-chip:active:not(:disabled) {
    se descartó: el color de esta pantalla codifica progreso, y de dónde sale un
    dato no es un progreso. El color tampoco puede ser nunca el único canal. */
 .food-result-meta {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
@@ -4998,7 +5039,7 @@ button.set-chip:active:not(:disabled) {
   color: var(--text);
 }
 .food-result-protein {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -5034,7 +5075,7 @@ button.set-chip:active:not(:disabled) {
   white-space: nowrap;
 }
 .food-frequent-grams {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
@@ -5054,7 +5095,7 @@ button.set-chip:active:not(:disabled) {
 }
 .food-camera-title {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1rem;
   font-weight: 600;
 }
@@ -5117,7 +5158,7 @@ button.set-chip:active:not(:disabled) {
 }
 
 .food-camera-count {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
@@ -5143,7 +5184,7 @@ button.set-chip:active:not(:disabled) {
   margin: 0 0 0.6rem;
 }
 .food-origin-count {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--muted);
@@ -5155,7 +5196,7 @@ button.set-chip:active:not(:disabled) {
 }
 .food-origin-how {
   margin: 0.2rem 0 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -5182,7 +5223,7 @@ button.set-chip:active:not(:disabled) {
    el bote. Más pequeños que los del stepper (1,3rem) porque aquí van dos por
    fila y no uno solo. */
 .food-new .field input[inputmode='decimal'] {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1rem;
   text-align: center;
@@ -5209,7 +5250,7 @@ button.set-chip:active:not(:disabled) {
 }
 .food-transcript-row {
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   line-height: 2;
@@ -5282,13 +5323,13 @@ button.set-chip:active:not(:disabled) {
    compara mentalmente todo lo que viene debajo. */
 .food-detail-per {
   margin: 0 0 1rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--muted);
 }
 .food-detail .stepper-input {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
 }
 .food-detail-macros {
@@ -5310,7 +5351,7 @@ button.set-chip:active:not(:disabled) {
   color: var(--muted);
 }
 .food-detail-value {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--text);
   white-space: nowrap;
@@ -5453,7 +5494,7 @@ button.set-chip:active:not(:disabled) {
  * ------------------------------------------------------------------ */
 :root {
   /* Lo comido. La barra se llena al comer (2026-10-02): antes el cromo era lo
-     que faltaba, y sin nada apuntado la barra salía entera en ámbar, que se lee
+     que faltaba, y sin nada apuntado la barra salía entera en acento, que se lee
      «completo». La proteína, que manda, se llena en el acento. */
   --food-done: var(--accent);
   /* Las barras que acompañan se llenan en tinta, un paso atrás: la jerarquía se
@@ -5467,7 +5508,7 @@ button.set-chip:active:not(:disabled) {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1rem;
 }
@@ -5492,15 +5533,15 @@ button.set-chip:active:not(:disabled) {
   width: 34%;
 }
 .desglose-tabla tbody th[scope='row'] {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 .desglose-tabla tbody tr:last-child > * {
   border-bottom-color: var(--muted);
 }
 .desglose-tabla tfoot th[scope='row'] {
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--muted);
@@ -5547,13 +5588,13 @@ button.set-chip:active:not(:disabled) {
 /* Marcador: cada comida es un titular de fila. */
 .food-slot-name {
   flex: 1;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.4rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .food-slot-meta {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--muted);
@@ -5659,7 +5700,7 @@ button.set-chip:active:not(:disabled) {
   min-height: 44px;
   padding: 0 0.5rem;
   text-align: right;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1rem;
   color: var(--text);
   background: var(--surface);
@@ -5684,7 +5725,7 @@ button.set-chip:active:not(:disabled) {
    quedó sin decir se despliega debajo, en la misma tarjeta. */
 .sin-decir-titulo {
   margin: 0;
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
   letter-spacing: normal;
@@ -5752,7 +5793,7 @@ button.set-chip:active:not(:disabled) {
   margin: 0;
 }
 .plan-en-comida-nombre {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -5777,7 +5818,7 @@ button.set-chip:active:not(:disabled) {
   grid-column: 1 / -1;
   border-radius: 22px;
 }
-/* Marcador: un sitio mandarina por pantalla, y en Comida es «Añadir comida».
+/* Marcador: un sitio acento por pantalla, y en Comida es «Añadir comida».
    «Lo comí» es el caso normal de su comida, no la acción de la pantalla: va
    en Hueso (la tinta como relleno y el fondo como letra). */
 .plan-en-comida-acciones button.primary.plan-comer {
@@ -5811,7 +5852,7 @@ button.set-chip:active:not(:disabled) {
   justify-content: space-between;
   align-items: center;
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   color: var(--text);
 }
 .platos-olla-pesar {
@@ -5824,7 +5865,7 @@ button.set-chip:active:not(:disabled) {
   min-height: 44px;
   padding: 0 0.6rem;
   text-align: right;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1rem;
   color: var(--text);
   background: var(--surface);
@@ -5843,7 +5884,7 @@ button.set-chip:active:not(:disabled) {
   width: 6rem;
   min-height: 44px;
   padding: 0 0.6rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1rem;
   color: var(--text);
   background: var(--surface);
@@ -5950,7 +5991,7 @@ button.set-chip:active:not(:disabled) {
 }
 .food-label-rows li {
   color: var(--muted);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   line-height: 1.5;
 }
@@ -5966,7 +6007,7 @@ button.set-chip:active:not(:disabled) {
 }
 /* Micro: mayúsculas espaciadas que titulan un bloque, no una frase que se lee. */
 .food-dish-name {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -6015,7 +6056,7 @@ button.set-chip:active:not(:disabled) {
 .dish-ingredient-grams {
   width: 5.5rem;
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -6059,7 +6100,7 @@ button.set-chip:active:not(:disabled) {
 /* Lo que falta va en mono: es un dato que se coteja con el catálogo, no prosa. */
 .propose-missing {
   display: block;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -6103,7 +6144,7 @@ button.set-chip:active:not(:disabled) {
 .plan-kcal {
   grid-column: 2;
   grid-row: 2;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   color: var(--muted);
@@ -6113,7 +6154,7 @@ button.set-chip:active:not(:disabled) {
 .plan-estado {
   grid-column: 2;
   grid-row: 1;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -6182,7 +6223,7 @@ button.set-chip:active:not(:disabled) {
   min-height: 44px;
 }
 .plan-sustituto-kcal {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--muted);
@@ -6252,7 +6293,7 @@ button.set-chip:active:not(:disabled) {
 .plan-items {
   display: block;
   margin-top: 0.2rem;
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 400;
   letter-spacing: 0;
@@ -6261,7 +6302,7 @@ button.set-chip:active:not(:disabled) {
 }
 .plan-item-g,
 .plan-item-measure {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--text);
   white-space: nowrap;
@@ -6332,7 +6373,7 @@ button.set-chip:active:not(:disabled) {
  * nada de lo de aquí cambia una pantalla que no se haya migrado.
  * ================================================================== */
 :root {
-  /* La superficie que pide una respuesta: la de siempre con un velo de ámbar.
+  /* La superficie que pide una respuesta: la de siempre con un velo de acento.
      Mezcla y no hex, para que valga en los dos temas sin redefinirla. */
   --surface-tonal: color-mix(in srgb, var(--accent) 8%, var(--surface));
   --radius-card: 20px;
@@ -6348,7 +6389,7 @@ button.set-chip:active:not(:disabled) {
 }
 .ui-sheet-title {
   margin: 0 0 1rem;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -6383,7 +6424,7 @@ button.set-chip:active:not(:disabled) {
 /* ── Dictar comida (docs/registro-por-voz.md) ─────────────────────────────────
    El micro va encima de «Añadir comida», en la misma columna: el ancho del FAB
    depende del texto, y apilarlo no depende de nada. Secundario a su lado: fondo
-   de superficie y trazo en tinta de acento, no otro relleno ámbar. */
+   de superficie y trazo en tinta de acento, no otro relleno acento. */
 .voz-fab {
   position: fixed;
   right: max(1rem, calc((100vw - 480px) / 2 + 1rem));
@@ -6474,7 +6515,7 @@ button.set-chip:active:not(:disabled) {
 }
 .add-lista-head {
   margin: 0 0 0.4rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -6507,7 +6548,7 @@ button.set-chip:active:not(:disabled) {
   border-radius: 18px;
   background: transparent;
   color: var(--text);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 500;
 }
@@ -6516,7 +6557,7 @@ button.set-chip:active:not(:disabled) {
   align-items: center;
   border-color: transparent;
   color: var(--muted);
-  font-family: var(--font-body);
+  font-family: var(--font);
 }
 .add-fila-mas,
 .add-fila-mas:hover:not(:disabled) {
@@ -6573,7 +6614,7 @@ button.set-chip:active:not(:disabled) {
 }
 .voz-tiempo {
   flex: 1;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -6616,7 +6657,7 @@ button.set-chip:active:not(:disabled) {
 .voz-linea-nombre,
 .voz-linea-pregunta,
 .voz-linea-falta {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-weight: 600;
 }
 .voz-linea-falta {
@@ -6638,13 +6679,13 @@ button.set-chip:active:not(:disabled) {
   flex-wrap: wrap;
   gap: 0.4rem;
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 .voz-cantidad input {
   width: 5.5rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   text-align: right;
 }
 .voz-medida {
@@ -6652,7 +6693,7 @@ button.set-chip:active:not(:disabled) {
 }
 .voz-peso > span:first-child {
   flex-basis: 100%;
-  font-family: var(--font-body);
+  font-family: var(--font);
   color: var(--text);
 }
 .voz-buscar {
@@ -6728,14 +6769,14 @@ button.set-chip:active:not(:disabled) {
   align-items: center;
   gap: 0.5rem;
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 .ui-row-value::after {
   content: '›';
   color: var(--muted);
-  font-family: var(--font-body);
+  font-family: var(--font);
 }
 
 /* ================================================================== *
@@ -6761,7 +6802,7 @@ button.set-chip:active:not(:disabled) {
 }
 /* Micro: un sello que rotula la cifra, no una frase. */
 .weight-stamp {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -6786,7 +6827,7 @@ button.set-chip:active:not(:disabled) {
    hueco decorativo. `.weight-kg` no se bifurca, así que medir su tinta mide la
    del guion. */
 .weight-kg {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 2.6rem;
   font-weight: 400;
   letter-spacing: -0.02em;
@@ -6795,12 +6836,12 @@ button.set-chip:active:not(:disabled) {
   font-variant-numeric: tabular-nums;
 }
 .weight-unit {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1rem;
   color: var(--text);
 }
 /* La curva no tiene ejes ni cifras: es la forma. El trazo en `--muted` para
-   que no compita con el número; la última pesada, un punto de ámbar. */
+   que no compita con el número; la última pesada, un punto de acento. */
 .weight-spark {
   flex: none;
   width: 120px;
@@ -6832,13 +6873,13 @@ button.set-chip:active:not(:disabled) {
   color: var(--text);
 }
 .weight-fact {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .weight-n {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
 }
 /* Prosa, así que no baja de la escala legible: «una pesada» y «ninguna» son
@@ -6857,7 +6898,7 @@ button.set-chip:active:not(:disabled) {
 }
 .weight-input {
   width: 100%;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
 }
 .weight-error {
@@ -6871,10 +6912,10 @@ button.set-chip:active:not(:disabled) {
    primer y el último para que el hover no se salga del radio. */
 .perfil-title {
   margin: 0.2rem 0 1rem;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 3.375rem;
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 0.92;
 }
 /* Marcador: sin tarjetas. Cada sección la abre un sello y la separa el aire;
@@ -6884,7 +6925,7 @@ button.set-chip:active:not(:disabled) {
 }
 .perfil-seccion > h2 {
   margin: 0 0 0.25rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -6938,14 +6979,14 @@ button.set-chip:active:not(:disabled) {
   margin: 0 0 0.5rem;
 }
 .perfil-kcal {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1.4rem;
   font-weight: 600;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .perfil-unit {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1rem;
   color: var(--text);
 }
@@ -6966,7 +7007,7 @@ button.set-chip:active:not(:disabled) {
 }
 .perfil-macros {
   margin: 0.8rem 0 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1rem;
   color: var(--text);
@@ -6998,7 +7039,7 @@ button.set-chip:active:not(:disabled) {
   font-weight: 700;
 }
 .objetivo-cuenta-cifra {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
@@ -7033,7 +7074,7 @@ button.set-chip:active:not(:disabled) {
   justify-content: center;
   margin: 0 0 1rem;
 }
-/* Geist y no Geist Mono: con el plan dentro («semana 3 de 10») la línea en mono
+/* Geist y no letra de cifras: con el plan dentro («semana 3 de 10») la línea en mono
    no cabía a 430px y dejaba «kcal» sola en una segunda línea. Las cifras siguen
    en tabulares, que es lo que las hace legibles de un vistazo. */
 .food-objetivo .ui-chip {
@@ -7042,7 +7083,7 @@ button.set-chip:active:not(:disabled) {
 }
 .food-objetivo-chevron {
   color: var(--muted);
-  font-family: var(--font-body);
+  font-family: var(--font);
 }
 /* La revisión semanal: la tarjeta que pide una respuesta, sobre la superficie
    tonal. Sello, pregunta (o cuenta) y botones al pie, donde está el pulgar. */
@@ -7056,7 +7097,7 @@ button.set-chip:active:not(:disabled) {
 .revision-sello {
   display: block;
   margin: 0 0 0.5rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -7066,7 +7107,7 @@ button.set-chip:active:not(:disabled) {
    tinta del texto: es una cifra, no una nota (DESIGN.md). */
 .revision-plan {
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   color: var(--text);
@@ -7075,7 +7116,7 @@ button.set-chip:active:not(:disabled) {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 600;
-  font-family: var(--font-display);
+  font-family: var(--font);
 }
 .revision-texto {
   margin: 0 0 0.4rem;
@@ -7083,7 +7124,7 @@ button.set-chip:active:not(:disabled) {
 }
 .revision-cambio {
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1.4rem;
   font-weight: 600;
@@ -7121,7 +7162,7 @@ button.set-chip:active:not(:disabled) {
   gap: 0.5rem;
 }
 .food-usual-times {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
 }
@@ -7181,7 +7222,7 @@ button.set-chip:active:not(:disabled) {
   flex-direction: column;
   align-items: flex-end;
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
@@ -7204,13 +7245,13 @@ button.set-chip:active:not(:disabled) {
 }
 .platos-gramos {
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
 }
 
 /* --- Lista de la compra (comida simple, fase 6; lienzo fila Premium · Compra)
    La cifra de lo que queda por comprar, pasillos como sellos y un círculo por
-   artículo: lleno = ya lo tienes (se apaga en su sitio). El mandarina, sólo
+   artículo: lleno = ya lo tienes (se apaga en su sitio). El acento, sólo
    para «Enviar a Taski». */
 .lista-cifra-bloque {
   display: flex;
@@ -7225,11 +7266,11 @@ button.set-chip:active:not(:disabled) {
   margin: 0;
 }
 .lista-cifra-n {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 3.375rem;
   font-weight: 600;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 .lista-cifra-de {
@@ -7241,13 +7282,13 @@ button.set-chip:active:not(:disabled) {
   color: var(--muted);
 }
 .lista-cifra-fuera {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-weight: 600;
   color: var(--text);
 }
 .lista-pasillo-nombre {
   margin: 1rem 0 0.25rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -7307,7 +7348,7 @@ button.set-chip:active:not(:disabled) {
 }
 .lista-cantidad {
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
@@ -7338,7 +7379,7 @@ button.set-chip:active:not(:disabled) {
   border: 0;
   border-radius: 30px;
   background: var(--accent);
-  color: #101113;
+  color: var(--on-accent);
   font-size: 1rem;
   font-weight: 600;
 }
@@ -7356,9 +7397,9 @@ button.set-chip:active:not(:disabled) {
   color: var(--bg);
 }
 .lista-enviada-titulo {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .lista-enviada-texto {
@@ -7386,7 +7427,7 @@ button.set-chip:active:not(:disabled) {
 }
 /* Dos semanas, un control segmentado: es una elección entre dos vistas de lo
    mismo, no dos filtros sueltos. Marcador: una píldora sobre `--surface`, y la
-   elegida en tinta — el mandarina es para la acción, y esto es un sitio. */
+   elegida en tinta — el acento es para la acción, y esto es un sitio. */
 .seg {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7493,7 +7534,7 @@ button.set-chip:active:not(:disabled) {
   width: 100%;
   box-sizing: border-box;
   padding: 0.7rem 0.8rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.85rem;
   color: var(--text);
   background: var(--surface);
@@ -7519,7 +7560,7 @@ button.set-chip:active:not(:disabled) {
 }
 .importar-resumen {
   margin: 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.85rem;
   color: var(--text);
@@ -7545,7 +7586,7 @@ button.set-chip:active:not(:disabled) {
   gap: 0.75rem;
 }
 .importar-plato-nombre {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -7553,7 +7594,7 @@ button.set-chip:active:not(:disabled) {
 /* Nuevo / Ya lo tienes: un sello, como el estado de una comida del plan. */
 .importar-estado {
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -7586,7 +7627,7 @@ button.set-chip:active:not(:disabled) {
 }
 .importar-g {
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -7607,12 +7648,12 @@ button.set-chip:active:not(:disabled) {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
 }
 .importar-gramos input {
   width: 6rem;
   min-height: 44px;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
 }
 .importar-descartar {
@@ -7661,7 +7702,7 @@ button.set-chip:active:not(:disabled) {
   margin: 0 0 0.5rem;
 }
 .done-figure {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
@@ -7714,14 +7755,14 @@ button.set-chip:active:not(:disabled) {
    cifra y no en `--muted` — es lo único con número mientras cumples. */
 .food-fuera {
   margin: 0.25rem 0 0.5rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   color: var(--text);
 }
 .plan-hidrato {
   margin: 0.25rem 0 0;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   font-weight: 600;
@@ -7761,7 +7802,7 @@ button.set-chip:active:not(:disabled) {
   margin: 0.25rem 0 0.75rem;
 }
 .cuidados-num {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1.6rem;
   font-weight: 500;
@@ -7779,7 +7820,7 @@ button.set-chip:active:not(:disabled) {
   margin: -0.5rem 0 0.75rem;
 }
 .cuidados-linea-num {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 1.4rem;
   font-weight: 600;
@@ -7798,7 +7839,7 @@ button.set-chip:active:not(:disabled) {
   gap: 4px;
 }
 .cuidados-mes-n {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
 }
@@ -7812,7 +7853,7 @@ button.set-chip:active:not(:disabled) {
   background: var(--text);
 }
 .cuidados-mes-l {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -7845,7 +7886,7 @@ button.set-chip:active:not(:disabled) {
   color: var(--text);
 }
 .workout-screen .workout-name strong {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -7853,7 +7894,7 @@ button.set-chip:active:not(:disabled) {
   color: var(--muted);
 }
 .workout-clock {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 1rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -7862,23 +7903,23 @@ button.set-chip:active:not(:disabled) {
 .card.card-hero .card-name {
   font-size: 2.6rem;
   line-height: 0.95;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
 }
-/* «Una rep más»: la serie que toca es una banda a sangre en el pastel de su
-   músculo, con tinta negra en los dos temas (como los chips de Progreso). */
+/* «Una rep más»: la serie que toca es una banda a sangre en tomate, el color del
+   entreno, sea del músculo que sea: el músculo lo dice su punto, arriba. */
 .card-hero .serie-block {
   margin: 1.1rem -1rem 1.25rem;
   padding: 14px 1rem;
-  background: var(--chip-fill, var(--mf-core));
-  color: #101113;
+  background: var(--tomate);
+  color: var(--tinta);
 }
 .card-hero .serie-block * {
-  color: #101113;
+  color: var(--tinta);
 }
 .card-hero .serie-goal .target-next {
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--font);
   font-size: 1.4rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 /* Las fichas: la cifra grande sin caja y debajo − en contorno y + relleno,
@@ -7897,10 +7938,10 @@ button.set-chip:active:not(:disabled) {
   border: 0;
   background: transparent;
   text-align: left;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 3.375rem;
   font-weight: 500;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 .log-form-tiles:not(.is-resting) .stepper .stepper-btn {
@@ -7934,9 +7975,9 @@ button.set-chip:active:not(:disabled) {
 }
 .semana-bloque-head h2 {
   margin: 0;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--font);
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .semana-bloque-head span {
@@ -7965,12 +8006,12 @@ button.set-chip:active:not(:disabled) {
   border-radius: 10px;
   background: color-mix(in srgb, var(--chip-fill) var(--pct), var(--surface-raised));
   color: var(--text);
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 600;
 }
 .semana-celda.is-llena {
-  color: #101113;
+  color: var(--tinta);
 }
 .semana-musculo {
   overflow: hidden;
@@ -8002,17 +8043,17 @@ button.set-chip:active:not(:disabled) {
   line-height: 1;
 }
 
-/* Tú → el objetivo como banda (Marcador): a sangre, en el amarillo del lienzo
-   y con tinta negra en los dos temas. Sus filas van dentro, con raya oscura. */
+/* Tú → el objetivo como banda a sangre, en limón —es de la comida— y con tinta
+   en los dos temas. Sus filas van dentro, con raya oscura. */
 .tu-objetivo {
   margin: 1.25rem -1rem 1.75rem;
   padding: 18px 1rem 6px;
-  background: #ffd45c;
-  color: #101113;
+  background: var(--limon);
+  color: var(--tinta);
 }
 .tu-objetivo-sello {
   margin: 0;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -8025,14 +8066,14 @@ button.set-chip:active:not(:disabled) {
   margin: 6px 0 0;
 }
 .tu-objetivo-kcal {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 2.6rem;
   font-weight: 500;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 .tu-objetivo-unidad {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -8040,16 +8081,16 @@ button.set-chip:active:not(:disabled) {
 }
 .tu-objetivo-linea {
   margin: 4px 0 0.75rem;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 500;
 }
 .tu-objetivo .perfil-card .ui-row,
 .tu-objetivo .perfil-card .ui-row * {
-  color: #101113;
+  color: var(--tinta);
 }
 .tu-objetivo .perfil-card .ui-row {
-  border-color: rgba(16, 17, 19, 0.15);
+  border-color: rgba(16, 26, 63, 0.15);
 }
 
 /* ── Hoy: cada comida, una fila (Marcador) ──────────────────────────────────
@@ -8082,9 +8123,9 @@ button.set-chip:active:not(:disabled) {
 }
 .hoy-fila-nombre {
   margin: 0;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--font);
   font-size: 1.15rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .hoy-fila-linea {
@@ -8142,7 +8183,7 @@ button.set-chip:active:not(:disabled) {
   background: var(--border);
 }
 .sin-decir .hoy-fila-nombre {
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
   letter-spacing: normal;
@@ -8248,7 +8289,7 @@ button.set-chip:active:not(:disabled) {
 }
 .food-frequent .food-frequent-grams {
   grid-area: qty;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -8295,7 +8336,7 @@ button.set-chip:active:not(:disabled) {
 .evo-big-n {
   font-size: 3.375rem;
   font-weight: 500;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
 }
 .evo-big-side {
   display: flex;
@@ -8326,7 +8367,7 @@ button.set-chip:active:not(:disabled) {
   border-radius: 22px;
   background: transparent;
   color: var(--muted);
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 600;
 }
@@ -8337,7 +8378,7 @@ button.set-chip:active:not(:disabled) {
 }
 
 /* Entreno → las series (Marcador): «01 · 82,5 × 8», y las que faltan para
-   igualar la última vez en su sitio: «ahora» en mandarina, «—» apagado. */
+   igualar la última vez en su sitio: «ahora» en acento, «—» apagado. */
 .set-log-hint {
   margin: 1.25rem 0 0.4rem;
   font-size: 0.8rem;
@@ -8351,7 +8392,7 @@ button.set-chip:active:not(:disabled) {
   cursor: default;
 }
 .set-falta .set-val {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   color: var(--muted);
 }
 .set-falta .set-val.is-ahora {
@@ -8378,8 +8419,8 @@ button.set-chip:active:not(:disabled) {
   height: 44px;
   margin-bottom: 6px;
   border-radius: 22px;
-  background: #ffd45c;
-  color: #101113;
+  background: var(--limon);
+  color: var(--tinta);
   font-size: 0.85rem;
   font-weight: 600;
 }
@@ -8391,8 +8432,8 @@ button.set-chip:active:not(:disabled) {
   padding: 0 16px;
   border: 0;
   border-radius: 22px;
-  background: #101113;
-  color: #ffd45c;
+  background: var(--cobalto);
+  color: var(--loza);
   font-size: 0.85rem;
   font-weight: 600;
 }
@@ -8440,7 +8481,7 @@ button.set-chip:active:not(:disabled) {
   background: var(--border);
 }
 .ocho-media {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 1rem;
   font-weight: 500;
 }
@@ -8459,7 +8500,7 @@ button.set-chip:active:not(:disabled) {
   justify-content: space-between;
 }
 .pasos7-sello {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -8467,7 +8508,7 @@ button.set-chip:active:not(:disabled) {
   color: var(--muted);
 }
 .pasos7-media {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.85rem;
   font-weight: 500;
 }
@@ -8497,19 +8538,19 @@ button.set-chip:active:not(:disabled) {
   font-size: 0.85rem;
 }
 
-/* Hay que actualizar: la única pantalla entera en mandarina (Marcador). */
+/* Hay que actualizar: la pantalla entera en cobalto, en los dos temas. */
 .container.update-required {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   min-height: 100dvh;
   padding-bottom: calc(2rem + env(safe-area-inset-bottom));
-  background: var(--accent);
-  color: #16181b;
+  background: var(--cobalto);
+  color: var(--loza);
 }
 .update-required-sello {
   margin: 0;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -8517,11 +8558,11 @@ button.set-chip:active:not(:disabled) {
 }
 .update-required-titulo {
   margin: 0.5rem 0 0;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--font);
   font-size: 2.6rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 0.95;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
 }
 .update-required-texto {
   margin: 0.75rem 0 1.5rem;
@@ -8533,8 +8574,8 @@ button.set-chip:active:not(:disabled) {
   justify-content: center;
   height: 60px;
   border-radius: 30px;
-  background: #16181b;
-  color: #f3f0e8;
+  background: var(--limon);
+  color: var(--tinta);
   font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
@@ -8544,7 +8585,7 @@ button.set-chip:active:not(:disabled) {
    de dónde sale, en sello. */
 .objetivo-sello {
   margin: 0.75rem 0 0.25rem;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -8556,7 +8597,7 @@ button.set-chip:active:not(:disabled) {
    corrigiendo y que cerrarla guarda; las cifras sin caja, − y + redondos. */
 .set-corrigiendo {
   margin-left: auto;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -8573,7 +8614,7 @@ button.set-chip:active:not(:disabled) {
 .set-edit-steppers .stepper input {
   border: 0;
   background: transparent;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 1.4rem;
   font-weight: 500;
 }
@@ -8676,11 +8717,11 @@ button.set-chip:active:not(:disabled) {
 }
 .plan-titular {
   margin: 10px 0 0.5rem;
-  font-family: 'Bricolage Grotesque', sans-serif;
+  font-family: var(--font);
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.05;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 .plan-planificar .plan-card > .primary {
   width: 100%;
@@ -8708,7 +8749,7 @@ button.set-chip:active:not(:disabled) {
   margin: 0.75rem 0 0;
 }
 .revision-cifras dt {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -8717,14 +8758,14 @@ button.set-chip:active:not(:disabled) {
 }
 .revision-cifras dd {
   margin: 4px 0 0;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 1.6rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .revision-macros {
   margin: 0.4rem 0 0;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -8762,7 +8803,7 @@ button.set-chip:active:not(:disabled) {
 }
 .gemelo-sello {
   display: block;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -9137,7 +9178,7 @@ button:active:not(:disabled) {
 }
 
 /* Fin del descanso (lienzo «Movimiento»): mientras corre el anillo, Registrar
-   espera en Carbón; al llegar a cero pasa a mandarina (200 ms) y las fichas
+   espera en gris; al llegar a cero pasa a acento (200 ms) y las fichas
    vuelven a su tamaño (320 ms, frena al final). */
 .log-form-tiles .btn-log {
   transition:
@@ -9213,7 +9254,7 @@ button:active:not(:disabled) {
   width: 8px;
   height: 8px;
   border-radius: 4px;
-  background: #ffc53d;
+  background: var(--limon);
   opacity: 0;
   transform: scale(0.4);
   transition:
@@ -9231,7 +9272,7 @@ button:active:not(:disabled) {
 /* ── Mientras piensa (comida simple, fase 3; lienzo fila 6) ──────────────────
    Un texto con el paso real y un barrido de luz de la tinta sobre el gris;
    debajo, los huecos donde caerá el resultado. Sin colores nuevos: el
-   mandarina se queda para el botón final. */
+   acento se queda para el botón final. */
 .espera-ia {
   display: flex;
   flex-direction: column;
@@ -9389,7 +9430,7 @@ button:active:not(:disabled) {
   padding-bottom: 0;
 }
 .semana-rejilla-col {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -9417,12 +9458,12 @@ button:active:not(:disabled) {
   text-align: left;
 }
 .semana-rejilla-dow {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 .semana-rejilla-num {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -9494,9 +9535,9 @@ button:active:not(:disabled) {
 }
 .semana-elegido-nombre {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .semana-elegido-pista {
@@ -9519,16 +9560,16 @@ button:active:not(:disabled) {
   gap: 2px;
 }
 .semana-compra-titulo {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 .semana-compra-pista {
   font-size: 0.85rem;
   color: var(--muted);
 }
 .semana-compra-cifra {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-weight: 600;
   color: var(--text);
 }
@@ -9540,7 +9581,7 @@ button:active:not(:disabled) {
   border: 0;
   border-radius: 22px;
   background: var(--accent);
-  color: #101113;
+  color: var(--on-accent);
   font-size: 1rem;
   font-weight: 600;
 }
@@ -9553,9 +9594,9 @@ button:active:not(:disabled) {
 }
 .semana-viene-titulo {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .semana-viene-texto,
@@ -9579,7 +9620,7 @@ button:active:not(:disabled) {
   color: var(--muted);
 }
 .semana-viene-num {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 1.6rem;
   font-weight: 600;
   color: var(--text);
@@ -9594,7 +9635,7 @@ button:active:not(:disabled) {
   border: 0;
   border-radius: 30px;
   background: var(--accent);
-  color: #101113;
+  color: var(--on-accent);
   font-size: 1rem;
   font-weight: 600;
 }
@@ -9629,7 +9670,7 @@ button:active:not(:disabled) {
   border-radius: 12px;
   box-shadow: inset 0 0 0 1.5px var(--accent);
   color: var(--accent-ink);
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   text-transform: uppercase;
 }
@@ -9676,7 +9717,7 @@ button:active:not(:disabled) {
 }
 .cambiar-seccion {
   margin: 1.25rem 0 0.4rem;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 0.7rem;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -9725,13 +9766,13 @@ button:active:not(:disabled) {
   min-width: 0;
 }
 .cambiar-fila-nombre.is-titular {
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 1.15rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 .cambiar-fila-nombre.is-titular .plan-items {
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 0.8rem;
   font-weight: 400;
   letter-spacing: 0;
@@ -9778,20 +9819,20 @@ button:active:not(:disabled) {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
 }
 :root[data-theme='dark'] .barra-nueva {
-  background: rgba(37, 37, 40, 0.82);
+  background: rgba(32, 43, 92, 0.82);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
 }
 .barra-nueva .tab {
   flex-direction: column;
   gap: 2px;
   height: 52px;
-  color: #3c3c43;
+  color: #2c386b;
   font-size: 0.8rem; /* 12,8 px */
   font-weight: 600;
   transition: none;
 }
 :root[data-theme='dark'] .barra-nueva .tab {
-  color: #aeaeb2;
+  color: #a9b3d3;
 }
 /* El oscuro de arriba pesa más que `.tab.is-active`: sin repetirlo aquí, la
    activa se pintaba gris en oscuro. */
@@ -9822,7 +9863,7 @@ button:active:not(:disabled) {
 /* Título de pantalla: 34 / 700, −0.02em. */
 .rep-titulo {
   margin: 12px 0 8px;
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 34px;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -9894,15 +9935,11 @@ button:active:not(:disabled) {
   height: 40px;
   border-radius: 50%;
 }
-/* Familias de icono (DESIGN.md → Color): el tono es marca, nunca dato. */
-.puerta-icono-entreno { background: #fbe3e0; color: #a8231b; }
-.puerta-icono-comida { background: #e0f1e1; color: #2a7330; }
-.puerta-icono-cuerpo { background: #daf2f1; color: #00706f; }
-.puerta-icono-semana { background: #fff0d2; color: #8f5b00; }
-:root[data-theme='dark'] .puerta-icono-entreno { background: color-mix(in srgb, #ff8a80 18%, transparent); color: #ff8a80; }
-:root[data-theme='dark'] .puerta-icono-comida { background: color-mix(in srgb, #7fd487 18%, transparent); color: #7fd487; }
-:root[data-theme='dark'] .puerta-icono-cuerpo { background: color-mix(in srgb, #5ed6d3 18%, transparent); color: #5ed6d3; }
-:root[data-theme='dark'] .puerta-icono-semana { background: color-mix(in srgb, #ffc66b 18%, transparent); color: #ffc66b; }
+/* Cada puerta, el color de su apartado; el mismo en los dos temas. */
+.puerta-icono-entreno { background: var(--tomate); color: var(--tinta); }
+.puerta-icono-comida,
+.puerta-icono-semana { background: var(--limon); color: var(--tinta); }
+.puerta-icono-cuerpo { background: var(--cobalto); color: var(--loza); }
 .puerta-texto {
   flex: 1;
   display: flex;
@@ -9928,7 +9965,7 @@ button:active:not(:disabled) {
    en tinta, como «Récords 8» en Entreno. */
 .puerta-cifra {
   flex: none;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 17px;
   font-weight: 500;
@@ -9948,7 +9985,7 @@ button:active:not(:disabled) {
   padding-right: 20px;
 }
 .rep-cabecera-cifra {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   text-transform: none;
 }
@@ -9970,7 +10007,7 @@ button:active:not(:disabled) {
   min-width: 0;
 }
 .rep-cifra-valor {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   color: var(--text);
@@ -10014,7 +10051,7 @@ button:active:not(:disabled) {
   padding: 0;
   box-shadow: none;
   font: inherit;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   color: var(--text);
   background: transparent;
   border: none;
@@ -10095,14 +10132,26 @@ button:active:not(:disabled) {
    una raya del día (C), la semana con cada día contra su objetivo (C), la toma
    en dos líneas (A) y lo de siempre en una fila con «Apuntar» (B). */
 .comida-nueva {
-  --pista: #e5e5ea;
-  --barra: #aeaeb2;
-  --relleno-suave: #e5e5ea;
+  --pista: #dfe4f1;
+  --barra: #a9b3d3;
+  --relleno-suave: #dfe4f1;
 }
 :root[data-theme='dark'] .comida-nueva {
-  --pista: #2c2c2e;
-  --barra: #636366;
-  --relleno-suave: #3a3a3c;
+  --pista: #202b5c;
+  --barra: #59648a;
+  --relleno-suave: #2c386b;
+}
+/* Arriba, en cobalto: los carriles son la loza al 16 % y los demás días, un
+   azul claro que deja el limón para el que miras. */
+.comida-nueva .cabecera-comida {
+  --pista: rgba(244, 246, 251, 0.16);
+  --barra: #8fa2de;
+}
+.cabecera-comida .comida-titulo {
+  margin-top: 12px;
+}
+.cabecera-comida .comida-semana {
+  margin-bottom: 0;
 }
 .comida.comida-nueva {
   padding-bottom: 0;
@@ -10137,7 +10186,7 @@ button:active:not(:disabled) {
   border-radius: 999px;
   background: var(--relleno-suave);
   color: var(--text);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
 }
@@ -10155,14 +10204,14 @@ button:active:not(:disabled) {
   background: none;
   color: var(--text);
   text-align: left;
-  font-family: var(--font-body);
+  font-family: var(--font);
 }
 .comida-cifra {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 3.375rem;
   font-weight: 500;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 .comida-palabra {
@@ -10170,7 +10219,7 @@ button:active:not(:disabled) {
   font-weight: 500;
   color: var(--muted);
 }
-/* La raya del día: lo comido sobre el objetivo. Tinta sobre gris; llena al
+/* La raya del día: lo comido sobre el objetivo. Limón sobre cobalto; llena al
    pasarse, nunca roja. */
 .comida-raya {
   display: block;
@@ -10184,7 +10233,7 @@ button:active:not(:disabled) {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: var(--text);
+  background: var(--limon);
   transition: width 300ms var(--ease);
 }
 
@@ -10207,7 +10256,7 @@ button:active:not(:disabled) {
   border: none;
   background: none;
   color: var(--muted);
-  font-family: var(--font-body);
+  font-family: var(--font);
 }
 .comida-dia-caja {
   position: relative;
@@ -10236,7 +10285,7 @@ button:active:not(:disabled) {
   transition: height 300ms var(--ease);
 }
 .comida-dia.is-actual .comida-dia-barra {
-  background: var(--text);
+  background: var(--limon);
 }
 .comida-dia-letra {
   margin-top: 2px;
@@ -10244,7 +10293,7 @@ button:active:not(:disabled) {
   font-weight: 600;
 }
 .comida-dia-num {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 13px;
 }
@@ -10257,7 +10306,7 @@ button:active:not(:disabled) {
 .toma-cabecera {
   margin: 0;
   padding: 20px 20px 6px;
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -10306,7 +10355,7 @@ button:active:not(:disabled) {
   background: var(--surface);
   color: var(--text);
   text-align: left;
-  font-family: var(--font-body);
+  font-family: var(--font);
 }
 .toma-texto {
   flex: 1;
@@ -10321,13 +10370,13 @@ button:active:not(:disabled) {
 }
 .toma-medida {
   margin-top: 1px;
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 14px;
   color: var(--text);
 }
 .toma-nota {
-  font-family: var(--font-body);
+  font-family: var(--font);
   color: var(--muted);
 }
 
@@ -10370,13 +10419,13 @@ button:active:not(:disabled) {
 .familia-bebida { --fam-fondo: #daf2f1; --fam-trazo: #00706f; }
 .familia-proteina { --fam-fondo: #fbe3e0; --fam-trazo: #a8231b; }
 .familia-verdura { --fam-fondo: #e0f1e1; --fam-trazo: #2a7330; }
-.familia-sin { --fam-fondo: #eeeef0; --fam-trazo: #636366; }
+.familia-sin { --fam-fondo: var(--gris); --fam-trazo: #59648a; }
 :root[data-theme='dark'] .familia-pan { --fam-fondo: rgba(255, 198, 107, 0.18); --fam-trazo: #ffc66b; }
 :root[data-theme='dark'] .familia-grasa { --fam-fondo: rgba(201, 214, 106, 0.18); --fam-trazo: #c9d66a; }
 :root[data-theme='dark'] .familia-bebida { --fam-fondo: rgba(94, 214, 211, 0.18); --fam-trazo: #5ed6d3; }
 :root[data-theme='dark'] .familia-proteina { --fam-fondo: rgba(255, 138, 128, 0.18); --fam-trazo: #ff8a80; }
 :root[data-theme='dark'] .familia-verdura { --fam-fondo: rgba(127, 212, 135, 0.18); --fam-trazo: #7fd487; }
-:root[data-theme='dark'] .familia-sin { --fam-fondo: #2c2c2e; --fam-trazo: #aeaeb2; }
+:root[data-theme='dark'] .familia-sin { --fam-fondo: #202b5c; --fam-trazo: #a9b3d3; }
 
 /* Lo de siempre: una fila con los iconos previstos y «Apuntar». */
 .siempre-fila {
@@ -10420,9 +10469,9 @@ button:active:not(:disabled) {
   padding: 0 16px;
   border: none;
   border-radius: 999px;
-  background: var(--relleno-suave);
-  color: var(--text);
-  font-family: var(--font-body);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
 }
@@ -10485,7 +10534,7 @@ button:active:not(:disabled) {
   border-radius: 28px 28px 0 0;
   background: var(--surface);
   color: var(--text);
-  font-family: var(--font-body);
+  font-family: var(--font);
   box-shadow: 0 -4px 30px rgba(0, 0, 0, 0.15);
 }
 .hoja-toma-asa {
@@ -10494,7 +10543,7 @@ button:active:not(:disabled) {
   height: 5px;
   margin: 0 auto;
   border-radius: 3px;
-  background: #d1d1d6;
+  background: #dfe4f1;
 }
 .hoja-toma-cabecera {
   display: flex;
@@ -10511,12 +10560,12 @@ button:active:not(:disabled) {
   align-items: center;
   justify-content: center;
   /* «Sin familia» (DESIGN.md): la familia de cada alimento llega con E4.2. */
-  background: #eeeef0;
-  color: #636366;
+  background: var(--gris);
+  color: #59648a;
 }
 :root[data-theme='dark'] .hoja-toma-icono {
-  background: #2c2c2e;
-  color: #aeaeb2;
+  background: #202b5c;
+  color: #a9b3d3;
 }
 .hoja-toma-titulo {
   flex: 1;
@@ -10592,7 +10641,7 @@ button:active:not(:disabled) {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #eeeef0;
+  background: var(--gris);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10600,7 +10649,7 @@ button:active:not(:disabled) {
 :root[data-theme='dark'] .hoja-toma-cerrar > span,
 :root[data-theme='dark'] .hoja-toma-paso,
 :root[data-theme='dark'] .hoja-toma-seg {
-  background: #2c2c2e;
+  background: #202b5c;
 }
 .hoja-toma-cantidad {
   display: flex;
@@ -10617,7 +10666,7 @@ button:active:not(:disabled) {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #eeeef0;
+  background: var(--gris);
   color: var(--text);
   display: flex;
   align-items: center;
@@ -10641,11 +10690,11 @@ button:active:not(:disabled) {
 }
 .hoja-toma-numero,
 .hoja-toma-escribir input {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 54px;
   font-weight: 500;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 .hoja-toma-unidad {
@@ -10678,7 +10727,7 @@ button:active:not(:disabled) {
 }
 .hoja-toma-sub .num,
 .hoja-toma-origen .num {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -10727,7 +10776,7 @@ button:active:not(:disabled) {
   gap: 2px;
   padding: 2px;
   border-radius: 10px;
-  background: #eeeef0;
+  background: var(--gris);
 }
 .hoja-toma-seg button {
   flex: 1;
@@ -10748,7 +10797,7 @@ button:active:not(:disabled) {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 :root[data-theme='dark'] .hoja-toma-seg button[aria-pressed='true'] {
-  background: #636366;
+  background: #59648a;
 }
 .hoja-toma-tallas {
   margin-top: 18px;
@@ -10764,7 +10813,7 @@ button:active:not(:disabled) {
 .hoja-toma-hueso input {
   width: 6ch;
   min-height: 44px;
-  font-family: var(--font-mono);
+  font-family: var(--font);
 }
 .hoja-toma-grupo {
   margin: 22px 4px 8px;
@@ -10833,7 +10882,7 @@ button:active:not(:disabled) {
   border: 0;
   background: none;
   color: var(--accent-ink);
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
   text-align: left;
@@ -10855,14 +10904,14 @@ button:active:not(:disabled) {
   gap: 8px;
   padding: 0 6px 0 16px;
   border-radius: 14px;
-  background: #1c1c1e;
-  color: #ffffff;
-  font-family: var(--font-body);
+  background: var(--tinta);
+  color: var(--loza);
+  font-family: var(--font);
   font-size: 14px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
 }
 :root[data-theme='dark'] .aviso-deshacer {
-  background: #2c2c2e;
+  background: #202b5c;
 }
 .aviso-deshacer-texto {
   flex: 1;
@@ -10885,7 +10934,7 @@ button:active:not(:disabled) {
   padding: 0 12px;
   border: 0;
   background: transparent;
-  color: #ff6a2c;
+  color: var(--limon);
   font-size: 14px;
   font-weight: 600;
 }
@@ -10902,7 +10951,7 @@ button:active:not(:disabled) {
   font-size: 14px;
   color: var(--text);
 }
-/* El único sitio del acento en la pantalla. Tinta oscura encima (5,8:1). */
+/* Lo único que se toca en la cabecera: cobalto sobre tomate, con letra loza. */
 .seguir-boton,
 .seguir-boton:hover:not(:disabled) {
   display: flex;
@@ -10934,7 +10983,7 @@ button:active:not(:disabled) {
   padding-right: 20px;
 }
 .entreno-cabecera-cifra {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   text-transform: none;
@@ -10960,15 +11009,15 @@ button:active:not(:disabled) {
 .entreno-cifra,
 .entreno-fila-cifras,
 .entreno-fecha-num {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
 .entreno-musculo {
-  background: #eeeef0;
+  background: var(--gris);
 }
 :root[data-theme='dark'] .entreno-musculo {
-  background: #2c2c2e;
+  background: #202b5c;
 }
 .entreno-punto {
   display: inline-block;
@@ -10992,13 +11041,10 @@ button:active:not(:disabled) {
   width: 8px;
   height: 8px;
 }
-/* El oro es sólo de récords (DESIGN.md). */
+/* La copa de un récord, en el color del entreno. */
 .entreno-copa {
-  background: #fff0d2;
-  color: var(--pr);
-}
-:root[data-theme='dark'] .entreno-copa {
-  background: color-mix(in srgb, var(--pr) 18%, transparent);
+  background: var(--tomate);
+  color: var(--tinta);
 }
 
 /* 14C: la fecha en columna, a la izquierda; a la derecha, duración y series. */
@@ -11060,7 +11106,7 @@ button:active:not(:disabled) {
 /* Los meses plegados, con la cabecera de grupo de la base común. */
 .entreno-nuevo .hist-month-name,
 .entreno-nuevo .hist-before {
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.02em;

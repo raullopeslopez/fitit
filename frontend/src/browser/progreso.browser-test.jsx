@@ -79,13 +79,12 @@ describe('las secciones de Progreso', () => {
     expect(getComputedStyle(abajo).opacity).toBe('1')
   })
 
-  it('«Ejercicio» es titular de pantalla en la letra del sistema', async () => {
+  it('«Ejercicio» es titular de pantalla en Host Grotesk', async () => {
     await mountEjercicio(userEvent.setup())
     const titulo = document.querySelector('.prog-title')
     expect(titulo.textContent).toBe('Ejercicio')
     const familia = getComputedStyle(titulo).fontFamily
-    expect(familia).toContain('-apple-system')
-    expect(familia).not.toContain('Bricolage')
+    expect(familia).toContain('Host Grotesk')
   })
 
   it('ningún detalle se sale por el lado', async () => {
@@ -108,7 +107,7 @@ describe('las secciones de Progreso', () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
   })
 
-  it('un músculo es contorno de su color, y elegido, pastel con tinta negra', async () => {
+  it('un músculo es contorno de su color, y elegido, pastel con tinta', async () => {
     const user = userEvent.setup()
     await mountEjercicio(user)
     const hombro = await screen.findByRole('button', { name: 'Hombro' }, { timeout: 5000 })
@@ -122,9 +121,9 @@ describe('las secciones de Progreso', () => {
     await user.click(hombro)
     for (const theme of ['light', 'dark']) {
       await tema(theme)
-      // El pastel del lienzo en los dos temas: es relleno, y encima va negro.
+      // El pastel del lienzo en los dos temas: es relleno, y encima va la tinta.
       expect(rgb(bg(hombro)), theme).toEqual([255, 212, 92])
-      expect(rgb(ink(hombro)), theme).toEqual([16, 17, 19])
+      expect(rgb(ink(hombro)), theme).toEqual([16, 26, 63])
     }
   })
 })

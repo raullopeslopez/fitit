@@ -1,26 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Icono de notificación: la retícula 3×3 de brand/fitit-icono-app.svg en una
-     sola tinta (Android la pinta), ampliada para llenar los 24 dp de la barra. -->
+<!-- Generado por frontend/tools/make_icons.mjs. Icono de notificación, en una tinta. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="1024"
-    android:viewportHeight="1024">
+    android:viewportWidth="24"
+    android:viewportHeight="24">
     <group
-        android:pivotX="338"
-        android:pivotY="338"
-        android:scaleX="1.4"
-        android:scaleY="1.4"
-        android:translateX="174"
-        android:translateY="174">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M32.67,32.67h130.67v130.67h-130.67z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M256.33,16.33h163.33v163.33h-163.33z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M480,0h196v196h-196z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M49,289h98v98h-98z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M272.67,272.67h130.67v130.67h-130.67z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M496.33,256.33h163.33v163.33h-163.33z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M65.33,545.33h65.33v65.33h-65.33z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M289,529h98v98h-98z"/>
-        <path android:fillColor="#FFFFFFFF" android:pathData="M512.67,512.67h130.67v130.67h-130.67z"/>
+        android:translateX="12"
+        android:translateY="12"
+        android:scaleX="0.11"
+        android:scaleY="0.11">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M0 -100A100 100 0 0 0 0 100V13A13 13 0 0 1 0 -13ZM-33.97 -69.66A77.5 77.5 0 0 0 -64.25 -43.34A12.5 12.5 0 0 0 -43.52 -29.36A52.5 52.5 0 0 1 -23.01 -47.19A12.5 12.5 0 0 0 -33.97 -69.66ZM-64.25 43.34A77.5 77.5 0 0 0 -33.97 69.66A12.5 12.5 0 0 0 -23.01 47.19A52.5 52.5 0 0 1 -43.52 29.36A12.5 12.5 0 0 0 -64.25 43.34ZM0 -100A100 100 0 0 1 0 100V89.19A89.19 89.19 0 0 0 0 -89.19ZM0 -63.85A63.85 63.85 0 0 1 0 63.85V56.08A56.08 56.08 0 0 0 0 -56.08Z"/>
     </group>
 </vector>

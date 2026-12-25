@@ -49,9 +49,17 @@ const token = (name) => {
   return value
 }
 const rgb = ([r, g, b]) => [r, g, b].map((n) => Math.round(n))
-// Cuánto color tiene un color: la distancia entre su canal más alto y su más
-// bajo. Un gris da 0. Es la forma de medir «desaturado» sin salir de sRGB.
-const chroma = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b)
+// Un token tal como lo ve un elemento: dentro de una cabecera de color no vale lo
+// mismo que en la raíz.
+const tokenEn = (el, name) => {
+  const probe = document.createElement('span')
+  probe.style.color = `var(${name})`
+  el.appendChild(probe)
+  const value = parseColor(getComputedStyle(probe).color)
+  probe.remove()
+  return value
+}
+const cabecera = () => document.querySelector('.cabecera-comida')
 const bg = (el) => parseColor(getComputedStyle(el).backgroundColor)
 
 // Los grupos de tomas, uno por comida (DESIGN.md → «Comida», 9A).
@@ -126,8 +134,8 @@ describe('Comida', () => {
     for (const theme of ['light', 'dark']) {
       forceTheme(theme)
       await settle()
-      expect(rgb(parseColor(getComputedStyle(cifra).color)), theme).toEqual(rgb(token('--text')))
-      expect(rgb(parseColor(getComputedStyle(cifra).color)), theme).not.toEqual(rgb(token('--muted')))
+      expect(rgb(parseColor(getComputedStyle(cifra).color)), theme).toEqual(rgb(tokenEn(cabecera(), '--text')))
+      expect(rgb(parseColor(getComputedStyle(cifra).color)), theme).not.toEqual(rgb(tokenEn(cabecera(), '--muted')))
     }
   })
 
@@ -608,9 +616,9 @@ describe('Comida', () => {
   // color que sale por el píxel, en los dos esquemas.
   describe('el contrato de color', () => {
 
-    // La raya del día: lo comido en tinta y el carril en gris; pasarse no la
-    // tiñe (DESIGN.md → «Comida», 11C).
-    it('lo comido se pinta en tinta y lo que falta es el carril gris', async () => {
+    // La raya del día: lo comido en limón, el color de la comida, y el carril un
+    // paso por encima del cobalto; pasarse no la tiñe (DESIGN.md → Marca).
+    it('lo comido se pinta en limón sobre la cabecera cobalto, de día y de noche', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
@@ -619,16 +627,12 @@ describe('Comida', () => {
         expect(paintedRect(raya).height, theme).toBeCloseTo(6, 0)
         const lleno = raya.querySelector('.comida-raya-lleno')
         expect(lleno.getBoundingClientRect().width, theme).toBeGreaterThan(0)
-        expect(chroma(rgb(bg(lleno))), theme).toBeLessThanOrEqual(chroma(rgb(token('--text'))) + 2)
-        // `--pista` es de la pantalla de Comida, no de la raíz.
-        const pista = getComputedStyle(document.querySelector('.comida-nueva')).getPropertyValue('--pista').trim()
-        const probe = document.createElement('span')
-        probe.style.color = pista
-        document.body.appendChild(probe)
-        const carril = rgb(parseColor(getComputedStyle(probe).color))
-        probe.remove()
-        expect(rgb(bg(raya)), theme).toEqual(carril)
-        expect(chroma(carril), theme).toBeLessThanOrEqual(6)
+        expect(rgb(bg(lleno)), theme).toEqual([243, 218, 78])
+        expect(rgb(bg(cabecera())), theme).toEqual([29, 58, 158])
+        // Un gráfico necesita 3:1 contra lo que tiene detrás.
+        expect(contrastRatio(bg(lleno), backdropOf(raya)), theme).toBeGreaterThanOrEqual(3)
+        const hoy = document.querySelector('.comida-dia.is-actual .comida-dia-barra')
+        expect(rgb(bg(hoy)), theme).toEqual([243, 218, 78])
       }
     })
 
@@ -669,20 +673,20 @@ describe('Comida', () => {
       }
     })
 
-    it('«Comida» es titular de pantalla: 34 / 700 en la letra del sistema, y la fase debajo', async () => {
+    it('«Comida» es titular de pantalla: 34 / 700 en Host Grotesk, y la fase debajo', async () => {
       await mountComida()
       const titulo = document.querySelector('.comida-titulo')
       const estilo = getComputedStyle(titulo)
       expect(estilo.fontSize).toBe('34px')
       expect(estilo.fontWeight).toBe('700')
-      expect(estilo.fontFamily).toContain('-apple-system')
+      expect(estilo.fontFamily).toContain('Host Grotesk')
       const fase = document.querySelector('.comida-fase')
       expect(fase.textContent).toBe('Bajar')
       expect(fase.getBoundingClientRect().top).toBeGreaterThanOrEqual(titulo.getBoundingClientRect().bottom - 0.5)
-      expect(rgb(parseColor(getComputedStyle(fase).color))).toEqual(rgb(token('--muted')))
+      expect(rgb(parseColor(getComputedStyle(fase).color))).toEqual(rgb(tokenEn(cabecera(), '--muted')))
     })
 
-    it('cada toma: el nombre es nombre de fila y la medida va en Mono, en tinta', async () => {
+    it('cada toma: el nombre es nombre de fila y la medida va en tinta', async () => {
       await mountComida()
       const tomas = [...document.querySelectorAll('.toma-grupo .toma:not(.toma-otra)')]
       expect(tomas.length).toBeGreaterThanOrEqual(5)
@@ -691,24 +695,24 @@ describe('Comida', () => {
         expect(nombre.fontWeight, toma.textContent).toBe('600')
         expect(nombre.fontSize, toma.textContent).toBe('17px')
         const medida = getComputedStyle(toma.querySelector('.toma-medida'))
-        expect(medida.fontFamily, toma.textContent).toContain('Geist Mono')
+        expect(medida.fontFamily, toma.textContent).toContain('Host Grotesk')
         expect(rgb(parseColor(medida.color)), toma.textContent).toEqual(rgb(token('--text')))
       }
     })
 
-    // Un solo acento: en Comida no hay ningún relleno mandarina. «Entrenar» se
-    // fue a su pestaña, y lo de siempre se apunta con un botón sin relleno.
-    it('ningún botón de Comida va relleno de mandarina', async () => {
+    // El acento es lo que se toca para hacer lo previsto: «Apuntar». Sin nada de
+    // siempre por apuntar, ningún otro botón de Comida se lo queda.
+    it('sin «Apuntar», ningún botón de Comida va relleno del acento', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
         await settle()
         // El fondo de un botón tarda 150 ms en cambiar de tema.
         await new Promise((r) => setTimeout(r, 250))
-        const ambar = rgb(token('--accent'))
+        const acento = rgb(token('--accent'))
         const botones = [...document.querySelectorAll('.comida button')].filter((b) => b.getClientRects().length > 0)
         expect(botones.length).toBeGreaterThan(5)
-        const rellenos = botones.filter((b) => String(rgb(bg(b))) === String(ambar))
+        const rellenos = botones.filter((b) => String(rgb(bg(b))) === String(acento))
         expect(rellenos.map((b) => b.textContent.trim()), theme).toEqual([])
       }
     })
@@ -722,8 +726,8 @@ describe('Comida', () => {
         await settle()
         const ratio = contrastRatio(parseColor(getComputedStyle(hero).color), backdropOf(hero))
         expect(ratio, `${theme}: ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
-        // Una cifra va en `--text`: el ámbar es de la acción, no del dato.
-        expect(rgb(parseColor(getComputedStyle(hero).color)), theme).toEqual(rgb(token('--text')))
+        // Una cifra va en `--text`: el acento es de la acción, no del dato.
+        expect(rgb(parseColor(getComputedStyle(hero).color)), theme).toEqual(rgb(tokenEn(cabecera(), '--text')))
       }
     })
   })

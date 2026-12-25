@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="UTF-8" />
     <!-- `interactive-widget=resizes-content` porque el reparto por defecto de
@@ -21,8 +21,8 @@
          una página suya de "application loading", y sin marca no hay forma de
          distinguirla de nosotros. Si desaparece, sw.js deja de cachear el shell. -->
     <meta name="fitit-shell" content="1" />
-    <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#101113" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e1430" media="(prefers-color-scheme: dark)" />
     <!-- El tema antes del primer pintado, o la app parpadea en claro antes de
          ponerse en oscuro. Repite `applyTheme` de src/theme.js en pequeño
          (misma clave, mismos valores); main.jsx lo vuelve a aplicar al cargar. -->
@@ -36,19 +36,20 @@
           pref === 'dark' ||
           (pref !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+        // Con sesión, lo primero que se ve es el arranque: cobalto ya, antes de
+        // que llegue la app, o hay un fogonazo del fondo entre los dos.
+        try {
+          if (localStorage.getItem('fitit_token')) document.documentElement.style.background = '#1d3a9e'
+        } catch (e) {}
       })()
     </script>
-    <!-- El SVG lleva la tinta atada al tema (barra de pestañas clara u oscura);
-         el PNG es el fallback para quien no lo soporte. -->
+    <!-- El PNG es el fallback para quien no soporte el SVG. -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Geist+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <!-- La letra va en la app, no en Google: carga sin red y no dice a nadie que
+         la has abierto. -->
+    <link rel="preload" href="/src/fonts/host-grotesk.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <div id="root"></div>

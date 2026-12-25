@@ -6,34 +6,28 @@
     <title>Privacidad · Fitit</title>
     <meta name="description" content="Qué datos guarda Fitit, dónde viven y cómo borrarlos." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#101113" media="(prefers-color-scheme: dark)" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Geist:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e1430" media="(prefers-color-scheme: dark)" />
     <style>
       /* Los mismos tokens que la app (DESIGN.md): claro por defecto, oscuro
          cuando el sistema lo pide. Esta página se sirve fuera del bundle de
          React, así que los lleva encima en vez de importarlos. */
       :root {
-        --bg: #f5f3ee;
+        --bg: #f4f6fb;
         --surface: #ffffff;
-        --fg: #101113;
-        --muted: #66645d;
-        --border: #e2dfd8;
-        --accent: #e4571b;
+        --fg: #101a3f;
+        --muted: #59648a;
+        --border: #dfe4f1;
+        --accent: #1d3a9e;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #101113;
-          --surface: #1c1d20;
-          --fg: #f3f0e8;
-          --muted: #9a9890;
-          --border: #2a2b2f;
-          --accent: #ff6a2c;
+          --bg: #0e1430;
+          --surface: #172048;
+          --fg: #f4f6fb;
+          --muted: #a9b3d3;
+          --border: #2c386b;
+          --accent: #f4f6fb;
         }
       }
       * {
@@ -44,7 +38,7 @@
         padding: 2rem 1rem 4rem;
         background: var(--bg);
         color: var(--fg);
-        font-family: Geist, system-ui, -apple-system, sans-serif;
+        font-family: system-ui, -apple-system, sans-serif;
         line-height: 1.6;
       }
       main {
@@ -57,7 +51,6 @@
       }
       h1,
       h2 {
-        font-family: 'Bricolage Grotesque', Geist, system-ui, sans-serif;
         line-height: 1.25;
       }
       h1 {

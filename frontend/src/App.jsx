@@ -62,6 +62,9 @@ export default function App() {
   // Is the backend awake? Only asked once per launch, and only ever seen on the
   // launch that has to wake it.
   const boot = useColdStart({ enabled: Boolean(token) })
+  // La pantalla de arranque sólo es de quien abre con la sesión puesta: después
+  // de entrar no hay nada que arrancar.
+  const [arrancando, setArrancando] = useState(() => Boolean(token))
 
   function openWorkout(id, seed = null) {
     setOpenWorkoutId(id)
@@ -222,7 +225,7 @@ export default function App() {
     setView(target)
   }
 
-  // Estados (Marcador): la única pantalla entera en mandarina. Una versión que
+  // La única pantalla entera en cobalto además del arranque. Una versión que
   // el servidor ya no acepta no puede hacer nada útil, así que no se finge.
   if (updateRequired) {
     return (
@@ -251,26 +254,12 @@ export default function App() {
     )
   }
 
-  // The launch gate. `probing` is the first 800 ms — nothing is drawn, because a
-  // screen that flashes for the length of a normal request is worse than none.
-  // Past that the wait is real and gets said out loud; `local` and `ready` both
-  // hand over to the app, one with a backend behind it and one without.
-  if (boot.phase === 'probing') {
-    return <div className="container cold-blank" aria-hidden="true" />
-  }
-  if (boot.phase === 'waiting' || boot.phase === 'failed') {
-    return (
-      <ColdStart
-        phase={boot.phase}
-        attempt={boot.attempt}
-        onRetry={boot.retry}
-        onLocal={boot.goLocal}
-      />
-    )
-  }
-
+  // The launch gate. The app isn't mounted until there is something behind it:
+  // `ready` has a backend, `local` works without one. The start screen covers it
+  // from the first frame and stays on top while it opens (ColdStart.jsx).
+  const dentro = boot.phase === 'ready' || boot.phase === 'local'
   const v = PESTANAS.includes(pestanaDe(view)) ? view : 'comida'
-  return (
+  const app = dentro && (
     // Con un entreno abierto, Entreno ocupa la pantalla: sin barra.
     <div className={`container${openWorkoutId ? ' is-workout' : ''}${saliendoEntreno ? ' is-saliendo-entreno' : ''}`}>
       <main className="app-main">
@@ -296,5 +285,20 @@ export default function App() {
       </main>
       <BarraNueva navRef={navRef} vista={v} enEntreno={Boolean(openWorkoutId)} sube={navSube} onIr={go} />
     </div>
+  )
+  return (
+    <>
+      {app}
+      {arrancando && (
+        <ColdStart
+          key="arranque"
+          phase={boot.phase}
+          attempt={boot.attempt}
+          onRetry={boot.retry}
+          onLocal={boot.goLocal}
+          onFin={() => setArrancando(false)}
+        />
+      )}
+    </>
   )
 }
