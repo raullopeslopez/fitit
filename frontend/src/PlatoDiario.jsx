@@ -12,7 +12,7 @@ import { slotLabel } from './food.js'
 // `group_name`) y sin raciones, que se dicen «—».
 //
 // Toques: corregir la ración, 2 (tocar la fila, «+»; cerrar guarda); borrar el
-// plato, 1 (deslizar y «Borrar»); corregir un ingrediente, 2 (sube uno, aprobado
+// plato, 2 (deslizar y «Borrar», o al final de su hoja); corregir un ingrediente, 2 (sube uno, aprobado
 // a cambio de los otros dos).
 
 const capital = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
@@ -69,20 +69,41 @@ export function racionesTexto(n) {
 // La cazuela, en el gris de «sin familia»: los platos compuestos ya son grises.
 const OLLA = 'M5 11h14v4a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM3 11h18M9 11V9a3 3 0 0 1 6 0v2'
 
-export function IconoPlato({ clave, previsto = false }) {
-  return <IconoFamilia familia="sin" dibujo={OLLA} clave={clave} previsto={previsto} />
+export function IconoPlato() {
+  return <IconoFamilia familia="sin" dibujo={OLLA} />
 }
 
-// La fila: icono, el nombre del plato y debajo las raciones, en Mono y en
-// tinta. Sin kcal y sin chevrón, como las demás. El «≈» va en cada
-// ingrediente, no aquí.
-export function PlatoContenido({ plato, clave }) {
+// De más a menos kcal, para leer: lo que no tiene medida, al final.
+const kcalDe = (entries) => (entries.some((e) => e.kcal == null) ? -1 : entries.reduce((s, e) => s + e.kcal, 0))
+const nombreDeToma = (e) => e.short_name ?? e.food_name
+const sinRepetir = (nombres) => [...new Set(nombres)]
+
+// Qué llevaba una comida (#528): sus alimentos por su nombre, y un plato por el
+// suyo. `sinMedir` son los que dejan la comida en «— kcal»: van aparte, delante.
+export function queLleva(filas) {
+  const sinMedir = sinRepetir(
+    filas.flatMap((f) => f.entries ?? [f.entry]).filter((e) => e.kcal == null).map(nombreDeToma),
+  )
+  const nombres = sinRepetir(
+    filas
+      .map((f) => ({ nombre: f.tipo === 'plato' ? f.nombre : nombreDeToma(f.entry), kcal: kcalDe(f.entries ?? [f.entry]) }))
+      .sort((a, b) => b.kcal - a.kcal)
+      .map((f) => f.nombre),
+  ).filter((n) => !sinMedir.includes(n))
+  return { sinMedir, nombres }
+}
+
+// La fila de un plato: la cazuela, su nombre, las raciones a la derecha y debajo
+// lo que lleva. El «≈» va en cada ingrediente, no aquí.
+export function PlatoContenido({ plato }) {
+  const dentro = [...plato.entries].sort((a, b) => kcalDe([b]) - kcalDe([a])).map(nombreDeToma)
   return (
     <>
-      <IconoPlato clave={clave} />
-      <span className="toma-texto">
+      <IconoPlato />
+      <span className="toma-texto es-plato">
         <span className="toma-nombre">{plato.nombre}</span>
         <span className="toma-medida">{racionesTexto(plato.raciones).texto}</span>
+        <span className="toma-dentro">{sinRepetir(dentro).join(', ')}</span>
       </span>
     </>
   )
@@ -103,7 +124,7 @@ function kcalDelPlato(plato, raciones) {
 
 // Cerrar guarda: devuelve lo que cambió, `null` en lo que no. Un nombre vacío
 // o igual al de antes no es un cambio.
-export function HojaPlato({ plato, onClose, onIngrediente }) {
+export function HojaPlato({ plato, onClose, onIngrediente, onDelete }) {
   const [raciones, setRaciones] = useState(plato.raciones)
   const [nombre, setNombre] = useState(null) // null: no se está renombrando
   const campo = useRef(null)
@@ -244,6 +265,10 @@ export function HojaPlato({ plato, onClose, onIngrediente }) {
             </li>
           ))}
         </ul>
+
+        <button type="button" className="hoja-toma-borrar" onClick={onDelete}>
+          Borrar plato
+        </button>
       </section>
     </div>
   )

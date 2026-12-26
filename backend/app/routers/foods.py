@@ -814,7 +814,9 @@ async def habitual_foods(
     filas: dict[tuple[str, int], list[LogEntry]] = {}
     for entry in entries:
         dias_de.setdefault(entry.meal_slot, set()).add(entry.log_date)
-        if entry.food_id is not None:
+        # Lo de dentro de un plato no es costumbre por su cuenta: «Tomate frito»
+        # suelto no es lo que cenas cuando cenas fajitas (#528).
+        if entry.food_id is not None and entry.group_id is None and entry.dish_id is None:
             filas.setdefault((entry.meal_slot, entry.food_id), []).append(entry)
 
     habituales = []

@@ -73,7 +73,7 @@ beforeEach(() => {
   api.getReview.mockResolvedValue({ due: false })
   api.updateFoodGroup.mockResolvedValue([])
   api.deleteFoodGroup.mockResolvedValue(null)
-  api.restoreFoodGroup.mockResolvedValue([])
+  api.restoreFood.mockResolvedValue([])
   api.correctFoodEntry.mockResolvedValue({})
   api.deleteFoodEntry.mockResolvedValue(null)
 })
@@ -118,7 +118,7 @@ test('tocar un ingrediente entra en él en la misma hoja, y «‹» vuelve al pl
   expect(await screen.findByRole('dialog', { name: 'Editar Lentejas con chorizo' })).toBeInTheDocument()
 })
 
-test('deslizar el plato lo borra entero, sin diálogo, con «Deshacer» en su sitio', async () => {
+test('deslizar el plato lo borra entero, sin diálogo, con «Deshacer»', async () => {
   render(<Comida />)
   await abreComidas()
   swipeOpen(await filaPlato())
@@ -126,17 +126,9 @@ test('deslizar el plato lo borra entero, sin diálogo, con «Deshacer» en su si
   await userEvent.click(screen.getByRole('button', { name: 'Borrar Lentejas con chorizo' }))
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(api.deleteFoodGroup).toHaveBeenCalledWith('g1')
-  expect(await screen.findByText('Lentejas con chorizo borrada.')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Deshacer el borrado de Lentejas con chorizo' }))
-  expect(api.restoreFoodGroup).toHaveBeenCalledWith(
-    expect.objectContaining({
-      name: 'lentejas con chorizo',
-      servings: 1,
-      dishId: 7,
-      mealSlot: 'comida',
-      entries: LENTEJAS,
-    }),
-  )
+  expect(await screen.findByText('Borrado: Lentejas con chorizo')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+  expect(api.restoreFood).toHaveBeenCalledWith(LENTEJAS)
 })
 
 test('lo de Tus platos de antes se borra toma a toma y sale con «—»', async () => {

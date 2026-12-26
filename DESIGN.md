@@ -702,15 +702,19 @@ caso: `--danger` de noche, 4,78). `src/marca.test.js` y `browser/marca.browser-t
   a la píldora maciza en la que sólo la activa tenía nombre.
 - Al cambiar de pestaña no hay animación lateral (rediseño §2b).
 
-### Comida: el día (#524, desde 2026-12-25)
-Una línea por comida. Casi todo se apunta por el chat y aquí se **mira**: el día entero cabe sin
-bajar. Sustituye a la lista de tomas de E4.2 (2026-12-12). La app abre en Comida. Código:
-`Comida.jsx`, `ComidaNueva.jsx`, `movimientoComidas.js`; estilos `.comida-*`.
+### Comida: el día (#524, desde 2026-12-25; segunda vuelta, #528, 2026-12-26)
+Una fila por comida, que dice qué comiste. Casi todo se apunta por el chat y aquí se **mira**: el día
+entero cabe sin bajar y se lee sin abrir nada. La app abre en Comida. Código: `Comida.jsx`,
+`ComidaNueva.jsx`, `comidaGuardada.js`, `movimientoComidas.js`, `usePulsacion.js` y `Menu.jsx` (los
+dos, también de Entreno); estilos `.comida-*`.
 
 - **Arriba, en la cabecera cobalto.** El título es el día: `Hoy`, `Ayer`, `Domingo 20`. A su derecha,
-  un calendario que abre `Semana y compra`. Debajo la cifra y su palabra: «1898 kcal quedan», «39
+  en 14 / 600, `Semana y compra`; con una semana pasada en la tira, `Ir a hoy`, o `Esta semana` si ya
+  miras hoy. Debajo la cifra y su palabra: «1898 kcal quedan», «39
   kcal por encima» o, otro día, «kcal por debajo»; sin objetivo, «331 kcal hoy» / «kcal ese día».
   La raya de 6 px con lo comido en limón; pasarse no la tiñe. Tocar la cifra abre «Tu día en cifras».
+  Si cambia estando delante, rueda hasta la nueva; de «quedan» a «por encima» sale puesta. Con la
+  letra grande, la palabra baja de línea.
 - **La proteína, en la segunda línea** (17 / 400): `y 66 g de proteína`, `Quedan 66 g de proteína` si
   las kcal ya se han pasado, `21 g de proteína por encima`. Es la única cifra que acompaña a la de la
   pantalla. Sin objetivo no hay línea; con algo sin medir, «—».
@@ -718,28 +722,42 @@ bajar. Sustituye a la lista de tomas de E4.2 (2026-12-12). La app abre en Comida
 - **La semana (10C).** Siete columnas de 26 × 36 px, cada día contra **su propio** objetivo (el que
   regía ese día, sin congelar). Lo comido en `--barra`; el día mirado, en limón, él y su inicial;
   tope visual en 120 %. Debajo, sólo la inicial: la fecha la dice el título. Sin juicio: ni rojo ni verde.
-- **Una comida, cerrada.** Una tarjeta para todo el día y una raya entre comidas. Nombre a 20 / 700,
-  sus kcal a la derecha (17 / 400, en tinta; «—» si algo no se midió), la flecha, y debajo **un icono de
-  32 px por alimento** con el color de su familia. Sin nombres de alimento: están a un toque, y el
-  lector de pantalla los dice. En el orden en que se comen; `Sin asignar`, al final.
-- **Una comida, abierta.** Sus alimentos, en su sitio: 28 px hacia dentro, sobre `--bg` en un hueco de
-  radio 12, filas de 48 px con icono, nombre a 17 / 400 y la cantidad a la derecha («1 vaso», «≈ 300 g»
-  si es estimada). Título, sangría, fondo y peso dicen quién contiene a quién (guías de Apple para
-  listas y jerarquía). Se abren varias a la vez: cerrar una al abrir otra movería la que acabas de
-  tocar. Tocar un alimento abre su hoja; deslizarlo, «Borrar».
-- **La que toca**, por la hora, en su sitio del día: iconos en trazo discontinuo, de dónde sale en 14 px
-  `--muted` y `Apuntar`, que la registra entera de un toque. **`Lo de siempre`** es lo que está en esa
-  comida al menos el 40 % de los días que se apunta, y al menos 3 días, sin lo ya apuntado hoy; sin
-  costumbre, **`Como ayer`**: la comida de ayer con sus platos, medidas, «≈» y hueso. Sin ninguna de
-  las dos no sale nada. Tocar la fila enseña qué se va a apuntar; en «Lo de siempre», cada alimento
-  lleva su «+». Dice `Cena apuntada` con `Deshacer`. Tras «Apuntar», el botón descansa 600 ms. El
-  snack sólo cuenta si sueles tomarlo. En un día pasado no hay propuesta.
+  A su izquierda, una flecha de 44 px a la semana anterior; también se desliza. La que hay se queda
+  hasta que llega la otra.
+- **Una comida, cerrada.** Una tarjeta para todo el día y una raya entre comidas; 68 px como poco.
+  Nombre a 17 / 600, sus kcal a la derecha (14 / 500; «—» si algo no se midió) y la flecha. Debajo, a
+  todo lo ancho en 14 `--muted`, **qué llevaba**: los nombres, de más a menos kcal, sin repetir y
+  **sin cortar nunca**. Un plato es su nombre, no sus ingredientes. Con algo sin medir empieza por qué
+  es, en tinta 600: `Judía verde sin medir.` Sin iconos: uno de cada tres alimentos es gris, y cinco
+  círculos no decían qué era. En el orden en que se comen; `Sin asignar`, al final.
+- **Una comida, abierta.** Sus alimentos, en su sitio, sobre `--bg` en un hueco de radio 12: filas de
+  48 px con su icono de 32, el nombre a 17 / 400 y la cantidad a la derecha («1 vaso», «≈ 300 g» si es
+  estimada). Un plato es una fila: la cazuela, sus raciones y debajo, en 14 `--muted`, lo que lleva.
+  Al final, `Repetir hoy` (sólo otro día) y `Borrar cena` en `--danger`. Lo abierto sube hasta quedar
+  por encima de la casilla. Se abren varias a la vez: cerrar una al abrir otra movería la que acabas
+  de tocar. Tocar un alimento abre su hoja; deslizarlo, «Borrar».
+- **Mantener pulsada una comida** la levanta y saca `Repetir hoy` (sólo otro día) y `Borrar`, como en
+  Entreno. Es el atajo: los dos están a la vista al abrirla. `Repetir hoy` la apunta hoy con sus
+  platos, medidas, «≈» y hueso, y te deja donde estabas: `Cena repetida hoy`.
+- **Borrar no pregunta** —un alimento, un plato o la comida— y se deshace durante 7 s, siempre en el
+  aviso de encima de la casilla: `Cena borrada`, `Borrado: Merluza`. «Deshacer» lo devuelve como
+  estaba y la pantalla va hasta ello.
+- **La que toca**, por la hora, en su sitio del día: `Lo de siempre: Evocasein 2.0` y `Apuntar`, que
+  la registra entera de un toque. Es lo que está en esa comida al menos el 40 % de los días que se
+  apunta, y al menos 3 días, sin lo ya apuntado hoy; lo de dentro de un plato no cuenta. Sin
+  costumbre no sale nada. Tocar la fila enseña cada alimento con su «+». Dice `Cena apuntada` con
+  `Deshacer`. Tras «Apuntar», el botón descansa 600 ms. El snack sólo cuenta si sueles tomarlo. En un
+  día pasado no hay propuesta.
+- **Al día.** Volver a la app trae lo nuevo sin tocar nada y sin cerrar lo abierto; si ha empezado
+  otro día y mirabas hoy, pasa al nuevo.
 - **La casilla, `Escribe o dicta`**, fija sobre la barra de pestañas y una sola en la pantalla. Abre
   Añadir en la comida que toca; el micro, en cobalto, dicta. Otro día dice para cuál: `Escribe o dicta
   para el domingo 20`, y va a la primera comida sin apuntar. Sin voz en el servidor, `Escribe qué has
-  comido`. El aviso de «Deshacer» sale encima de ella, no de la lista.
+  comido`. Sin conexión se apaga y
+  dice `Apuntar necesita conexión`. El aviso de «Deshacer» sale encima de ella, no de la lista.
 - **Nombre corto.** El alias más corto que no comparte otro alimento; si no hay, el nombre
-  hasta la primera coma. Tus alimentos conservan su nombre.
+  hasta la primera coma. En español de aquí («Plátano», no «Guineo») y con las tildes del alimento.
+  Tus alimentos conservan su nombre.
 - **Familias.** Pan: cereales, tubérculos, bollería, galletas, cereales de desayuno.
   Proteína: carnes, huevos, pescados, legumbres, yogures y quesos. Grasa: aceites, frutos
   secos, natas, aceitunas. Bebida: aguas, bebidas, leches, bebidas deportivas. Verdura:
@@ -747,17 +765,21 @@ bajar. Sustituye a la lista de tomas de E4.2 (2026-12-12). La app abre en Comida
   infantil), gris. Un alimento sin grupo (tuyo, OFF) **hereda por nombre** la familia de la
   clave del catálogo más larga contenida en él; un empate entre familias, gris. Se calcula
   al leer, no se guarda.
-- **Movimiento.** Al abrir, cada icono baja de la línea de su comida hasta su alimento; al cerrar,
-  vuelve. Las demás se apartan. Muelle en calma (`muelles.js`); con «reducir movimiento», nada.
+- **Movimiento.** Al abrir, los alimentos bajan a su sitio y las demás se apartan; una comida nueva
+  entra desde abajo. Muelle en calma (`muelles.js`); con «reducir movimiento», nada se desplaza.
 - **Detrás de las comidas**, «Sin decir · 2», que se despliega dentro de su tarjeta. «Energía del día»
   y la nota de lo sin medir («— no es cero…») viven en «Tu día en cifras»; tocar la nota deja las
   comidas abiertas y sólo con lo incompleto.
 - **Vacío:** `Nada apuntado`. **Mientras carga**, el título desde el primer instante y el esqueleto con
-  las medidas de lo que viene (visible a los 250 ms). **Si no carga:** «No se ha podido cargar el día.»
-  y «Reintentar» bajo la semana; nunca las cifras de otro día.
+  las medidas de lo que viene (visible a los 250 ms). **Después se abre
+  con lo último guardado** (14 días en el móvil) y se pone al día encima. **Sin conexión:** la
+  línea `Sin conexión`. **Si falla el servidor:** `No se ha podido actualizar` y `Reintentar`. Sin
+  nada guardado, «No se ha podido cargar el día.» y «Reintentar»; nunca las cifras de otro día.
 
-**Toques**: repetir la comida de ayer, uno a uno → 1; lo de siempre, 1 → 1; dictar, 2 → 1; Semana y
-compra, bajar y 1 → 1; corregir un alimento, 1 → 2 (aprobado: es lo que deja ver el día de un vistazo).
+**Toques** (#528): ver cómo voy al volver del chat, 2 → 0; qué comí en todo el día, 4 → 0; qué lleva
+un plato, 2 → 1; borrar un alimento, 4 → 3; borrar una comida entera, 2; repetir la de otro día, 3; un
+día de hace más de una semana, 2, y volver, 1. Sube uno, aprobado: repetir justo la de ayer que toca,
+1 → 3.
 
 ### Entreno (#526, desde 2026-12-25)
 Tus entrenos a la vista y apuntar siempre a mano. Sustituye a la de E4.4 (Seguir/Empezar arriba,
@@ -911,8 +933,9 @@ Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). 
   debajo un recuadro `--bg` de radio 12 con «1 cda: 13,7 g» en 600 y de dónde sale («Medida de
   cocina: 15 ml.», «Tu medida, la que guardaste.», «Lo dice el paquete.»).
 - **«Deshacer» (8A):** aviso oscuro (`#1C1C1E`; `#2C2C2E` en oscuro), radio 14, 16 px a los
-  lados, justo encima de la barra de pestañas; «Aceite de oliva virgen extra: 1 cda → 2 cdas»
-  en blanco (el nombre cede con «…») y «Deshacer» en limón 600. Se va a los 5 s.
+  lados, justo encima de la casilla de Comida; «Aceite de oliva virgen extra: 1 cda → 2 cdas»
+  en blanco (el nombre cede con «…») y «Deshacer» en limón 600. Se va a los 5 s; el de un
+  borrado, a los 7.
 - Por debajo de la cantidad: «Cifras sin revisar» cuando toca, hueso cuando lo hay, comida y
   «Borrar toma» en `--danger` sobre `--bg`.
 
@@ -921,7 +944,8 @@ Propuesta «Platos en el diario», aprobada por el usuario. Código: `frontend/s
 estilos `.hoja-plato*` y `.hoja-toma-volver`.
 - **La fila.** Las tomas de un plato apuntado son **una** fila como las demás: la cazuela en el
   gris de «sin familia», el nombre del plato con mayúscula y a su derecha las raciones, en
-  tinta («1 ración», «½ ración», «1½ raciones»; «—» si no se guardaron). Sin kcal y sin chevrón.
+  tinta («1 ración», «½ ración», «1½ raciones»; «—» si no se guardaron). Debajo, en 14 `--muted`, sus
+  ingredientes por su nombre (#528). Sin kcal y sin chevrón.
 - **Su hoja** es la de una toma: misma cabecera, − / + de media en media ración («Media ración
   menos / más») con la cifra en Mono 54 y «ración» en 22 / 600 `--muted`, y las kcal debajo.
   Luego «Ingredientes», un grupo en `--bg` dentro de la hoja, con cada ingrediente, su medida
@@ -929,8 +953,8 @@ estilos `.hoja-plato*` y `.hoja-toma-volver`.
   lleva a otra vista sin dejar la hoja. Cerrar guarda, con «Deshacer» en el aviso de 8A.
 - **Un ingrediente** se abre en la misma hoja, nunca encima: arriba «‹ Lentejas con chorizo» en
   `--accent-ink` 17 / 600 (44 px de alto), que vuelve guardando; la ✕ cierra las dos.
-- **Borrar el plato** es deslizar la fila y «Borrar»: sin diálogo, porque «Lentejas con chorizo
-  borrada.» y «Deshacer» quedan en su sitio.
+- **Borrar el plato**: `Borrar plato`, al final de su hoja (#528: un gesto no puede ser la única
+  vía), o deslizar la fila y «Borrar». Sin diálogo: `Borrado: Lentejas con chorizo` y «Deshacer».
 - Toques: corregir la ración, 2 (antes 10+); borrar el plato, 1 (antes 5); corregir un
   ingrediente, 2 (antes 1, aprobado a cambio).
 - **Renombrar** (#504, 2026-12-19): el título de la hoja es un botón, con un lápiz de 16 px en
@@ -1169,6 +1193,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-26 | Comida, segunda vuelta: los nombres vuelven a la fila, los iconos sólo al abrirla; se va «Como ayer»; borrar no pregunta | #528, dibujo «A» elegido entre cuatro. Con los datos del usuario: 199 de sus últimos 204 alimentos entraron por el chat, uno de cada tres salía con el icono gris, y «Como ayer» no acertó entera ninguna de 21 comidas y cenas. La queja del 25-12 («mucho texto») era de nombres al mismo tamaño que el título; ahora son una línea en gris bajo él. Cambian cuatro reglas: la fila cerrada nombra lo que lleva; el nombre de la comida baja de 20 a 17 y sus kcal de 17 a 14, porque ya no compiten con nada; el diálogo de borrar se va, porque «Deshacer» devuelve todo; y la pantalla se abre con lo guardado. Repetir justo la comida de ayer sube de 1 a 3 toques, aprobado. |
 | 2026-12-25 | Comida: el día es una línea por comida, con iconos en vez de nombres; la que toca propone «Como ayer» y una casilla fija para apuntar | #524. En los 9 últimos días con comida, 106 de 111 alimentos habían entrado por el chat: la pantalla se mira más que se usa para apuntar, y era una fila por alimento. La primera versión listaba los nombres bajo cada comida; el usuario: *"veo mucho texto y las tomas y alimentos no se diferencian"*. Quedaron el título, las kcal y los iconos, y los nombres al tocar. Cambian tres reglas: la proteína acompaña a la cifra de la pantalla, las comidas llevan sus kcal, y los nombres de lo que «Apuntar» registra se leen al tocar la fila (el 2026-12-24 se pedían siempre enteros). Pérdida asumida: cerrada, tres carnes son tres iconos iguales. Corregir un alimento sube de 1 a 2 toques, aprobado; repetir la comida de ayer baja a 1. |
 | 2026-12-25 | Entreno: la lista de entrenos manda, el botón baja a la mano y arriba sólo queda cuánto hace de Pull, Push y Pierna | #526. Seguir/Empezar, por músculo y récords ocupaban la primera pantalla, y los entrenos, que es a lo que se viene, empezaban debajo del todo; los contados al chat salían vacíos. De tres propuestas, el usuario eligió ésta viéndola animada. Los récords pasan a la fila del día en que pasaron, y «Por músculo» y «Ejercicios» quedan a un toque. Lo que duró lo contado al chat se lee de sus tramos, sin copiarlo al entreno. Toques: dictar, 3 → 2; el de ayer, 4 → 2; borrar, 3 → 2; el resto, igual y sin bajar. |
 | 2026-12-25 | Un ejercicio se edita, se junta y se borra sin salir de Entrenando | #520. Cambiarle el nombre, el músculo o la nota obligaba a salir a Entreno → Récords → Todos los ejercicios, y desde Entrenando sólo se podía añadir. Una hoja sobre el marcador, abierta por el nombre. Dibujada, animada y recortada antes de construirla: «hay mucho texto, ¿no?», y se quedó casi sin rótulos. Juntar ya no exige saber que hay que teclear el otro nombre: el repetido se ofrece solo. Borrar vuelve a estar en el entreno, que se había quitado el 2026-09-27 porque ahí «Eliminar» sólo sacaba de la sesión: ahora las dos cosas están en la misma pregunta, con la que se deshace al lado de la que no. El servidor conserva la nota del que se va. Toques: abrir, 1; músculo, juntar o borrar, 3; la nota desde la lista, 2 → 3 (aprobado). |

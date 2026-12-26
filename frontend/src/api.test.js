@@ -1,4 +1,4 @@
-import { apiFetch, deleteExercise, googleLogin, logFood, login, mergeExercise, register } from './api.js'
+import { apiFetch, deleteExercise, deleteMeal, googleLogin, logFood, login, mergeExercise, register, restoreFood } from './api.js'
 import { foodDayIso } from './food.js'
 import { getToken, setToken, setUnauthorizedHandler, setUpdateRequiredHandler } from './auth.js'
 import { CLIENT_VERSION } from './platform/http.js'
@@ -304,4 +304,30 @@ describe('logFood y el día alimentario', () => {
 
     expect((await bodyOf(fetchMock)).logged_at).toBe('2026-08-31T14:00:00+02:00')
   })
+})
+
+// Deshacer un borrado (#528): la hora original, contada por el reloj del móvil y
+// no en UTC. Mandar el instante tal cual movía la entrada al día anterior entre
+// las 04:00 y las 04:00 más tu offset.
+it('deshacer vuelve a mandar cada toma como se leyó, con el reloj del móvil', async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => [] })
+  vi.stubGlobal('fetch', fetchMock)
+  await restoreFood([
+    { id: 9, food_id: 1, grams: 80, kcal: 200, measure: null, quantity_estimated: false, group_id: 'g', logged_at: '2026-08-31T07:00:00Z' },
+  ])
+  const { entries } = JSON.parse(fetchMock.mock.calls[0][1].body)
+  const { logged_at: sello, ...toma } = entries[0]
+  expect(toma).toEqual({ food_id: 1, grams: 80, quantity_estimated: false, group_id: 'g' })
+  expect(sello).toMatch(/[+-]\d{2}:\d{2}$/)
+  expect(new Date(sello).toISOString()).toBe('2026-08-31T07:00:00.000Z')
+  expect(foodDayIso(new Date(sello))).toBe('2026-08-31')
+})
+
+it('borrar una comida entera dice su día y cuál', async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204, json: async () => null })
+  vi.stubGlobal('fetch', fetchMock)
+  await deleteMeal({ date: '2026-08-31', mealSlot: 'cena' })
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/food-log/meals?date=2026-08-31&meal_slot=cena')
+  await deleteMeal({ date: '2026-08-31' })
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/food-log/meals?date=2026-08-31')
 })

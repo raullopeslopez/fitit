@@ -7,7 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Comida: repetir, borrar entera y mirar más atrás (#528).** Mantener pulsada una comida saca `Borrar`
+  y, en otro día, `Repetir hoy`; los dos están también al final de la comida abierta. Una flecha, o
+  deslizar, lleva la semana hacia atrás, e `Ir a hoy` devuelve en un toque. `Borrar plato`, al final
+  de su hoja.
+- **Comida se ve sin conexión (#528).** Lo último guardado, con `Sin conexión`, y la casilla dice
+  `Apuntar necesita conexión`. Si falla el servidor, `No se ha podido actualizar` y `Reintentar`.
+
 ### Fixed
+- **Comida se pone al día sola (#528).** Al volver del chat había que cambiar de pestaña para ver lo
+  apuntado, y a la mañana siguiente seguía diciendo `Hoy` con el día de ayer.
+- **Los alimentos, con su nombre de aquí (#528).** `Plátano`, `Boniato` y `Patata hervida`, no «Guineo»,
+  «Camote» y «Papa hervida»; y con sus tildes.
+- **`Lo de siempre` ya no propone ingredientes sueltos de un plato (#528).**
+- **«Deshacer» devuelve un alimento tal como estaba (#528)**, con su medida y su «≈».
 - **La sesión ya no te echa cada semana.** Duraba siete días desde que entrabas, aunque usaras la app
   a diario. Ahora cuentan desde la última vez que la abres: la app la renueva sola, como mucho una
   vez al día (`POST /auth/renew`), y se la pasa al APK para que siga enviando series con la app cerrada.
@@ -16,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Inténtalo otra vez`, o la pantalla de `Actualizar`.
 
 ### Changed
+- **Comida, segunda vuelta (#528, rediseño #517).** Cada comida dice debajo qué llevaba, de más a menos
+  kcal; un plato, por su nombre. Los iconos salen al abrirla. Con algo sin medir empieza por qué es:
+  `Judía verde sin medir.` Borrar ya no pregunta: se deshace, siempre encima de la casilla. El
+  calendario de arriba dice ahora `Semana y compra`. Se va `Como ayer`.
 - **Entreno, rehecha (#526, rediseño #517).** Se abre en tus entrenos: arriba, cuántos días hace de
   Pull, Push y Pierna; debajo, cada entreno en una fila con lo que hiciste, `Récord` si lo hubo y sus
   series; lo anterior al mes pasado, plegado en `Antes`. Fijo abajo, `Apuntar entreno` / `Seguir` /

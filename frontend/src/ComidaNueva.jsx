@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import { formatAmount, formatMacro, measureLabel, shiftDay, slotLabel } from './food.js'
-import { IconoSemana } from './iconosNuevos.jsx'
+import { animar, quieto } from './muelles.js'
+import { usePulsacion } from './usePulsacion.js'
 
-// Las piezas de Comida: el día, una línea por comida (#524, DESIGN.md → «El
-// sistema» → «Comida»). Cerrada, una comida es su nombre, sus kcal y un icono por
-// alimento; abierta, sus alimentos. Vienen de E4.2 (#474) la semana, los iconos por
+// Las piezas de Comida: el día, una fila por comida (#524, #528; DESIGN.md → «El
+// sistema» → «Comida»). Cerrada, una comida es su nombre, sus kcal y lo que
+// llevaba, por su nombre; abierta, sus alimentos con su icono y su medida. Vienen de E4.2 (#474) la semana, los iconos por
 // familia y «Lo de siempre».
 
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
@@ -32,10 +33,44 @@ function lineaProteina(day, isToday, pasado) {
   return pasado ? `Quedan ${g} g de proteína` : `y ${g} g de proteína`
 }
 
+// La cifra grande. Si cambia estando delante —vuelves del chat, borras algo—
+// rueda hasta la nueva; la de otro día, o la que pasa de «quedan» a «por encima»,
+// sale puesta: entre las dos no hay cifras que sean verdad. `de` dice de cuál es.
+function Cifra({ texto, de: cual }) {
+  const el = useRef(null)
+  const antes = useRef({ texto, cual })
+  useLayoutEffect(() => {
+    const previo = antes.current
+    antes.current = { texto, cual }
+    const [de, a] = [Number(previo.texto), Number(texto)]
+    const nodo = el.current
+    if (previo.cual !== cual || de === a || Number.isNaN(de) || Number.isNaN(a)) return undefined
+    if (typeof nodo.animate !== 'function' || quieto()) return undefined
+    const t0 = performance.now()
+    let id = 0
+    const paso = (t) => {
+      const x = Math.min(Math.max((t - t0) / 600, 0), 1)
+      nodo.textContent = x < 1 ? String(Math.round(de + (a - de) * (1 - (1 - x) ** 3))) : texto
+      if (x < 1) id = requestAnimationFrame(paso)
+    }
+    paso(t0)
+    return () => {
+      cancelAnimationFrame(id)
+      nodo.textContent = texto
+    }
+  }, [texto, cual])
+  return (
+    <span ref={el} className="comida-cifra">
+      {texto}
+    </span>
+  )
+}
+
 // Lo de arriba: el día, un número y la proteína. El desglose, al tocarlo.
 // Sin día todavía (cargando, o no ha llegado), sólo el título: es el mismo
 // nodo antes y después, así que no parpadea ni se anuncia dos veces.
-export function CabeceraNueva({ titulo, day, isToday, onDesglose, onSemana = null }) {
+// `enlace` es lo de la derecha: `{ texto, ir }`, o nada.
+export function CabeceraNueva({ titulo, day, isToday, onDesglose, enlace = null }) {
   const target = day?.target_kcal ?? null
   const comido = day?.totals?.kcal ?? null
   const queda = day?.remaining_kcal ?? null
@@ -59,16 +94,16 @@ export function CabeceraNueva({ titulo, day, isToday, onDesglose, onSemana = nul
     <header className="comida-cabecera">
       <div className="comida-arriba">
         <h1 className="rep-titulo comida-titulo">{titulo}</h1>
-        {onSemana && (
-          <button type="button" className="comida-plan" aria-label="Semana y compra" onClick={onSemana}>
-            <IconoSemana />
+        {enlace && (
+          <button type="button" className="comida-plan" onClick={enlace.ir}>
+            {enlace.texto}
           </button>
         )}
       </div>
       {day && (
         <button type="button" className="comida-numero" aria-label="Ver las cifras del día" onClick={onDesglose}>
           <span className="comida-numero-linea">
-            <span className="comida-cifra">{cifra}</span> <span className="comida-palabra">{palabra}</span>
+            <Cifra texto={cifra} de={`${day.date} ${palabra}`} /> <span className="comida-palabra">{palabra}</span>
           </span>
           {target != null && (
             <span className="comida-raya" role="img" aria-label={`${kcal(comido)} de ${kcal(target)} kcal`}>
@@ -86,41 +121,101 @@ const LETRAS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']
 const NOMBRES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const fecha = (iso) => new Date(`${iso}T12:00:00`)
 
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+
+// «Semana del 18 al 24 de agosto», «Semana del 29 de noviembre al 5 de diciembre».
+function nombreSemana(semana) {
+  const [de, a] = [fecha(semana[0].date), fecha(semana.at(-1).date)]
+  const mes = de.getMonth() === a.getMonth() ? '' : ` de ${MESES[de.getMonth()]}`
+  return `Semana del ${de.getDate()}${mes} al ${a.getDate()} de ${MESES[a.getMonth()]}`
+}
+
+// Cuánto hay que deslizar la semana para pasarla.
+const PASA_SEMANA = 48
+
 // La semana: una barra por día, cada una dentro de la caja de **su** objetivo.
 // Lo que pasa de la caja asoma por encima, en el mismo gris: sin rojo, sin
-// juicio (rediseño §2, principio 4). El día que miras, en tinta.
-export function SemanaNueva({ semana, dayIso, onPick }) {
+// juicio (rediseño §2, principio 4). El día que miras, en limón. La flecha y
+// deslizar la llevan hacia atrás; deslizar al revés, hacia hoy (#528).
+export function SemanaNueva({ semana, dayIso, esActual = true, onPick, onPasar }) {
+  const tira = useRef(null)
+  const fin = semana?.at(-1)?.date
+  const antes = useRef(fin)
+  const desde = useRef(null)
+  const deslizado = useRef(false)
+  useLayoutEffect(() => {
+    const previo = antes.current
+    antes.current = fin
+    // Un día arriba o abajo es que ha amanecido, no que se haya pasado la semana.
+    if (!previo || !fin || shiftDay(previo, 1) === fin || previo === fin) return
+    animar(tira.current, [{ opacity: 0, transform: `translateX(${fin < previo ? -40 : 40}%)` }, { opacity: 1, transform: 'none' }])
+  }, [fin])
   if (!semana?.length) return null
   const escala = Math.max(...semana.map((d) => d.target_kcal ?? d.kcal ?? 0), 1)
+  const soltar = () => {
+    desde.current = null
+  }
   return (
-    <div className="comida-semana" role="group" aria-label="Esta semana">
-      {semana.map((d) => {
-        const f = fecha(d.date)
-        const ref = d.target_kcal ?? escala
-        const lleno = d.kcal == null ? 0 : d.kcal / ref
-        const es = d.date === dayIso
-        const cifras =
-          d.kcal == null
-            ? 'sin datos'
-            : `${formatMacro(d.kcal)}${d.target_kcal != null ? ` de ${formatMacro(d.target_kcal)}` : ''} kcal`
-        return (
-          <button
-            key={d.date}
-            type="button"
-            className={`comida-dia${es ? ' is-actual' : ''}`}
-            aria-current={es ? 'date' : undefined}
-            aria-label={`${NOMBRES[f.getDay()]} ${f.getDate()}: ${cifras}`}
-            onClick={() => onPick(d.date)}
-          >
-            <span className="comida-dia-caja" aria-hidden="true">
-              <span className="comida-dia-barra" style={{ height: `${Math.min(lleno, 1.2) * 100}%` }} />
-            </span>
-            <span className="comida-dia-letra" aria-hidden="true">
-              {LETRAS[f.getDay()]}
-            </span>
-          </button>
-        )
-      })}
+    <div className="comida-tira">
+      <button type="button" className="comida-atras" aria-label="Semana anterior" onClick={() => onPasar(-1)}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
+      </button>
+      <div
+        ref={tira}
+        className="comida-semana"
+        role="group"
+        aria-label={esActual ? 'Esta semana' : nombreSemana(semana)}
+        onPointerDown={(ev) => {
+          desde.current = ev.clientX
+          deslizado.current = false
+        }}
+        onPointerMove={(ev) => {
+          if (desde.current == null) return
+          const dx = ev.clientX - desde.current
+          if (Math.abs(dx) < PASA_SEMANA) return
+          soltar()
+          deslizado.current = true
+          if (dx > 0 || !esActual) onPasar(dx > 0 ? -1 : 1)
+        }}
+        onPointerUp={soltar}
+        onPointerCancel={soltar}
+        onClickCapture={(ev) => {
+          // El dedo que ha pasado la semana no elige el día que tenía debajo.
+          if (!deslizado.current) return
+          deslizado.current = false
+          ev.stopPropagation()
+        }}
+      >
+        {semana.map((d) => {
+          const f = fecha(d.date)
+          const ref = d.target_kcal ?? escala
+          const lleno = d.kcal == null ? 0 : d.kcal / ref
+          const es = d.date === dayIso
+          const cifras =
+            d.kcal == null
+              ? 'sin datos'
+              : `${formatMacro(d.kcal)}${d.target_kcal != null ? ` de ${formatMacro(d.target_kcal)}` : ''} kcal`
+          return (
+            <button
+              key={d.date}
+              type="button"
+              className={`comida-dia${es ? ' is-actual' : ''}`}
+              aria-current={es ? 'date' : undefined}
+              aria-label={`${NOMBRES[f.getDay()]} ${f.getDate()}: ${cifras}`}
+              onClick={() => onPick(d.date)}
+            >
+              <span className="comida-dia-caja" aria-hidden="true">
+                <span className="comida-dia-barra" style={{ height: `${Math.min(lleno, 1.2) * 100}%` }} />
+              </span>
+              <span className="comida-dia-letra" aria-hidden="true">
+                {LETRAS[f.getDay()]}
+              </span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -137,15 +232,10 @@ const DIBUJOS = {
 
 // `dibujo` cambia el trazo sin cambiar el color: la cazuela de un plato (#503)
 // lleva el gris de «sin familia».
-// `clave` lo sigue de la línea de su comida a su fila (movimientoComidas.js).
-export function IconoFamilia({ familia, previsto = false, dibujo = null, clave }) {
+export function IconoFamilia({ familia, previsto = false, dibujo = null }) {
   const f = DIBUJOS[familia] ? familia : 'sin'
   return (
-    <span
-      className={`toma-icono familia-${f}${previsto ? ' is-previsto' : ''}`}
-      data-icono={clave}
-      aria-hidden="true"
-    >
+    <span className={`toma-icono familia-${f}${previsto ? ' is-previsto' : ''}`} aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d={dibujo ?? DIBUJOS[f]} />
       </svg>
@@ -162,10 +252,10 @@ export function medidaDe(item) {
 }
 
 // El contenido de la fila de una toma: icono, nombre corto y medida.
-export function TomaContenido({ entry, provisional = false, clave }) {
+export function TomaContenido({ entry, provisional = false }) {
   return (
     <>
-      <IconoFamilia familia={entry.familia} clave={clave} />
+      <IconoFamilia familia={entry.familia} />
       <span className="toma-texto">
         <span className="toma-nombre">{entry.short_name ?? entry.food_name}</span>
         <span className="toma-medida">
@@ -185,11 +275,36 @@ function Flecha() {
   )
 }
 
-// Una comida del día. Cerrada: nombre, kcal y sus iconos, sin nombres de alimento;
-// el lector de pantalla sí los dice. Tocarla la abre en su sitio, con `children`.
-// Las kcal son el subtotal del servidor: sin medir, «—».
-export function FilaComida({ nombre, kcal: total, alimentos, iconos, abierta, onAbrir, children }) {
+// Qué llevaba la comida, a todo lo ancho y sin cortar. Lo que está sin medir va
+// delante y en tinta: es por lo que las kcal dicen «—».
+const sinMedirTexto = (nombres) =>
+  `${nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : nombres[0]} sin medir.`
+
+export function ComidaCerrada({ nombre, kcal: total, sinMedir = [], nombres, abierta = false }) {
+  return (
+    <>
+      <span className="comida-linea">
+        <span className="comida-nombre">{nombre}</span>
+        <span className="comida-kcal">{formatMacro(total ?? null)} kcal</span>
+        <Flecha />
+      </span>
+      {!abierta && (
+        <span className="comida-que">
+          {sinMedir.length > 0 && <b>{sinMedirTexto(sinMedir)}</b>}
+          {sinMedir.length > 0 && nombres.length > 0 && ' '}
+          {nombres.join(', ')}
+        </span>
+      )}
+    </>
+  )
+}
+
+// Una comida del día. Tocarla la abre en su sitio, con `children`; mantenerla
+// pulsada saca su menú. Las kcal son el subtotal del servidor: sin medir, «—».
+export function FilaComida({ nombre, kcal: total, sinMedir, nombres, abierta, onAbrir, onMenu, acciones, children }) {
+  const pulsacion = usePulsacion(onAbrir, onMenu)
   const cifra = `${formatMacro(total ?? null)} kcal`
+  const que = [sinMedir.length ? sinMedirTexto(sinMedir) : '', nombres.join(', ')].filter(Boolean).join(' ')
   return (
     <>
       <h2 className="comida-nombre-linea">
@@ -197,42 +312,48 @@ export function FilaComida({ nombre, kcal: total, alimentos, iconos, abierta, on
           type="button"
           className="comida-abre"
           aria-expanded={abierta}
-          aria-label={abierta ? `${nombre}, ${cifra}` : `${nombre}, ${cifra}: ${alimentos.join(', ')}`}
-          onClick={onAbrir}
+          aria-label={abierta ? `${nombre}, ${cifra}` : `${nombre}, ${cifra}: ${que}`}
+          {...pulsacion}
         >
-          <span className="comida-linea">
-            <span className="comida-nombre">{nombre}</span>
-            <span className="comida-kcal">{cifra}</span>
-            <Flecha />
-          </span>
-          {!abierta && <span className="comida-iconos">{iconos}</span>}
+          <ComidaCerrada nombre={nombre} kcal={total} sinMedir={sinMedir} nombres={nombres} abierta={abierta} />
         </button>
       </h2>
-      {abierta && <ul className="toma-lista comida-dentro">{children}</ul>}
+      {abierta && (
+        <div className="comida-dentro">
+          <ul className="toma-lista">{children}</ul>
+          <div className="comida-acciones">
+            {acciones.map(({ texto, hacer, peligro }) => (
+              <button key={texto} type="button" className={peligro ? 'es-peligro' : undefined} onClick={hacer}>
+                {texto}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </>
   )
 }
 
-// La comida que toca, todavía sin comer (#524): sus iconos en discontinuo y
-// «Apuntar», que la registra entera de un toque. `origen` dice de dónde sale: «Lo
-// de siempre» o «Como ayer». Tocar la fila enseña qué se va a apuntar.
-export function FilaPrevista({ nombre, origen, alimentos, iconos, ocupado, onApuntar, children }) {
+// La comida que toca, todavía sin comer (#524): lo de siempre, por su nombre, y
+// «Apuntar», que la registra entera de un toque. Tocar la fila enseña cada
+// alimento con su medida, apuntable por separado.
+export function FilaPrevista({ nombre, alimentos, ocupado, onAbrir, onApuntar, children }) {
   const [abierta, setAbierta] = useState(false)
   return (
-    <div role="group" aria-label={`${origen} en ${nombre.toLowerCase()}`}>
+    <div role="group" aria-label={`Lo de siempre en ${nombre.toLowerCase()}`}>
       <div className="comida-prevista">
         <button
           type="button"
           className="comida-abre"
           aria-expanded={abierta}
-          aria-label={`${nombre}, ${origen.toLowerCase()}: ${alimentos.join(', ')}`}
-          onClick={() => setAbierta((v) => !v)}
+          aria-label={`${nombre}, lo de siempre: ${alimentos.join(', ')}`}
+          onClick={() => {
+            if (!abierta) onAbrir?.()
+            setAbierta(!abierta)
+          }}
         >
-          <span className="comida-linea">
-            <span className="comida-nombre">{nombre}</span>
-            <span className="comida-origen">{origen}</span>
-          </span>
-          <span className="comida-iconos">{iconos}</span>
+          <span className="comida-nombre">{nombre}</span>
+          <span className="comida-que">Lo de siempre: {alimentos.join(', ')}</span>
         </button>
         <button type="button" className="siempre-apuntar" disabled={ocupado} onClick={onApuntar}>
           Apuntar
@@ -269,14 +390,15 @@ export function SiempreItem({ item, ocupado, onApuntar }) {
 }
 
 // La casilla, fija sobre la barra de pestañas y una sola en la pantalla: abre
-// Añadir; el micrófono, el dictado. Sin voz no lo ofrece.
+// Añadir; el micrófono, el dictado. Sin voz no lo ofrece. Sin red dice por qué
+// no se toca.
 export function Casilla({ dia, onEscribir, onDictar = null, sinRed = false }) {
   const para = dia === 'Hoy' ? '' : ` para ${dia === 'Ayer' ? 'ayer' : `el ${dia.toLowerCase()}`}`
   return (
     <div className="comida-casilla">
       <div className="comida-casilla-dentro">
-        <button type="button" className="comida-casilla-texto" onClick={onEscribir}>
-          {onDictar ? `Escribe o dicta${para}` : `Escribe qué has comido${para && para.replace(' para', '')}`}
+        <button type="button" className="comida-casilla-texto" disabled={sinRed} onClick={onEscribir}>
+          {sinRed ? 'Apuntar necesita conexión' : onDictar ? `Escribe o dicta${para}` : `Escribe qué has comido${para && para.replace(' para', '')}`}
         </button>
         {onDictar && (
           <button

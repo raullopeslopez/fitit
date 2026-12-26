@@ -237,6 +237,7 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
       }),
     )
     render(<Comida />)
+    await abreComidas()
     const fila = await screen.findByRole('button', { name: /Evocasein 2.0/ })
     expect(fila.querySelector('.toma-icono')).toHaveClass('familia-sin')
   })
@@ -260,9 +261,7 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
     const fila = await screen.findByRole('group', {
       name: 'Lo de siempre en desayuno',
     })
-    // Se ven los iconos; los nombres, al tocar o al oído.
-    expect(fila).toHaveTextContent('DesayunoLo de siempreApuntar')
-    expect(fila.querySelectorAll('.toma-icono.is-previsto')).toHaveLength(2)
+    expect(fila).toHaveTextContent('DesayunoLo de siempre: Evocasein 2.0, Leche entera sin lactosaApuntar')
     expect(
       within(fila).getByRole('button', { name: 'Desayuno, lo de siempre: Evocasein 2.0, Leche entera sin lactosa' }),
     ).toBeInTheDocument()
@@ -339,18 +338,14 @@ describe('una línea por comida (#524)', () => {
     entrada({ id: 2, food_id: 5, short_name: 'Patata cocida', familia: 'pan', grams: 80, quantity_estimated: true }),
   ]
 
-  it('cerrada: su nombre, sus kcal y un icono por alimento, sin nombres a la vista', async () => {
+  it('cerrada: su nombre, sus kcal y qué llevaba, de más a menos kcal', async () => {
     api.getFoodDay.mockResolvedValue(dia({ entries: COMIDA, by_slot: conKcal('comida', 512) }))
     render(<Comida />)
     const comida = await screen.findByRole('button', {
       name: 'Comida, 512 kcal: Contramuslo de pollo, Patata cocida',
     })
-    expect(comida).toHaveTextContent(/^Comida512 kcal$/)
+    expect(comida).toHaveTextContent(/^Comida512 kcalContramuslo de pollo, Patata cocida$/)
     expect(comida).toHaveAttribute('aria-expanded', 'false')
-    expect([...comida.querySelectorAll('.toma-icono')].map((i) => i.className)).toEqual([
-      'toma-icono familia-proteina',
-      'toma-icono familia-pan',
-    ])
   })
 
   it('tocarla la abre en su sitio y tocarla otra vez la cierra; abrir una no cierra otra', async () => {
@@ -413,7 +408,7 @@ describe('la proteína, en la segunda línea (#524)', () => {
   })
 })
 
-it('el calendario de arriba lleva a Semana y compra', async () => {
+it('«Semana y compra», arriba, lleva a su pantalla', async () => {
   const onSemana = vi.fn()
   render(<Comida onSemana={onSemana} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Semana y compra' }))

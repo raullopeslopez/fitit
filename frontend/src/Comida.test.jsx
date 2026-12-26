@@ -42,7 +42,7 @@ function slots(kcal = {}) {
 // Los nombres de comida que hay en pantalla, en el orden en que se pintan. La
 // cabecera lleva la hora de la primera toma («Desayuno · 09:00»): sólo cuenta
 // el nombre.
-// Las veces que se ha leído ese día. El de ayer se lee una, para «Como ayer».
+// Las veces que se ha leído ese día.
 const lecturasDe = (dia) => api.getFoodDay.mock.calls.filter(([d]) => d === dia).length
 const slotNames = () =>
   [...document.querySelectorAll('.toma-grupo .comida-nombre')].map((e) => e.textContent)
@@ -1126,49 +1126,32 @@ describe('Comida', () => {
       expect(screen.getByRole('button', { name: 'Borrar Pan de la panadería' })).toBeInTheDocument()
     })
 
-    it('borra desde el «Borrar» revelado al deslizar, y dejar un Deshacer en su sitio', async () => {
+    it('borra desde el «Borrar» revelado al deslizar, sin preguntar (#528)', async () => {
       api.deleteFoodEntry.mockResolvedValue(null)
       render(<Comida />)
       await abreComidas()
       const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
       swipeOpen(row)
       await userEvent.click(screen.getByRole('button', { name: 'Borrar Pan de la panadería' }))
-      // Deslizar ya no borra: revela el control que **pide** el borrado, y la
-      // decisión se toma en el diálogo, con el impacto en el día delante.
-      await userEvent.click(await screen.findByRole('button', { name: 'Borrar' }))
       await waitFor(() => expect(api.deleteFoodEntry).toHaveBeenCalledWith(10))
-      // No es un aviso flotante: se queda en el raíl del que salió la entrada,
-      // hasta que se deshaga o se registre otra cosa.
-      expect(await screen.findByText('Pan de la panadería borrada.')).toBeInTheDocument()
+      expect(await screen.findByText('Borrado: Pan de la panadería')).toBeInTheDocument()
     })
 
-    it('deshacer vuelve a registrar la entrada con su hora original', async () => {
+    it('deshacer vuelve a registrar la entrada tal como estaba', async () => {
       api.deleteFoodEntry.mockResolvedValue(null)
-      api.logFood.mockResolvedValue({})
+      api.restoreFood.mockResolvedValue([])
       render(<Comida />)
       await abreComidas()
       const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
       swipeOpen(row)
       await userEvent.click(screen.getByRole('button', { name: 'Borrar Pan de la panadería' }))
-      await userEvent.click(await screen.findByRole('button', { name: 'Borrar' }))
-      await waitFor(() => expect(api.deleteFoodEntry).toHaveBeenCalled())
-      await userEvent.click(await screen.findByRole('button', { name: /Deshacer el borrado/ }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
       await waitFor(() =>
-        expect(api.logFood).toHaveBeenCalledWith(
-          expect.objectContaining({ foodId: 1, grams: 80, mealSlot: 'desayuno' }),
-        ),
+        expect(api.restoreFood).toHaveBeenCalledWith([
+          expect.objectContaining({ food_id: 1, grams: 80, meal_slot: 'desayuno' }),
+        ]),
       )
-      // La hora original, pero contada por el reloj de pared del móvil y no en
-      // UTC: mandar el instante tal cual volvía a fechar por un reloj que no
-      // era el tuyo, y entre las 04:00 y las 04:00 más tu offset eso movía la
-      // entrada al día anterior. Se comprueba por el instante y por el día, que
-      // es lo que el servidor deriva del sello.
-      const { loggedAt } = api.logFood.mock.calls[0][0]
-      expect(loggedAt).toMatch(/[+-]\d{2}:\d{2}$/)
-      expect(new Date(loggedAt).toISOString()).toBe('2026-08-31T07:00:00.000Z')
-      expect(foodDayIso(new Date(loggedAt))).toBe('2026-08-31')
-      // Y el «Deshacer» se retira: ya se deshizo.
-      await waitFor(() => expect(screen.queryByText('Pan de la panadería borrada.')).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByText('Borrado: Pan de la panadería')).not.toBeInTheDocument())
     })
   })
   describe('el raíl como puerta', () => {
@@ -1383,84 +1366,6 @@ describe('Comida', () => {
       expect(screen.queryByText('Foto del envase')).toBeNull()
       // Y el buscador sigue en pie: es la vía normal, no el plan B.
       expect(screen.getByLabelText('Buscar alimento')).toBeInTheDocument()
-    })
-  })
-
-  // ── Confirmar el borrado ──────────────────────────────────────────────
-  //
-  // Nunca borrar sin decir qué se pierde en el día. Es el único destructivo de
-  // la pantalla y el único diálogo centrado: una hoja se descarta deslizando y
-  // esto no se puede descartar por accidente.
-  describe('confirmar el borrado', () => {
-    const CENA = () =>
-      objetivo({
-        entries: [entry({ id: 7, meal_slot: 'cena', food_name: 'Arroz con pollo', protein: 28 })],
-        totals: { kcal: 500, protein: 94, fat: 12, carbs: 60, fiber: 3 },
-        by_slot: slots({ cena: 500 }),
-        remaining_protein: 66,
-      })
-
-    async function pedirBorrado(day_ = CENA()) {
-      api.getFoodDay.mockResolvedValue(day_)
-      render(<Comida />)
-      await abreComidas()
-      const fila = await screen.findByRole('button', { name: /Arroz con pollo/ })
-      swipeOpen(fila)
-      await userEvent.click(screen.getByRole('button', { name: 'Borrar Arroz con pollo' }))
-    }
-
-    it('pregunta antes de borrar, y dice en qué queda el día', async () => {
-      await pedirBorrado()
-      expect(await screen.findByText('¿Borrar «Arroz con pollo»?')).toBeInTheDocument()
-      // 94 g menos los 28 de esta entrada son 66, y 160 − 66 son 94 por debajo.
-      const impacto = screen.getByTestId('food-delete-impact')
-      expect(impacto).toHaveTextContent('Tu día baja a 66 g de proteína, 94 g por debajo del objetivo.')
-      // Y no ha borrado nada todavía.
-      expect(api.deleteFoodEntry).not.toHaveBeenCalled()
-    })
-
-    it('sin objetivo dice a cuánto baja, y no inventa una comparación', async () => {
-      await pedirBorrado(
-        day({
-          entries: [entry({ id: 7, food_name: 'Arroz con pollo', protein: 28 })],
-          totals: { kcal: 500, protein: 94, fat: 12, carbs: 60, fiber: 3 },
-        }),
-      )
-      expect(await screen.findByTestId('food-delete-impact')).toHaveTextContent(
-        'Tu día baja a 66 g de proteína.',
-      )
-    })
-
-    it('si el total no se sabe, no se finge que sí', async () => {
-      await pedirBorrado(
-        day({
-          entries: [entry({ id: 7, food_name: 'Arroz con pollo', protein: 28 })],
-          totals: { kcal: 500, protein: null, fat: 12, carbs: 60, fiber: 3 },
-          unknown: { kcal: 0, protein: 1, fat: 0, carbs: 0, fiber: 0 },
-        }),
-      )
-      // «Tu día baja a — g» sería una frase sin contenido. Lo que sí se sabe es
-      // lo que se va, y eso es lo que se dice.
-      expect(await screen.findByTestId('food-delete-impact')).toHaveTextContent(
-        'Se van 28 g de proteína del día.',
-      )
-    })
-
-    it('cancelar no borra nada', async () => {
-      await pedirBorrado()
-      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar' }))
-      expect(api.deleteFoodEntry).not.toHaveBeenCalled()
-      expect(screen.queryByText('¿Borrar «Arroz con pollo»?')).toBeNull()
-    })
-
-    it('confirmar sí borra, y deja el deshacer donde estaba la fila', async () => {
-      api.deleteFoodEntry.mockResolvedValue({})
-      await pedirBorrado()
-      await userEvent.click(await screen.findByRole('button', { name: 'Borrar' }))
-      await waitFor(() => expect(api.deleteFoodEntry).toHaveBeenCalledWith(7))
-      // El diálogo confirma; no sustituye al «Deshacer», que sigue viviendo en
-      // la comida donde estaba la entrada.
-      expect(await screen.findByText('Arroz con pollo borrada.')).toBeInTheDocument()
     })
   })
 

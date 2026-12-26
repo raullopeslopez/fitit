@@ -330,14 +330,3 @@ export function kcalFromMacros(macros = {}) {
     0,
   )
 }
-
-// En qué queda un total del día si se le quita una entrada.
-//
-// `null` en cualquiera de los dos lados se propaga, y no por simetría: si el
-// total ya era desconocido, quitarle algo no lo averigua; y si lo que se quita
-// es desconocido, el resto tampoco se sabe. Un número aquí sería una promesa
-// —«tu día baja a 66 g»— que nadie ha podido calcular.
-export function withoutEntry(total, value) {
-  if (total == null || value == null) return null
-  return round2(total - value)
-}

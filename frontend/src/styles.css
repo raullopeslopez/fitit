@@ -4059,38 +4059,6 @@ button.set-action {
 }
 
 /* ------------------------------------------------------------------ *
- * Confirmar un borrado: el único diálogo centrado de la pantalla.
- * ------------------------------------------------------------------ */
-.food-confirm-scrim {
-  align-items: center;
-  padding: 1rem;
-}
-.food-confirm {
-  width: 100%;
-  max-width: 318px;
-  margin: 0;
-  background: var(--surface-raised);
-}
-.food-confirm-title {
-  margin: 0 0 0.5rem;
-  font-size: 1.15rem;
-}
-/* El impacto, en tinta y no en `--muted`: es la información con la que se toma
-   la decisión, no una nota al pie. */
-.food-confirm-impact {
-  margin: 0 0 1.2rem;
-  color: var(--text);
-}
-/* `--danger` aquí y en ningún otro sitio de esta pantalla: borrar y error son
-   los dos únicos usos que el contrato de color le deja. */
-.food-confirm-go {
-  background: var(--danger);
-  border: 1px solid var(--danger);
-  color: var(--on-danger);
-  margin-bottom: 0.5rem;
-}
-
-/* ------------------------------------------------------------------ *
  * La hoja de detalle: cuánto, y a qué comida.
  * ------------------------------------------------------------------ */
 .food-detail-head {
@@ -8448,9 +8416,9 @@ button:active:not(:disabled) {
   line-height: 1;
 }
 
-/* ── Comida: el día (#524; DESIGN.md → «El sistema» → «Comida») ──
-   Una línea por comida: cerrada, su nombre, sus kcal y un icono por alimento;
-   abierta, sus alimentos hacia dentro y sobre otro fondo. */
+/* ── Comida: el día (#524, #528; DESIGN.md → «El sistema» → «Comida») ──
+   Una fila por comida: cerrada, su nombre, sus kcal y lo que llevaba; abierta,
+   sus alimentos hacia dentro y sobre otro fondo. */
 .comida-nueva {
   --pista: #dfe4f1;
   --barra: #a9b3d3;
@@ -8476,13 +8444,14 @@ button:active:not(:disabled) {
 /* El pie que tapa la casilla: sus 54 y el aire hasta la barra, menos el que ya
    deja `.container`. */
 .comida.comida-nueva {
-  padding-bottom: 54px;
+  padding-bottom: 60px;
 }
 .comida-arriba {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  column-gap: 12px;
 }
 .comida-titulo {
   margin-bottom: 0;
@@ -8490,21 +8459,38 @@ button:active:not(:disabled) {
 .comida-plan,
 .comida-plan:hover:not(:disabled) {
   flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  width: 44px;
-  height: 44px;
-  margin: 12px 0 0;
-  padding: 0;
+  min-height: 44px;
+  margin: 12px 0 0 auto;
+  padding: 0 0 0 12px;
   border: none;
-  border-radius: 50%;
+  border-radius: 8px;
   background: none;
   color: var(--text);
+  text-align: right;
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
 }
-.comida-plan svg {
-  width: 24px;
-  height: 24px;
+/* Lo que se ve es de antes: por qué, y cómo se arregla si está en tu mano. */
+.comida-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin: 8px 4px -12px;
+  font-size: 14px;
+}
+.comida-estado button,
+.comida-estado button:hover:not(:disabled) {
+  min-height: 44px;
+  padding: 0 0 0 12px;
+  border: none;
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
 }
 .comida-vacio {
   margin: 20px 0;
@@ -8554,6 +8540,10 @@ button:active:not(:disabled) {
   text-align: left;
   font-family: var(--font);
 }
+.comida-cifra,
+.comida-palabra {
+  display: inline-block;
+}
 .comida-cifra {
   font-family: var(--font);
   font-variant-numeric: tabular-nums;
@@ -8594,10 +8584,41 @@ button:active:not(:disabled) {
 }
 
 /* La semana: cada barra dentro de la caja de su objetivo; lo que se pasa asoma
-   por encima, separado por una muesca del color del fondo. */
+   por encima, separado por una muesca del color del fondo. A su izquierda, la
+   flecha a la anterior; también se desliza. */
+.comida-tira {
+  display: flex;
+  margin: 6px 0 0 -12px;
+  overflow: hidden;
+}
+/* El esqueleto guarda el sitio de la flecha y el alto de la línea de proteína. */
+.comida-espera .comida-semana {
+  margin: 26px 0 0 32px;
+}
+.comida-atras,
+.comida-atras:hover:not(:disabled) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+}
+.comida-atras svg {
+  width: 20px;
+  height: 20px;
+}
 .comida-semana {
+  flex: 1;
+  min-width: 0;
   display: flex;
   margin: 10px 0 4px;
+  touch-action: pan-y;
 }
 .comida-dia {
   flex: 1;
@@ -8662,6 +8683,8 @@ button:active:not(:disabled) {
 }
 .comidas > .toma-grupo {
   position: relative;
+  /* Lo de dentro no saca su margen de la fila. */
+  display: flow-root;
   background: var(--surface);
 }
 .comidas > .toma-grupo + .toma-grupo {
@@ -8675,6 +8698,7 @@ button:active:not(:disabled) {
 .comida-abre:hover:not(:disabled) {
   display: block;
   width: 100%;
+  min-height: 68px;
   padding: 12px 16px;
   border: none;
   border-radius: 0;
@@ -8682,6 +8706,13 @@ button:active:not(:disabled) {
   color: var(--text);
   text-align: left;
   font-family: var(--font);
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.comida-abre[aria-expanded='true'],
+.comida-abre[aria-expanded='true']:hover:not(:disabled) {
+  min-height: 48px;
 }
 .comida-linea {
   display: flex;
@@ -8689,37 +8720,42 @@ button:active:not(:disabled) {
   gap: 8px;
 }
 .comida-nombre {
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.25;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 .comida-kcal {
   margin-left: auto;
-  font-size: 17px;
-  font-weight: 400;
+  font-size: 14px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.comida-origen {
+/* Qué llevaba: a todo lo ancho y sin cortar nunca. */
+.comida-que {
+  display: block;
+  margin-top: 2px;
   font-size: 14px;
   font-weight: 400;
+  line-height: 1.35;
   color: var(--muted);
+  overflow-wrap: anywhere;
+  /* Dentro de un titular, que equilibra sus líneas: aquí se llenan. */
+  text-wrap: wrap;
+}
+.comida-que b {
+  font-weight: 600;
+  color: var(--text);
 }
 .comida-flecha {
   flex: none;
   align-self: center;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   color: var(--muted);
   transition: transform 250ms var(--ease);
 }
 [aria-expanded='true'] > .comida-linea > .comida-flecha {
   transform: rotate(180deg);
-}
-.comida-iconos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
 }
 .comidas .toma-icono {
   width: 32px;
@@ -8731,12 +8767,16 @@ button:active:not(:disabled) {
 }
 /* Los alimentos: subordinados por sangría, fondo y peso. */
 .comidas .comida-dentro {
-  margin: 0 12px 12px 28px;
+  margin: 0 12px 12px 16px;
   border-radius: 12px;
   background: var(--bg);
 }
-.comida-dentro > li::before {
+.comida-dentro li::before {
   display: none;
+}
+.comida-dentro .toma-lista {
+  margin: 0;
+  background: none;
 }
 .comida-dentro .toma {
   min-height: 48px;
@@ -8762,6 +8802,73 @@ button:active:not(:disabled) {
   font-size: 17px;
   font-weight: 400;
 }
+/* Un plato: su nombre y sus raciones en una línea, y debajo lo que lleva. */
+.comida-dentro .es-plato {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.comida-dentro .es-plato .toma-nombre {
+  flex: 1;
+}
+.comida-dentro .toma:has(.es-plato) {
+  align-items: flex-start;
+  padding-block: 10px;
+}
+.toma-dentro {
+  flex-basis: 100%;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+/* Lo que se hace con la comida entera. */
+.comida-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-top: 1px solid var(--border);
+}
+.comida-acciones button,
+.comida-acciones button:hover:not(:disabled) {
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+}
+.comida-acciones .es-peligro,
+.comida-acciones .es-peligro:hover:not(:disabled) {
+  color: var(--danger);
+}
+/* La que sale del menú, levantada sobre el velo. */
+.comida-alzada {
+  position: absolute;
+  min-height: 68px;
+  padding: 12px 16px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  box-shadow: 0 12px 40px rgba(16, 26, 63, 0.28);
+}
+/* La comida borrada entera se va como una fila. */
+.toma-grupo.is-sale {
+  animation: mov-comida-sale 400ms var(--ease-in) forwards;
+  pointer-events: none;
+}
+@keyframes mov-comida-sale {
+  to {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
 .comida-prevista {
   display: flex;
   align-items: center;
@@ -8770,15 +8877,12 @@ button:active:not(:disabled) {
   flex: 1;
   min-width: 0;
 }
-.comida-prevista .comida-linea {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
 .comida-prevista .siempre-apuntar {
   margin-right: 16px;
 }
-.comidas .retag-undo {
-  margin: 0 16px 12px;
+/* El aviso, encima de la casilla: nunca la tapa. */
+.comida-nueva .aviso-deshacer {
+  bottom: calc(var(--nav-top) + 70px);
 }
 
 /* La casilla, encima de la barra de pestañas. Detrás, el fondo: lo que se
@@ -8838,6 +8942,12 @@ button:active:not(:disabled) {
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
+}
+.comida-casilla-texto:disabled {
+  opacity: 1;
+}
+.comida-casilla-micro:disabled {
+  opacity: 0.4;
 }
 .comida-casilla-micro svg {
   width: 24px;
