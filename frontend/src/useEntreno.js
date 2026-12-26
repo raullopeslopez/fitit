@@ -29,6 +29,7 @@ import {
   soltarBorrados,
 } from './cambios.js'
 import { leerDescanso, olvidarDescanso, quitarDescanso, renombrarDescanso } from './descanso.js'
+import { ponerEntreno, quitarEntreno } from './entrenosGuardados.js'
 import { foodDayIso, foodMomentIso } from './food.js'
 import { fold } from './format.js'
 import {
@@ -129,6 +130,7 @@ export function useEntreno(workoutId, inicial, onExit, oyente) {
         // la contraria al servidor.
         if (err?.status === 404) {
           forgetWorkout(workoutId)
+          quitarEntreno(workoutId)
           if (vivo) onExit()
           return null
         }
@@ -451,10 +453,16 @@ export function useEntreno(workoutId, inicial, onExit, oyente) {
       forgetWorkout(workoutId)
     }
     if (vacio) quitarDescanso()
+    // La lista de Entreno se pinta al volver sin esperar al servidor.
+    const alVolver = () => {
+      if (vacio && (borrado.current || !servidorRef.current.blocks?.length)) quitarEntreno(workoutId)
+      else if (servidorRef.current) ponerEntreno(servidorRef.current)
+      onExit()
+    }
     if ((vacio || porEnviar(workoutId)) && !isKnownOffline()) {
       await Promise.race([recoger().catch(() => {}), espera(ESPERA_AL_SALIR)])
     }
-    onExit()
+    alVolver()
   }
 
   return {
@@ -478,6 +486,7 @@ export function useEntreno(workoutId, inicial, onExit, oyente) {
     borrarEjercicio,
     pedirFichas,
     borrarEntreno,
+    borrado: borrado.current,
     salir,
   }
 }

@@ -1,6 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
 
-import Days from './Days.jsx'
 import Entrenando from './Entrenando.jsx'
 import Progress from './Progress.jsx'
 import * as api from './api.js'
@@ -25,49 +24,6 @@ describe('placeholders de carga', () => {
     localStorage.clear()
     api.listExercises.mockImplementation(never)
     api.usualExercises.mockImplementation(never)
-  })
-
-  describe('Días', () => {
-    beforeEach(() => vi.useFakeTimers())
-    afterEach(() => vi.useRealTimers())
-
-    it('dibuja el armazón de la lista en vez de la palabra "Cargando…"', async () => {
-      api.listDays.mockImplementation(never)
-      const { container } = render(<Days onOpenWorkout={() => {}} />)
-      await tick(SHOW_AFTER_MS + 20)
-
-      expect(screen.queryByText('Cargando…')).not.toBeInTheDocument()
-      expect(container.querySelectorAll('.sk').length).toBeGreaterThan(0)
-      // Tres días, siempre tres: el esqueleto no finge una cuenta.
-      expect(container.querySelectorAll('.day-block')).toHaveLength(3)
-    })
-
-    // La regla de la semana la sabe el móvil sin preguntar a nadie, así que no
-    // es un bloque gris: se dibuja de verdad.
-    it('escribe ESTA SEMANA de verdad y deja en bloque sólo el total', async () => {
-      api.listDays.mockImplementation(never)
-      const { container } = render(<Days onOpenWorkout={() => {}} />)
-      await tick(SHOW_AFTER_MS + 20)
-
-      expect(screen.getByText('ESTA SEMANA')).toBeInTheDocument()
-      expect(container.querySelector('.week-totals .sk')).toBeInTheDocument()
-    })
-
-    it('una cuenta nueva dice qué es esta lista, no sólo que está vacía', async () => {
-      api.listDays.mockResolvedValue([])
-      render(<Days onOpenWorkout={() => {}} />)
-      // `findBy*` sondea con temporizadores, y aquí están congelados: la
-      // respuesta ya está resuelta, así que basta con vaciar la cola.
-      await act(async () => {})
-      await tick(SHOW_AFTER_MS + 20)
-
-      expect(screen.getByText('Aún no hay días registrados.')).toBeInTheDocument()
-      expect(
-        screen.getByText(/«Empezar», arriba, abre la primera sesión/),
-      ).toBeInTheDocument()
-      // La semana en la que estás no se calla ni cuando no hay nada dentro.
-      expect(screen.getByText('ESTA SEMANA')).toBeInTheDocument()
-    })
   })
 
   describe('Entrenando', () => {

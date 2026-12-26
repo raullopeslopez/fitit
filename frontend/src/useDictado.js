@@ -14,6 +14,10 @@ export function useDictado({ onTexto, onFallo }) {
   const grabacion = useRef(null)
   const vivo = useRef(true)
   const ocupado = useRef(false)
+  // Lo que se oye lo lee la pantalla de cuando se acaba, no la de cuando se
+  // empezó: entre medias han podido llegar tus ejercicios.
+  const oyente = useRef(null)
+  oyente.current = { onTexto, onFallo }
 
   useEffect(() => {
     vivo.current = true
@@ -42,8 +46,8 @@ export function useDictado({ onTexto, onFallo }) {
     else if (oido?.refusal === 'quota' || oido?.refusal === 'busy') {
       fallo = { texto: 'Prueba en un minuto', reintentar: () => entender(audio) }
     } else if (oido && !oido.transcript?.trim()) fallo = { texto: 'No se te ha oído', reintentar: dictar }
-    if (fallo) onFallo(fallo)
-    else onTexto(oido.transcript.trim())
+    if (fallo) oyente.current.onFallo(fallo)
+    else oyente.current.onTexto(oido.transcript.trim())
   }
 
   async function dictar() {
@@ -62,7 +66,7 @@ export function useDictado({ onTexto, onFallo }) {
       ocupado.current = false
       if (!vivo.current) return undefined
       setFase(null)
-      onFallo({
+      oyente.current.onFallo({
         texto: err?.name === 'NotAllowedError' ? 'Sin permiso para el micrófono' : 'No se ha podido grabar',
       })
     }

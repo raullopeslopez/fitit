@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Inténtalo otra vez`, o la pantalla de `Actualizar`.
 
 ### Changed
+- **Entreno, rehecha (#526, rediseño #517).** Se abre en tus entrenos: arriba, cuántos días hace de
+  Pull, Push y Pierna; debajo, cada entreno en una fila con lo que hiciste, `Récord` si lo hubo y sus
+  series; lo anterior al mes pasado, plegado en `Antes`. Fijo abajo, `Apuntar entreno` / `Seguir` /
+  `Añadir algo más` y el micrófono, que abre ya escuchando. `Apuntar otro día` ofrece `Ayer` y
+  `Anteayer`. Mantener pulsada una fila saca `Repetir hoy`, que deja sus series apuntadas, y
+  `Borrar`, que borra ese entreno y se deshace. Se ve sin conexión.
+- **Lo que le cuentas al chat se ve.** Un entreno apuntado en resumen («corrí 45 minutos, 5 km»)
+  salía vacío; ahora dice qué fue y cuánto en Entreno, y entero al abrirlo (`blocks` en `/days` y
+  `/workouts`).
 - **Comida: el día, una línea por comida (#524, rediseño #517).** Cada comida es su nombre, sus kcal y
   un icono por alimento; tocarla la abre en su sitio, con nombres y cantidades. El día entero cabe sin
   bajar. La que toca sale en su sitio con `Apuntar`: `Lo de siempre` o, sin costumbre, `Como ayer`, que

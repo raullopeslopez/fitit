@@ -249,10 +249,11 @@ function ultimaSerie(workout) {
     .reduce((latest, t) => (t > latest ? t : latest), -Infinity)
 }
 
-// ¿Se sigue entrenando? El recién abierto, sin series, también. Un entreno
+// ¿Se sigue entrenando? El recién abierto, sin series, también; el
+// que contó el chat, no. Un entreno
 // escrito de una vez no lo está nunca: ya había terminado al apuntarlo.
 export function sigueEnCurso(workout, now = Date.now()) {
-  if (!workout?.sets?.length) return true
+  if (!workout?.sets?.length) return !workout?.blocks?.length
   return now - ultimaSerie(workout) < SESSION_GAP_MS
 }
 

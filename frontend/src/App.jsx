@@ -11,11 +11,12 @@ import { CLIENT_VERSION } from './platform/http.js'
 import { olvidarConocidos } from './cambios.js'
 import { useColdStart } from './coldstart.js'
 import { quitarDescanso } from './descanso.js'
-import { entrenoDeHoy } from './entrenoDeHoy.js'
+import { entrenoDe, entrenoDeHoy } from './entrenoDeHoy.js'
+import { olvidarEntrenos } from './entrenosGuardados.js'
 import { startNativeQueue, stopNativeQueue } from './offline.js'
 import { session } from './platform/session.js'
 import { renuevaSesion } from './sesion.js'
-import { getOpenWorkout, olvidarDisenoViejo, setOpenWorkout } from './prefs.js'
+import { getOpenWorkout, olvidarDisenoViejo, setOpenWorkout, setRepeatTemplate } from './prefs.js'
 import {
   BarraNueva,
   PESTANAS,
@@ -54,6 +55,8 @@ export default function App() {
   // Deliberately not persisted — a resume goes through the fetch, because a
   // seed from a previous launch would be an unknown number of sets out of date.
   const [openWorkoutSeed, setOpenWorkoutSeed] = useState(null)
+  // Cómo se abre: escuchando (`dictar`) o con las series de otro día (`repetir`).
+  const [aperturaEntreno, setAperturaEntreno] = useState({})
   // Se abre en Comida: abrir en Resumen pondría un toque más delante de «lo
   // de siempre».
   const [view, setViewState] = useState('comida')
@@ -76,9 +79,10 @@ export default function App() {
   // la pantalla de entrar.
   const [entrada, setEntrada] = useState(null)
 
-  function openWorkout(id, seed = null) {
+  function openWorkout(id, seed = null, apertura = {}) {
     setOpenWorkoutId(id)
     setOpenWorkoutSeed(seed)
+    setAperturaEntreno(apertura)
   }
 
   // Entreno es un modo y se nota (lienzo «Movimiento → entrar en Entreno»): al
@@ -94,6 +98,13 @@ export default function App() {
 
   function salirDelEntreno() {
     if (!animable()) return openWorkout(null)
+    // A su lista se vuelve por el camino de entrada, al revés (pasoEntreno.js).
+    if (view === 'entreno') {
+      openWorkout(null)
+      setNavSube(true)
+      setTimeout(() => setNavSube(false), 320)
+      return undefined
+    }
     if (saliendoEntreno) return undefined
     setSaliendoEntreno(true)
     setTimeout(() => {
@@ -238,17 +249,26 @@ export default function App() {
     stopNativeQueue()
     quitarDescanso()
     olvidarConocidos()
+    olvidarEntrenos()
     setTokenState(null)
     openWorkout(null)
     setView('comida')
   }
 
-  // «Empezar» / «Seguir» en Entreno, y «Empezar entreno» del widget: la única
-  // puerta al entreno de hoy. La pestaña sigue siendo la de antes, así que al
+  // «Apuntar entreno» en Entreno, y «Empezar entreno» del widget: la única
+  // puerta al entreno de hoy, y al de otro día (`fecha`). La pestaña sigue siendo la de antes, así que al
   // salir del entreno vuelves a ella. Si falla, lo dice quien llamó.
-  async function train() {
+  async function train(fecha, apertura) {
+    const workout = await (fecha ? entrenoDe(fecha) : entrenoDeHoy())
+    openWorkout(workout.id, workout, apertura)
+  }
+
+  // «Repetir hoy»: lo de otro día, apuntado en el de hoy. Sus ejercicios quedan
+  // también de plantilla, por si se deshace.
+  async function repetir({ sets }) {
     const workout = await entrenoDeHoy()
-    openWorkout(workout.id, workout)
+    setRepeatTemplate(workout.id, [...new Set(sets.map((s) => s.exercise_name))])
+    openWorkout(workout.id, workout, { repetir: sets })
   }
 
   function go(target, que = null) {
@@ -298,13 +318,20 @@ export default function App() {
     <div className={`container${openWorkoutId ? ' is-workout' : ''}${saliendoEntreno ? ' is-saliendo-entreno' : ''}`}>
       <main className="app-main">
         {openWorkoutId ? (
-          <Entrenando workoutId={openWorkoutId} initialWorkout={openWorkoutSeed} onExit={salirDelEntreno} />
+          <Entrenando
+            key={openWorkoutId}
+            workoutId={openWorkoutId}
+            initialWorkout={openWorkoutSeed}
+            onExit={salirDelEntreno}
+            onRepetir={repetir}
+            {...aperturaEntreno}
+          />
         ) : v === 'resumen' ? (
           <RepResumen onIr={go} />
         ) : v === 'cuerpo' ? (
           <RepCuerpo onVolver={() => go('resumen')} />
         ) : v === 'entreno' ? (
-          <RepEntreno onTrain={train} onOpenWorkout={openWorkout} onIr={go} />
+          <RepEntreno onAbrir={openWorkout} onApuntar={train} onRepetir={repetir} onIr={go} />
         ) : v === 'musculos' ? (
           <RepMusculos grupo={detalle} onVolver={() => go('entreno')} />
         ) : v === 'ejercicio' ? (
