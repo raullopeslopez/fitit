@@ -202,8 +202,8 @@ All three faces are free (Google Fonts) and share an engineered/technical feel.
 - **Focus ring:** `color-mix(in srgb, <accent> 30%, transparent)`, 3px.
 - **Dark mode strategy:** dark is the primary surface (design here first); light is a
   warm-paper inversion, reduce accent saturation ~10% for contrast on light.
-  The theme follows the phone by default and can be pinned in **Perfil → Apariencia →
-  Tema** (`Sistema` / `Claro` / `Oscuro`). The stylesheet reads only
+  The theme follows the phone by default and can be pinned in **Tú → Ajustes →
+  Tema** (`Móvil` / `Claro` / `Oscuro`). The stylesheet reads only
   `<html data-theme>`, never `prefers-color-scheme`; `src/theme.js` sets it.
 - **Contrast:** text on bg and accent-on-surface must pass WCAG AA (4.5:1 body, 3:1 large).
 
@@ -1024,13 +1024,46 @@ Fitit», tableros `ResumenPuertasB`, `ResumenConocerteB`, `TuFaseC`).
 - **Cuerpo pierde «Días cuidados»** (2026-12-26): se parecía a una nota. Sus pasos son los de
   los siete días cerrados: hoy no cuenta, un día sin dato no es un cero, y cumplir la meta no
   cambia el color.
-- **La fase en Tú (19C).** Grupo «TU FASE» con una fila «Fase · Bajar · desde 1 dic» que
-  abre un menú anclado de iOS (250 px, radio 14): las tres fases con ✓ en la actual, una
-  separación y «Cambiar el inicio…», que abre la fila «Desde» con el selector de fecha
-  (cerrarlo guarda). Elegir otra fase la empieza hoy; elegir la actual sólo cierra.
-  Cambiar de fase: 2 toques. No pide confirmación: no reescribe ningún día.
+- **El menú de fase (19C).** Anclado, de iOS (250 px, radio 14, `--surface-raised`): las tres fases
+  con ✓ en la actual, una separación y «Cambiar el inicio…», que abre la fila «Desde» con el
+  selector de fecha (cerrarlo guarda). Elegir otra fase la empieza hoy; elegir la actual sólo cierra.
+  Cambiar de fase: 2 toques. No pide confirmación: no reescribe ningún día. En Tú cuelga de la
+  línea de fase; es una sola pieza (`FaseTu`) para donde haga falta.
 - **La raya entre filas** va en un `::before` desde donde empieza el texto (68 px con
   icono, 16 sin él), no en una sombra interior: la sombra tapaba la raya.
+
+### Tú (#537, desde 2026-12-26)
+Elegido por el usuario: «A · El objetivo», entre tres. Sustituye a la banda amarilla y a sus filas.
+Código: `Perfil.jsx`, `useTu.js`, `FaseTu.jsx`, estilos `.tu-*`.
+- **Sin color de la comida.** Sobre loza, y el cobalto sólo en lo que se toca.
+- **La fase**, una línea de 17 / 600 en `--accent-ink`: `Bajar · desde el 27 de julio` (`desde hoy`,
+  `Elegir fase`). Abre el menú 19C.
+- **El objetivo**: la cifra a 54 / 600, `kcal al día` a 22 y `Proteína 202 g · Hidratos 280 g · Grasa
+  71 g` a 17. Sin aceptar: `—` y `Aún no has aceptado ninguno`.
+- **La propuesta**, en una tarjeta: `Hoy te propongo 2314`, de dónde sale (`Gastas unas 2864 y quieres
+  bajar 0,5 kg por semana`; medido, sin «unas»), `Aceptar` y `Ver la cuenta y cambiarla`. Igual que el
+  objetivo: `Hoy te propongo lo mismo`, sin botón. Si falta algo: `Aún no puedo proponerte nada` y
+  `Falta: peso, altura`.
+- **`Tus datos` y `Ajustes`**: filas de 52 px. Lo de pocas opciones se elige **en su fila** (44 px de
+  alto sobre `--gris`, la elegida en `--elegida`); la altura y la meta de pasos, con la rueda; el año,
+  con el teclado y ya seleccionado.
+- **Al pie**, `De dónde salen los alimentos` (el crédito que piden las licencias) y `Salir`.
+- **Sin conexión**: lo último guardado y `Sin conexión` junto al título. Lo que necesita al servidor
+  se lee y pierde su chevrón; los ajustes son del móvil y siguen valiendo.
+- Toques: ver de dónde sale el objetivo, 0 (antes 1); aceptar la propuesta, 1 (antes 2); el sexo, 1
+  (antes 2); la altura, 2 y girar (antes 2, borrar y teclear).
+
+### La rueda (#537, desde 2026-12-26)
+La única forma de poner una cifra girando, en toda la app (`Rueda.jsx`). Pedida por el usuario:
+circular, menos de media circunferencia, y que vibre en cada punto.
+- **El arco** de una rueda de radio 260 asoma por abajo, de borde a borde de la hoja; la hoja es loza y
+  la rueda `--surface`, que sigue por detrás del botón hasta abajo.
+- **Una raya cada 2,25°**: larga (26) cada diez, media (18) y corta (11). Los números, a 14 en
+  `--muted`, no giran con ella. Fuera de los extremos no hay rayas.
+- **La aguja**, fija arriba, en `--accent`. La cifra a 54 / 600 debajo (46 si lleva miles) y su unidad.
+- **Se gira con el pulgar**: a la izquierda sube, a la derecha baja. Vibra una vez por raya (`tap`) y
+  no contra el tope. Con teclado, las flechas.
+- **Un solo botón**, que dice lo que pone: `Poner 190 cm`. Cerrar sin tocarlo no cambia nada.
 
 ## Marcador (2026-10-18 – 2026-12-12)
 > **Queda como historia desde 2026-12-12**, igual que Space Grotesk: lo sustituye **El
@@ -1230,6 +1263,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-26 | Tú: el objetivo arriba, todo en una pantalla, y la rueda para poner cifras | Usuario: *«quiero abrirla, cambiar una cosa y salir, sin buscar»*. Tres filas abrían la misma hoja, y la cifra propuesta no decía de dónde salía sin abrirla. Entre tres dibujos eligió el del objetivo. La rueda sale de su *«menos de media circunferencia»* y *«que vibre cada punto que se mueva»*; se quitó «Escribirlo» |
 | 2026-12-26 | Recetas: un botón con su nombre junto a la casilla, una sola lista y la receta a pantalla entera | #530, propuesta 1 de tres. Los platos existían sin sitio donde leerlos: abrir una receta era imposible, no difícil. El usuario quitó las etiquetas por comida (*"no hay que etiquetarlo por toma"*). El botón va en letras porque ningún icono dice «recetas» solo, y no es una quinta pestaña porque se llega ya desde Comida, a cenar. Se crean en el chat, que es donde las piensa. Toques: abrir, 2 (antes no se podía); apuntar, 2 desde la lista (los de antes) o 1 con ella abierta. |
 | 2026-12-26 | Comida, segunda vuelta: los nombres vuelven a la fila, los iconos sólo al abrirla; se va «Como ayer»; borrar no pregunta | #528, dibujo «A» elegido entre cuatro. Con los datos del usuario: 199 de sus últimos 204 alimentos entraron por el chat, uno de cada tres salía con el icono gris, y «Como ayer» no acertó entera ninguna de 21 comidas y cenas. La queja del 25-12 («mucho texto») era de nombres al mismo tamaño que el título; ahora son una línea en gris bajo él. Cambian cuatro reglas: la fila cerrada nombra lo que lleva; el nombre de la comida baja de 20 a 17 y sus kcal de 17 a 14, porque ya no compiten con nada; el diálogo de borrar se va, porque «Deshacer» devuelve todo; y la pantalla se abre con lo guardado. Repetir justo la comida de ayer sube de 1 a 3 toques, aprobado. |
 | 2026-12-25 | Comida: el día es una línea por comida, con iconos en vez de nombres; la que toca propone «Como ayer» y una casilla fija para apuntar | #524. En los 9 últimos días con comida, 106 de 111 alimentos habían entrado por el chat: la pantalla se mira más que se usa para apuntar, y era una fila por alimento. La primera versión listaba los nombres bajo cada comida; el usuario: *"veo mucho texto y las tomas y alimentos no se diferencian"*. Quedaron el título, las kcal y los iconos, y los nombres al tocar. Cambian tres reglas: la proteína acompaña a la cifra de la pantalla, las comidas llevan sus kcal, y los nombres de lo que «Apuntar» registra se leen al tocar la fila (el 2026-12-24 se pedían siempre enteros). Pérdida asumida: cerrada, tres carnes son tres iconos iguales. Corregir un alimento sube de 1 a 2 toques, aprobado; repetir la comida de ayer baja a 1. |

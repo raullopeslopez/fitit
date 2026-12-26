@@ -31,6 +31,8 @@
   --border: #dfe4f1;
   /* El relleno gris: círculos sin familia, botones apagados. */
   --gris: #edf0f9;
+  /* La opción elegida sobre ese gris. */
+  --elegida: #ffffff;
   --ring: rgba(29, 58, 158, 0.25);
   --radius: 8px;
   --radius-control: 6px;
@@ -107,6 +109,7 @@
   --on-danger: #101a3f;
   --border: #2c386b;
   --gris: #202b5c;
+  --elegida: #3b487c;
   --ring: rgba(244, 246, 251, 0.3);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   /* Los músculos de noche: el pastel del lienzo, que encima sólo lleva
@@ -402,28 +405,6 @@ h2 {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-}
-/* Sticky prefs inside the overflow: label over control, so a four-option rest
-   toggle doesn't force the popover wider than the phone. */
-.menu-pref {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  padding: 0.3rem 0.35rem 0.5rem;
-  border-bottom: 1px solid var(--border);
-}
-.menu-pref .unit-toggle {
-  width: 100%;
-}
-.menu-pref .unit-option {
-  flex: 1;
-}
-/* Why a preference in here has no control: the answer is the browser's, and
-   there is nothing to tap until it is changed there. */
-.menu-note {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--muted);
 }
 /* A quiet text affordance, not a control competing with Registrar. */
 /* The exercise's standing note, above the form because it is read before the
@@ -1479,44 +1460,6 @@ button.set-action {
   margin: 0.35rem 0 0;
   font-family: var(--font);
   font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-.prefs-label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-.prefs-hint {
-  margin: 0;
-  font-size: 0.8rem;
-}
-/* Marcador: una píldora sobre `--surface`, y la opción elegida en tinta, como
-   «Esta semana / La que viene» en Plan. El acento es para la acción. */
-.unit-toggle {
-  display: inline-flex;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 22px;
-  background: var(--surface);
-}
-.unit-option {
-  min-height: 36px;
-  padding: 0.35rem 0.9rem;
-  background: transparent;
-  color: var(--muted);
-  border: none;
-  border-radius: 18px;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.unit-option[aria-pressed='true'] {
-  background: var(--text);
-  color: var(--bg);
-}
-.unit-option:not([aria-pressed='true']):hover {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
   color: var(--text);
 }
 
@@ -3539,7 +3482,6 @@ button.set-action {
   line-height: 0.92;
 }
 
-
 .food-unknown {
   margin-top: 0.7rem;
   text-align: left;
@@ -5536,12 +5478,6 @@ button.set-action {
  * Perfil v2 (DESIGN.md → Sistema v2, H1)
  * Una cabecera tonal con el peso, y secciones de filas que abren hojas.
  * ================================================================== */
-/* El botón flotante vive sobre la lista: `Salir`, lo último de la columna,
-   tiene que poder subir por encima de él (56px de botón + 1rem de aire + la
-   barra de 56px), así que el pie del contenedor crece. */
-.perfil {
-  padding-bottom: 6rem;
-}
 
 /* La cabecera: lo que la pantalla mide. Superficie tonal, y la cifra es la
    única Display de la pantalla. */
@@ -5658,69 +5594,6 @@ button.set-action {
   font-size: 0.85rem;
   color: var(--danger);
   margin: 0.5rem 0 0;
-}
-
-/* Una sección: su título, y debajo la tarjeta de filas. La tarjeta no lleva
-   relleno —cada `ListRow` trae el suyo y su raya—, y recorta los rincones del
-   primer y el último para que el hover no se salga del radio. */
-.perfil-title {
-  margin: 0.2rem 0 1rem;
-  font-family: var(--font);
-  font-size: 3.375rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 0.92;
-}
-/* Marcador: sin tarjetas. Cada sección la abre un sello y la separa el aire;
-   las filas, su raya. */
-.perfil-seccion {
-  margin-bottom: 1.75rem;
-}
-.perfil-seccion > h2 {
-  margin: 0 0 0.25rem;
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.perfil-card {
-  background: transparent;
-  border-radius: 0;
-}
-.perfil-card .ui-row {
-  padding-inline: 0;
-}
-/* Las preferencias de Entreno no son filas sino controles, y llevan aire. */
-.perfil-card-pad {
-  padding: 0.5rem 0;
-}
-.perfil-card .menu-pref {
-  padding: 0.3rem 0 0.7rem;
-}
-.perfil-card .menu-pref + .menu-pref {
-  padding-top: 0.7rem;
-}
-.perfil-card .menu-pref:last-child {
-  border-bottom: 0;
-  padding-bottom: 0.3rem;
-}
-/* El crédito de los datos: Meta/small en `--muted` (es `.hint`), centrado
-   como «Salir». Los enlaces se distinguen por el subrayado, no por un color. */
-.perfil-credito {
-  text-align: center;
-  margin: 1.5rem 1rem 0;
-}
-.perfil-credito a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.perfil-salir {
-  display: flex;
-  justify-content: center;
-  margin: 0.5rem 0 1.5rem;
 }
 
 /* La hoja «Tu objetivo». La cifra es una propuesta, no tu objetivo: se mira y
@@ -6552,56 +6425,6 @@ button.set-action {
   white-space: nowrap;
 }
 
-/* Tú → el objetivo como banda a sangre, en limón —es de la comida— y con tinta
-   en los dos temas. Sus filas van dentro, con raya oscura. */
-.tu-objetivo {
-  margin: 1.25rem -1rem 1.75rem;
-  padding: 18px 1rem 6px;
-  background: var(--limon);
-  color: var(--tinta);
-}
-.tu-objetivo-sello {
-  margin: 0;
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.tu-objetivo-cifra {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 6px 0 0;
-}
-.tu-objetivo-kcal {
-  font-family: var(--font);
-  font-size: 2.6rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-.tu-objetivo-unidad {
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.tu-objetivo-linea {
-  margin: 4px 0 0.75rem;
-  font-family: var(--font);
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-.tu-objetivo .perfil-card .ui-row,
-.tu-objetivo .perfil-card .ui-row * {
-  color: var(--tinta);
-}
-.tu-objetivo .perfil-card .ui-row {
-  border-color: rgba(16, 26, 63, 0.15);
-}
-
 /* ── Hoy: cada comida, una fila (Marcador) ──────────────────────────────────
    Nombre en Bricolage, debajo lo comido (o lo previsto, apagado) y a la derecha
    «✓» o «Comido» en discontinuo y el «+». Tocar la fila la despliega. */
@@ -6884,39 +6707,6 @@ button.set-action {
 .evo-periodo[aria-pressed='true']:hover:not(:disabled) {
   background: var(--text);
   color: var(--bg);
-}
-
-/* Tú → el titular con tus iniciales al lado, y «Ver la cuenta» en la banda. */
-.tu-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-}
-.tu-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: 6px;
-  border-radius: 22px;
-  background: var(--limon);
-  color: var(--tinta);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.tu-cuenta,
-.tu-cuenta:hover:not(:disabled) {
-  height: 44px;
-  min-height: 44px;
-  margin: 0 0 0.75rem;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 22px;
-  background: var(--cobalto);
-  color: var(--loza);
-  font-size: 0.85rem;
-  font-weight: 600;
 }
 
 /* Progreso → Músculos: ocho semanas por músculo (Marcador). */
@@ -8114,14 +7904,12 @@ button:active:not(:disabled) {
    desplazamiento vertical pinta toda la línea de arriba y la tapaba. */
 .rep-grupo li + li .puerta,
 .rep-cifra + .rep-cifra,
-.rep-anterior + .rep-anterior > .rep-fila,
-.fase-tu-fecha {
+.rep-anterior + .rep-anterior > .rep-fila {
   position: relative;
 }
 .rep-grupo li + li .puerta::before,
 .rep-cifra + .rep-cifra::before,
-.rep-anterior + .rep-anterior > .rep-fila::before,
-.fase-tu-fecha::before {
+.rep-anterior + .rep-anterior > .rep-fila::before {
   content: '';
   position: absolute;
   top: 0;
@@ -8375,21 +8163,94 @@ button:active:not(:disabled) {
   box-shadow: inset 0 1px 0 var(--border);
 }
 
-/* La fase en Tú (19C): una fila que abre un menú anclado de iOS. */
-.fase-tu {
-  margin: 0 0 8px;
+/* Tú (#537): la fase, el objetivo y todo lo que se corrige, en una pantalla.
+   Sin color de la comida: aquí el cobalto dice qué se toca, y nada más. */
+.tu-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
-.fase-tu-grupo {
-  position: relative;
-  overflow: visible;
+.tu-cab .rep-titulo {
+  margin-bottom: 0;
 }
-.fase-tu-valor {
-  color: var(--text);
-  white-space: nowrap;
+.tu-estado {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
 }
-.fase-tu-fecha .rep-cifra-nombre {
-  color: var(--text);
+.tu-reintentar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 14px;
+}
+.tu-enlace,
+.tu-enlace:hover:not(:disabled) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
   font-weight: 400;
+}
+.tu-enlace.es-accion,
+.tu-reintentar .tu-enlace {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.tu-chevron,
+.fase-linea svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* La línea de fase abre el menú 19C. Sin red es un <p>, y ocupa lo mismo. */
+.fase-tu {
+  position: relative;
+}
+.fase-linea,
+.fase-linea:hover:not(:disabled) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: left;
+}
+button.fase-linea,
+button.fase-linea:hover:not(:disabled) {
+  color: var(--accent-ink);
+}
+.fase-tu-fecha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  margin-bottom: 8px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  font-size: 17px;
 }
 .fase-tu-fecha input {
   flex: none;
@@ -8397,21 +8258,332 @@ button:active:not(:disabled) {
   min-height: 0;
   margin: 0;
   padding: 0;
-  box-shadow: none;
-  font: inherit;
-  font-family: var(--font);
-  color: var(--text);
-  background: transparent;
   border: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.tu-cifra {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+}
+.tu-num {
+  font-size: 54px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 58px;
+}
+.tu-macros {
+  margin: 0;
+  font-size: 17px;
+  line-height: 23px;
+}
+.tu-nota,
+.tu-fallo {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.tu-fallo {
+  color: var(--danger);
+  font-weight: 600;
+}
+.tu-grupo-nombre + .tu-fallo {
+  margin: 0 16px 6px;
+}
+
+.tu-propuesta {
+  margin-top: 16px;
+  padding: 12px 12px 4px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.tu-propuesta-fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tu-propuesta-texto {
+  flex: 1;
+  min-width: 0;
+}
+.tu-propuesta-titulo {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.tu-propuesta-motivo {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--muted);
+}
+.tu-aceptar {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Los grupos: el nombre fuera, las filas sobre superficie, la raya desde donde
+   empieza el texto. */
+.tu-grupo-nombre {
+  margin: 20px 0 6px;
+  padding: 0 16px;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 18px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tu-grupo {
+  border-radius: 16px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.tu-fila,
+.tu-fila:hover:not(:disabled) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  line-height: 22px;
+  text-align: left;
+}
+button.tu-fila:active {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.tu-fila + .tu-fila::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--border);
+}
+.tu-fila-nombre {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.tu-fila-detalle {
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--muted);
+}
+.tu-fila-valor {
+  flex: none;
+  font-weight: 600;
+}
+.tu-fila .tu-chevron {
+  margin-right: -4px;
+  color: var(--muted);
+}
+/* Si el nombre y las opciones no caben en una línea, las opciones bajan. */
+.tu-fila.es-eleccion {
+  flex-wrap: wrap;
+  min-height: 60px;
+  padding: 6px 8px 6px 16px;
+}
+.tu-opciones {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 14px;
+  background: var(--gris);
+}
+.tu-opcion,
+.tu-opcion:hover:not(:disabled) {
+  min-width: 55px;
+  min-height: 44px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+.tu-opcion[aria-pressed='true'],
+.tu-opcion[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--elegida);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(16, 26, 63, 0.12);
+}
+
+.tu-pie {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 12px 0 0;
+}
+.tu-fuente {
+  margin: 0 0 12px;
+  font-size: 17px;
+}
+.tu-fuente a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tu-anio {
+  width: 100%;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+/* La rueda (#537). La hoja es loza y la rueda, superficie: su disco sigue por
+   detrás del botón hasta el borde de abajo. */
+.sheet.hoja-rueda {
+  padding: 10px 0 0;
+  background: var(--bg);
+  overflow: hidden;
+}
+.hoja-rueda .sheet-grip {
+  flex: none;
+  margin-bottom: 12px;
+}
+.hoja-rueda .ui-sheet-title {
+  margin: 0 16px 4px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 28px;
+}
+.rueda-nota {
+  margin: 0 16px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.rueda {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 174px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rueda:active {
+  cursor: grabbing;
+}
+/* Con teclado, el foco es el borde de la rueda: un marco cortaría el arco. */
+.rueda:focus,
+.rueda:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.rueda:focus-visible .rueda-disco {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.rueda-dibujo {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -240px;
+}
+.rueda-disco {
+  fill: var(--surface);
+}
+.rueda-raya {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.rueda-raya.es-larga {
+  stroke: var(--text);
+  stroke-width: 2.4;
+}
+.rueda-marca {
+  fill: var(--muted);
+  font-size: 14px;
+  text-anchor: middle;
+}
+.rueda-aguja {
+  position: absolute;
+  top: 1px;
+  left: 50%;
+  width: 4px;
+  height: 46px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.rueda-valor {
+  position: absolute;
+  right: 60px;
+  bottom: 4px;
+  left: 60px;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+}
+.rueda-valor > span {
+  display: block;
+}
+.rueda-num {
+  font-size: 54px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 56px;
+}
+/* «10.000» a 54 tocaría los números de los lados. */
+.rueda.es-larga .rueda-num {
+  font-size: 46px;
+}
+.rueda-unidad {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 22px;
+}
+/* Un píxel por encima: sin él, según la densidad, se ve la junta. */
+.rueda-pie {
+  position: relative;
+  margin-top: -1px;
+  padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--surface);
+}
+.rueda-boton {
+  width: 100%;
+  min-height: 56px;
+  border-radius: 28px;
+  font-size: 17px;
+  font-weight: 600;
 }
 .fase-menu {
   position: absolute;
-  right: 8px;
-  top: calc(100% - 4px);
+  left: 0;
+  top: 44px;
   z-index: 5;
   width: 250px;
   border-radius: 14px;
-  background: var(--surface);
+  background: var(--surface-raised);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.22);
   overflow: hidden;
 }

@@ -113,9 +113,11 @@ export function faltan(plan) {
  * ritmo, vuelve a preguntar y deja la hoja abierta, para que se vea qué cifra
  * sale con lo nuevo antes de decidir si se acepta.
  *
+ * Con `soloVer` (sin red) se queda en la cuenta: no hay nada que tocar.
+ *
  * Se monta al abrirse, así que su borrador siempre arranca del perfil de ahora.
  */
-export default function ObjetivoSheet({ perfil, propuesta, onClose, onSaved, onAccepted }) {
+export default function ObjetivoSheet({ perfil, propuesta, soloVer = false, onClose, onSaved, onAccepted }) {
   const [goal, setGoal] = useState(perfil?.goal ?? null)
   const [rate, setRate] = useState(perfil?.goal_rate == null ? '' : conComa(perfil.goal_rate))
   const [meta, setMeta] = useState(
@@ -201,53 +203,57 @@ export default function ObjetivoSheet({ perfil, propuesta, onClose, onSaved, onA
         <p className="perfil-aviso">Con ese ritmo saldría menos, pero no baja de 1.200 kcal.</p>
       )}
 
-      <p className="perfil-campo-label" id="objetivo-quiero">
-        Quiero
-      </p>
-      <div className="perfil-chips" role="group" aria-labelledby="objetivo-quiero">
-        {OBJETIVOS.map(([value, label]) => (
-          <Chip key={value} selected={goal === value} onClick={() => setGoal(value)}>
-            {label}
-          </Chip>
-        ))}
-      </div>
+      {!soloVer && (
+        <>
+          <p className="perfil-campo-label" id="objetivo-quiero">
+            Quiero
+          </p>
+          <div className="perfil-chips" role="group" aria-labelledby="objetivo-quiero">
+            {OBJETIVOS.map(([value, label]) => (
+              <Chip key={value} selected={goal === value} onClick={() => setGoal(value)}>
+                {label}
+              </Chip>
+            ))}
+          </div>
 
-      {goal !== 'maintain' && (
-        <div className="field">
-          <label htmlFor="goal_rate">kg por semana</label>
-          <input
-            id="goal_rate"
-            inputMode="decimal"
-            value={rate}
-            onChange={(e) => setRate(e.target.value)}
-            placeholder="0,5"
-          />
-        </div>
+          {goal !== 'maintain' && (
+            <div className="field">
+              <label htmlFor="goal_rate">kg por semana</label>
+              <input
+                id="goal_rate"
+                inputMode="decimal"
+                value={rate}
+                onChange={(e) => setRate(e.target.value)}
+                placeholder="0,5"
+              />
+            </div>
+          )}
+
+          {/* El peso al que quieres llegar. Siempre visible, también con Mantener:
+              es un dato tuyo, no del ritmo, y quitarlo del formulario lo borraría. */}
+          <div className="field">
+            <label htmlFor="goal_weight">Peso meta</label>
+            <input
+              id="goal_weight"
+              inputMode="decimal"
+              value={meta}
+              onChange={(e) => setMeta(e.target.value)}
+              placeholder="97,5"
+            />
+          </div>
+          {faltan(plan) && <p className="perfil-aviso">{faltan(plan)}</p>}
+
+          <div className="perfil-acciones">
+            <button type="button" className="secondary" disabled={busy} onClick={guardar}>
+              Guardar
+            </button>
+            {/* Dice qué fija: la cifra, no un «Aceptar» a secas. */}
+            <button type="button" className="primary" disabled={busy || kcal == null} onClick={aceptar}>
+              {kcal == null ? 'Aceptar' : `Aceptar ${conMiles(kcal)} kcal`}
+            </button>
+          </div>
+        </>
       )}
-
-      {/* El peso al que quieres llegar. Siempre visible, también con Mantener:
-          es un dato tuyo, no del ritmo, y quitarlo del formulario lo borraría. */}
-      <div className="field">
-        <label htmlFor="goal_weight">Peso meta</label>
-        <input
-          id="goal_weight"
-          inputMode="decimal"
-          value={meta}
-          onChange={(e) => setMeta(e.target.value)}
-          placeholder="97,5"
-        />
-      </div>
-      {faltan(plan) && <p className="perfil-aviso">{faltan(plan)}</p>}
-
-      <div className="perfil-acciones">
-        <button type="button" className="secondary" disabled={busy} onClick={guardar}>
-          Guardar
-        </button>
-        {/* Dice qué fija: la cifra, no un «Aceptar» a secas. */}
-        <button type="button" className="primary" disabled={busy || kcal == null} onClick={aceptar}>
-          {kcal == null ? 'Aceptar' : `Aceptar ${conMiles(kcal)} kcal`}
-        </button>
-      </div>
     </Sheet>
   )
 }

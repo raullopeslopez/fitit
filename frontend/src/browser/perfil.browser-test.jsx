@@ -1,81 +1,175 @@
-// Tú, medido donde se pinta: titular de pantalla en Host Grotesk, las
-// secciones sin tarjeta y nombradas por un sello, los selectores en píldora con
-// la opción elegida en tinta, y sin el peso, que vive en Resumen → Cuerpo.
+// Tú (#537) en un navegador: que quepa, que nada se parta ni se corte, que todo
+// se lea en los dos temas y que la rueda gire con el dedo como una rueda.
 import { afterEach } from 'vitest'
+import { page } from '@vitest/browser/context'
 
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { mountApp } from './screen.jsx'
-import { clearForcedTheme, forceTheme, parseColor, settle } from './geometry.js'
+import { mountTu } from './screen.jsx'
+import { clearForcedTheme, forceTheme, lineRects, paintedRect, settle, textContrastReport } from './geometry.js'
 
-afterEach(() => clearForcedTheme())
+afterEach(async () => {
+  document.documentElement.style.fontSize = ''
+  clearForcedTheme()
+  await page.viewport(430, 932)
+})
 
-const token = (name) => {
-  const probe = document.createElement('span')
-  probe.style.color = getComputedStyle(document.documentElement).getPropertyValue(name)
-  document.body.appendChild(probe)
-  const value = parseColor(getComputedStyle(probe).color)
-  probe.remove()
-  return value
+const foto = async (nombre) => {
+  if (import.meta.env.VITE_FOTOS) await page.screenshot({ path: `${import.meta.env.VITE_FOTOS}/${nombre}.png` })
 }
-const rgb = ([r, g, b]) => [r, g, b].map((n) => Math.round(n))
-const bg = (el) => parseColor(getComputedStyle(el).backgroundColor)
-const tema = async (theme) => {
-  forceTheme(theme)
-  await settle()
-  await new Promise((r) => setTimeout(r, 250))
-}
-
-// `mountPerfil` del arnés espera una «Propuesta» que ya no sale así; aquí basta
-// con que la pantalla y el peso estén pintados.
-async function mountPerfil() {
-  await mountApp()
-  const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: /^Tú$/ }, { timeout: 5000 }))
-  await vi.waitFor(() => expect(document.querySelector('.perfil .perfil-seccion')).not.toBeNull(), {
-    timeout: 5000,
-  })
+const quieto = async () => {
+  await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
   await settle()
 }
+const sinFallosDeContraste = (raiz) => expect(textContrastReport(raiz).filter((r) => r.ratio < r.floor)).toEqual([])
 
-describe('Tú', () => {
-  it('«Tú» es titular de pantalla en Host Grotesk', async () => {
-    await mountPerfil()
-    const titulo = document.querySelector('.perfil-title')
-    expect(titulo.textContent).toBe('Tú')
-    const familia = getComputedStyle(titulo).fontFamily
-    expect(familia).toContain('Host Grotesk')
+function nadaSeCorta(raiz) {
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth)
+  for (const el of raiz.querySelectorAll('.tu-num, .tu-propuesta-titulo, .tu-fila-valor, .tu-opcion, .tu-aceptar, .fase-linea')) {
+    expect(lineRects(el).length, el.textContent).toBe(1)
+  }
+}
+
+async function abrir(fila) {
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^${fila}`) }))
+  await quieto()
+  return screen.getByRole('slider')
+}
+
+describe.each(['light', 'dark'])('Tú, %s', (tema) => {
+  it('el objetivo, la propuesta y tus datos se ven sin bajar, y todo se lee', async () => {
+    await page.viewport(390, 844)
+    forceTheme(tema)
+    await mountTu()
+    await quieto()
+    const raiz = document.querySelector('.tu')
+    await foto(`${tema}-1-tu`)
+    const barra = paintedRect(document.querySelector('.barra-nueva'))
+    expect(paintedRect(raiz.querySelector('.tu-grupo')).bottom).toBeLessThanOrEqual(barra.top)
+    nadaSeCorta(raiz)
+    sinFallosDeContraste(raiz)
+    // Cada opción, tocable.
+    for (const b of raiz.querySelectorAll('button')) {
+      expect(b.getBoundingClientRect().height, b.textContent).toBeGreaterThanOrEqual(44)
+    }
+    window.scrollTo(0, 9999)
+    await quieto()
+    await foto(`${tema}-2-abajo`)
+    expect(paintedRect(screen.getByRole('button', { name: 'Salir' })).bottom).toBeLessThanOrEqual(barra.top)
   })
 
-  it('las secciones no son tarjetas, y las nombra un sello', async () => {
-    await mountPerfil()
-    for (const card of document.querySelectorAll('.perfil-card')) {
-      expect(bg(card)[3]).toBe(0)
-      expect(getComputedStyle(card).borderTopLeftRadius).toBe('0px')
+  it('el menú de fase cae debajo de su línea y se lee', async () => {
+    await page.viewport(390, 844)
+    forceTheme(tema)
+    await mountTu()
+    await userEvent.click(screen.getByRole('button', { name: /^Bajar/ }))
+    await quieto()
+    const menu = screen.getByRole('menu')
+    await foto(`${tema}-3-fase`)
+    expect(menu.getBoundingClientRect().top).toBeGreaterThanOrEqual(document.querySelector('.fase-linea').getBoundingClientRect().bottom - 1)
+    for (const op of menu.querySelectorAll('button')) {
+      const r = op.getBoundingClientRect()
+      expect(op.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)), op.textContent).toBe(true)
     }
-    const sello = getComputedStyle(document.querySelector('.perfil-seccion > h2'))
-    expect(sello.fontFamily).toContain('Host Grotesk')
-    expect(sello.textTransform).toBe('uppercase')
-    expect(sello.fontSize).toBe('11.2px')
-    expect(rgb(parseColor(sello.color))).toEqual(rgb(token('--muted')))
-    // Sin caja, la fila empieza en la misma columna que su sello.
-    const fila = document.querySelector('.perfil-card .ui-row-label').getBoundingClientRect()
-    const h2 = document.querySelector('.perfil-seccion > h2').getBoundingClientRect()
-    expect(fila.left).toBe(h2.left)
+    sinFallosDeContraste(menu)
   })
 
-  it('en los selectores, la opción elegida va en tinta sobre una píldora', async () => {
-    await mountPerfil()
-    for (const theme of ['light', 'dark']) {
-      await tema(theme)
-      const grupo = document.querySelector('.perfil .unit-toggle')
-      expect(getComputedStyle(grupo).borderTopWidth, theme).toBe('0px')
-      expect(rgb(bg(grupo)), theme).toEqual(rgb(token('--surface')))
-      const on = grupo.querySelector(".unit-option[aria-pressed='true']")
-      expect(parseFloat(getComputedStyle(on).borderTopLeftRadius), theme).toBeGreaterThanOrEqual(18)
-      expect(rgb(bg(on)), theme).toEqual(rgb(token('--text')))
-      expect(rgb(parseColor(getComputedStyle(on).color)), theme).toEqual(rgb(token('--bg')))
+  it('sin conexión se ve lo mismo, y lo que necesita red no se toca', async () => {
+    await page.viewport(390, 844)
+    forceTheme(tema)
+    await mountTu()
+    window.fetch = () => Promise.reject(new TypeError('Failed to fetch'))
+    window.dispatchEvent(new Event('offline'))
+    await screen.findByText('Sin conexión')
+    await quieto()
+    await foto(`${tema}-5-sin-red`)
+    const raiz = document.querySelector('.tu')
+    expect(document.querySelector('.tu-num').textContent).toBe('2230')
+    nadaSeCorta(raiz)
+    sinFallosDeContraste(raiz)
+  })
+
+  it('la cuenta y el año, en su hoja', async () => {
+    await page.viewport(390, 844)
+    forceTheme(tema)
+    await mountTu()
+    await userEvent.click(screen.getByRole('button', { name: 'Ver la cuenta y cambiarla' }))
+    await quieto()
+    await foto(`${tema}-6-cuenta`)
+    sinFallosDeContraste(document.querySelector('.sheet'))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: /^Año/ }))
+    await quieto()
+    await foto(`${tema}-7-anio`)
+    sinFallosDeContraste(document.querySelector('.sheet'))
+  })
+
+  it.each([
+    ['Altura', 'altura'],
+    ['Meta de pasos', 'pasos'],
+  ])('la rueda de %s: de borde a borde, sin que nada se pise', async (fila, nombre) => {
+    await page.viewport(390, 844)
+    forceTheme(tema)
+    await mountTu()
+    const rueda = await abrir(fila)
+    await foto(`${tema}-4-${nombre}`)
+    const r = rueda.getBoundingClientRect()
+    expect([r.left, r.right]).toEqual([0, 390])
+    // La aguja, en el centro; el botón, dentro de la pantalla y cerca del borde.
+    const aguja = document.querySelector('.rueda-aguja').getBoundingClientRect()
+    expect(aguja.left + aguja.width / 2).toBeCloseTo(195, 0)
+    const boton = document.querySelector('.rueda-boton').getBoundingClientRect()
+    expect(844 - boton.bottom).toBeCloseTo(24, 0)
+    // La cifra no toca ningún número del arco.
+    const num = document.createRange()
+    num.selectNodeContents(document.querySelector('.rueda-num'))
+    const n = num.getBoundingClientRect()
+    for (const m of document.querySelectorAll('.rueda-marca')) {
+      const c = m.getBoundingClientRect()
+      const pisa = c.left < n.right && c.right > n.left && c.top < n.bottom - 8 && c.bottom > n.top + 8
+      expect(pisa, m.textContent).toBe(false)
     }
+    sinFallosDeContraste(document.querySelector('.hoja-rueda'))
+  })
+})
+
+describe('Girar la rueda', () => {
+  // El punto de la raya `d` pasos a la derecha de la aguja.
+  const enRaya = (rueda, d) => {
+    const r = rueda.getBoundingClientRect()
+    const a = (d * 2.25 * Math.PI) / 180
+    return { clientX: r.left + r.width / 2 + 211 * Math.sin(a), clientY: r.top + 275 - 211 * Math.cos(a), pointerId: 1 }
+  }
+
+  it('la raya va con el dedo, vibra en cada una y soltar la deja', async () => {
+    const vibra = vi.spyOn(navigator, 'vibrate').mockReturnValue(true)
+    await mountTu()
+    const rueda = await abrir('Altura')
+    fireEvent.pointerDown(rueda, enRaya(rueda, 0))
+    for (const d of [-1, -2, -3, -4, -5]) fireEvent.pointerMove(rueda, enRaya(rueda, d))
+    expect(rueda).toHaveAttribute('aria-valuenow', '195')
+    expect(vibra).toHaveBeenCalledTimes(5)
+    fireEvent.pointerMove(rueda, enRaya(rueda, 8))
+    expect(rueda).toHaveAttribute('aria-valuenow', '182')
+    fireEvent.pointerUp(rueda, enRaya(rueda, 8))
+    fireEvent.pointerMove(rueda, enRaya(rueda, 0))
+    expect(rueda).toHaveAttribute('aria-valuenow', '182')
+    expect(screen.getByRole('button', { name: 'Poner 182 cm' })).toBeInTheDocument()
+    vibra.mockRestore()
+  })
+
+  it('en pantallas estrechas y con la letra agrandada, sigue entera', async () => {
+    await page.viewport(320, 640)
+    document.documentElement.style.fontSize = '24px'
+    await mountTu()
+    await quieto()
+    await foto('estrecha-tu')
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320)
+    await abrir('Meta de pasos')
+    await foto('estrecha-pasos')
+    const boton = screen.getByRole('button', { name: 'Poner 10.000 pasos' }).getBoundingClientRect()
+    expect(boton.bottom).toBeLessThanOrEqual(640)
+    expect(boton.left).toBeGreaterThanOrEqual(0)
   })
 })

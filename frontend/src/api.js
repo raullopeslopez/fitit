@@ -771,7 +771,7 @@ export async function getAdherence(weekStart) {
   }
 }
 
-// Quién eres: el nombre de usuario, para las iniciales de Tú.
+// Quién eres, con tu objetivo aceptado y sus macros.
 export function getMe() {
   return apiFetch('/auth/me')
 }

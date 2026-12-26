@@ -1,36 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { getPhases, startPhase } from './api.js'
-import { FASES, ORDEN_FASES, desdeCorto, hoyIso, sumarDias } from './fases.js'
+import { startPhase } from './api.js'
+import { FASES, ORDEN_FASES, desdeLargo, hoyIso, sumarDias } from './fases.js'
 
-// La fase en Tú (E4.5, #477), opción 19C del canvas «Sistema de diseño Fitit»:
-// la fila «Fase · Bajar · desde 1 dic» abre un menú anclado con las tres fases
-// y «Cambiar el inicio…». Cambiar de fase: 2 toques (la fila y la fase), y
-// empieza hoy. No toca el objetivo ni ningún día ya vivido: cada día guarda el
-// suyo (backend, `app/phases.py`).
-export default function FaseTu({ onCambio = () => {} }) {
-  const [fases, setFases] = useState(undefined)
+// La línea de fase (#537): «Bajar · desde el 27 de julio» abre el menú anclado
+// 19C (E4.5, #477), con las tres fases y «Cambiar el inicio…». Cambiar de fase:
+// 2 toques (la línea y la fase), y empieza hoy. No toca el objetivo ni ningún
+// día ya vivido: cada día guarda el suyo (backend, `app/phases.py`).
+//
+// Las fases las trae quien la pinta: `onCambio` le da las nuevas. Sin red se
+// lee, y no se toca.
+export default function FaseTu({ fases, sinRed = false, onCambio = () => {}, onFallo = () => {} }) {
   const [menu, setMenu] = useState(false)
   const [fecha, setFecha] = useState(false)
   const caja = useRef(null)
 
-  useEffect(() => {
-    let vivo = true
-    Promise.resolve()
-      .then(() => getPhases())
-      .then((f) => vivo && setFases(f ?? { current: null, previous: [] }))
-      .catch(() => vivo && setFases({ current: null, previous: [] }))
-    return () => {
-      vivo = false
-    }
-  }, [])
-
-  // Tocar fuera cierra el menú, como un menú de iOS.
+  // Tocar fuera (o Escape, el Atrás de Android) cierra el menú, como un menú de iOS.
   useEffect(() => {
     if (!menu) return undefined
     const fuera = (e) => caja.current && !caja.current.contains(e.target) && setMenu(false)
+    const escape = (e) => e.key === 'Escape' && setMenu(false)
     document.addEventListener('pointerdown', fuera)
-    return () => document.removeEventListener('pointerdown', fuera)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', fuera)
+      document.removeEventListener('keydown', escape)
+    }
   }, [menu])
 
   const actual = fases?.current ?? null
@@ -39,10 +34,10 @@ export default function FaseTu({ onCambio = () => {} }) {
   async function guardar(kind, startedOn) {
     try {
       const nuevas = await (startedOn ? startPhase(kind, startedOn) : startPhase(kind))
-      if (nuevas) setFases(nuevas)
-      onCambio()
+      onCambio(nuevas)
     } catch {
-      // Sin red, la fila sigue diciendo la fase que rige de verdad.
+      // La línea sigue diciendo la fase que rige de verdad.
+      onFallo()
     }
   }
 
@@ -59,78 +54,77 @@ export default function FaseTu({ onCambio = () => {} }) {
     guardar(actual.kind, valor)
   }
 
-  const valor = actual ? `${FASES[actual.kind]} · ${desdeCorto(actual.started_on)}` : fases === undefined ? '' : 'Sin elegir'
+  const texto = actual
+    ? `${FASES[actual.kind]} · ${actual.started_on === hoyIso() ? 'desde hoy' : desdeLargo(actual.started_on)}`
+    : 'Elegir fase'
+
+  // Aún no se sabe, o no se puede cambiar: texto, no botón. Ocupa lo mismo.
+  if (!fases || sinRed) return <p className="fase-linea">{actual ? texto : ''}</p>
 
   return (
-    <section className="fase-tu" aria-labelledby="tu-fase">
-      <h2 id="tu-fase" className="toma-cabecera">
-        Tu fase
-      </h2>
-      <div className="rep-grupo fase-tu-grupo" ref={caja}>
-        <button
-          type="button"
-          className="puerta rep-fila"
-          aria-haspopup="menu"
-          aria-expanded={menu}
-          onClick={() => setMenu((m) => !m)}
-        >
-          <span className="rep-cifra-nombre">Fase</span>
-          <span className="fase-tu-valor">{valor}</span>
-          <span className="puerta-chevron" aria-hidden="true">
-            ›
-          </span>
-        </button>
-        {fecha && actual && (
-          <label className="rep-fila fase-tu-fecha">
-            <span className="rep-cifra-nombre">Desde</span>
-            <input
-              type="date"
-              aria-label="Inicio de la fase"
-              defaultValue={actual.started_on}
-              min={anterior ? sumarDias(anterior.started_on, 1) : undefined}
-              max={hoyIso()}
-              autoFocus
-              onBlur={moverInicio}
-            />
-          </label>
-        )}
-        {menu && (
-          <div className="fase-menu" role="menu" aria-label="Fase">
-            {ORDEN_FASES.map((kind) => (
+    <div className="fase-tu" ref={caja}>
+      <button
+        type="button"
+        className="fase-linea"
+        aria-haspopup="menu"
+        aria-expanded={menu}
+        onClick={() => setMenu((m) => !m)}
+      >
+        {texto}
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+          <path d="M6 9.5l6 6 6-6" />
+        </svg>
+      </button>
+      {fecha && actual && (
+        <label className="fase-tu-fecha">
+          <span>Desde</span>
+          <input
+            type="date"
+            aria-label="Inicio de la fase"
+            defaultValue={actual.started_on}
+            min={anterior ? sumarDias(anterior.started_on, 1) : undefined}
+            max={hoyIso()}
+            autoFocus
+            onBlur={moverInicio}
+          />
+        </label>
+      )}
+      {menu && (
+        <div className="fase-menu" role="menu" aria-label="Fase">
+          {ORDEN_FASES.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              role="menuitemradio"
+              aria-checked={actual?.kind === kind}
+              className="fase-menu-item"
+              onClick={() => elegir(kind)}
+            >
+              <span className="fase-menu-check" aria-hidden="true">
+                {actual?.kind === kind ? '✓' : ''}
+              </span>
+              {FASES[kind]}
+            </button>
+          ))}
+          {actual && (
+            <>
+              <span className="fase-menu-separador" role="separator" />
               <button
-                key={kind}
                 type="button"
-                role="menuitemradio"
-                aria-checked={actual?.kind === kind}
+                role="menuitem"
                 className="fase-menu-item"
-                onClick={() => elegir(kind)}
+                onClick={() => {
+                  setMenu(false)
+                  setFecha(true)
+                }}
               >
-                <span className="fase-menu-check" aria-hidden="true">
-                  {actual?.kind === kind ? '✓' : ''}
-                </span>
-                {FASES[kind]}
+                <span className="fase-menu-check" aria-hidden="true" />
+                Cambiar el inicio…
               </button>
-            ))}
-            {actual && (
-              <>
-                <span className="fase-menu-separador" role="separator" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="fase-menu-item"
-                  onClick={() => {
-                    setMenu(false)
-                    setFecha(true)
-                  }}
-                >
-                  <span className="fase-menu-check" aria-hidden="true" />
-                  Cambiar el inicio…
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-    </section>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   )
 }

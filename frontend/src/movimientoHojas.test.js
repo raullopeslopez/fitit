@@ -42,3 +42,32 @@ describe('salida de las pantallas encima', () => {
     expect(salida.opciones.duration).toBe(200)
   })
 })
+
+// En la rueda (#537), bajar el dedo por el arco es girarla: no se lleva la hoja.
+describe('arrastrar una hoja', () => {
+  let quitar
+  beforeEach(() => {
+    document.body.innerHTML = '<div class="sheet-scrim"><div class="sheet"><h2>Altura</h2><div class="rueda"></div></div></div>'
+    quitar = instalarMovimientoHojas()
+  })
+  afterEach(() => {
+    quitar()
+    document.body.innerHTML = ''
+  })
+
+  const bajar = (el) => {
+    const toque = (tipo, y) => {
+      const e = new Event(tipo, { bubbles: true, cancelable: true })
+      e.touches = [{ clientX: 100, clientY: y }]
+      el.dispatchEvent(e)
+    }
+    toque('touchstart', 100)
+    toque('touchmove', 160)
+    return document.querySelector('.sheet').style.transform
+  }
+
+  it('desde el título la hoja sigue al dedo; desde la rueda, no', () => {
+    expect(bajar(document.querySelector('.rueda'))).toBe('')
+    expect(bajar(document.querySelector('h2'))).toBe('translateY(60px)')
+  })
+})

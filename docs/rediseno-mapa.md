@@ -24,7 +24,7 @@ Issue #472, épica #471. Red de seguridad de la migración (`docs/rediseno.md` �
 | **Semana** | `PlanPantalla` | `SemanaSimple` / `Plan` (con `Fuera`, `Dish`, `EsperaIA`), `TusPlatos`, `ListaCompra` (→ Taski), `ImportarPlan` (PDF / texto); «Esta semana no hay plan» |
 | **Historial** | `Days` | Lista ESTA SEMANA / ANTES, «Anotar otra fecha», acciones del día, `DiaDetalle` (comida del día + entrenos, «Toca un ejercicio para corregirlo»), pasos del día |
 | **Progreso** | `Progress` | Evolución, Marcas / Récords, Series por músculo, Sesiones, Ejercicio (fusionar con otro), periodo ←/→, `Rhythm`, `Weight`, `OchoSemanas`, `DiasCuidados` |
-| **Tú** | `Perfil` | Tu objetivo (`Objetivo`), Tus datos (sexo…), Tu comida (`TusSitios` → «Comer fuera»), Entreno (descanso, semana de descarga, pantalla activa), Apariencia (tema), cerrar sesión |
+| **Tú** | `Perfil` | Fase, objetivo y propuesta (`ObjetivoSheet` para la cuenta), Tus datos, Ajustes (descanso, descarga, tema), crédito de los alimentos, cerrar sesión (#537) |
 | (pantalla completa) | `Workout` | Series (sumar/restar rep, peso, km, minuto), descanso ±15 s, nota, «¿Cuántas te quedaban?», fuerza o cardio, ejercicios de hoy, nombres de otros días |
 | (sin pestaña) | `Login`, `Register`, `GoogleSignIn`, `ColdStart` | Entrar, registrarse, Google, espera del arranque en frío |
 

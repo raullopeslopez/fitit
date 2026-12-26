@@ -1,291 +1,223 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 
-import { getMe, getTargetProfile, getTargetProposal, saveTargetProfile } from './api.js'
+import { acceptTarget, saveTargetProfile } from './api.js'
 import { currentWeek, isDeload, toggleDeload } from './deload.js'
 import FaseTu from './FaseTu.jsx'
 import { formatRange } from './format.js'
-import ObjetivoSheet, { conMiles, procedencia, ritmo } from './Objetivo.jsx'
-import {
-  REST_OPTIONS,
-  getRestSeconds,
-  setRestSeconds,
-} from './prefs.js'
-import TusSitios from './TusSitios.jsx'
+import ObjetivoSheet, { conMiles } from './Objetivo.jsx'
+import { REST_OPTIONS, getRestSeconds, setRestSeconds } from './prefs.js'
+import { HojaRueda } from './Rueda.jsx'
+import { miles } from './steps.js'
 import { applyTheme, getThemePref, setThemePref } from './theme.js'
-import { Chip, ListRow, Sheet } from './ui'
+import { Sheet } from './ui'
+import { useTu } from './useTu.js'
 import { publishStepsGoal } from './widgetSummary.js'
 
 const SEXOS = [
   ['male', 'Hombre'],
   ['female', 'Mujer'],
 ]
+const DESCANSOS = REST_OPTIONS.map((s) => [s, s === 0 ? 'Sin' : `${s} s`])
+const TEMAS = [
+  ['system', 'Móvil'],
+  ['light', 'Claro'],
+  ['dark', 'Oscuro'],
+]
 
-// Vacío es `null`, nunca cero: sin dato no es dato. Ilegible es `NaN`, que no
-// es vacío: no se guarda, y la hoja lo dice (HojaDato).
-function numero(raw) {
-  if (String(raw ?? '').trim() === '') return null
-  return Number(String(raw).replace(',', '.'))
-}
-
-// Pasos: un entero, con o sin punto de miles («10.000» son diez mil, no diez).
-// Vacío es sin objetivo (null), nunca cero.
-function pasos(raw) {
-  const text = String(raw ?? '').replace(/[.\s]/g, '')
-  if (text === '') return null
-  return /^\d+$/.test(text) ? Number(text) : NaN
-}
-
-// Los cuatro datos del cuerpo, cada uno con lo que lo distingue: cómo se
-// teclea, cómo se lee en el campo y qué se manda. `campo` es la columna que
-// PATCH /targets recibe: se manda **ella sola**, que el servidor acepta
-// parciales, y así editar la altura no puede pisar lo que otro dispositivo
-// cambió en el sexo.
-const DATOS = {
+// Lo que se corrige girando. `campo` es la columna que PATCH /targets recibe:
+// viaja ella sola, así editar la altura no puede pisar lo que otro dispositivo
+// cambió en el sexo. `partida` es sólo por dónde empieza la rueda cuando aún no
+// hay dato: nada se guarda sin el botón. La meta va de lo mínimo a lo máximo
+// que acepta el servidor.
+const RUEDAS = {
   altura: {
-    titulo: 'Altura',
-    campo: 'height_cm',
-    label: 'Altura (cm)',
-    inputMode: 'decimal',
-    valor: (p) => (p.height_cm == null ? null : `${p.height_cm} cm`),
-    texto: (p) => (p.height_cm == null ? '' : String(p.height_cm).replace('.', ',')),
-    parsear: numero,
-  },
-  nacimiento: {
-    titulo: 'Año de nacimiento',
-    campo: 'birth_year',
-    label: 'Año de nacimiento',
-    inputMode: 'numeric',
-    valor: (p) => (p.birth_year == null ? null : String(p.birth_year)),
-    texto: (p) => (p.birth_year == null ? '' : String(p.birth_year)),
-    parsear: numero,
-  },
-  pesoMeta: {
-    titulo: 'Peso meta',
-    campo: 'goal_weight_kg',
-    label: 'Peso meta (kg)',
-    inputMode: 'decimal',
-    placeholder: '97,5',
-    valor: (p) => (p.goal_weight_kg == null ? null : `${String(p.goal_weight_kg).replace('.', ',')} kg`),
-    texto: (p) => (p.goal_weight_kg == null ? '' : String(p.goal_weight_kg).replace('.', ',')),
-    parsear: numero,
-    // El servidor sólo acepta 30–300 kg; callarlo sería un error sin frase.
-    valido: (v) => v === null || (v >= 30 && v <= 300),
-    error: 'Entre 30 y 300 kg.',
+    titulo: 'Altura', campo: 'height_cm', unidad: 'cm', min: 140, max: 220, paso: 1, partida: 170,
+    nota: (p) => `Ahora, ${conComa(p.height_cm)} cm`,
   },
   pasos: {
-    titulo: 'Meta de pasos',
-    campo: 'steps_goal',
-    label: 'Pasos al día',
-    inputMode: 'numeric',
-    placeholder: '10.000',
-    valor: (p) => (p.steps_goal == null ? null : conMiles(p.steps_goal)),
-    texto: (p) => (p.steps_goal == null ? '' : String(p.steps_goal)),
-    parsear: pasos,
-    // El servidor sólo acepta 1.000–100.000 pasos; mandarle otra cosa sería un
-    // error callado en vez de una frase.
-    valido: (v) => v === null || (v >= 1000 && v <= 100000),
-    error: 'Entre 1.000 y 100.000 pasos.',
+    titulo: 'Meta de pasos', campo: 'steps_goal', unidad: 'pasos', min: 1000, max: 100000, paso: 500, medio: 2, partida: 10000,
+    marca: (v) => `${v / 1000} mil`,
+    nota: (p, propuesta) =>
+      propuesta?.steps_per_day == null
+        ? `Ahora, ${miles(p.steps_goal)}`
+        : `Últimas 4 semanas, ${miles(propuesta.steps_per_day)} al día`,
   },
 }
 
-// Lo que se fija una vez y se corrige rara vez, en un solo sitio: el peso, de
-// dónde salen las calorías (y con ellas los macros), tus datos, las reglas y
-// las preferencias de Entreno. Antes vivía repartido —el objetivo en un cajón
-// de Comida, el peso en Progreso, el descanso en el menú de Entreno— y Comida
-// mezclaba registrar con ajustar. Comida se queda con el registro; las cifras
-// que compara salen de aquí.
-//
-// Cada ajuste es una fila y se edita en su hoja (DESIGN.md → Sistema v2): nada
-// de un «Guardar» al pie de un formulario de seis campos, ni en la hoja: cerrarla
-// guarda. La excepción es «Tu objetivo», donde aceptar la cifra es la decisión.
-// Dos letras: la inicial de cada palabra (raul.lopez → RL), o las dos primeras
-// si es una sola.
-export function iniciales(nombre) {
-  const partes = String(nombre ?? '')
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-  if (partes.length === 0) return ''
-  const dos = partes.length > 1 ? partes[0][0] + partes[1][0] : partes[0].slice(0, 2)
-  return dos.toUpperCase()
+const conComa = (n) => String(n).replace('.', ',')
+
+// «Gastas unas 2864 y quieres bajar 0,5 kg por semana»: de dónde sale lo que se
+// propone, sin abrir nada. «Unas» si el gasto es estimado; medido, la cifra.
+function porQue(perfil, propuesta) {
+  if (propuesta.kcal == null) return propuesta.missing?.length ? `Falta: ${propuesta.missing.join(', ')}` : null
+  if (propuesta.plan?.reached) return 'Has llegado a tu peso meta: te propongo mantener'
+  if (propuesta.expenditure == null) return null
+  const gasto = `Gastas ${propuesta.source === 'measured' ? '' : 'unas '}${conMiles(propuesta.expenditure)}`
+  const ritmo = perfil.goal_rate ? ` ${conComa(perfil.goal_rate)} kg por semana` : ''
+  const quieres = {
+    cut: ` y quieres bajar${ritmo}`,
+    maintain: ' y quieres mantenerte',
+    gain: ` y quieres subir${ritmo}`,
+  }[perfil.goal]
+  const suelo = propuesta.floored ? '. Con ese ritmo saldría menos, pero no baja de 1.200 kcal' : ''
+  return gasto + (quieres ?? '') + suelo
 }
 
+// `null` cuando no hay ninguno; uno suelto sin fijar es «—», nunca cero.
+function macros(yo) {
+  const tres = [
+    ['Proteína', yo?.objetivo_proteina],
+    ['Hidratos', yo?.objetivo_hidratos],
+    ['Grasa', yo?.objetivo_grasa],
+  ]
+  if (tres.every(([, g]) => g == null)) return null
+  return tres.map(([nombre, g]) => `${nombre} ${g == null ? '—' : `${Math.round(g)} g`}`).join(' · ')
+}
+
+/**
+ * Tú (#537): qué fase llevas, cuánto te toca comer y todo lo que se corrige de
+ * vez en cuando, en una pantalla. Lo que cabe en su fila se cambia en su fila;
+ * la altura y la meta de pasos, con la rueda; el año, con el teclado.
+ *
+ * Sin conexión se ve lo último que se supo: lo que necesita al servidor se lee
+ * y no se toca, y los ajustes, que son del móvil, siguen valiendo.
+ */
 export default function Perfil({ onLogout }) {
-  // Tu nombre de usuario, sólo para las iniciales junto al titular.
-  const [usuario, setUsuario] = useState(null)
-  useEffect(() => {
-    let vivo = true
-    Promise.resolve()
-      .then(() => getMe())
-      .then((me) => vivo && setUsuario(me?.username ?? null))
-      .catch(() => {})
-    return () => {
-      vivo = false
-    }
-  }, [])
-  const [perfil, setPerfil] = useState(null)
-  const [propuesta, setPropuesta] = useState(null)
-  // Qué hoja está abierta: 'objetivo', una clave de `DATOS`, 'sexo' o 'sitios'.
+  const { perfil, yo, propuesta, fases, estado, pedir, pon } = useTu()
+  // 'objetivo', 'anio', 'fuentes' o una clave de `RUEDAS`.
   const [hoja, setHoja] = useState(null)
+  const [aceptando, setAceptando] = useState(false)
+  // Lo último que no se pudo hacer: { donde, texto }.
+  const [fallo, setFallo] = useState(null)
 
-  const pedirPerfil = useCallback(async () => {
-    try {
-      // `?? {}` y no a pelo: un perfil que no llega deja la pantalla
-      // utilizable —las filas en «—» y la propuesta diciendo qué falta— en
-      // vez de caerse sobre `undefined`.
-      setPerfil((await getTargetProfile()) ?? {})
-    } catch {
-      setPerfil((actual) => actual ?? {})
-    }
-  }, [])
-
-  const pedirPropuesta = useCallback(async () => {
-    try {
-      setPropuesta((await getTargetProposal()) ?? null)
-    } catch {
-      setPropuesta(null)
-    }
-  }, [])
-
-  // Todo lo que depende de lo que acabas de guardar: el perfil y la cifra que
-  // sale de él.
-  const recargar = useCallback(
-    () => Promise.all([pedirPerfil(), pedirPropuesta()]),
-    [pedirPerfil, pedirPropuesta],
-  )
-
-  useEffect(() => {
-    recargar()
-  }, [recargar])
-
+  const sinRed = estado === 'sinred'
   const p = perfil ?? {}
   const kcal = propuesta?.kcal ?? null
-  const falta = kcal == null && propuesta?.missing?.length > 0
   const cerrar = () => setHoja(null)
 
+  async function guardar(campo, valor) {
+    setFallo(null)
+    pon({ perfil: { ...p, [campo]: valor } })
+    try {
+      await saveTargetProfile({ [campo]: valor })
+      // El widget de Android dibuja la barra contra este número.
+      if (campo === 'steps_goal') publishStepsGoal(valor)
+    } catch {
+      pon({ perfil: p })
+      setFallo({ donde: 'datos', texto: 'No se ha podido guardar' })
+    }
+    // Y se vuelve a preguntar: la propuesta depende de lo que se acaba de guardar.
+    await pedir()
+  }
+
+  async function aceptar() {
+    setFallo(null)
+    setAceptando(true)
+    try {
+      await acceptTarget(kcal)
+      pon({
+        perfil: { ...p, objetivo_kcal: kcal },
+        yo: propuesta.protein == null ? yo : {
+          ...yo,
+          objetivo_proteina: propuesta.protein,
+          objetivo_hidratos: propuesta.carbs,
+          objetivo_grasa: propuesta.fat,
+        },
+      })
+    } catch {
+      setFallo({ donde: 'objetivo', texto: 'No se ha podido aceptar' })
+    }
+    await pedir()
+    setAceptando(false)
+  }
+
+  const rueda = RUEDAS[hoja]
+  const deRueda = (clave) => {
+    const { titulo, campo, unidad } = RUEDAS[clave]
+    const valor = p[campo]
+    const texto = clave === 'pasos' ? miles : conComa
+    return (
+      <Fila
+        nombre={titulo}
+        valor={perfil && (valor == null ? '—' : `${texto(valor)}${unidad === 'cm' ? ' cm' : ''}`)}
+        abrir={perfil && !sinRed ? () => setHoja(clave) : null}
+      />
+    )
+  }
+
   return (
-    <div className="perfil">
-      {/* El peso vive en Progreso → Cuerpo (Marcador). Volver aquí vuelve a
-          pedir la propuesta, así que una pesada nueva ya sale en ella. */}
-      <header className="tu-head">
-        <h1 className="perfil-title">Tú</h1>
-        {iniciales(usuario) && (
-          <span className="tu-avatar" aria-hidden="true">
-            {iniciales(usuario)}
-          </span>
-        )}
-      </header>
-
-      {/* La fase arriba, con su menú (E4.5, #477; 19C). */}
-      <FaseTu onCambio={recargar} />
-
-      {/* Marcador: el objetivo es la banda de la pantalla, a sangre y en
-          amarillo, con la cifra en grande; sus filas, dentro y en tinta negra. */}
-      <section className="tu-objetivo" aria-labelledby="perfil-objetivo" data-seccion>
-        <h2 id="perfil-objetivo" className="tu-objetivo-sello">Tu objetivo</h2>
-        <p className="tu-objetivo-cifra">
-          <span className="tu-objetivo-kcal">
-            {p.objetivo_kcal == null ? '—' : conMiles(p.objetivo_kcal)}
-          </span>
-          <span className="tu-objetivo-unidad">kcal / día</span>
+    <section className="rep tu">
+      <div className="tu-cab">
+        <h1 className="rep-titulo">Tú</h1>
+        {sinRed && <p className="tu-estado">Sin conexión</p>}
+      </div>
+      {estado === 'fallo' && (
+        <p className="tu-reintentar">
+          No se ha podido actualizar
+          <button type="button" className="tu-enlace" onClick={pedir}>
+            Reintentar
+          </button>
         </p>
-        {(ritmo(p) || DATOS.pesoMeta.valor(p)) && (
-          <p className="tu-objetivo-linea">
-            {[ritmo(p), DATOS.pesoMeta.valor(p) && `meta ${DATOS.pesoMeta.valor(p)}`].filter(Boolean).join(' · ')}
-          </p>
-        )}
-        {/* La cuenta de la que sale la cifra: la hoja de «Tu objetivo». */}
-        <button type="button" className="tu-cuenta" onClick={() => setHoja('objetivo')}>
-          Ver la cuenta
-        </button>
-        <div className="perfil-card">
-          <ListRow
-            label="Objetivo diario"
-            hint={p.objetivo_kcal == null ? 'Sin aceptar' : undefined}
-            value={p.objetivo_kcal == null ? null : `${conMiles(p.objetivo_kcal)} kcal`}
-            onClick={() => setHoja('objetivo')}
-          />
-          <ListRow
-            label="Propuesta"
-            hint={falta ? `Falta: ${propuesta.missing.join(', ')}` : procedencia(propuesta)}
-            value={kcal == null ? null : `${conMiles(kcal)} kcal`}
-            onClick={() => setHoja('objetivo')}
-          />
-          <ListRow
-            label="Ritmo"
-            hint={propuesta?.plan ? `Semana ${propuesta.plan.week} de ${propuesta.plan.weeks}` : undefined}
-            value={ritmo(p)}
-            onClick={() => setHoja('objetivo')}
-          />
-          <ListRow
-            label="Peso meta"
-            value={DATOS.pesoMeta.valor(p)}
-            onClick={() => setHoja('pesoMeta')}
-          />
-        </div>
-      </section>
+      )}
 
-      <section className="perfil-seccion" data-seccion aria-labelledby="perfil-datos">
-        <h2 id="perfil-datos">Tus datos</h2>
-        <div className="perfil-card">
-          <ListRow label="Altura" value={DATOS.altura.valor(p)} onClick={() => setHoja('altura')} />
-          <ListRow
-            label="Año de nacimiento"
-            value={DATOS.nacimiento.valor(p)}
-            onClick={() => setHoja('nacimiento')}
-          />
-          <ListRow
-            label="Sexo"
-            value={SEXOS.find(([value]) => value === p.sex)?.[1] ?? null}
-            onClick={() => setHoja('sexo')}
-          />
-          <ListRow label="Meta de pasos" value={DATOS.pasos.valor(p)} onClick={() => setHoja('pasos')} />
-        </div>
-      </section>
+      <FaseTu
+        fases={fases}
+        sinRed={sinRed}
+        onCambio={(nuevas) => {
+          setFallo(null)
+          if (nuevas) pon({ fases: nuevas })
+          pedir()
+        }}
+        onFallo={() => {
+          setFallo({ donde: 'objetivo', texto: 'No se ha podido cambiar de fase' })
+          pedir()
+        }}
+      />
 
-      {/* Tus sitios: donde comes fuera, que se guardan solos al ponerles
-          nombre en «Fuera». Tus platos vive en Semana, donde se planifica con
-          ellos; aquí era una segunda puerta a la misma lista (2026-10-24). Las
-          reglas salieron de la vista con comida simple (2026-10-22): siguen en
-          el planificador, sin pantalla. */}
-      <section className="perfil-seccion" data-seccion aria-labelledby="perfil-comida">
-        <h2 id="perfil-comida">Tu comida</h2>
-        <div className="perfil-card">
-          <ListRow label="Tus sitios" value="Ver" onClick={() => setHoja('sitios')} />
-        </div>
-      </section>
-
-      <section className="perfil-seccion" data-seccion aria-labelledby="perfil-entreno">
-        <h2 id="perfil-entreno">Entreno</h2>
-        <div className="perfil-card perfil-card-pad">
-          <PreferenciasEntreno />
-        </div>
-      </section>
-
-      <section className="perfil-seccion" data-seccion aria-labelledby="perfil-apariencia">
-        <h2 id="perfil-apariencia">Apariencia</h2>
-        <div className="perfil-card perfil-card-pad">
-          <PreferenciaTema />
-        </div>
-      </section>
-
-      {/* La ODbL de Open Food Facts y la Licence Ouverte de Ciqual piden citar
-          la fuente donde se ve la obra (DATA_LICENSES.md). Al final, fuera de
-          todo camino: no cuesta ningún toque. */}
-      <p className="hint perfil-credito">
-        Alimentos: tabla{' '}
-        <a href="https://ciqual.anses.fr" target="_blank" rel="noreferrer">
-          Ciqual
-        </a>{' '}
-        de ANSES (Licence Ouverte 2.0) y{' '}
-        <a href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">
-          Open Food Facts
-        </a>{' '}
-        (ODbL).
+      <p className="tu-cifra">
+        <span className="tu-num">
+          {p.objetivo_kcal != null ? conMiles(p.objetivo_kcal) : perfil || estado !== 'cargando' ? '—' : '\u00a0'}
+        </span>{' '}
+        <span className="tu-unidad">kcal al día</span>
       </p>
+      {perfil && p.objetivo_kcal == null && <p className="tu-nota">Aún no has aceptado ninguno</p>}
+      {macros(yo) && <p className="tu-macros">{macros(yo)}</p>}
+      {fallo?.donde === 'objetivo' && <Fallo>{fallo.texto}</Fallo>}
 
-      {/* Lo más raro que se hace, al final. */}
-      <p className="perfil-salir">
-        <button type="button" className="link-btn" onClick={onLogout}>
+      {perfil && propuesta && (
+        <Propuesta
+          perfil={p}
+          propuesta={propuesta}
+          sinRed={sinRed}
+          ocupado={aceptando}
+          onAceptar={aceptar}
+          onCuenta={() => setHoja('objetivo')}
+        />
+      )}
+
+      <Grupo nombre="Tus datos" fallo={fallo?.donde === 'datos' && fallo.texto}>
+        {deRueda('altura')}
+        <Fila
+          nombre="Año de nacimiento"
+          valor={perfil && (p.birth_year ?? '—')}
+          abrir={perfil && !sinRed ? () => setHoja('anio') : null}
+        />
+        {sinRed ? (
+          <Fila nombre="Sexo" valor={perfil && (SEXOS.find(([v]) => v === p.sex)?.[1] ?? '—')} />
+        ) : (
+          <Eleccion nombre="Sexo" opciones={SEXOS} valor={p.sex} apagada={!perfil} onElegir={(v) => guardar('sex', v)} />
+        )}
+        {deRueda('pasos')}
+      </Grupo>
+
+      <Ajustes />
+
+      <p className="tu-pie">
+        <button type="button" className="tu-enlace" onClick={() => setHoja('fuentes')}>
+          De dónde salen los alimentos
+        </button>
+        {/* Lo más raro que se hace, al final. */}
+        <button type="button" className="tu-enlace" onClick={onLogout}>
           Salir
         </button>
       </p>
@@ -294,231 +226,259 @@ export default function Perfil({ onLogout }) {
         <ObjetivoSheet
           perfil={p}
           propuesta={propuesta}
+          soloVer={sinRed}
           onClose={cerrar}
-          onSaved={recargar}
+          onSaved={pedir}
           onAccepted={async () => {
             cerrar()
-            await pedirPerfil()
+            await pedir()
           }}
         />
       )}
-      {DATOS[hoja] && (
-        <HojaDato dato={DATOS[hoja]} perfil={p} onClose={cerrar} onSaved={recargar} />
+      {rueda && (
+        <HojaRueda
+          {...rueda}
+          nota={p[rueda.campo] == null ? 'Aún sin poner' : rueda.nota(p, propuesta)}
+          valor={p[rueda.campo] ?? rueda.partida}
+          onClose={cerrar}
+          onPoner={(valor) => {
+            cerrar()
+            if (valor !== p[rueda.campo]) guardar(rueda.campo, valor)
+          }}
+        />
       )}
-      {hoja === 'sexo' && <HojaSexo perfil={p} onClose={cerrar} onSaved={recargar} />}
+      {hoja === 'anio' && (
+        <HojaAnio
+          anio={p.birth_year ?? null}
+          onClose={cerrar}
+          onPoner={(valor) => {
+            cerrar()
+            if (valor !== (p.birth_year ?? null)) guardar('birth_year', valor)
+          }}
+        />
+      )}
+      {hoja === 'fuentes' && (
+        // La ODbL de Open Food Facts y la Licence Ouverte de Ciqual piden citar
+        // la fuente (DATA_LICENSES.md). A un toque, al pie.
+        <Sheet open title="De dónde salen los alimentos" onClose={cerrar}>
+          <p className="tu-fuente">
+            <a href="https://ciqual.anses.fr" target="_blank" rel="noreferrer">
+              Ciqual
+            </a>
+            , de ANSES (Licence Ouverte 2.0)
+          </p>
+          <p className="tu-fuente">
+            <a href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">
+              Open Food Facts
+            </a>{' '}
+            (ODbL)
+          </p>
+        </Sheet>
+      )}
+    </section>
+  )
+}
 
-      {hoja === 'sitios' && <TusSitios onClose={cerrar} />}
+const Fallo = ({ children }) => (
+  <p className="tu-fallo" role="alert">
+    {children}
+  </p>
+)
+
+// Lo que hoy tocaría comer y por qué. Aceptar es un toque aquí mismo; la cuenta
+// entera, y cambiarla, detrás del enlace. Mirarla no fija nada.
+function Propuesta({ perfil, propuesta, sinRed, ocupado, onAceptar, onCuenta }) {
+  const { kcal } = propuesta
+  const lomismo = kcal != null && perfil.objetivo_kcal != null && Math.round(kcal) === Math.round(perfil.objetivo_kcal)
+  const titulo =
+    kcal == null ? 'Aún no puedo proponerte nada' : lomismo ? 'Hoy te propongo lo mismo' : `Hoy te propongo ${conMiles(kcal)}`
+  const motivo = porQue(perfil, propuesta)
+
+  return (
+    <div className="tu-propuesta">
+      <div className="tu-propuesta-fila">
+        <div className="tu-propuesta-texto">
+          <p className="tu-propuesta-titulo">{titulo}</p>
+          {motivo && <p className="tu-propuesta-motivo">{motivo}</p>}
+        </div>
+        {kcal != null && !lomismo && !sinRed && (
+          <button
+            type="button"
+            className="primary tu-aceptar"
+            aria-label={`Aceptar ${conMiles(kcal)} kcal`}
+            disabled={ocupado}
+            onClick={onAceptar}
+          >
+            Aceptar
+          </button>
+        )}
+      </div>
+      <button type="button" className="tu-enlace es-accion" onClick={onCuenta}>
+        {sinRed ? 'Ver la cuenta' : 'Ver la cuenta y cambiarla'}
+        <Chevron />
+      </button>
     </div>
   )
 }
 
-// Una hoja, un campo, y sin «Guardar» ni «Cancelar»: salir es guardar, como en
-// el editor de ejercicio. Las salidas de la hoja —el fondo, Escape (que es el
-// Atrás de Android) e Intro en el teclado— pasan todas por `salir`: si una
-// guardase y otra no, el resultado dependería de dónde aterrizó el pulgar. Se
-// monta al abrirse, así que el borrador arranca del valor de ahora.
-//
-// Qué manda cada salida:
-// - lo mismo que había (o abrir para mirar): nada;
-// - el campo vacío: `null`, «sin dato», nunca cero. Vaciar es la forma de
-//   quitar un dato, y es una decisión que se ve en el campo;
-// - algo que no se puede guardar (ilegible, o fuera de lo que el servidor
-//   acepta): nada, y la hoja se queda diciendo por qué. Callarlo sería tirar lo
-//   tecleado sin frase; borrarlo a `null`, convertir un error de dedo en un
-//   «sin dato» que nadie pidió. Salir otra vez con lo mismo escrito cierra y
-//   deja lo que había: la hoja no te encierra hasta que la cifra sea buena.
-function HojaDato({ dato, perfil, onClose, onSaved }) {
-  const [texto, setTexto] = useState(dato.texto(perfil))
-  // El texto sobre el que ya se dijo que no valía, o `null`.
-  const [avisado, setAvisado] = useState(null)
+const Chevron = () => (
+  <svg className="tu-chevron" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+    <path d="M9.5 6l6 6-6 6" />
+  </svg>
+)
 
-  const valido = (v) => v === null || (Number.isFinite(v) && (!dato.valido || dato.valido(v)))
+function Grupo({ nombre, fallo, children }) {
+  return (
+    <section aria-label={nombre} data-seccion>
+      <h2 className="tu-grupo-nombre">{nombre}</h2>
+      {fallo && <Fallo>{fallo}</Fallo>}
+      <div className="tu-grupo">{children}</div>
+    </section>
+  )
+}
 
-  function salir() {
-    const valor = dato.parsear(texto)
-    if (!valido(valor)) {
-      if (avisado === texto) onClose()
-      else setAvisado(texto)
-      return
-    }
-    onClose()
-    if (valor === (perfil[dato.campo] ?? null)) return
-    guardar(valor)
-  }
+// Un dato que se corrige en su hoja. Sin `abrir` (sin red, o aún cargando) se
+// lee, y no es un botón.
+function Fila({ nombre, valor, abrir = null }) {
+  const dentro = (
+    <>
+      <span className="tu-fila-nombre">{nombre}</span>
+      <span className="tu-fila-valor">{valor}</span>
+      {abrir && <Chevron />}
+    </>
+  )
+  return abrir ? (
+    <button type="button" className="tu-fila" onClick={abrir}>
+      {dentro}
+    </button>
+  ) : (
+    <div className="tu-fila">{dentro}</div>
+  )
+}
 
-  async function guardar(valor) {
-    try {
-      await saveTargetProfile({ [dato.campo]: valor })
-      // El widget de Android dibuja la barra contra este número.
-      if (dato.campo === 'steps_goal') publishStepsGoal(valor)
-    } finally {
-      // Y se vuelve a preguntar: la cifra depende de lo que se acaba de
-      // guardar, y si no llegó, la fila vuelve a decir lo que hay de verdad.
-      await onSaved()
-    }
-  }
+// Un dato de pocas opciones, en su propia fila: un toque. Tocar la que ya está
+// no hace nada.
+function Eleccion({ nombre, detalle, opciones, valor, apagada = false, onElegir }) {
+  return (
+    <div className="tu-fila es-eleccion">
+      <span className="tu-fila-nombre">
+        {nombre}
+        {detalle && <span className="tu-fila-detalle">{detalle}</span>}
+      </span>
+      <span className="tu-opciones" role="group" aria-label={nombre}>
+        {opciones.map(([v, texto]) => (
+          <button
+            key={texto}
+            type="button"
+            className="tu-opcion"
+            aria-pressed={valor === v}
+            disabled={apagada}
+            onClick={() => valor !== v && onElegir(v)}
+          >
+            {texto}
+          </button>
+        ))}
+      </span>
+    </div>
+  )
+}
 
-  const mal = avisado !== null && avisado === texto
+// Los del móvil: se aplican al tocarlos y no necesitan red.
+function Ajustes() {
+  // El descanso de partida para todos los ejercicios. El que ajustas en el
+  // marcador se recuerda en su ejercicio (descanso.js).
+  const [descanso, setDescanso] = useState(getRestSeconds)
+  const [tema, setTema] = useState(getThemePref)
+  // Sólo la semana en curso: una descarga se planea, no se archiva después.
+  // Series por músculo la lee y cambia su referencia mientras dure.
+  const semana = currentWeek()
+  const [descarga, setDescarga] = useState(() => isDeload(semana.start))
 
   return (
-    <Sheet open title={dato.titulo} onClose={salir}>
+    <Grupo nombre="Ajustes">
+      <Eleccion
+        nombre="Descanso"
+        opciones={DESCANSOS}
+        valor={descanso}
+        onElegir={(s) => {
+          setRestSeconds(s)
+          setDescanso(s)
+        }}
+      />
+      <Eleccion
+        nombre="Descarga"
+        detalle={`Esta semana, ${formatRange(semana.start, semana.end)}`}
+        opciones={[
+          [false, 'No'],
+          [true, 'Sí'],
+        ]}
+        valor={descarga}
+        onElegir={(v) => {
+          toggleDeload(semana.start)
+          setDescarga(v)
+        }}
+      />
+      <Eleccion
+        nombre="Tema"
+        opciones={TEMAS}
+        valor={tema}
+        onElegir={(v) => {
+          setThemePref(v)
+          applyTheme(v)
+          setTema(v)
+        }}
+      />
+    </Grupo>
+  )
+}
+
+// El año, con el teclado y ya seleccionado: se escribe encima. Sin «Guardar»:
+// salir es guardar, y todas las salidas —el fondo, Escape (el Atrás de Android)
+// e Intro— pasan por `salir`.
+//
+// Vacío es `null`, «sin dato», nunca cero. Lo que no es un año no se manda ni
+// borra lo que había: la hoja se queda diciendo por qué, y salir otra vez con lo
+// mismo escrito la cierra sin tocar nada.
+function HojaAnio({ anio, onPoner, onClose }) {
+  const [texto, setTexto] = useState(anio == null ? '' : String(anio))
+  const [avisado, setAvisado] = useState(null)
+  const hasta = new Date().getFullYear()
+  const mal = avisado !== null && avisado === texto
+
+  function salir() {
+    const t = texto.trim()
+    if (t === '') return onPoner(null)
+    const valor = /^\d{4}$/.test(t) ? Number(t) : NaN
+    if (valor >= 1900 && valor <= hasta) return onPoner(valor)
+    return avisado === texto ? onClose() : setAvisado(texto)
+  }
+
+  return (
+    <Sheet open title="Año de nacimiento" onClose={salir}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
           salir()
         }}
       >
-        <div className="field">
-          <label htmlFor="perfil-dato">{dato.label}</label>
-          <input
-            id="perfil-dato"
-            inputMode={dato.inputMode}
-            enterKeyHint="done"
-            autoComplete="off"
-            autoFocus
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            placeholder={dato.placeholder}
-            aria-describedby={mal ? 'perfil-dato-error' : undefined}
-          />
-          {mal && (
-            <p id="perfil-dato-error" className="perfil-aviso">
-              {dato.error ?? 'Escribe un número.'}
-            </p>
-          )}
-        </div>
+        <input
+          className="tu-anio"
+          aria-label="Año de nacimiento"
+          inputMode="numeric"
+          enterKeyHint="done"
+          autoComplete="off"
+          autoFocus
+          onFocus={(e) => e.target.select()}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          aria-describedby={mal ? 'tu-anio-error' : undefined}
+        />
+        {mal && (
+          <p id="tu-anio-error" className="perfil-aviso">
+            {`Entre 1900 y ${hasta}.`}
+          </p>
+        )}
       </form>
     </Sheet>
-  )
-}
-
-// El sexo son dos opciones y se eligen, no se teclean: dos chips, y tocar uno
-// es la decisión entera — guarda y cierra, sin «Guardar». Tocar el que está
-// puesto lo quita, que «sin decir» es una respuesta válida. Salir sin tocar
-// ninguno no manda nada.
-function HojaSexo({ perfil, onClose, onSaved }) {
-  const sex = perfil.sex ?? null
-
-  async function elegir(value) {
-    onClose()
-    try {
-      await saveTargetProfile({ sex: sex === value ? null : value })
-    } finally {
-      await onSaved()
-    }
-  }
-
-  return (
-    <Sheet open title="Sexo" onClose={onClose}>
-      <div className="perfil-chips" role="group" aria-label="Sexo">
-        {SEXOS.map(([value, label]) => (
-          <Chip key={value} selected={sex === value} onClick={() => elegir(value)}>
-            {label}
-          </Chip>
-        ))}
-      </div>
-    </Sheet>
-  )
-}
-
-// El descanso entre series: el de partida para todos los ejercicios. El que
-// ajustas en el marcador se recuerda en su ejercicio (descanso.js).
-function PreferenciasEntreno() {
-  const [rest, setRest] = useState(getRestSeconds)
-
-  return (
-    <>
-      <div className="menu-pref">
-        <span className="prefs-label">Descanso</span>
-        <div className="unit-toggle" role="group" aria-label="Descanso entre series">
-          {REST_OPTIONS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              className="unit-option"
-              aria-pressed={rest === s}
-              onClick={() => {
-                setRestSeconds(s)
-                setRest(s)
-              }}
-            >
-              {s === 0 ? 'Sin' : `${s}s`}
-            </button>
-          ))}
-        </div>
-      </div>
-      <PreferenciaDescarga />
-    </>
-  )
-}
-
-// Una semana de cada seis u ocho entrenas a un tercio de tu volumen, con el
-// mismo peso. Sólo la semana en curso: una descarga se planea, no se archiva
-// después. Series por músculo la lee y cambia su referencia mientras dure.
-function PreferenciaDescarga() {
-  const week = currentWeek()
-  const [on, setOn] = useState(() => isDeload(week.start))
-
-  return (
-    <div className="menu-pref">
-      <span className="prefs-label">Semana de descarga</span>
-      <div className="unit-toggle" role="group" aria-label="Semana de descarga">
-        {[
-          [true, 'Sí'],
-          [false, 'No'],
-        ].map(([value, label]) => (
-          <button
-            key={label}
-            type="button"
-            className="unit-option"
-            aria-pressed={on === value}
-            onClick={() => {
-              if (value !== on) toggleDeload(week.start)
-              setOn(value)
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <p className="hint prefs-hint">
-        {formatRange(week.start, week.end)}: 1/3 de tu volumen típico, mismo peso.
-      </p>
-    </div>
-  )
-}
-
-// Claro u oscuro, o lo que diga el teléfono. Se aplica al tocarlo: no hay
-// nada que guardar aparte.
-const TEMAS = [
-  ['system', 'Sistema'],
-  ['light', 'Claro'],
-  ['dark', 'Oscuro'],
-]
-
-function PreferenciaTema() {
-  const [pref, setPref] = useState(getThemePref)
-
-  return (
-    <div className="menu-pref">
-      <span className="prefs-label">Tema</span>
-      <div className="unit-toggle" role="group" aria-label="Tema">
-        {TEMAS.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className="unit-option"
-            aria-pressed={pref === value}
-            onClick={() => {
-              setThemePref(value)
-              applyTheme(value)
-              setPref(value)
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }
