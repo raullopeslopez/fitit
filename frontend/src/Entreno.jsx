@@ -15,13 +15,12 @@ import { canRecord } from './platform/recorder.js'
 import { EntrenosSkeleton, useWaitFlag } from './Skeleton.jsx'
 import { useEntrenos } from './useEntrenos.js'
 import { useMovimientoLista } from './useMovimientoLista.js'
+import { usePulsacion } from './usePulsacion.js'
 
 // La pestaña Entreno (DESIGN.md → «Entreno», #526): cuánto hace de cada cosa,
 // tus entrenos y, abajo, apuntar. Lo que se toca mientras entrenas está en
 // Entrenando.jsx.
 
-// Lo que hay que mantener pulsada una fila para que salga su menú.
-const PULSACION_MS = 450
 const NO_ABRE = 'No se ha podido abrir. Inténtalo otra vez'
 
 const haceDias = (hoy, n) => {
@@ -347,47 +346,10 @@ function Datos({ w, hoy }) {
 // Tocarla la abre; mantenerla pulsada saca su menú. Android manda además su
 // propio «menú contextual» al mantener: es el mismo gesto, y sale una vez.
 function Fila({ w, hoy, onAbrir, onMenu }) {
-  const reloj = useRef(null)
-  const salio = useRef(false)
-  const soltar = () => clearTimeout(reloj.current)
-  useEffect(() => soltar, [])
-  const sacar = (el) => {
-    soltar()
-    if (salio.current) return
-    salio.current = true
-    onMenu(el)
-  }
+  const pulsacion = usePulsacion(onAbrir, onMenu)
   return (
     <li data-fila={`w${w.id}`}>
-      <button
-        type="button"
-        className="entreno-fila"
-        onPointerDown={(ev) => {
-          const el = ev.currentTarget
-          salio.current = false
-          soltar()
-          if (ev.button === 0) reloj.current = setTimeout(() => sacar(el), PULSACION_MS)
-        }}
-        onPointerUp={soltar}
-        onPointerLeave={soltar}
-        onPointerCancel={soltar}
-        onContextMenu={(ev) => {
-          ev.preventDefault()
-          sacar(ev.currentTarget)
-        }}
-        onKeyDown={() => {
-          salio.current = false
-        }}
-        onClick={(ev) => {
-          // El click con el que se suelta una pulsación larga no abre nada.
-          if (salio.current && ev.detail !== 0) {
-            salio.current = false
-            return
-          }
-          salio.current = false
-          onAbrir(ev.currentTarget)
-        }}
-      >
+      <button type="button" className="entreno-fila" {...pulsacion}>
         <Datos w={w} hoy={hoy} />
       </button>
     </li>

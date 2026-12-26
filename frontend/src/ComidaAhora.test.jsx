@@ -1,5 +1,4 @@
-// La comida que toca (2026-12-24, #524): en su sitio del día, con lo de siempre o lo
-// de ayer y un «Apuntar» que la registra entera.
+// La comida que toca (2026-12-24, #524): en su sitio del día, con lo de siempre y un «Apuntar» que la registra entera.
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -90,67 +89,12 @@ it('un día pasado lo dice el título, no propone nada y apunta en la primera co
   expect(screen.getByRole('button', { name: 'Destino: Comida' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-describe('«Como ayer», cuando no hay costumbre', () => {
-  const AYER = [
-    toma(7, 'comida', 'Merluza', { familia: 'proteina' }),
-    toma(8, 'comida', 'Aceite', { familia: 'grasa', measure: 'cda', measure_count: 1 }),
-    toma(9, 'cena', 'Tortilla'),
-  ]
-  let hoy
-  beforeEach(() => {
-    hoy = dia()
-    api.habitualFoods.mockResolvedValue([])
-    api.getFoodDay.mockImplementation(async (date) => (date === '2026-08-30' ? dia(AYER, { date }) : hoy))
-    api.repeatMeal.mockImplementation(async () => {
-      hoy = dia([toma(21, 'comida', 'Merluza'), toma(22, 'comida', 'Aceite')])
-      return hoy.entries
-    })
-    api.deleteFoodEntry.mockResolvedValue(null)
-  })
-
-  it('propone la comida de ayer; tocarla enseña qué se va a apuntar, con su medida', async () => {
-    render(<Comida />)
-    const fila = await screen.findByRole('group', { name: 'Como ayer en comida' })
-    expect(fila.querySelectorAll('.is-previsto')).toHaveLength(2)
-    await userEvent.click(within(fila).getByRole('button', { name: 'Comida, como ayer: Merluza, Aceite' }))
-    expect(within(fila).getByText('Merluza')).toBeInTheDocument()
-    expect(within(fila).getByText('1 cda')).toBeInTheDocument()
-    expect(within(fila).queryByText('Tortilla')).not.toBeInTheDocument()
-  })
-
-  it('un toque la apunta entera, y «Deshacer» la quita entera', async () => {
-    render(<Comida />)
-    const fila = await screen.findByRole('group', { name: 'Como ayer en comida' })
-    await userEvent.click(within(fila).getByRole('button', { name: 'Apuntar' }))
-    expect(api.repeatMeal).toHaveBeenCalledWith({ fromDate: '2026-08-30', mealSlot: 'comida' })
-    expect(api.logFood).not.toHaveBeenCalled()
-
-    const aviso = await screen.findByRole('status')
-    expect(aviso).toHaveTextContent('Comida apuntada')
-    await userEvent.click(within(aviso).getByRole('button', { name: 'Deshacer' }))
-    await waitFor(() => expect(api.deleteFoodEntry.mock.calls).toEqual([[21], [22]]))
-  })
-
-  it('si no se puede, lo dice y no queda nada apuntado', async () => {
-    api.repeatMeal.mockRejectedValue(new Error('red'))
-    render(<Comida />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Apuntar' }))
-    expect(await screen.findByText('No se ha podido apuntar.')).toBeInTheDocument()
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
-  })
-
-  it('la costumbre va antes que ayer', async () => {
-    api.habitualFoods.mockResolvedValue([siempre(50, 'Arroz', 'comida')])
-    render(<Comida />)
-    expect(await screen.findByRole('group', { name: 'Lo de siempre en comida' })).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: /^Como ayer/ })).not.toBeInTheDocument()
-  })
-
-  it('si ayer no se apuntó esa comida, no propone nada', async () => {
-    api.getFoodDay.mockImplementation(async (date) => dia([], { date }))
-    render(<Comida />)
-    expect(await screen.findByText('Nada apuntado')).toBeInTheDocument()
-  })
+it('sin costumbre no propone nada: «Como ayer» se fue (#528)', async () => {
+  api.habitualFoods.mockResolvedValue([])
+  render(<Comida />)
+  expect(await screen.findByText('Nada apuntado')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Apuntar' })).not.toBeInTheDocument()
+  expect(api.getFoodDay).not.toHaveBeenCalledWith('2026-08-30')
 })
 
 it('la energía y lo que falta por medir viven en «Tu día en cifras»', async () => {

@@ -12,6 +12,7 @@ import { olvidarConocidos } from './cambios.js'
 import { useColdStart } from './coldstart.js'
 import { quitarDescanso } from './descanso.js'
 import { entrenoDe, entrenoDeHoy } from './entrenoDeHoy.js'
+import { olvidarComida } from './comidaGuardada.js'
 import { olvidarEntrenos } from './entrenosGuardados.js'
 import { startNativeQueue, stopNativeQueue } from './offline.js'
 import { session } from './platform/session.js'
@@ -250,6 +251,7 @@ export default function App() {
     quitarDescanso()
     olvidarConocidos()
     olvidarEntrenos()
+    olvidarComida()
     setTokenState(null)
     openWorkout(null)
     setView('comida')

@@ -449,30 +449,36 @@ export function deleteFoodGroup(groupId) {
   return apiFetch(`/food-log/groups/${groupId}`, { method: 'DELETE' })
 }
 
-// Deshacer el borrado de un plato: vuelve a escribir sus tomas como un grupo,
-// con su nombre, sus raciones y su hora (`loggedAt`, en el reloj del móvil).
-export function restoreFoodGroup({ name, servings, dishId, mealSlot, loggedAt, entries }) {
-  return apiFetch('/food-log/groups', {
+// Una comida entera (#528). Sin `mealSlot`, lo que no se asignó a ninguna.
+export function deleteMeal({ date, mealSlot = null }) {
+  const de = mealSlot ? `&meal_slot=${mealSlot}` : ''
+  return apiFetch(`/food-log/meals?date=${date}${de}`, { method: 'DELETE' })
+}
+
+// Deshacer un borrado: las tomas tal como se leyeron, todas o ninguna.
+//
+// El sello vuelve a salir con el reloj de pared del móvil. El servidor devuelve
+// el instante en UTC, y mandárselo tal cual lo fechaba por un reloj que no era
+// el tuyo: entre las 04:00 y las 04:00 más tu offset, deshacer un borrado movía
+// la entrada al día anterior.
+const DE_TOMA = [
+  'food_id', 'grams', 'edible_grams', 'meal_slot', 'entry_source', 'measure', 'measure_count', 'measure_size',
+  'quantity_source', 'quantity_estimated', 'weight_basis', 'volume_ml', 'dish_id', 'group_id', 'group_name',
+  'group_servings',
+]
+export function restoreFood(entries) {
+  return apiFetch('/food-log/restore', {
     method: 'POST',
     body: JSON.stringify({
-      name,
-      servings,
-      dish_id: dishId,
-      meal_slot: mealSlot,
-      logged_at: loggedAt,
       entries: entries.map((e) => ({
-        food_id: e.food_id,
-        grams: e.grams,
-        measure: e.measure ?? null,
-        measure_count: e.measure_count ?? null,
-        measure_size: e.measure_size ?? null,
-        estimated: e.quantity_estimated === true || e.entry_source === 'estimated',
+        ...Object.fromEntries(DE_TOMA.filter((k) => e[k] != null).map((k) => [k, e[k]])),
+        logged_at: foodMomentIso(new Date(e.logged_at)),
       })),
     }),
   })
 }
 
-// «Como ayer» (#524): la comida entera de otro día, otra vez ahora. Toda o nada.
+// «Repetir hoy» (#524, #528): la comida entera de otro día, otra vez ahora. Toda o nada.
 export function repeatMeal({ fromDate, mealSlot }) {
   return apiFetch('/food-log/repeat', {
     method: 'POST',

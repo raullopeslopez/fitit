@@ -20,3 +20,6 @@ if (typeof window.PointerEvent === 'undefined') {
   }
   window.PointerEvent = PointerEvent
 }
+
+// Lo último guardado de Comida es de una prueba, no de la siguiente.
+afterEach(() => window.localStorage.removeItem('fitit_comida'))

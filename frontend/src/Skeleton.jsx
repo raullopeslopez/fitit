@@ -159,7 +159,7 @@ export function ComidaSkeletonCabecera() {
   const show = useWaitFlag(true)
   return (
     <div aria-hidden="true" className="comida-espera" style={{ opacity: show ? 1 : 0 }}>
-      <Bar w={250} h={44} strong style={{ display: 'block', borderRadius: 8, margin: '14px 0 10px' }} />
+      <Bar w={250} h={44} strong style={{ display: 'block', borderRadius: 8, margin: '14px 0 20px' }} />
       <Bar w="100%" h={6} style={{ display: 'block' }} />
       <Bar w={132} h={14} style={{ display: 'block', marginTop: 14 }} />
       <div className="comida-semana">
@@ -178,16 +178,10 @@ export function ComidaSkeleton() {
   const show = useWaitFlag(true)
   return (
     <div role="status" aria-label="Cargando el día" className="comida-espera comidas" style={{ opacity: show ? 1 : 0 }}>
-      {[2, 4, 3].map((iconos, i) => (
-        <div className="toma-grupo comida-abre" key={i}>
-          <span className="comida-linea">
-            <Bar w={96} h={16} />
-          </span>
-          <span className="comida-iconos">
-            {Array.from({ length: iconos }, (_, n) => (
-              <Dot size={32} key={n} />
-            ))}
-          </span>
+      {[96, 80, 64].map((w) => (
+        <div className="toma-grupo comida-abre" key={w}>
+          <Bar w={w} h={18} style={{ display: 'block' }} />
+          <Bar w={w * 2.4} h={14} style={{ display: 'block', marginTop: 9 }} />
         </div>
       ))}
     </div>

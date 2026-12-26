@@ -99,7 +99,7 @@ describe('Comida', () => {
     expect(document.querySelector('.comida-cifra').textContent).toBe('1575')
     // Sólo lo comido: ninguna comida vacía ocupa sitio.
     expect(grupos().length).toBeGreaterThan(0)
-    for (const g of grupos()) expect(g.querySelector('.comida-iconos .toma-icono')).not.toBeNull()
+    for (const g of grupos()) expect(g.querySelector('.comida-que')).not.toBeEmptyDOMElement()
     expect(screen.getAllByRole('button', { name: /^Escribe / })).toHaveLength(1)
   })
 
@@ -683,12 +683,12 @@ describe('Comida', () => {
       expect(estilo.fontFamily).toContain('Host Grotesk')
     })
 
-    it('la comida manda sobre sus alimentos: 20 / 700 contra 17 / 400, y la medida en tinta', async () => {
+    it('la comida manda sobre sus alimentos: 600 contra 400, con el mismo cuerpo, y la medida en tinta', async () => {
       await mountComida()
       await abreComidas()
       for (const comida of document.querySelectorAll('.comida-nombre')) {
-        expect(getComputedStyle(comida).fontSize).toBe('20px')
-        expect(getComputedStyle(comida).fontWeight).toBe('700')
+        expect(getComputedStyle(comida).fontSize).toBe('17px')
+        expect(getComputedStyle(comida).fontWeight).toBe('600')
       }
       const tomas = [...document.querySelectorAll('.toma-grupo .toma')]
       expect(tomas.length).toBeGreaterThanOrEqual(5)
@@ -887,7 +887,7 @@ describe('Comida', () => {
     for (const theme of ['light', 'dark']) {
       forceTheme(theme)
       await new Promise((r) => setTimeout(r, 300))
-      for (const el of document.querySelectorAll('.comida-nombre, .comida-kcal, .comida-origen, .comida-proteina, .comida-dia-letra, .toma-nombre, .toma-medida, .comida-casilla-texto')) {
+      for (const el of document.querySelectorAll('.comida-nombre, .comida-kcal, .comida-que, .comida-plan, .comida-acciones button, .comida-proteina, .comida-dia-letra, .toma-nombre, .toma-medida, .comida-casilla-texto')) {
         const ratio = contrastRatio(parseColor(getComputedStyle(el).color), backdropOf(el))
         expect(ratio, `${theme}: ${el.className} ${el.textContent}`).toBeGreaterThanOrEqual(4.5)
       }
@@ -898,17 +898,59 @@ describe('Comida', () => {
     }
   })
 
-  it('al abrir una comida, sus iconos salen de donde estaban', async () => {
+  it('lo abierto queda a la vista, por encima de la casilla', async () => {
+    await page.viewport(390, 700)
+    try {
+      await mountComida()
+      const ultima = [...document.querySelectorAll('.comidas > .toma-grupo')].at(-1)
+      ultima.querySelector('.comida-abre').click()
+      await vi.waitFor(() => expect(ultima.querySelector('.comida-dentro')).not.toBeNull())
+      await vi.waitFor(
+        () => {
+          const r = ultima.getBoundingClientRect()
+          const casilla = document.querySelector('.comida-casilla-dentro').getBoundingClientRect()
+          expect(r.bottom).toBeLessThanOrEqual(casilla.top)
+          expect(r.top).toBeGreaterThanOrEqual(0)
+        },
+        { timeout: 3000 },
+      )
+    } finally {
+      await page.viewport(430, 932)
+    }
+  })
+
+  it('la fila dice qué llevaba sin cortar ningún nombre, en 320 px y con la letra al doble', async () => {
+    await page.viewport(320, 740)
+    try {
+      await cuatroComidas()
+      for (const el of document.querySelectorAll('.comida-que, .comida-nombre, .comida-kcal, .comida-cifra, .comida-palabra')) {
+        el.style.setProperty('font-size', `${parseFloat(getComputedStyle(el).fontSize) * 2}px`, 'important')
+      }
+      await settle()
+      expect(document.querySelectorAll('.comida-que').length).toBeGreaterThan(0)
+      for (const el of document.querySelectorAll('.comida-que, .comida-cifra, .comida-palabra')) {
+        expect(getComputedStyle(el).textOverflow).toBe('clip')
+        expect(el.scrollWidth, el.textContent).toBeLessThanOrEqual(el.clientWidth + 1)
+        expect(el.getBoundingClientRect().right).toBeLessThanOrEqual(320)
+      }
+    } finally {
+      await page.viewport(430, 932)
+    }
+  })
+
+  it('mantener pulsada levanta la fila donde estaba, con el menú pegado y sin salirse', async () => {
     await mountComida()
-    const antes = paintedRect(grupo('comida').querySelectorAll('.toma-icono')[1])
-    grupo('comida').querySelector('.comida-abre').click()
-    await vi.waitFor(() => expect(grupo('comida').querySelector('.comida-dentro')).not.toBeNull())
-    const icono = grupo('comida').querySelectorAll('.toma-icono')[1]
-    const [vuelo] = icono.getAnimations()
-    vuelo.pause()
-    vuelo.currentTime = 0
-    const r = icono.getBoundingClientRect()
-    expect(r.left).toBeCloseTo(antes.left, 0)
-    expect(r.top).toBeCloseTo(antes.top, 0)
+    const fila = grupo('comida').querySelector('.comida-abre')
+    const antes = fila.getBoundingClientRect()
+    fila.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    const menu = await screen.findByRole('menu')
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+    const alzada = document.querySelector('.comida-alzada').getBoundingClientRect()
+    expect(alzada.top).toBeCloseTo(antes.top, 0)
+    expect(alzada.height).toBeCloseTo(antes.height, 0)
+    const m = menu.getBoundingClientRect()
+    expect(m.top - alzada.bottom).toBeGreaterThan(0)
+    expect(m.top - alzada.bottom).toBeLessThan(20)
+    expect(m.bottom).toBeLessThanOrEqual(window.innerHeight)
   })
 })

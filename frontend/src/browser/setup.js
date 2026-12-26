@@ -12,3 +12,6 @@ import '../styles.css'
 // La letra, antes de medir nada: llega un momento después que la hoja, y una
 // medida tomada con la de repuesto no es la de la app.
 await document.fonts.load("400 16px 'Host Grotesk'")
+
+// Lo último guardado de Comida es de una prueba, no de la siguiente.
+afterEach(() => window.localStorage.removeItem('fitit_comida'))
