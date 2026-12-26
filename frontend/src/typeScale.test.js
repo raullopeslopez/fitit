@@ -22,11 +22,12 @@ const SCALE = new Set(['3.375rem', '2.6rem', '1.6rem', '1.4rem', '1.15rem', '1re
 // vale en las piezas del diseño nuevo, que viven detrás del ajuste.
 const SCALE_NUEVO = new Set(['34px', '17px', '14px', '13px'])
 // La hoja de editar una toma (E4.3, DESIGN.md): la cifra en Mono 54, su medida
-// a 22 y el título de la hoja a 20. Ahí, y en la media del peso de Resumen (#532).
+// a 22 y el título de la hoja a 20. Ahí, en la media del peso de Resumen (#532),
+// en el objetivo de Tú y en la rueda (#537).
 const SCALE_HOJA = new Set(['54px', '22px', '20px'])
-const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer|\.res-(cifra|num))/
+const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer|\.res-(cifra|num)|\.tu-(cifra|num|anio)|\.rueda-num|\.hoja-rueda )/
 const DEL_DISENO_NUEVO =
-  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(palabra|proteina|vacio|nombre|kcal|que|plan|estado|acciones|dia-|casilla|recetas|sin-cargar|reintentar)|\.comida-dentro |\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.recetas-|\.receta-|\.hoja-toma|\.aviso-deshacer|\.entreno[- ]|\.menu |\.entrar-|\.fase-|\.res[ -]|\.curva)/
+  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(palabra|proteina|vacio|nombre|kcal|que|plan|estado|acciones|dia-|casilla|recetas|sin-cargar|reintentar)|\.comida-dentro |\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.recetas-|\.receta-|\.hoja-toma|\.aviso-deshacer|\.entreno[- ]|\.menu |\.entrar-|\.fase-|\.res[ -]|\.curva|\.tu-|button\.tu-|\.rueda)/
 // Entrenando (#519, DESIGN.md): siete estilos y una cifra. 24 es lo hecho en
 // cada línea; 76, el marcador y el descanso, que se leen con el móvil en el
 // banco; 54, un peso de cinco cifras, que a 76 no cabe con la letra agrandada.
@@ -36,7 +37,10 @@ const DE_ENTRENANDO = /^(\.ent[ -]|\.marc-)/
 const DEL_MARCADOR = /^(\.ent )?\.marc-/
 // Entreno (#526): cuánto hace de cada cosa, en la cabecera.
 const ES_CUANTO = (b) => b.size === '24px' && b.selector === '.entreno-cuanto b'
+// La rueda (#537) con miles: a 54, «10.000» tocaría los números de los lados.
+const ES_RUEDA_LARGA = (b) => b.size === '46px' && b.selector === '.rueda.es-larga .rueda-num'
 const enEscala = (b) =>
+  ES_RUEDA_LARGA(b) ||
   ES_CUANTO(b) ||
   (SCALE_ENTRENANDO.has(b.size) && DE_ENTRENANDO.test(b.selector)) ||
   (SCALE_MARCADOR.has(b.size) && DEL_MARCADOR.test(b.selector)) ||

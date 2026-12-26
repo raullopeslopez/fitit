@@ -11,9 +11,10 @@ import { useEffect, useId } from 'react'
  * tocar dentro no la cierra.
  *
  * Sin `title`, el título lo pone su contenido y `label` es como la nombra un
- * lector de pantalla. `hoja` es una ref a la hoja, para quien la mueva.
+ * lector de pantalla. `hoja` es una ref a la hoja, para quien la mueva; `clase`,
+ * para la que lleva otra piel.
  */
-export default function Sheet({ open, title = null, label, hoja, onClose, children }) {
+export default function Sheet({ open, title = null, label, hoja, clase, onClose, children }) {
   const titleId = useId()
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export default function Sheet({ open, title = null, label, hoja, onClose, childr
     >
       <div
         ref={hoja}
-        className="sheet ui-sheet"
+        className={`sheet ui-sheet${clase ? ` ${clase}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title ? undefined : label}

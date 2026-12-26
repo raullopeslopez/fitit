@@ -15,13 +15,8 @@ export function diaLargo(iso) {
   return `${d} de ${MESES_LARGOS[m - 1]}`
 }
 
-// «desde el 1 de diciembre» (Resumen) y «desde 1 dic» (Tú).
+// «desde el 1 de diciembre» (Resumen y Tú).
 export const desdeLargo = (iso) => `desde el ${diaLargo(iso)}`
-
-export function desdeCorto(iso) {
-  const [, m, d] = partes(iso)
-  return `desde ${d} ${MESES[m - 1]}`
-}
 
 // «jul – nov»; dentro de un mismo mes, «1–20 dic».
 export function tramo(desde, hasta) {

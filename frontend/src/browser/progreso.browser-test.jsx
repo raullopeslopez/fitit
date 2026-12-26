@@ -7,6 +7,8 @@
 // tinta negra elegido, en los dos temas.
 import { afterEach, onTestFinished } from 'vitest'
 
+import { page } from '@vitest/browser/context'
+
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -55,12 +57,18 @@ async function mountCuerpo(user) {
 
 describe('las secciones de Progreso', () => {
   // Lo que empieza fuera de la pantalla espera escondido y entra al asomar. Se
-  // mide en Tú, la pantalla con más secciones.
+  // mide en Tú, alargada aquí: desde #537 cabe casi entera en un móvil.
   it('una sección de abajo entra al asomar', async () => {
     const user = userEvent.setup()
     // main.jsx lo instala para toda la app; aquí, para este caso.
     const quitar = instalarEntradaSecciones()
-    onTestFinished(quitar)
+    const alargada = document.createElement('style')
+    alargada.textContent = '.tu-cifra { margin-bottom: 600px !important }'
+    document.head.append(alargada)
+    onTestFinished(() => {
+      quitar()
+      alargada.remove()
+    })
     window.scrollTo(0, 0)
     await mountApp()
     await user.click(await screen.findByRole('button', { name: /^Tú$/ }, { timeout: 5000 }))

@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Tú: el objetivo arriba y todo en una pantalla (#537, rediseño #517).** La fase, tu objetivo con sus
+  macros y `Hoy te propongo N`, que dice de dónde sale y se acepta con un toque. Debajo, `Tus datos` y
+  `Ajustes`, que se cambian en su propia fila. Se ve sin conexión.
+- **La rueda (#537).** La altura y la meta de pasos se ponen girando una rueda con el pulgar, que vibra
+  en cada raya.
 - **Resumen: cómo voy, de un vistazo (#532, rediseño #517).** Arriba, la media de tu peso, cuánto ha
   cambiado en la fase y su dibujo, cortado donde no te pesaste. Debajo, `Últimas 4 semanas`: comida,
   entreno y pasos, con una barra por semana. Se ve sin conexión.
@@ -41,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Inténtalo otra vez`, o la pantalla de `Actualizar`.
 
 ### Changed
+- **Tú pierde lo que sobraba (#537).** Se van la banda amarilla, las filas que abrían la misma hoja, tus
+  iniciales y `Tus sitios`. El peso meta se cambia en `Ver la cuenta y cambiarla`.
 - **Cuerpo ya no enseña `Días cuidados` (#532)**, y Resumen ya no repite lo que queda hoy por comer ni
   los entrenos de la semana, que están en sus pestañas.
 - **Guardar una receta desde el chat, a la primera (#530).** Decir «guárdala» ya es el sí. Admite la

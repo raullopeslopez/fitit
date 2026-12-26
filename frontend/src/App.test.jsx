@@ -580,8 +580,8 @@ describe('las cuatro pestañas', () => {
   it('Tú: tu objetivo, tus datos y los ajustes', async () => {
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
-    expect(await screen.findByRole('heading', { name: 'Tu objetivo' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Apariencia' })).toBeInTheDocument()
+    expect(await screen.findByText('kcal al día')).toBeInTheDocument()
+    for (const name of ['Tus datos', 'Ajustes']) expect(screen.getByRole('heading', { name })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^salir$/i })).toBeInTheDocument()
   })
 
@@ -630,7 +630,7 @@ describe('sin el ajuste «Diseño nuevo»', () => {
   it('Tú ya no tiene la fila «Diseño nuevo»', async () => {
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
-    expect(await screen.findByRole('heading', { name: 'Apariencia' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Ajustes' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Diseño nuevo' })).not.toBeInTheDocument()
     expect(screen.queryByText('Diseño nuevo')).not.toBeInTheDocument()
   })
