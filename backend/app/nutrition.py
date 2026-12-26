@@ -142,7 +142,7 @@ def sumar_nutrientes(entries) -> tuple[dict, dict]:
     return totals, unknown
 
 
-def macros_de_plato(ingredientes) -> tuple[dict, dict]:
+def macros_de_plato(ingredientes, sin_casar: int = 0) -> tuple[dict, dict]:
     """Lo que suma un plato entero, y qué nutrientes no ha podido sumar.
 
     `ingredientes` son pares `(alimento, gramos)`. Devuelve `(totales, unknown)`
@@ -150,8 +150,12 @@ def macros_de_plato(ingredientes) -> tuple[dict, dict]:
     fibra, la fibra del plato es **desconocida**, no la suma de los demás. Un
     plato que declarase 12 g de fibra contando como cero lo que nadie midió
     mentiría exactamente en lo que no se midió.
+
+    `sin_casar` son los ingredientes que Fitit no reconoce (#530): no aportan
+    nada conocido, así que con uno solo todo el total es desconocido.
     """
-    return sumar_nutrientes([calcular_nutrientes(food, grams) for food, grams in ingredientes])
+    filas = [calcular_nutrientes(food, grams) for food, grams in ingredientes]
+    return sumar_nutrientes([*filas, *({} for _ in range(sin_casar))])
 
 
 # Qué parte de tu proteína diaria tiene que aportar una comida o una cena para

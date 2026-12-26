@@ -12,6 +12,7 @@ texto exacto, que sólo se lee con la clave de producción.
 
 import json
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import httpx
@@ -23,7 +24,8 @@ from sqlalchemy.orm import selectinload
 
 from app import recipe_import
 from app.config import settings
-from app.models import Dish, ExternalIdentity, McpFeedback, RecipeImportAttempt
+from app.models import Dish, ExternalIdentity, McpFeedback, Plan, PlanEntry, RecipeImportAttempt
+from app.nutrition import food_log_date
 from app.recipe_page import PageUnreachable
 from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixtures
     ISSUER,
@@ -547,16 +549,236 @@ def then_no_dish(chat):
     assert _dishes(chat) == []
 
 
+# --- Recetas (#530): guardar a la primera y corregir sobre la misma --------------------
+
+
+def _save_recipe(chat, name, servings, steps, ingredients, **extra):
+    _save(
+        chat, name, ingredients, servings=servings, notes=steps, user_confirmed=True, **extra
+    )
+    out = chat.content()
+    chat.dish_id = out["dish_id"]
+    return out
+
+
+@when(P('the chat saves a recipe "{name:Q}" for {servings:d} servings with the steps "{steps:Q}":'))
+def when_save_recipe(chat, name, servings, steps, datatable):
+    _save_recipe(chat, name, servings, steps, _ingredients(datatable))
+
+
+@given(P('the chat saved "{name:Q}" with {grams:g} g of "{food:Q}" and the steps "{steps:Q}"'))
+def given_recipe(chat, name, grams, food, steps):
+    _save_recipe(chat, name, 1, steps, [{"name": food, "grams": grams}])
+
+
+@given(P('the chat saved a recipe with "{name:Q}" unresolved'))
+def given_unresolved(chat, name):
+    _save_recipe(
+        chat,
+        "Pollo al yuzu",
+        1,
+        None,
+        [{"name": "Pechuga de pollo", "grams": 150}, {"name": name, "grams": 10, "estimated": True}],
+    )
+
+
+@when(P('the chat saves the dish "{name:Q}" with {count:g} "{measure:Q}" of "{food:Q}"'))
+def when_save_measure(chat, name, count, measure, food):
+    _save(chat, name, [{"name": food, "measure": measure, "count": count}], user_confirmed=True)
+
+
+@when(P('the chat saves "{name:Q}" with {grams:g} g of "{food:Q}" and steps of {n:d} characters'))
+def when_save_long(chat, name, grams, food, n):
+    _save_recipe(chat, name, 1, "x" * n, [{"name": food, "grams": grams}])
+
+
+@when(P('the chat corrects that recipe to {grams:g} g of "{food:Q}"'))
+def when_correct(chat, grams, food):
+    chat.call(
+        "save_dish",
+        request_id=uuid.uuid4().hex,
+        dish_id=chat.dish_id,
+        ingredients=[{"name": food, "grams": grams}],
+        user_confirmed=True,
+    )
+
+
+@when(P("the chat corrects that recipe's steps to \"{steps:Q}\""))
+def when_correct_steps(chat, steps):
+    chat.call(
+        "save_dish",
+        request_id=uuid.uuid4().hex,
+        dish_id=chat.dish_id,
+        notes=steps,
+        user_confirmed=True,
+    )
+    chat.content()
+
+
+@when(P('the chat reads the recipe "{name:Q}"'))
+def when_read(chat, name):
+    chat.call("get_dish", name=name)
+
+
+@given("I logged that recipe")
+def given_logged(chat):
+    resp = chat.web.post(f"/api/dishes/{chat.dish_id}/log", json={"servings": 1, "meal_slot": "cena"})
+    assert resp.status_code == 201, resp.text
+
+
+@given("that recipe is planned for today, not answered yet")
+def given_planned(chat):
+    today = food_log_date(datetime.now(UTC))
+
+    async def add(session):
+        plan = Plan(user_id=chat.user_id, week_start=today, seed=1)
+        session.add(plan)
+        await session.flush()
+        session.add(
+            PlanEntry(
+                plan_id=plan.id, log_date=today, slot="cena", dish_id=chat.dish_id, grams_json="[150]"
+            )
+        )
+
+    chat.db(add)
+
+
+@then("the chat is told it is planned")
+def then_planned(chat):
+    assert "is planned for" in chat.error()
+
+
+@when("the chat logs that recipe")
+def when_chat_logs(chat):
+    chat.call("log_food", request_id=uuid.uuid4().hex, items=[], dish={"dish_id": chat.dish_id})
+
+
+@when("I log that recipe in the app, delete the meal and undo it")
+def when_log_delete_undo(chat):
+    given_logged(chat)
+    day = chat.web.get("/api/food-log").json()
+    entries = day["entries"]
+    resp = chat.web.delete(f"/api/food-log/meals?date={day['date']}&meal_slot=cena")
+    assert resp.status_code == 204, resp.text
+    resp = chat.web.post("/api/food-log/restore", json={"entries": entries})
+    assert resp.status_code == 201, resp.text
+
+
+@when("the plan looks at which dishes it can use")
+def when_plan_looks(chat):
+    from app.routers.plans import _candidatos
+
+    async def read(session):
+        return await _candidatos(session, chat.user_id)
+
+    chat.candidates = chat.db(read)
+
+
+@then("that recipe is not one of them")
+def then_not_candidate(chat):
+    assert "Pollo al yuzu" not in repr(chat.candidates)
+
+
+@then(P('the recipe is saved with "{text:Q}" unresolved, "{candidate:Q}" among its candidates'))
+def then_saved_unresolved(chat, text, candidate):
+    out = chat.content()
+    assert out["saved"] is True
+    (left,) = out["unresolved"]
+    assert left["text"] == text
+    assert candidate in [c["name"] for c in left["candidates"]]
+
+
+@then("its kcal per serving are unknown")
+def then_kcal_unknown(chat):
+    assert chat.content()["per_serving"]["kcal"] is None
+
+
+def _in_app(chat, name):
+    (dish,) = [d for d in chat.web.get("/api/dishes").json() if d["name"] == name]
+    return dish
+
+
+@then(P('the app shows "{name:Q}" with "{food:Q}" at {grams:g} g without figures, estimated'))
+def then_app_pending(chat, name, food, grams):
+    assert _in_app(chat, name)["pending"] == [{"name": food, "grams": grams, "estimated": True}]
+
+
+@then(P('the app shows "{name:Q}" with unknown kcal per serving'))
+def then_app_unknown(chat, name):
+    assert _in_app(chat, name)["per_serving"]["kcal"] is None
+
+
+@then("the chat is told to send the grams")
+def then_needs_grams(chat):
+    assert "grams" in chat.error()
+
+
+@then(P("the saved recipe is for {servings:d} servings at {kcal:g} kcal each"))
+def then_servings(chat, servings, kcal):
+    out = chat.content()
+    assert (out["servings"], out["per_serving"]["kcal"]) == (servings, kcal)
+
+
+@then(P('the app shows the {n:d} characters of "{name:Q}"'))
+def then_long(chat, n, name):
+    assert len(_in_app(chat, name)["notes"]) == n
+
+
+@then(P('its steps are still "{steps:Q}"'))
+def then_steps_kept(chat, steps):
+    (dish,) = _dishes(chat)
+    assert dish.notes == steps
+
+
+@then(P("the diary still says {grams:g} g and {kcal:g} kcal"))
+def then_diary_still(chat, grams, kcal):
+    chat.content()
+    assert [(e.grams, e.kcal) for e in chat.entries()] == [(grams, kcal)]
+
+
+@then("the chat is told the dish_id to correct")
+def then_told_dish_id(chat):
+    assert f"dish_id {chat.dish_id}" in chat.error()
+
+
+@then(P('it gets "{name:Q}" with its ingredients and the steps "{steps:Q}"'))
+def then_reads(chat, name, steps):
+    recipe = chat.content()["recipe"]
+    assert (recipe["name"], recipe["notes"]) == (name, steps)
+    assert [(i["food"], i["grams"]) for i in recipe["ingredients"]] == [("Pechuga de pollo", 150)]
+
+
+@then(P("it gets {n:d} recipes to choose from"))
+def then_choose(chat, n):
+    out = chat.content()
+    assert out["recipe"] is None
+    assert len(out["candidates"]) == n
+
+
+@then(P('the chat is told "{name:Q}" is unresolved'))
+def then_told_unresolved(chat, name):
+    message = chat.error()
+    assert name in message and "save_dish" in message
+    assert chat.entries() == []
+
+
+@then(P('the diary has "{name:Q}" at {grams:g} g without figures, estimated'))
+def then_diary_pending(chat, name, grams):
+    (entry,) = [e for e in chat.entries() if e.food_name_snapshot == name]
+    assert (entry.food_id, entry.grams, entry.kcal) == (None, grams, None)
+    assert entry.quantity_estimated is True
+    assert entry.group_name == "Pollo al yuzu"
+
+
+@then(P('the diary has "{name:Q}" at {grams:g} g, not estimated'))
+def then_diary_exact(chat, name, grams):
+    (entry,) = [e for e in chat.entries() if e.food_name_snapshot == name]
+    assert (entry.grams, entry.entry_source) == (grams, "dish")
+
+
 @then("the chat is told it needs the user's yes")
 def then_needs_yes(chat):
     assert "user's yes" in chat.error()
-
-
-@then(P('the chat is told "{text:Q}" is ambiguous, with "{candidate:Q}" among the candidates'))
-def then_ambiguous(chat, text, candidate):
-    message = chat.error()
-    assert f'"{text}" is ambiguous' in message
-    assert candidate in message
 
 
 @then(P('the dish "{name:Q}" is saved from "{url:Q}"'))

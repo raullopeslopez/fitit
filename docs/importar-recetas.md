@@ -190,3 +190,20 @@ Dónde vive: `app/recipe_import.py` (traer texto, sin base), `app/mcp_recipe.py`
 - **Intentos por usuario**: `recipe_import_attempts.user_id` existe para que cada uno vea
   sólo los suyos; no guarda nada más del usuario. Se purgan a los 90 días al abrir uno
   nuevo.
+
+## Lo que cambia con #530 (26-dic-2026)
+
+Las recetas se piensan en el chat y se guardan cuando gustan. Manda sobre lo de arriba:
+
+- **«Guárdala» es el sí.** No hace falta enseñar la tabla ni pedir otro «vale»: una llamada a
+  `save_dish` con `user_confirmed=true`.
+- **`servings`** (en `preview_dish` y `save_dish`): los ingredientes son de la receta entera y Fitit
+  divide. Sin él, son de una ración.
+- **`notes`** hasta 4.000 letras, un paso por línea. La app los numera.
+- **Un ingrediente sin reconocer no impide guardar.** Queda en `dishes.pending_json` con su nombre y
+  sus gramos; los totales son «—». Al apuntar la receta, entra en el diario con nombre y gramos, sin
+  cifras. Sin gramos, se rechaza y se dice cuál. Una receta con pendientes no va en el plan.
+- **`dish_id`** corrige en su sitio; lo que no se manda se queda. Cambiar las raciones pide también los
+  ingredientes. Si la receta está en una comida del plan sin contestar, se pueden cambiar sus
+  cantidades pero no cuáles son sus ingredientes: el plan guarda los gramos por orden.
+- **`get_dish(name | dish_id)`**, sólo lectura: la receta entera con sus líneas y su `dish_id`.

@@ -8954,6 +8954,363 @@ button:active:not(:disabled) {
   height: 24px;
 }
 
+/* «Recetas» junto a la casilla (#530): se toca, así que va en cobalto. */
+.comida-recetas,
+.comida-recetas:hover:not(:disabled) {
+  position: absolute;
+  left: max(16px, calc(50% - 224px));
+  bottom: calc(var(--nav-top) + 8px);
+  width: 88px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  box-shadow: 0 6px 20px rgba(16, 26, 63, 0.12);
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 600;
+  pointer-events: auto;
+}
+.comida-casilla.con-recetas .comida-casilla-dentro {
+  left: calc(max(16px, calc(50% - 224px)) + 96px);
+  right: max(16px, calc(50% - 224px));
+}
+.con-recetas .comida-casilla-texto,
+.con-recetas .comida-casilla-texto:hover:not(:disabled) {
+  padding: 0 4px 0 16px;
+  line-height: 1.2;
+}
+
+/* Recetas: una página sobre Comida, bajo la barra de pestañas; la receta
+   abierta tapa también la barra, para cocinar con ella delante. */
+.recetas,
+.receta {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  animation: recetas-entra 240ms var(--ease-out) backwards;
+}
+.receta {
+  z-index: 40;
+}
+@keyframes recetas-entra {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+}
+.recetas-rueda {
+  height: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(8px + env(safe-area-inset-top)) 16px calc(var(--nav-top) + 86px);
+}
+.receta .recetas-rueda {
+  padding-bottom: calc(104px + env(safe-area-inset-bottom));
+}
+.recetas-volver,
+.recetas-volver:hover:not(:disabled) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin-left: -6px;
+  padding: 0 12px 0 0;
+  border: none;
+  background: none;
+  color: var(--accent-ink);
+  font-size: 17px;
+  font-weight: 500;
+}
+.recetas-volver svg {
+  width: 24px;
+  height: 24px;
+}
+.recetas-titulo,
+.receta-titulo {
+  margin: 4px 0 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.receta-titulo {
+  font-size: 1.6rem;
+  outline: none;
+}
+.recetas-estado {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.recetas-lista,
+.receta-grupo {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.recetas-lista > li {
+  display: flex;
+  align-items: center;
+}
+.recetas-lista > li + li,
+.receta-grupo > li + li {
+  border-top: 1px solid var(--border);
+}
+.recetas-abre,
+.recetas-abre:hover:not(:disabled) {
+  flex: 1;
+  min-width: 0;
+  min-height: 68px;
+  padding: 11px 4px 11px 16px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-weight: 400;
+}
+.recetas-nombre,
+.recetas-que {
+  display: block;
+}
+.recetas-nombre {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.recetas-que {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recetas-kcal {
+  color: var(--text);
+  font-weight: 500;
+}
+/* El círculo mide 36; el dedo tiene 56 por toda la fila. */
+.recetas-mas,
+.recetas-mas:hover:not(:disabled) {
+  flex: none;
+  align-self: stretch;
+  width: 60px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-ink);
+}
+.recetas-mas > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--bg);
+  font-size: 1.4rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.recetas-mas:disabled {
+  opacity: 0.4;
+}
+.recetas-busca,
+.recetas-busca:focus {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 52px;
+  margin: 0;
+  padding: 0 20px;
+  border: none;
+  border-radius: 27px;
+  background: none;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  appearance: none;
+}
+.recetas-busca::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.recetas-vacio {
+  margin: 24px 0 0;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.4;
+}
+.recetas-vacio p {
+  margin: 0;
+}
+.recetas-vacio .recetas-vacio-titulo {
+  margin-bottom: 4px;
+  color: var(--text);
+  font-weight: 600;
+}
+.recetas-reintentar {
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 22px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 17px;
+  font-weight: 600;
+}
+.receta-raciones {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--surface);
+}
+.receta-raciones p {
+  margin: 0;
+  font-size: 17px;
+}
+.receta-cifra {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+.receta-raciones button,
+.receta-raciones button:hover:not(:disabled) {
+  width: 56px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--accent-ink);
+  font-size: 1.6rem;
+  font-weight: 500;
+}
+.receta-raciones button:disabled {
+  opacity: 0.4;
+}
+.receta-kcal,
+.receta-nota {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.receta-cabecera {
+  margin: 24px 0 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.receta-grupo {
+  margin-top: 8px;
+}
+.receta-grupo > li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+.receta-cantidad {
+  flex: none;
+  font-weight: 600;
+}
+.receta-pasos {
+  counter-reset: paso;
+}
+.receta-pasos > li {
+  justify-content: flex-start;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.receta-pasos > li::before {
+  counter-increment: paso;
+  content: counter(paso);
+  flex: none;
+  min-width: 1.2em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.receta-enlace {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  margin-top: 24px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.receta-sitio {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.receta-pie {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: 480px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.receta-apuntar {
+  width: 100%;
+  min-height: 56px;
+  border: none;
+  border-radius: 28px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 600;
+}
+.receta-apuntar:disabled {
+  opacity: 1;
+  background: var(--surface);
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .recetas,
+  .receta {
+    animation: none;
+  }
+}
+
 /* Las comidas: lista agrupada de iOS. Cabecera fuera de la tarjeta, sin kcal. */
 .toma-cabecera {
   margin: 0;

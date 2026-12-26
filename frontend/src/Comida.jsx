@@ -13,7 +13,7 @@ import {
   TomaContenido,
   tituloDia,
 } from './ComidaNueva.jsx'
-import { guardarDia, guardarSemana, leerDia, leerSemana } from './comidaGuardada.js'
+import { guardarDia, guardarRecetas, guardarSemana, leerDia, leerRecetas, leerSemana } from './comidaGuardada.js'
 import Menu from './Menu.jsx'
 import { acercar, useMovimientoComidas } from './movimientoComidas.js'
 import { tap } from './platform/haptics.js'
@@ -49,6 +49,7 @@ import {
 import { lunesDe, nombrePlato, planDelDia } from './Plan.jsx'
 import CabeceraColor from './CabeceraColor.jsx'
 import { ComidaSkeleton, ComidaSkeletonCabecera } from './Skeleton.jsx'
+import Recetas from './Recetas.jsx'
 import SinDecir from './SinDecir.jsx'
 import { HojaPlato, PlatoContenido, agrupar, queLleva, racionesTexto } from './PlatoDiario.jsx'
 import {
@@ -111,6 +112,7 @@ const isIncomplete = (entry) => NUTRIENT_KEYS.some((key) => entry[key] == null)
 // Cuánto dura «Deshacer» un borrado, y cuánto tarda la fila en irse
 // (styles.css, `mov-fila-sale`).
 const ESPERA_BORRAR_MS = 7000
+const NINGUNO = []
 const SALE_MS = 400
 
 // «Cena borrada», «Desayuno repetido hoy»: `slot` y el participio en masculino.
@@ -146,7 +148,10 @@ export default function Comida({ onSemana = null }) {
   const [siempre, setSiempre] = useState([])
   // Tus platos. Se cargan con los frecuentes y por lo mismo: los dos son
   // atajos para no volver a teclear lo que ya has tecleado una vez.
-  const [platos, setPlatos] = useState([])
+  const [recetas, setRecetas] = useState(leerRecetas)
+  const [estadoRecetas, setEstadoRecetas] = useState('cargando')
+  const [verRecetas, setVerRecetas] = useState(false)
+  const platos = recetas ?? NINGUNO
   // El plan de la semana a la que pertenece el día que se está mirando, para
   // poner cada plato planificado dentro de su comida. `null` es «esa semana no
   // se ha generado»: planificarla es de la pestaña Plan, no de aquí.
@@ -253,6 +258,19 @@ export default function Comida({ onSemana = null }) {
     [traerDia, traerSemana],
   )
 
+  // Sin red, las últimas que llegaron: se cocina con ellas igual (#530).
+  const loadRecetas = useCallback(async () => {
+    try {
+      const llegadas = (await listDishes()) ?? []
+      if (!vivo.current) return
+      setRecetas(llegadas)
+      guardarRecetas(llegadas)
+      setEstadoRecetas(null)
+    } catch {
+      setEstadoRecetas('fallo')
+    }
+  }, [])
+
   // Un repertorio que no llega no es un error de la pantalla: la lista del día
   // y el buscador siguen sirviendo. Se queda vacío y la sección no se dibuja.
   const loadSiempre = useCallback(async () => {
@@ -263,17 +281,13 @@ export default function Comida({ onSemana = null }) {
     } catch {
       setSiempre([])
     }
-    try {
-      setPlatos((await listDishes()) ?? [])
-    } catch {
-      setPlatos([])
-    }
+    await loadRecetas()
     try {
       setHabituales((await habitualFoods()) ?? [])
     } catch {
       setHabituales([])
     }
-  }, [])
+  }, [loadRecetas])
 
   useEffect(() => {
     // Lo guardado de ese día, mientras llega.
@@ -557,6 +571,15 @@ export default function Comida({ onSemana = null }) {
     } finally {
       setApuntando(false)
     }
+  }
+
+  // Una ración de una receta, en la comida que toca del día que se mira. Se
+  // vuelve al día al momento: ahí se ve lo apuntado, con su «Deshacer».
+  function apuntarReceta(receta, slot) {
+    setVerRecetas(false)
+    return apuntarPrevisto(`Apuntado: ${receta.name}`, () =>
+      logDish(receta.id, { servings: 1, meal_slot: slot, logged_at: momentForDay(dayIso) }),
+    )
   }
 
   // La comida de otro día, otra vez hoy. Te quedas donde estabas, y hoy se trae
@@ -967,11 +990,28 @@ export default function Comida({ onSemana = null }) {
       {day && isToday && <SinDecir hoy={dayIso} platos={platos} />}
       <Casilla
         dia={titulo}
+        onRecetas={() => setVerRecetas(true)}
         sinRed={sinRed}
         onEscribir={() => setAdding({ slot: destino })}
         // Antes de que llegue el día no se sabe si hay voz: se cuenta con ella.
         onDictar={voiceOn || !day ? () => setVoz({ slot: destino }) : null}
       />
+      {verRecetas && (
+        <Recetas
+          recetas={recetas}
+          estado={estadoRecetas}
+          dia={titulo}
+          comida={`${slotLabel(destino)}${isToday ? '' : `, ${titulo === 'Ayer' ? 'ayer' : titulo.toLowerCase()}`}`}
+          sinRed={sinRed}
+          ocupado={apuntando}
+          onReintentar={() => {
+            setEstadoRecetas('cargando')
+            loadRecetas()
+          }}
+          onApuntar={(receta) => apuntarReceta(receta, destino)}
+          onCerrar={() => setVerRecetas(false)}
+        />
+      )}
       {hojas}
     </div>
   )

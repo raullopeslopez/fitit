@@ -32,6 +32,7 @@ from sqlalchemy.orm import selectinload
 
 from .models import Dish, LogEntry
 from .naming import fold_exercise_name
+from .pending import line_estimated, read_pending
 from .quantity import is_estimated
 
 # Cuántas tomas agrupadas mirar hacia atrás para encontrar la última vez. Son
@@ -202,6 +203,9 @@ async def _saved(session: AsyncSession, user_id: int, *where) -> list[Dish]:
 
 
 def _from_last_time(entries: list[LogEntry], servings: float | None) -> DishPlan:
+    _refuse_unresolved(
+        entries[0].group_name, [e.food_name_snapshot for e in entries if e.food_id is None]
+    )
     before = entries[0].group_servings
     # Sin raciones guardadas (lo de Tus platos de antes de #503) no hay de qué
     # escalar: se repite tal cual, como una ración.
@@ -223,14 +227,27 @@ def _from_last_time(entries: list[LogEntry], servings: float | None) -> DishPlan
     )
 
 
+def _refuse_unresolved(name: str, missing: list[str]) -> None:
+    """Un plato se apunta entero: sin una de sus partes sumaría de menos."""
+    if missing:
+        listed = ", ".join(f'"{m}"' for m in missing)
+        raise ValueError(
+            f'"{name}" has ingredients Fitit does not recognise ({listed}): resolve them with '
+            "save_dish and its dish_id (search_foods, or create_food), then log it"
+        )
+
+
 def _from_saved(dish: Dish, servings: float | None) -> DishPlan:
+    _refuse_unresolved(dish.name, [p.name for p in read_pending(dish)])
     servings = servings or 1
     factor = servings / dish.servings
     return DishPlan(
         out=DishOut(name=dish.name, servings=servings, source="saved", dish_id=dish.id),
         ingredients=[
             Ingredient(
-                food_id=i.food_id, grams=round(i.grams * factor, 2), estimated=dish.estimated
+                food_id=i.food_id,
+                grams=round(i.grams * factor, 2),
+                estimated=line_estimated(dish, i),
             )
             for i in dish.ingredients
         ],

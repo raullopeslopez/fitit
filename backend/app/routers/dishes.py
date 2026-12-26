@@ -29,6 +29,8 @@ from ..gemini import ModelUnavailable, suggest_dishes
 from ..llm_quota import spend_llm_call
 from ..models import Batch, Dish, DishIdea, DishIngredient, Food, LogEntry, User, visible_foods
 from ..naming import fold_exercise_name as fold
+from ..pending import line_estimated, read_pending
+from ..quantity import ESTIMATED, Quantity, stamp
 from ..nutrition import calcular_nutrientes, dump_nutrients, food_log_date, macros_de_plato
 from ..nutrition import macros_por_racion, proteina_minima
 from ..repertoire import ProposalRefused, read_proposals
@@ -49,6 +51,7 @@ from ..schemas import (
     LogEntryOut,
 )
 from ..serialization import to_entry_out
+from ..toma import leer_tomas
 
 router = APIRouter(prefix="/dishes", tags=["dishes"])
 
@@ -105,6 +108,11 @@ async def _ollas(session: AsyncSession, user_id: int, dish_ids) -> dict[int, Bat
     return ollas
 
 
+def _utc(moment: datetime) -> datetime:
+    # SQLite devuelve los instantes sin zona; todos son UTC.
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
 def _olla_out(olla: Batch | None) -> BatchOut | None:
     if olla is None:
         return None
@@ -112,10 +120,16 @@ def _olla_out(olla: Batch | None) -> BatchOut | None:
 
 
 def _to_out(
-    dish: Dish, foods: dict[int, Food], olla: Batch | None = None, en_casa: set[int] = frozenset()
+    dish: Dish,
+    foods: dict[int, Food],
+    olla: Batch | None = None,
+    en_casa: set[int] = frozenset(),
+    apuntado: datetime | None = None,
+    tomas: dict[int, tuple[str, str | None]] | None = None,
 ) -> DishOut:
     pares = [(foods[i.food_id], i.grams) for i in dish.ingredients]
-    totales, unknown = macros_de_plato(pares)
+    pending = read_pending(dish)
+    totales, unknown = macros_de_plato(pares, len(pending))
     return DishOut(
         id=dish.id,
         name=dish.name,
@@ -137,9 +151,15 @@ def _to_out(
                 "grams": i.grams,
                 "min_grams": i.min_grams,
                 "max_grams": i.max_grams,
+                "estimated": line_estimated(dish, i),
+                "short_name": (tomas or {}).get(i.food_id, (None, None))[0],
             }
             for i in dish.ingredients
         ],
+        pending=[{"name": p.name, "grams": p.grams, "estimated": p.estimated} for p in pending],
+        notes=dish.notes,
+        source_url=dish.source_url,
+        last_used_at=max(_utc(dish.created_at), _utc(apuntado or dish.created_at)),
         per_serving=macros_por_racion(totales, dish.servings),
         unknown=unknown,
     )
@@ -148,7 +168,7 @@ def _to_out(
 async def _out(session: AsyncSession, dish: Dish, user_id: int) -> DishOut:
     foods = await _foods(session, user_id, [i.food_id for i in dish.ingredients])
     ollas = await _ollas(session, user_id, [dish.id])
-    return _to_out(dish, foods, ollas.get(dish.id))
+    return _to_out(dish, foods, ollas.get(dish.id), tomas=await leer_tomas(session, foods))
 
 
 @router.post("", response_model=DishOut, status_code=status.HTTP_201_CREATED)
@@ -261,7 +281,20 @@ async def list_dishes(
     foods = await _foods(session, user_id, sorted(ids)) if ids else {}
     ollas = await _ollas(session, user_id, [d.id for d in dishes])
     en_casa = await alimentos_en_casa(session, user_id)
-    return [_to_out(dish, foods, ollas.get(dish.id), en_casa) for dish in dishes]
+    apuntados = dict(
+        (
+            await session.execute(
+                select(LogEntry.dish_id, func.max(LogEntry.logged_at))
+                .where(LogEntry.user_id == user_id, LogEntry.dish_id.is_not(None))
+                .group_by(LogEntry.dish_id)
+            )
+        ).all()
+    )
+    tomas = await leer_tomas(session, foods)
+    return [
+        _to_out(dish, foods, ollas.get(dish.id), en_casa, apuntados.get(dish.id), tomas)
+        for dish in dishes
+    ]
 
 
 @router.get("/{dish_id}", response_model=DishOut)
@@ -360,6 +393,7 @@ async def log_dish(
         meal_slot=payload.meal_slot,
         gramos=[ingredient.grams * factor for ingredient in dish.ingredients],
         grupo=(uuid4().hex, dish.name, payload.servings),
+        factor=factor,
     )
     await session.commit()
     for entry in entries:
@@ -377,6 +411,7 @@ async def registrar_plato(
     meal_slot: str | None,
     gramos: list[float],
     grupo: tuple[str, str, float | None] | None = None,
+    factor: float = 1,
 ) -> list[LogEntry]:
     """Congela una entrada por ingrediente. **No hace commit**: lo hace quien llama.
 
@@ -388,6 +423,10 @@ async def registrar_plato(
 
     `grupo` es el plato en el diario (#503): `(group_id, nombre, raciones)`,
     repetido en cada toma. Sin él, las tomas sólo llevan `dish_id`.
+
+    Lo que la receta lleva y Fitit no reconoce (`app/pending.py`) también se
+    apunta, por `factor`: con su nombre y sin cifras, para que el día diga que
+    falta algo en vez de sumar de menos.
     """
     group_id, group_name, group_servings = grupo or (None, None, None)
     entries = []
@@ -406,15 +445,34 @@ async def registrar_plato(
             food_name_snapshot=food.name,
             grams=peso,
             nutrients_json=dump_nutrients(computed.pop("nutrients")),
-            # Un sitio sin corregir apunta lo que estimó un modelo, y así se
-            # dice en el diario («~250 g · estimado»).
-            entry_source="estimated" if dish.estimated else "dish",
+            entry_source="dish",
             dish_id=dish.id,
             group_id=group_id,
             group_name=group_name,
             group_servings=group_servings,
             **computed,
         )
+        # Lo que estimó un modelo se dice en el diario («≈»), toma a toma.
+        if line_estimated(dish, ingredient):
+            stamp(entry, Quantity(ESTIMATED, True))
+        session.add(entry)
+        entries.append(entry)
+    for falta in read_pending(dish):
+        entry = LogEntry(
+            user_id=user_id,
+            logged_at=moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC),
+            log_date=food_log_date(moment),
+            meal_slot=meal_slot,
+            food_name_snapshot=falta.name,
+            grams=round(falta.grams * factor, 2),
+            entry_source="dish",
+            dish_id=dish.id,
+            group_id=group_id,
+            group_name=group_name,
+            group_servings=group_servings,
+        )
+        if falta.estimated:
+            stamp(entry, Quantity(ESTIMATED, True))
         session.add(entry)
         entries.append(entry)
     return entries

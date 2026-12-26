@@ -472,6 +472,8 @@ export function restoreFood(entries) {
     body: JSON.stringify({
       entries: entries.map((e) => ({
         ...Object.fromEntries(DE_TOMA.filter((k) => e[k] != null).map((k) => [k, e[k]])),
+        // Lo que una receta llevaba y Fitit no reconoce sólo tiene nombre (#530).
+        ...(e.food_id == null ? { food_name: e.food_name } : {}),
         logged_at: foodMomentIso(new Date(e.logged_at)),
       })),
     }),
@@ -548,10 +550,11 @@ export function correctDish(dishId, fields) {
 // Registra N raciones: el servidor congela **una entrada por ingrediente**, no
 // una suma, así que esto devuelve una lista. El diario sigue siendo filas de
 // alimento; el plato es de dónde salieron.
-export function logDish(dishId, { servings = 1, meal_slot = null } = {}) {
+// `logged_at` sólo cuando se apunta en otro día: sin él, el servidor pone ahora.
+export function logDish(dishId, { servings = 1, meal_slot = null, logged_at = undefined } = {}) {
   return apiFetch(`/dishes/${dishId}/log`, {
     method: 'POST',
-    body: JSON.stringify({ servings, meal_slot }),
+    body: JSON.stringify({ servings, meal_slot, logged_at }),
   })
 }
 

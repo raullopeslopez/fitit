@@ -391,11 +391,14 @@ export function SiempreItem({ item, ocupado, onApuntar }) {
 
 // La casilla, fija sobre la barra de pestañas y una sola en la pantalla: abre
 // Añadir; el micrófono, el dictado. Sin voz no lo ofrece. Sin red dice por qué
-// no se toca.
-export function Casilla({ dia, onEscribir, onDictar = null, sinRed = false }) {
+// no se toca. A su izquierda, «Recetas» (#530): leer no necesita red.
+export function Casilla({ dia, onEscribir, onDictar = null, sinRed = false, onRecetas }) {
   const para = dia === 'Hoy' ? '' : ` para ${dia === 'Ayer' ? 'ayer' : `el ${dia.toLowerCase()}`}`
   return (
-    <div className="comida-casilla">
+    <div className="comida-casilla con-recetas">
+      <button type="button" className="comida-recetas" onClick={onRecetas}>
+        Recetas
+      </button>
       <div className="comida-casilla-dentro">
         <button type="button" className="comida-casilla-texto" disabled={sinRed} onClick={onEscribir}>
           {sinRed ? 'Apuntar necesita conexión' : onDictar ? `Escribe o dicta${para}` : `Escribe qué has comido${para && para.replace(' para', '')}`}

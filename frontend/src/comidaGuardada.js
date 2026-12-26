@@ -46,6 +46,25 @@ export function guardarSemana(fin, semana) {
   escribir({ ...todo, semanas: con(todo.semanas, fin, semana, SEMANAS) })
 }
 
+// Tus recetas, enteras: se cocina con ellas donde no llega el wifi (#530).
+const RECETAS = 'fitit_recetas'
+export function leerRecetas() {
+  try {
+    const guardadas = JSON.parse(storage.getItem(RECETAS))
+    return Array.isArray(guardadas) ? guardadas : null
+  } catch {
+    return null
+  }
+}
+export function guardarRecetas(recetas) {
+  try {
+    storage.setItem(RECETAS, JSON.stringify(recetas))
+  } catch {
+    storage.removeItem(RECETAS)
+  }
+}
+
 export function olvidarComida() {
+  storage.removeItem(RECETAS)
   storage.removeItem(CLAVE)
 }
