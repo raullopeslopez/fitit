@@ -187,3 +187,15 @@ export function ComidaSkeleton() {
     </div>
   )
 }
+
+// Resumen: el peso con su dibujo, y las tres filas.
+export function ResumenSkeleton() {
+  return (
+    <div aria-hidden="true" className="res-espera">
+      <Bar w={170} h={44} strong style={{ display: 'block', borderRadius: 8, margin: '14px 0 12px' }} />
+      <Bar w={240} h={16} style={{ display: 'block' }} />
+      <Bar w="100%" h={120} style={{ display: 'block', borderRadius: 12, margin: '20px 0 36px' }} />
+      <Bar w="100%" h={210} style={{ display: 'block', borderRadius: 16 }} />
+    </div>
+  )
+}

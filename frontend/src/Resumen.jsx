@@ -1,68 +1,80 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
-import { getFoodDay, getPhases, getSteps, listBodyWeights, listDays } from './api.js'
-import { FASES, desdeLargo, formatKg, hoyIso, sumarDias, tramo } from './fases.js'
-import { foodDayIso, formatMacro } from './food.js'
+import { CurvaPeso } from './CurvaPeso.jsx'
+import { FASES, desdeLargo, diaLargo, formatKg, hoyIso, tramo } from './fases.js'
+import { formatMacro } from './food.js'
 import { formatIsoDayMonth } from './format.js'
-import { IconoComida, IconoCuerpo, IconoEntreno } from './iconosNuevos.jsx'
-import { formatSteps } from './steps.js'
+import { IconoComida, IconoEntreno, IconoPasos } from './iconosNuevos.jsx'
+import { ResumenSkeleton, useWaitFlag } from './Skeleton.jsx'
+import { miles } from './steps.js'
+import { useResumen } from './useResumen.js'
 
-// El Resumen del diseño nuevo (E4.5, #477; rediseño §3). Elegido en el canvas
-// «Sistema de diseño Fitit» el 2026-12-12: las puertas en fila con su cifra a
-// la derecha (17B) y «Conocerte» con las cifras de la fase a la vista (18B).
-// Hechos, sin juicio: nada se colorea por ir bien o mal (rediseño §2.4).
+// Resumen (#532): cómo voy, en unos segundos y sin leer una tabla. Manda la
+// media del peso, con su dibujo; debajo, lo que la explica: comida, entreno y
+// pasos de cuatro semanas. Hechos, sin juicio: nada se colorea por ir bien o mal.
 
-// Lo que algo tarda en contestar no tumba la pantalla: cada pieza llega sola.
-function usePedir(pedir) {
-  const [dato, setDato] = useState(undefined)
-  useEffect(() => {
-    let vivo = true
-    Promise.resolve()
-      .then(pedir)
-      .then((d) => vivo && setDato(d ?? null))
-      .catch(() => vivo && setDato(null))
-    return () => {
-      vivo = false
-    }
-    // `pedir` se fija al montar: el Resumen se vuelve a montar al volver a él.
-  }, [])
-  return dato
+// De qué se habla al decir el cambio. Lo que no se sabe no se dice.
+function contraQue({ kg, change_kg: cambio, since, last }, fase) {
+  if (kg == null) return last ? 'Con otra pesada tendrás tu media' : 'Aún no te has pesado'
+  if (cambio == null) {
+    if (since == null) return null
+    if (!fase) return 'Tu primera media'
+    return since <= fase.started_on ? 'Con esto empiezas la fase' : 'Tu primera media en esta fase'
+  }
+  const dia = diaLargo(since)
+  if (Math.abs(cambio) < 0.05) return `Igual que el ${dia}`
+  return `${formatKg(Math.abs(cambio))} ${cambio < 0 ? 'menos' : 'más'} que el ${dia}`
 }
 
-function lunesIso(now = new Date()) {
-  const hoy = hoyIso(now)
-  return sumarDias(hoy, -((now.getDay() + 6) % 7))
+function deDonde({ kg, averaged, last }) {
+  if (!last) return null
+  const ultima = `última, ${formatKg(last.kg).replace(' kg', '')} el ${formatIsoDayMonth(last.measured_on)}`
+  return kg == null ? `La ${ultima}` : `Media de ${averaged} pesadas · la ${ultima}`
 }
 
-// Sesiones de esta semana (lunes a hoy): entrenos con al menos una serie, como
-// cuenta los días cuidados.
-export function sesionesDeLaSemana(days, now = new Date()) {
-  const desde = lunesIso(now)
-  return (days ?? [])
-    .filter((d) => d.date >= desde)
-    .reduce((n, d) => n + (d.workouts ?? []).filter((w) => (w.sets ?? []).length > 0).length, 0)
+function Peso({ peso, fase, onIr }) {
+  const linea = contraQue(peso, fase)
+  const pie = deDonde(peso)
+  return (
+    <button type="button" className="res-peso" onClick={() => onIr('cuerpo')}>
+      <span className="res-cifra">
+        <span className="res-num">{formatKg(peso.kg).replace(' kg', '')}</span> kg
+      </span>
+      {linea && <span className="res-linea">{linea}</span>}
+      {pie && <span className="res-pie">{pie}</span>}
+      <CurvaPeso pesadas={peso.weigh_ins} />
+    </button>
+  )
 }
 
-function cifraComida(dia) {
-  if (dia == null) return { detalle: 'Hoy', cifra: null }
-  if (dia.target_kcal == null) return { detalle: 'Hoy', cifra: `${formatMacro(dia.totals?.kcal ?? null)} kcal` }
-  const queda = dia.remaining_kcal
-  if (queda != null && queda < 0) return { detalle: 'Por encima hoy', cifra: `${formatMacro(-queda)} kcal` }
-  return { detalle: 'Quedan hoy', cifra: `${formatMacro(queda ?? null)} kcal` }
+// Una barra por semana. Sin dato, sólo la raya: no es una semana de cero.
+function Barras({ valores }) {
+  const tope = Math.max(...valores.map((v) => v ?? 0), 1)
+  return (
+    <span className="res-barras" aria-hidden="true">
+      {valores.map((v, i) => (
+        <span key={i} className={v ? undefined : 'es-nada'} style={v ? { height: `${Math.max(4, Math.round((v / tope) * 30))}px` } : undefined} />
+      ))}
+    </span>
+  )
 }
 
-function Puerta({ a, nombre, detalle, cifra, icono, onIr }) {
+function Fila({ a, icono, color, nombre, detalle, valores, cifra, unidad, onIr }) {
   return (
     <li>
-      <button type="button" className="puerta" onClick={() => onIr(a)}>
-        <span className={`puerta-icono puerta-icono-${a}`} aria-hidden="true">
+      <button type="button" className="puerta res-fila" onClick={() => onIr(a)}>
+        <span className={`puerta-icono puerta-icono-${color}`} aria-hidden="true">
           {icono}
         </span>
         <span className="puerta-texto">
           <span className="puerta-nombre">{nombre}</span>
           {detalle && <span className="puerta-detalle">{detalle}</span>}
         </span>
-        {cifra != null && <span className="puerta-cifra">{cifra}</span>}
+        <Barras valores={valores} />
+        <span className="res-valor">
+          <span className="puerta-cifra">{cifra}</span>
+          <span className="puerta-detalle">{unidad}</span>
+        </span>
         <span className="puerta-chevron" aria-hidden="true">
           ›
         </span>
@@ -71,46 +83,52 @@ function Puerta({ a, nombre, detalle, cifra, icono, onIr }) {
   )
 }
 
-function Puertas({ onIr }) {
-  const hoy = hoyIso()
-  const days = usePedir(() => listDays())
-  const dia = usePedir(() => getFoodDay(foodDayIso()))
-  const pesos = usePedir(() => listBodyWeights())
-  const pasos = usePedir(() => getSteps(hoy, hoy))
+const enteros = (n) => (n === 0 ? 'Ningún día entero' : `${n} ${n === 1 ? 'día entero' : 'días enteros'}`)
 
-  const comida = cifraComida(dia)
-  const ultimo = pesos?.[0] ?? null
-  const pasosHoy = (pasos ?? []).find((p) => p.date === hoy)?.steps
-  const detalleCuerpo =
-    pasosHoy != null ? `${formatSteps(pasosHoy)} hoy` : ultimo ? `Pesado el ${formatIsoDayMonth(ultimo.measured_on)}` : 'Peso y pasos'
-
+function Semanas({ periodo: p, onIr }) {
+  const titulo = p.days === 0 ? 'Desde hoy' : p.days < 28 ? `Desde el ${diaLargo(p.start)}` : 'Últimas 4 semanas'
+  // Hoy no cuenta: el primer día de una fase no tiene nada que decir todavía.
+  const manana = p.days === 0 ? 'Cuenta desde mañana' : null
+  const antes = (v) => (v == null ? null : `Antes, ${miles(v)}`)
   return (
-    <ul className="rep-grupo" aria-label="Tus apartados">
-      <Puerta
-        a="entreno"
-        nombre="Entreno"
-        detalle="Esta semana"
-        cifra={days === undefined ? null : String(sesionesDeLaSemana(days))}
-        icono={<IconoEntreno />}
-        onIr={onIr}
-      />
-      <Puerta
-        a="comida"
-        nombre="Comida"
-        detalle={comida.detalle}
-        cifra={dia === undefined ? null : comida.cifra}
-        icono={<IconoComida />}
-        onIr={onIr}
-      />
-      <Puerta
-        a="cuerpo"
-        nombre="Cuerpo"
-        detalle={detalleCuerpo}
-        cifra={ultimo ? formatKg(ultimo.kg) : null}
-        icono={<IconoCuerpo />}
-        onIr={onIr}
-      />
-    </ul>
+    <>
+      <Cabecera>{titulo}</Cabecera>
+      <ul className="rep-grupo res-semanas" aria-label={titulo}>
+        <Fila
+          a="comida"
+          color="comida"
+          icono={<IconoComida />}
+          nombre="Comida"
+          detalle={manana ?? enteros(p.full_days)}
+          valores={p.weeks.map((s) => s.kcal_per_day)}
+          cifra={formatMacro(p.kcal_per_day)}
+          unidad="kcal al día"
+          onIr={onIr}
+        />
+        <Fila
+          a="entreno"
+          color="entreno"
+          icono={<IconoEntreno />}
+          nombre="Entreno"
+          detalle={manana ?? antes(p.previous_sessions)}
+          valores={p.weeks.map((s) => s.sessions)}
+          cifra={p.sessions ?? '—'}
+          unidad={p.sessions === 1 ? 'entreno' : 'entrenos'}
+          onIr={onIr}
+        />
+        <Fila
+          a="cuerpo"
+          color="cuerpo"
+          icono={<IconoPasos />}
+          nombre="Pasos"
+          detalle={manana ?? antes(p.previous_steps_per_day)}
+          valores={p.weeks.map((s) => s.steps_per_day)}
+          cifra={p.steps_per_day == null ? '—' : miles(p.steps_per_day)}
+          unidad="al día"
+          onIr={onIr}
+        />
+      </ul>
+    </>
   )
 }
 
@@ -129,13 +147,8 @@ function Cifras({ etiqueta, filas }) {
   )
 }
 
-function Cabecera({ children, cifra }) {
-  return (
-    <h2 className="toma-cabecera rep-cabecera">
-      <span>{children}</span>
-      {cifra && <span className="rep-cabecera-cifra">{cifra}</span>}
-    </h2>
-  )
+function Cabecera({ children }) {
+  return <h2 className="toma-cabecera rep-cabecera">{children}</h2>
 }
 
 const cruce = (f) => [
@@ -163,7 +176,7 @@ function Anterior({ fase }) {
           filas={[
             ['Días', String(fase.days)],
             ['Kcal al día', formatMacro(fase.kcal_per_day ?? null)],
-            ['Sesiones', String(fase.sessions)],
+            ['Entrenos', String(fase.sessions)],
             ...cruce(fase),
           ]}
         />
@@ -172,51 +185,50 @@ function Anterior({ fase }) {
   )
 }
 
-function Conocerte({ fase, anteriores }) {
-  // Hoy no cuenta en lo apuntado: el día sigue abierto (backend, `app/phases.py`).
-  const cerrados = Math.max(fase.days - 1, 0)
-  return (
-    <>
-      <Cabecera cifra={`${fase.days} ${fase.days === 1 ? 'día' : 'días'}`}>Tu fase en cifras</Cabecera>
-      <Cifras
-        etiqueta="Tu fase en cifras"
-        filas={[
-          ['Peso', formatKg(fase.change_kg, { signo: true })],
-          ['Kcal al día', formatMacro(fase.kcal_per_day ?? null)],
-          // El primer día no hay ningún día cerrado: «0 de 0» no dice nada.
-          ...(cerrados > 0 ? [['Días apuntados', `${fase.logged_days} de ${cerrados}`]] : []),
-          ['Sesiones', String(fase.sessions)],
-        ]}
-      />
-      <Cabecera>Comida y entreno</Cabecera>
-      <Cifras etiqueta="Comida y entreno" filas={cruce(fase)} />
-      {anteriores.length > 0 && (
-        <>
-          <Cabecera>Fases anteriores</Cabecera>
-          <ul className="rep-grupo" aria-label="Fases anteriores">
-            {anteriores.map((f) => (
-              <Anterior key={f.started_on} fase={f} />
-            ))}
-          </ul>
-        </>
-      )}
-    </>
-  )
-}
-
 export function RepResumen({ onIr }) {
-  const fases = usePedir(() => getPhases())
-  const actual = fases?.current ?? null
+  const { resumen, estado, pedir } = useResumen()
+  const esperando = useWaitFlag(!resumen && estado === 'cargando')
+  const fase = resumen?.phase ?? null
+  const reintentar = (
+    <button type="button" className="entreno-enlace" onClick={pedir}>
+      Reintentar
+    </button>
+  )
   return (
-    <section className="rep">
-      <h1 className="rep-titulo">Resumen</h1>
-      {actual && (
-        <p className="comida-fase rep-fase">
-          {FASES[actual.kind]} · {desdeLargo(actual.started_on)}
+    <section className="rep res">
+      <div className="res-cab">
+        <h1 className="rep-titulo">Resumen</h1>
+        {resumen && estado === 'sinred' && <p className="res-estado">Sin conexión</p>}
+      </div>
+      {resumen && estado === 'fallo' && <p className="entreno-estado">No se ha podido actualizar{reintentar}</p>}
+      {!resumen && (estado === 'sinred' || estado === 'fallo') && (
+        <div className="entreno-vacio">
+          <p>{estado === 'sinred' ? 'Sin conexión' : 'No se ha podido cargar tu resumen'}</p>
+          {reintentar}
+        </div>
+      )}
+      {!resumen && esperando && <ResumenSkeleton />}
+      {fase && (
+        <p className="res-fase">
+          {FASES[fase.kind]} · {fase.started_on === hoyIso() ? 'desde hoy' : desdeLargo(fase.started_on)}
         </p>
       )}
-      <Puertas onIr={onIr} />
-      {actual && <Conocerte fase={actual} anteriores={fases.previous ?? []} />}
+      {resumen && (
+        <>
+          <Peso peso={resumen.weight} fase={fase} onIr={onIr} />
+          <Semanas periodo={resumen.period} onIr={onIr} />
+          {resumen.previous.length > 0 && (
+            <>
+              <Cabecera>Fases anteriores</Cabecera>
+              <ul className="rep-grupo" aria-label="Fases anteriores">
+                {resumen.previous.map((f) => (
+                  <Anterior key={f.started_on} fase={f} />
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
     </section>
   )
 }

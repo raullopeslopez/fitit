@@ -7,16 +7,18 @@ cada día y sus cifras; el router sólo las sirve.
 
 Las cifras son **hechos, sin juicio**: cuánto cambió el peso, cuánto comiste al
 día, cuántas sesiones. Ninguna dice si va bien. Y ninguna inventa un cero: sin
-dos pesadas no hay cambio de peso, sin nada apuntado no hay media.
+dos medias no hay cambio de peso, sin un día entero no hay media de kcal (#532).
 """
 
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import BodyWeight, Day, LogEntry, Phase, SetEntry, User, Workout
+from .models import ActivityBlock, BodyWeight, Day, LogEntry, Phase, SetEntry, User, Workout
+from .nutrition import media_de_dias
+from .weight import cambio
 
 KINDS = ("cut", "maintain", "gain")
 
@@ -86,69 +88,86 @@ class Cifras:
     end_kg: float | None
     change_kg: float | None
     logged_days: int
+    full_days: int
     kcal_per_day: int | None
     sessions: int
     kcal_training_days: int | None
     kcal_rest_days: int | None
 
 
-def _media(valores: list[float]) -> int | None:
-    return round(sum(valores) / len(valores)) if valores else None
+async def pesadas(session: AsyncSession, user_id: int) -> list[tuple[date, float]]:
+    """Todas, de la más antigua a la última."""
+    filas = await session.execute(
+        select(BodyWeight.measured_on, BodyWeight.kg)
+        .where(BodyWeight.user_id == user_id)
+        .order_by(BodyWeight.measured_on)
+    )
+    return [(d, kg) for d, kg in filas]
 
 
-async def cifras(
-    session: AsyncSession, user_id: int, fase: Phase, ended_on: date | None, *, hoy: date, hoy_comida: date
-) -> Cifras:
-    """Lo que pasó en los días de una fase. Sólo lee.
+async def entrenos(session: AsyncSession, user_id: int, desde: date) -> list[date]:
+    """El día de cada entreno con algo dentro: series, o los tramos que se
+    cuentan al chat sin series (`activity_blocks`). Los dos son entrenar."""
+    filas = await session.execute(
+        select(Day.date, Workout.id)
+        .join(Workout, Workout.day_id == Day.id)
+        .where(
+            Day.user_id == user_id,
+            Day.date >= desde,
+            select(SetEntry.id).where(SetEntry.workout_id == Workout.id).exists()
+            | select(ActivityBlock.id).where(ActivityBlock.workout_id == Workout.id).exists(),
+        )
+        .order_by(Day.date)
+    )
+    return [d for d, _ in filas]
 
-    El día de comida de hoy no cuenta en las medias: está sin terminar, y una
-    media que baja a mediodía y sube por la noche no describe nada.
-    """
+
+@dataclass(frozen=True)
+class _Datos:
+    """Lo de todas las fases, leído una vez."""
+
+    pesadas: list[tuple[date, float]]
+    apuntados: set[date]
+    enteros: dict[date, float]
+    entrenos: list[date]
+
+
+async def _datos(session: AsyncSession, user_id: int, desde: date, hoy_comida: date) -> _Datos:
+    # Import tardío: ese router importa este módulo.
+    from .routers.targets import dias_enteros
+
+    apuntados = await session.scalars(
+        select(LogEntry.log_date)
+        .where(
+            LogEntry.user_id == user_id,
+            LogEntry.log_date >= desde,
+            LogEntry.log_date < hoy_comida,
+            LogEntry.kcal.is_not(None),
+        )
+        .distinct()
+    )
+    enteros, _ = await dias_enteros(session, user_id, desde)
+    return _Datos(
+        pesadas=await pesadas(session, user_id),
+        apuntados=set(apuntados),
+        enteros=enteros,
+        entrenos=await entrenos(session, user_id, desde),
+    )
+
+
+def _cifras(fase: Phase, ended_on: date | None, datos: _Datos, hoy: date) -> Cifras:
+    """Lo que pasó en los días de una fase. El día de comida de hoy no cuenta en
+    las medias: está sin terminar, y una media que baja a mediodía y sube por la
+    noche no describe nada."""
     desde = fase.started_on
     hasta = ended_on or hoy
 
-    pesos = [
-        kg
-        for (kg,) in await session.execute(
-            select(BodyWeight.kg)
-            .where(
-                BodyWeight.user_id == user_id,
-                BodyWeight.measured_on >= desde,
-                BodyWeight.measured_on <= hasta,
-            )
-            .order_by(BodyWeight.measured_on)
-        )
-    ]
+    def dentro(d: date) -> bool:
+        return desde <= d <= hasta
 
-    # Por día, sólo lo que tiene kcal: una entrada sin medir es desconocida, y
-    # sumarla como cero bajaría la media sin que nadie lo decidiera.
-    hasta_comida = min(hasta, hoy_comida - timedelta(days=1))
-    kcal_dia = dict(
-        (
-            await session.execute(
-                select(LogEntry.log_date, func.sum(LogEntry.kcal))
-                .where(
-                    LogEntry.user_id == user_id,
-                    LogEntry.log_date >= desde,
-                    LogEntry.log_date <= hasta_comida,
-                    LogEntry.kcal.is_not(None),
-                )
-                .group_by(LogEntry.log_date)
-            )
-        ).all()
-    )
-
-    entrenos = (
-        await session.execute(
-            select(Day.date, Workout.id)
-            .join(Workout, Workout.day_id == Day.id)
-            .join(SetEntry, SetEntry.workout_id == Workout.id)
-            .where(Day.user_id == user_id, Day.date >= desde, Day.date <= hasta)
-            .distinct()
-        )
-    ).all()
-    dias_entreno = {dia for dia, _ in entrenos}
-
+    pesos = [kg for d, kg in datos.pesadas if dentro(d)]
+    kcal = {d: k for d, k in datos.enteros.items() if dentro(d)}
+    dias_entreno = [d for d in datos.entrenos if dentro(d)]
     return Cifras(
         kind=fase.kind,
         started_on=desde,
@@ -156,12 +175,14 @@ async def cifras(
         days=(hasta - desde).days + 1,
         start_kg=pesos[0] if pesos else None,
         end_kg=pesos[-1] if pesos else None,
-        change_kg=round(pesos[-1] - pesos[0], 1) if len(pesos) > 1 else None,
-        logged_days=len(kcal_dia),
-        kcal_per_day=_media(list(kcal_dia.values())),
-        sessions=len({w for _, w in entrenos}),
-        kcal_training_days=_media([k for d, k in kcal_dia.items() if d in dias_entreno]),
-        kcal_rest_days=_media([k for d, k in kcal_dia.items() if d not in dias_entreno]),
+        # Sin pesarse dentro, la fase no cambió nada que se sepa.
+        change_kg=cambio(datos.pesadas, desde, hasta) if pesos else None,
+        logged_days=sum(dentro(d) for d in datos.apuntados),
+        full_days=len(kcal),
+        kcal_per_day=media_de_dias(list(kcal.values())),
+        sessions=len(dias_entreno),
+        kcal_training_days=media_de_dias([k for d, k in kcal.items() if d in dias_entreno]),
+        kcal_rest_days=media_de_dias([k for d, k in kcal.items() if d not in dias_entreno]),
     )
 
 
@@ -170,10 +191,11 @@ async def historial(
 ) -> tuple[Cifras | None, list[Cifras]]:
     """La actual y las anteriores (la más reciente primero), con sus cifras."""
     todas = await fases(session, user_id)
+    if not todas:
+        return None, []
+    datos = await _datos(session, user_id, todas[0].started_on, hoy_comida)
     salida = []
     for i, fase in enumerate(todas):
         fin = todas[i + 1].started_on - timedelta(days=1) if i + 1 < len(todas) else None
-        salida.append(await cifras(session, user_id, fase, fin, hoy=hoy, hoy_comida=hoy_comida))
-    if not salida:
-        return None, []
+        salida.append(_cifras(fase, fin, datos, hoy))
     return salida[-1], salida[-2::-1]

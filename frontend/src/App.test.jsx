@@ -458,34 +458,37 @@ describe('las cuatro pestañas', () => {
     expect(document.querySelector('.container')).toHaveClass('is-workout')
   })
 
-  it('Resumen: una puerta por dominio', async () => {
+  const RESUMEN = {
+    phase: null,
+    weight: { kg: 80, averaged: 2, change_kg: null, since: null, last: { measured_on: '2026-07-10', kg: 80, average_kg: 80 }, weigh_ins: [] },
+    period: { start: '2026-06-18', days: 28, kcal_per_day: null, full_days: 0, sessions: 0, previous_sessions: 0, steps_per_day: null, previous_steps_per_day: null, weeks: [] },
+    previous: [],
+  }
+
+  it('Resumen: cada fila lleva a lo suyo', async () => {
+    api.getSummary.mockResolvedValue(RESUMEN)
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Resumen' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Resumen' })).toBeInTheDocument()
-    const puertas = screen.getByRole('list', { name: 'Tus apartados' })
-    expect(within(puertas).getAllByRole('button').map((b) => b.querySelector('.puerta-nombre').textContent)).toEqual([
-      'Entreno',
-      'Comida',
-      'Cuerpo',
-    ])
-
-    await userEvent.click(within(puertas).getByRole('button', { name: /^Entreno/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Entreno.*entrenos/ }))
     expect(screen.getByRole('button', { name: 'Entreno' })).toHaveAttribute('aria-current', 'page')
 
     await userEvent.click(screen.getByRole('button', { name: 'Resumen' }))
-    await userEvent.click(within(screen.getByRole('list', { name: 'Tus apartados' })).getByRole('button', { name: /^Comida/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Comida.*kcal/ }))
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('la puerta Cuerpo abre el peso, los pasos y los días cuidados, y vuelve', async () => {
+  it('el peso abre Cuerpo, sin días cuidados, y vuelve', async () => {
+    api.getSummary.mockResolvedValue(RESUMEN)
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Resumen' }))
-    await userEvent.click(within(screen.getByRole('list', { name: 'Tus apartados' })).getByRole('button', { name: /^Cuerpo/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /80,0 kg/ }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Cuerpo' })).toBeInTheDocument()
     expect(document.getElementById('prog-cuerpo')).toBeInTheDocument()
     expect(document.getElementById('prog-ejercicio')).not.toBeInTheDocument()
+    expect(screen.queryByText(/días cuidados/i)).not.toBeInTheDocument()
     // Sigue siendo Resumen: es su detalle.
     expect(screen.getByRole('button', { name: 'Resumen' })).toHaveAttribute('aria-current', 'page')
 

@@ -28,13 +28,15 @@ class PhaseOut(BaseModel):
     # `None` en la actual: sigue abierta.
     ended_on: date | None
     days: int
-    # Primera y última pesada dentro de la fase; el cambio, sólo con dos.
+    # Primera y última pesada dentro de la fase. El cambio no es su resta: va de
+    # media a media (`app/weight.py`), y sin dos medias no se sabe.
     start_kg: float | None
     end_kg: float | None
     change_kg: float | None
-    # Días con kcal apuntadas (sin contar hoy) y su media; nada apuntado es
-    # `None`, no cero.
+    # Días con algo apuntado y, de ellos, los enteros; sin contar hoy. La media
+    # es sólo de los enteros, y sin ninguno es `None`, no cero.
     logged_days: int
+    full_days: int
     kcal_per_day: int | None
     sessions: int
     # Comida cruzada con entreno: la media de los días que entrenaste y la de

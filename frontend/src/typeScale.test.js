@@ -22,11 +22,11 @@ const SCALE = new Set(['3.375rem', '2.6rem', '1.6rem', '1.4rem', '1.15rem', '1re
 // vale en las piezas del diseño nuevo, que viven detrás del ajuste.
 const SCALE_NUEVO = new Set(['34px', '17px', '14px', '13px'])
 // La hoja de editar una toma (E4.3, DESIGN.md): la cifra en Mono 54, su medida
-// a 22 y el título de la hoja a 20. Sólo ahí.
+// a 22 y el título de la hoja a 20. Ahí, y en la media del peso de Resumen (#532).
 const SCALE_HOJA = new Set(['54px', '22px', '20px'])
-const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer)/
+const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer|\.res-(cifra|num))/
 const DEL_DISENO_NUEVO =
-  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(palabra|proteina|vacio|nombre|kcal|que|plan|estado|acciones|dia-|casilla|recetas|sin-cargar|reintentar)|\.comida-dentro |\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.recetas-|\.receta-|\.hoja-toma|\.aviso-deshacer|\.entreno[- ]|\.menu |\.entrar-|\.fase-)/
+  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(palabra|proteina|vacio|nombre|kcal|que|plan|estado|acciones|dia-|casilla|recetas|sin-cargar|reintentar)|\.comida-dentro |\.energia-dia |\.sin-decir|\.toma-|\.siempre-|\.recetas-|\.receta-|\.hoja-toma|\.aviso-deshacer|\.entreno[- ]|\.menu |\.entrar-|\.fase-|\.res[ -]|\.curva)/
 // Entrenando (#519, DESIGN.md): siete estilos y una cifra. 24 es lo hecho en
 // cada línea; 76, el marcador y el descanso, que se leen con el móvil en el
 // banco; 54, un peso de cinco cifras, que a 76 no cabe con la letra agrandada.

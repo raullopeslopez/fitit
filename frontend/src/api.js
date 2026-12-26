@@ -572,10 +572,10 @@ export function generateDishes({ methods = [], minutes = null, n = 6, slot = nul
   })
 }
 
-// Los días cuidados entre dos fechas (épica de cuatro comidas, fase 7): los que
-// cuentan, y nada más. Contarlos sobre una ventana es de la pantalla.
-export function getCaredDays(from, to) {
-  return apiFetch(`/cared-days?from=${from}&to=${to}`)
+// El Resumen en un pedido (#532): la media del peso, las cuatro semanas hasta
+// ayer y las fases de antes. Lo que no se sabe viene a `null`, no a cero.
+export function getSummary() {
+  return apiFetch('/summary')
 }
 
 // --- Fases (#477) ------------------------------------------------------------

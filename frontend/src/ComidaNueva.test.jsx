@@ -102,7 +102,6 @@ beforeEach(() => {
   api.frequentFoods.mockResolvedValue([])
   api.listDishes.mockResolvedValue([])
   api.getPlan.mockResolvedValue(null)
-  api.getCaredDays.mockResolvedValue({ days: [] })
   api.getDayEnergy.mockResolvedValue(null)
   api.logFood.mockResolvedValue({})
 })

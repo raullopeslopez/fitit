@@ -246,9 +246,13 @@ async def _plan_dicho(session: AsyncSession, user_id: int, desde: date, hasta: d
     return {dia: (planificadas, dichas, no_se) for dia, planificadas, dichas, no_se in filas}
 
 
-async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
-    """Las kcal de cada día de la ventana que cuenta, y cuántos días a medias se
-    quedaron fuera.
+async def dias_enteros(
+    session: AsyncSession, user_id: int, desde: date
+) -> tuple[dict[date, float], int]:
+    """Las kcal de cada día entero desde `desde`, y cuántos a medias quedaron fuera.
+
+    La única definición de «día entero»: la usan el gasto medido, las fases y el
+    Resumen (#532), para que ninguna media mezcle un día con otro a medio apuntar.
 
     Fuera, tres clases de día: los de una semana que contestaste «No» en la
     revisión, los que tienen menos de tres comidas apuntadas (`dia_completo`) y
@@ -292,7 +296,7 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
             .group_by(LogEntry.log_date)
         )
     ).all()
-    kcal = []
+    kcal: dict[date, float] = {}
     a_medias = 0
     for dia, total, comidas, desconocidas in filas:
         if dia in excluidos:
@@ -307,8 +311,14 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
         if no_se or (not dia_completo(comidas) and not todo_dicho):
             a_medias += 1
             continue
-        kcal.append(float(total))
+        kcal[dia] = float(total)
     return kcal, a_medias
+
+
+async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
+    """Las kcal de los días que miden el gasto, y cuántos no."""
+    kcal, a_medias = await dias_enteros(session, user_id, desde)
+    return list(kcal.values()), a_medias
 
 
 async def _medido(session: AsyncSession, user_id: int):

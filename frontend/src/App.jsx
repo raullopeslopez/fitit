@@ -14,6 +14,7 @@ import { quitarDescanso } from './descanso.js'
 import { entrenoDe, entrenoDeHoy } from './entrenoDeHoy.js'
 import { olvidarComida } from './comidaGuardada.js'
 import { olvidarEntrenos } from './entrenosGuardados.js'
+import { olvidarResumen } from './resumenGuardado.js'
 import { startNativeQueue, stopNativeQueue } from './offline.js'
 import { session } from './platform/session.js'
 import { renuevaSesion } from './sesion.js'
@@ -252,6 +253,7 @@ export default function App() {
     olvidarConocidos()
     olvidarEntrenos()
     olvidarComida()
+    olvidarResumen()
     setTokenState(null)
     openWorkout(null)
     setView('comida')

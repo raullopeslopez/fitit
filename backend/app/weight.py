@@ -64,3 +64,38 @@ def tendencia(
 
     media = sum(kg for _, kg in dentro) / len(dentro)
     return Tendencia(kg=round(media, _PLACES), pesadas=len(dentro), hasta=mas_reciente)
+
+
+@dataclass(frozen=True)
+class Media:
+    """Tu media tal como quedaba el día de una pesada; `None`, si no la había."""
+
+    dia: date
+    kg: float
+    media: float | None
+
+
+def medias(pesadas: list[tuple[date, float]]) -> list[Media]:
+    """La tendencia en cada pesada, de la más antigua a la última. Tras un hueco
+    largo la primera se queda sola y no tiene media: ahí se corta la línea."""
+    en_orden = sorted(pesadas)
+    return [Media(d, kg, tendencia(en_orden[: i + 1]).kg) for i, (d, kg) in enumerate(en_orden)]
+
+
+def de_donde_sale(pesadas: list[Media], desde: date) -> Media | None:
+    """La media con la que se empezó en `desde`: la que traías, si era reciente,
+    o la primera que hubo después. `None` si no ha habido ninguna."""
+    antes = [m for m in pesadas if m.dia <= desde]
+    if antes and antes[-1].media is not None and antes[-1].dia >= desde - VENTANA:
+        return antes[-1]
+    return next((m for m in pesadas if m.dia > desde and m.media is not None), None)
+
+
+def cambio(pesadas: list[tuple[date, float]], desde: date, hasta: date) -> float | None:
+    """Lo que cambió tu media entre dos días. Nunca la resta de dos pesadas
+    sueltas, que mide el agua de dos días (#532); sin dos medias, no se sabe."""
+    todas = medias([p for p in pesadas if p[0] <= hasta])
+    inicio = de_donde_sale(todas, desde)
+    if inicio is None or todas[-1].media is None or todas[-1].dia == inicio.dia:
+        return None
+    return round(todas[-1].media - inicio.media, _PLACES)

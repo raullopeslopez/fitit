@@ -22,7 +22,7 @@ export function pestanaDe(vista) {
 }
 
 // El detalle de la puerta Cuerpo (mapa, «Por decidir» 1 y 2): la sección
-// Cuerpo de Progreso tal cual —peso, pasos de siete días, días cuidados—.
+// Cuerpo de Progreso tal cual —peso y pasos de siete días—.
 export function RepCuerpo({ onVolver }) {
   return (
     <section className="rep">
