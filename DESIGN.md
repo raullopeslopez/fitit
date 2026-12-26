@@ -755,6 +755,7 @@ dos, también de Entreno); estilos `.comida-*`.
   para el domingo 20`, y va a la primera comida sin apuntar. Sin voz en el servidor, `Escribe qué has
   comido`. Sin conexión se apaga y
   dice `Apuntar necesita conexión`. El aviso de «Deshacer» sale encima de ella, no de la lista.
+  A su izquierda, `Recetas` (#530): 88 × 56, en letra 17 / 600 `--accent-ink` sobre `--surface`.
 - **Nombre corto.** El alias más corto que no comparte otro alimento; si no hay, el nombre
   hasta la primera coma. En español de aquí («Plátano», no «Guineo») y con las tildes del alimento.
   Tus alimentos conservan su nombre.
@@ -938,6 +939,27 @@ Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). 
   borrado, a los 7.
 - Por debajo de la cantidad: «Cifras sin revisar» cuando toca, hueso cuando lo hay, comida y
   «Borrar toma» en `--danger` sobre `--bg`.
+
+### Recetas (#530, desde 2026-12-26)
+Encontrar una tuya, cocinar con ella y apuntarla. Nacen en el chat («guárdala»); aquí se leen. Código:
+`Recetas.jsx`, estilos `.recetas-*` y `.receta-*`. Una sola palabra en pantalla: **receta**, nunca «plato».
+- **Se abre** con el botón `Recetas` de junto a la casilla de Comida. No es una pestaña.
+- **La lista** tapa Comida y deja la barra de pestañas. `‹ Hoy` (o el día que mirabas), título 34 y
+  **una sola lista**, sin etiquetas ni filtros por comida (lo pidió el usuario), con la última guardada
+  o apuntada arriba. Fila de 68 px como poco: el nombre a 17 / 600, y debajo, en 14, `529 kcal · ` y lo
+  que lleva, cortado con «…». «+» la apunta sin abrirla. El buscador va abajo, donde la casilla, y
+  busca en el nombre y en los ingredientes.
+- **La receta** tapa también la barra. Título 1,6rem; `−` `2 raciones` `+` cambia sólo las cantidades,
+  para cocinar; `529 kcal por ración` no se mueve. `Ingredientes` (cantidad a la derecha, «≈» si es
+  estimada), `Pasos` numerados, y el enlace: `Ver el vídeo` o `Ver la receta original`, con su sitio.
+- **`Apuntar 1 ración en Cena`**, fijo abajo: tu ración, cocines para cuantos cocines, en la comida que
+  toca. En otro día dice cuál: `Apuntar 1 ración en Cena, ayer`. Vuelve al día con `Apuntado: Pizza
+  casera` y «Deshacer».
+- **Lo que Fitit no reconoce** se ve con su cantidad, deja las kcal en «—», y la receta lo dice:
+  `Fitit no conoce Yuzu y no puede sumar las kcal. Pídele al chat que lo arregle.`
+- **Sin conexión** se leen las últimas que cargaron; apuntar se apaga y dice por qué.
+- **Vacía:** `Aún no tienes recetas.` y `Piénsala en el chat y, cuando te guste, dile «guárdala».`
+- Toques: abrir una, 2; apuntarla desde la lista, 2; con ella abierta, 1.
 
 ### Un plato en el diario (#503, desde 2026-12-19)
 Propuesta «Platos en el diario», aprobada por el usuario. Código: `frontend/src/PlatoDiario.jsx`,
@@ -1193,6 +1215,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-26 | Recetas: un botón con su nombre junto a la casilla, una sola lista y la receta a pantalla entera | #530, propuesta 1 de tres. Los platos existían sin sitio donde leerlos: abrir una receta era imposible, no difícil. El usuario quitó las etiquetas por comida (*"no hay que etiquetarlo por toma"*). El botón va en letras porque ningún icono dice «recetas» solo, y no es una quinta pestaña porque se llega ya desde Comida, a cenar. Se crean en el chat, que es donde las piensa. Toques: abrir, 2 (antes no se podía); apuntar, 2 desde la lista (los de antes) o 1 con ella abierta. |
 | 2026-12-26 | Comida, segunda vuelta: los nombres vuelven a la fila, los iconos sólo al abrirla; se va «Como ayer»; borrar no pregunta | #528, dibujo «A» elegido entre cuatro. Con los datos del usuario: 199 de sus últimos 204 alimentos entraron por el chat, uno de cada tres salía con el icono gris, y «Como ayer» no acertó entera ninguna de 21 comidas y cenas. La queja del 25-12 («mucho texto») era de nombres al mismo tamaño que el título; ahora son una línea en gris bajo él. Cambian cuatro reglas: la fila cerrada nombra lo que lleva; el nombre de la comida baja de 20 a 17 y sus kcal de 17 a 14, porque ya no compiten con nada; el diálogo de borrar se va, porque «Deshacer» devuelve todo; y la pantalla se abre con lo guardado. Repetir justo la comida de ayer sube de 1 a 3 toques, aprobado. |
 | 2026-12-25 | Comida: el día es una línea por comida, con iconos en vez de nombres; la que toca propone «Como ayer» y una casilla fija para apuntar | #524. En los 9 últimos días con comida, 106 de 111 alimentos habían entrado por el chat: la pantalla se mira más que se usa para apuntar, y era una fila por alimento. La primera versión listaba los nombres bajo cada comida; el usuario: *"veo mucho texto y las tomas y alimentos no se diferencian"*. Quedaron el título, las kcal y los iconos, y los nombres al tocar. Cambian tres reglas: la proteína acompaña a la cifra de la pantalla, las comidas llevan sus kcal, y los nombres de lo que «Apuntar» registra se leen al tocar la fila (el 2026-12-24 se pedían siempre enteros). Pérdida asumida: cerrada, tres carnes son tres iconos iguales. Corregir un alimento sube de 1 a 2 toques, aprobado; repetir la comida de ayer baja a 1. |
 | 2026-12-25 | Entreno: la lista de entrenos manda, el botón baja a la mano y arriba sólo queda cuánto hace de Pull, Push y Pierna | #526. Seguir/Empezar, por músculo y récords ocupaban la primera pantalla, y los entrenos, que es a lo que se viene, empezaban debajo del todo; los contados al chat salían vacíos. De tres propuestas, el usuario eligió ésta viéndola animada. Los récords pasan a la fila del día en que pasaron, y «Por músculo» y «Ejercicios» quedan a un toque. Lo que duró lo contado al chat se lee de sus tramos, sin copiarlo al entreno. Toques: dictar, 3 → 2; el de ayer, 4 → 2; borrar, 3 → 2; el resto, igual y sin bajar. |

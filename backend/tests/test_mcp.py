@@ -151,6 +151,7 @@ def test_it_lists_the_food_tools_of_phase_1(client, signing_key):
         "get_activity",
         "get_day",
         "get_days",
+        "get_dish",
         "get_profile",
         "get_shopping_list",
         "import_recipe",

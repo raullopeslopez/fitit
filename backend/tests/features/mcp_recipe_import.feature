@@ -178,12 +178,115 @@ Feature: Import a recipe from a link, from the chat (MCP)
     Then the chat is told it needs the user's yes
     And no dish was saved
 
-  Scenario: An ambiguous ingredient gives its candidates and nothing is saved
+  # #530: «guárdala» guarda. Lo que Fitit no reconoce queda en la receta sin
+  # cifras —«—», nunca 0— y el chat lo resuelve después sobre la misma receta.
+  Scenario: An ambiguous ingredient does not stop the recipe from being saved
     Given a food "Queso fresco" with 98 kcal per 100 g
     And a food "Queso fresco batido" with 46 kcal per 100 g
     When the chat saves the dish "Tostada" with 50 g of "Queso" with the user's yes
-    Then the chat is told "Queso" is ambiguous, with "Queso fresco" among the candidates
+    Then the recipe is saved with "Queso" unresolved, "Queso fresco" among its candidates
+    And its kcal per serving are unknown
+
+  Scenario: An ingredient Fitit does not have stays in the recipe without figures
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    When the chat saves a recipe "Pollo al yuzu" for 2 servings with the steps "Dora el pollo.":
+      | ingredient       | grams | estimated | source_text |
+      | Pechuga de pollo | 300   | no        | 300 g       |
+      | Yuzu             | 20    | yes       | un chorrito |
+    Then the app shows "Pollo al yuzu" with "Yuzu" at 20 g without figures, estimated
+    And the app shows "Pollo al yuzu" with unknown kcal per serving
+
+  Scenario: An unresolved ingredient without grams asks the chat for them
+    When the chat saves the dish "Limonada" with 1 "vaso" of "Yuzu"
+    Then the chat is told to send the grams
     And no dish was saved
+
+  Scenario: A recipe for four goes in whole and Fitit divides it
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    When the chat saves a recipe "Pollo al curry" for 4 servings with the steps "Dora el pollo.":
+      | ingredient       | grams | estimated | source_text |
+      | Pechuga de pollo | 600   | no        | 600 g       |
+    Then the saved recipe is for 4 servings at 165 kcal each
+    And the dish "Pollo al curry" has 600 g of "Pechuga de pollo"
+
+  Scenario: Long steps are kept whole
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    When the chat saves "Pollo largo" with 150 g of "Pechuga de pollo" and steps of 3900 characters
+    Then the app shows the 3900 characters of "Pollo largo"
+
+  # Una receta inventada en el chat no tiene enlace: se corrige por su id.
+  Scenario: A recipe without a link is corrected in place
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."
+    When the chat corrects that recipe to 200 g of "Pechuga de pollo"
+    Then the answer is the dish "Pollo de martes", replaced
+    And I have 1 dish
+    And the dish "Pollo de martes" has 200 g of "Pechuga de pollo"
+    And its steps are still "Dora el pollo."
+
+  Scenario: Correcting only the steps leaves the ingredients alone
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."
+    When the chat corrects that recipe's steps to "Al horno, 20 min."
+    Then the dish "Pollo de martes" has 150 g of "Pechuga de pollo"
+    And its steps are still "Al horno, 20 min."
+
+  Scenario: Correcting a recipe leaves what I ate alone
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."
+    And I logged that recipe
+    When the chat corrects that recipe to 200 g of "Pechuga de pollo"
+    Then the diary still says 150 g and 165 kcal
+
+  # El plan guarda los gramos por el orden de los ingredientes.
+  Scenario: A recipe already planned keeps its ingredients, but not its amounts
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And a food "Arroz blanco" with 350 kcal per 100 g
+    And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."
+    And that recipe is planned for today, not answered yet
+    When the chat corrects that recipe to 80 g of "Arroz blanco"
+    Then the chat is told it is planned
+    When the chat corrects that recipe to 200 g of "Pechuga de pollo"
+    Then the answer is the dish "Pollo de martes", replaced
+
+  Scenario: A taken name says which recipe has it, to correct that one
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."
+    When the chat saves the dish "Pollo de martes" with 200 g of "Pechuga de pollo" with the user's yes
+    Then the chat is told the dish_id to correct
+    And the dish "Pollo de martes" has 150 g of "Pechuga de pollo"
+
+  Scenario: Another day the chat reads the recipe to go on with it
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."
+    When the chat reads the recipe "pollo martes"
+    Then it gets "Pollo de martes" with its ingredients and the steps "Dora el pollo."
+
+  Scenario: A name that fits several recipes gives them to choose
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."
+    And the chat saved "Pollo de jueves" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."
+    When the chat reads the recipe "pollo"
+    Then it gets 2 recipes to choose from
+
+  Scenario: The chat does not log a recipe with something unresolved
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved a recipe with "Yuzu" unresolved
+    When the chat logs that recipe
+    Then the chat is told "Yuzu" is unresolved
+
+  Scenario: In the app it can be logged, and what is unresolved has no figures
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved a recipe with "Yuzu" unresolved
+    When I log that recipe in the app, delete the meal and undo it
+    Then the diary has "Yuzu" at 10 g without figures, estimated
+    And the diary has "Pechuga de pollo" at 150 g, not estimated
+
+  Scenario: A recipe with something unresolved does not go into the plan
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved a recipe with "Yuzu" unresolved
+    When the plan looks at which dishes it can use
+    Then that recipe is not one of them
 
   Scenario: A saved dish keeps its source, its estimates and is one of my dishes
     Given a food "Pechuga de pollo" with 110 kcal per 100 g

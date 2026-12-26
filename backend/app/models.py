@@ -860,8 +860,12 @@ class Dish(Base):
     # su URL canónica, la misma para `youtu.be/X` y `watch?v=X`. Es lo que dice
     # que ya la tienes cuando el chat la vuelve a importar.
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
-    # Pasos resumidos o trucos, como los dejó el chat al importarla.
-    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Los pasos, uno por línea (#530).
+    notes: Mapped[str | None] = mapped_column(String(4000), nullable=True)
+    # Los ingredientes que no casaron con ningún alimento, con los gramos del
+    # plato entero (`app/pending.py`). No van en `dish_ingredients` porque ahí
+    # todo tiene alimento: con uno de éstos, el total del plato es desconocido.
+    pending_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     ingredients: Mapped[list["DishIngredient"]] = relationship(

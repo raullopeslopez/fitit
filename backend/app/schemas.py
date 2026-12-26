@@ -1391,6 +1391,18 @@ class DishIngredientOut(BaseModel):
     grams: float
     min_grams: float | None = None
     max_grams: float | None = None
+    # Los gramos los dedujo el chat: van con «≈».
+    estimated: bool = False
+    # Cómo se lee, como en el diario (`app/toma.py`).
+    short_name: str | None = None
+
+
+class DishPendingOut(BaseModel):
+    """Un ingrediente que Fitit no reconoce: gramos del plato entero, sin cifras."""
+
+    name: str
+    grams: float
+    estimated: bool = False
 
 
 class BatchIn(BaseModel):
@@ -1426,6 +1438,12 @@ class DishOut(BaseModel):
     # Cuántos de sus ingredientes hay en casa (fase 6.2), según los tickets.
     at_home: int = 0
     ingredients: list[DishIngredientOut] = Field(default_factory=list)
+    pending: list[DishPendingOut] = Field(default_factory=list)
+    # Los pasos, uno por línea, y de dónde salió la receta (#530).
+    notes: str | None = None
+    source_url: str | None = None
+    # La última vez que se guardó o se apuntó: lo último, arriba. Sólo en la lista.
+    last_used_at: datetime | None = None
     # Lo que se come de una vez, que es el número que acaba en el diario.
     # `None` en un nutriente significa que algún ingrediente no lo tenía medido.
     per_serving: dict[str, float | None] = Field(default_factory=dict)
@@ -1484,9 +1502,11 @@ class GroupRestoreIn(BaseModel):
 
 class EntryRestoreIn(BaseModel):
     """Una toma borrada, tal como la leyó la pantalla (`LogEntryOut`). Las del
-    mismo `group_id` vuelven juntas, como un plato."""
+    mismo `group_id` vuelven juntas, como un plato. Sin `food_id` es lo que una
+    receta llevaba y Fitit no reconoce (#530): vuelve con su nombre y sin cifras."""
 
-    food_id: int
+    food_id: int | None = None
+    food_name: str | None = Field(default=None, min_length=1, max_length=160)
     grams: float = Field(gt=0)
     edible_grams: float | None = None
     logged_at: datetime

@@ -151,6 +151,7 @@ ToolName = Literal[
     "import_recipe",
     "preview_dish",
     "save_dish",
+    "get_dish",
     "diagnose_import",
 ]
 SEARCH_RESULTS = 10

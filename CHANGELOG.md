@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Recetas (#530, rediseño #517).** Un botón `Recetas` junto a la casilla de Comida abre las tuyas en
+  una lista, con buscador. Cada una enseña ingredientes, pasos y enlace; `−` y `+` cambian las
+  cantidades para cocinar, y `Apuntar 1 ración en Cena` la registra de un toque, con «Deshacer». Se
+  leen sin conexión.
+- **El chat lee tus recetas (#530).** `get_dish` trae una entera, para cocinarla o corregirla.
 - **Comida: repetir, borrar entera y mirar más atrás (#528).** Mantener pulsada una comida saca `Borrar`
   y, en otro día, `Repetir hoy`; los dos están también al final de la comida abierta. Una flecha, o
   deslizar, lleva la semana hacia atrás, e `Ir a hoy` devuelve en un toque. `Borrar plato`, al final
@@ -30,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Inténtalo otra vez`, o la pantalla de `Actualizar`.
 
 ### Changed
+- **Guardar una receta desde el chat, a la primera (#530).** Decir «guárdala» ya es el sí. Admite la
+  receta entera con sus raciones (Fitit divide), pasos de hasta 4.000 letras, y corregirla en su sitio.
+  Un ingrediente que Fitit no conoce ya no lo impide: queda en «—» y se arregla después.
 - **Comida, segunda vuelta (#528, rediseño #517).** Cada comida dice debajo qué llevaba, de más a menos
   kcal; un plato, por su nombre. Los iconos salen al abrirla. Con algo sin medir empieza por qué es:
   `Judía verde sin medir.` Borrar ya no pregunta: se deshace, siempre encima de la casilla. El

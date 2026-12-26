@@ -488,6 +488,29 @@ def new_entry(
     return entry
 
 
+def sin_cifras(
+    name: str,
+    grams: float,
+    *,
+    user_id: int,
+    moment: datetime,
+    meal_slot: str | None,
+    entry_source: str,
+    **_,
+) -> LogEntry:
+    """Una entrada de algo que Fitit no reconoce (#530): su nombre, sus gramos y
+    ninguna cifra. Desconocidas, no cero."""
+    return LogEntry(
+        user_id=user_id,
+        logged_at=moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC),
+        log_date=food_log_date(moment),
+        meal_slot=meal_slot,
+        food_name_snapshot=name,
+        grams=grams,
+        entry_source=entry_source,
+    )
+
+
 async def add_entries(session: AsyncSession, user_id: int, entries: list[LogEntry]) -> None:
     """Las añade y el plan se entera (van todas a la misma comida). Sin commit."""
     session.add_all(entries)
@@ -1061,7 +1084,7 @@ async def repeat_meal(
     ).scalars().all()
     if not before:
         raise HTTPException(status_code=404, detail="nothing to repeat")
-    ids = {e.food_id for e in before}
+    ids = {e.food_id for e in before} - {None}
     foods = {
         f.id: f
         for f in (
@@ -1075,8 +1098,8 @@ async def repeat_meal(
     entries = []
     for old in before:
         estimated = old.entry_source == "estimated" or old.quantity_estimated is True
-        entry = new_entry(
-            foods[old.food_id],
+        entry = (sin_cifras if old.food_id is None else new_entry)(
+            old.food_name_snapshot if old.food_id is None else foods[old.food_id],
             old.grams,
             user_id=user_id,
             moment=moment,
@@ -1143,7 +1166,9 @@ async def restore_entries(
     gramos que tenía cada toma. Todo lo demás —la medida, el «≈», el hueso, el
     plato— vuelve como estaba, para que se lea igual.
     """
-    ids = {e.food_id for e in payload.entries}
+    ids = {e.food_id for e in payload.entries} - {None}
+    if any(e.food_id is None and not e.food_name for e in payload.entries):
+        raise HTTPException(status_code=422, detail="an entry without a food needs its name")
     foods = {
         f.id: f
         for f in (
@@ -1159,8 +1184,8 @@ async def restore_entries(
     groups = {e.group_id: uuid4().hex for e in payload.entries if e.group_id}
     entries = []
     for old in payload.entries:
-        entry = new_entry(
-            foods[old.food_id],
+        entry = (sin_cifras if old.food_id is None else new_entry)(
+            old.food_name if old.food_id is None else foods[old.food_id],
             old.grams,
             user_id=user_id,
             moment=old.logged_at,

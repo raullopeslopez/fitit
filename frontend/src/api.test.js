@@ -323,6 +323,15 @@ it('deshacer vuelve a mandar cada toma como se leyó, con el reloj del móvil', 
   expect(foodDayIso(new Date(sello))).toBe('2026-08-31')
 })
 
+// Lo que una receta llevaba y Fitit no reconoce (#530): no hay alimento, vuelve
+// por su nombre.
+it('deshacer devuelve por su nombre lo que no tiene alimento', async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => [] })
+  vi.stubGlobal('fetch', fetchMock)
+  await restoreFood([{ id: 9, food_id: null, food_name: 'Yuzu', grams: 10, logged_at: '2026-08-31T07:00:00Z' }])
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).entries[0]).toMatchObject({ food_name: 'Yuzu', grams: 10 })
+})
+
 it('borrar una comida entera dice su día y cuál', async () => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204, json: async () => null })
   vi.stubGlobal('fetch', fetchMock)
