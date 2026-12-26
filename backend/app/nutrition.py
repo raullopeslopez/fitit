@@ -142,6 +142,12 @@ def sumar_nutrientes(entries) -> tuple[dict, dict]:
     return totals, unknown
 
 
+def media_de_dias(kcal: list[float]) -> int | None:
+    """Las kcal al día de unos días **enteros** (`dia_completo` y todo medido).
+    Sin ninguno no hay media: `None`, no cero."""
+    return round(sum(kcal) / len(kcal)) if kcal else None
+
+
 def macros_de_plato(ingredientes, sin_casar: int = 0) -> tuple[dict, dict]:
     """Lo que suma un plato entero, y qué nutrientes no ha podido sumar.
 

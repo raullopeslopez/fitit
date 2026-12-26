@@ -10,11 +10,13 @@ export const ORDEN_FASES = ['cut', 'maintain', 'gain']
 
 const partes = (iso) => iso.split('-').map(Number)
 
-// «desde el 1 de diciembre» (Resumen) y «desde 1 dic» (Tú).
-export function desdeLargo(iso) {
+export function diaLargo(iso) {
   const [, m, d] = partes(iso)
-  return `desde el ${d} de ${MESES_LARGOS[m - 1]}`
+  return `${d} de ${MESES_LARGOS[m - 1]}`
 }
+
+// «desde el 1 de diciembre» (Resumen) y «desde 1 dic» (Tú).
+export const desdeLargo = (iso) => `desde el ${diaLargo(iso)}`
 
 export function desdeCorto(iso) {
   const [, m, d] = partes(iso)

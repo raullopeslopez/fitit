@@ -282,6 +282,26 @@ export const FREQUENT = [
 // respuesta *es* lo que se mide en la prueba de la hoja: un alimento cabe en
 // cualquier pantalla, y con los treinta que devuelve una búsqueda de verdad la
 // hoja pasa a medir más que el teléfono.
+// El Resumen con la forma de tres meses de verdad: siete pesadas, ocho semanas
+// sin pesarse en medio y una semana sin apuntar comida.
+const pesada = (n, kg, average_kg) => ({ measured_on: iso(daysAgo(n)), kg, average_kg })
+export const FASE = {
+  kind: 'cut', started_on: iso(daysAgo(152)), ended_on: null, days: 153, start_kg: 101, end_kg: 97.8, change_kg: -1.9,
+  logged_days: 43, full_days: 20, kcal_per_day: 2357, sessions: 81, kcal_training_days: 2400, kcal_rest_days: 2300,
+}
+export const SUMMARY = {
+  phase: FASE,
+  weight: {
+    kg: 98.9, averaged: 3, change_kg: -1.9, since: iso(daysAgo(85)), last: pesada(4, 97.8, 98.9),
+    weigh_ins: [pesada(90, 101, null), pesada(85, 100.5, 100.8), pesada(76, 100, 100.5), pesada(72, 99.8, 100.3), pesada(16, 99.9, null), pesada(10, 99, 99.5), pesada(4, 97.8, 98.9)],
+  },
+  period: {
+    start: iso(daysAgo(28)), days: 28, kcal_per_day: 2567, full_days: 12, sessions: 10, previous_sessions: 11, steps_per_day: 7089, previous_steps_per_day: 6690,
+    weeks: [[null, 2, 7935], [2364, 3, 7865], [2535, 3, 7670], [2760, 2, 4887]].map(([kcal_per_day, sessions, steps_per_day], i) => ({ start: iso(daysAgo(28 - 7 * i)), kcal_per_day, sessions, steps_per_day })),
+  },
+  previous: [],
+}
+
 function stubNetwork(catalogue = FOODS, extra = []) {
   const routes = [
     // Las de la prueba, primero: pisan a las de siempre.
@@ -303,6 +323,7 @@ function stubNetwork(catalogue = FOODS, extra = []) {
     // Lo demás que Perfil pide al abrirse: los datos del objetivo y su
     // propuesta. Objetos, no la lista vacía por defecto.
     // Sin revisión pendiente: la tarjeta no se pinta y no mueve la geometría.
+    [/\/summary$/, SUMMARY],
     [/\/targets\/review$/, { due: false }],
     [/\/targets\/proposal$/, { kcal: 2450, source: 'formula', days: 0, missing: [] }],
     [/\/targets$/, { goal: 'cut', goal_rate: 0.5, height_cm: 190, birth_year: 1996, sex: 'male', steps_goal: 10000, objetivo_kcal: 2230 }],

@@ -30,7 +30,7 @@ async function mountCuerpo() {
   const view = await mountApp()
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: /^Resumen$/ }, { timeout: 5000 }))
-  await user.click(await screen.findByRole('button', { name: /Cuerpo/ }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: /98,9 kg/ }, { timeout: 5000 }))
   await vi.waitFor(() => expect(document.querySelector('.weight-kg')?.textContent).toBe('78,9'), {
     timeout: 5000,
   })

@@ -79,20 +79,6 @@ describe('Progress', () => {
       expect(ejercicio.compareDocumentPosition(series) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(series.compareDocumentPosition(peso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     })
-
-    // La cifra norte, arriba: se ve al abrir Cuerpo. Un solo pedido sirve a la
-    // línea y a la tarjeta.
-    it('dice los días cuidados de este mes arriba, antes que el peso', async () => {
-      const hoy = new Date()
-      const mes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`
-      api.getCaredDays.mockResolvedValue({ days: [`${mes}-01`, `${mes}-02`] })
-      render(<Progress partes={TODAS} />)
-      const linea = await screen.findByText('días cuidados este mes')
-      await waitFor(() => expect(linea.closest('p')).toHaveTextContent(/^\s*\d+\s*días cuidados este mes$/))
-      const peso = document.querySelector('.weight-card')
-      expect(linea.compareDocumentPosition(peso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      expect(api.getCaredDays).toHaveBeenCalledTimes(1)
-    })
   })
 
   // "Mejores marcas" was a leaderboard of your own lifts, and it answered a

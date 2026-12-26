@@ -2159,7 +2159,7 @@ button.set-action {
 /* Marcador, sin tarjetas: las tres vistas de Progreso van sobre el fondo. Lo
    que se sangraba hasta el canto de la tarjeta (el carrusel de músculos) se
    queda en la columna, porque ya no hay canto y se saldría de la pantalla. Dos
-   bloques seguidos (Ritmo y Días cuidados) los separa una raya y aire. */
+   bloques seguidos (como Series y Ritmo) los separa una raya y aire. */
 .prog-seccion .card {
   --card-pad-x: 0px;
   padding-inline: 0;
@@ -6482,72 +6482,6 @@ button.set-action {
   color: var(--muted);
 }
 
-/* --- Días cuidados (épica de cuatro comidas, fase 7) -------------------------
-   En Hoy, los siete puntos de la cabecera (comida simple); en Progreso
-   → Ritmo, la cuenta de 8 semanas y una barra por mes. Nunca una racha. */
-.cuidados-cifra {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0.25rem 0 0.75rem;
-}
-.cuidados-num {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.6rem;
-  font-weight: 500;
-}
-.cuidados-pie {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-/* La misma cifra en la cabecera de Progreso, bajo el titular: el mes en curso
-   en Big stat mono y tinta (la raya también), el pie en --muted. */
-.cuidados-linea {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: -0.5rem 0 0.75rem;
-}
-.cuidados-linea-num {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.4rem;
-  font-weight: 600;
-  color: var(--text);
-}
-.cuidados-meses {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-  align-items: end;
-}
-.cuidados-mes {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-.cuidados-mes-n {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
-}
-.cuidados-barra {
-  display: block;
-  width: 100%;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--text) 25%, var(--surface));
-}
-.cuidados-mes.is-este .cuidados-barra {
-  background: var(--text);
-}
-.cuidados-mes-l {
-  font-family: var(--font);
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
 /* ── Entreno a pantalla completa (Marcador) ────────────────────────────────
    Con un entreno abierto no hay marca ni barra de pestañas: «‹» vuelve. Todo lo
    que se apoyaba encima de la barra baja al borde. */
@@ -7071,9 +7005,6 @@ button.set-action {
   display: block;
   border-radius: 4px;
   background: var(--border);
-}
-.pasos7-barra.is-meta {
-  background: var(--m-cuadriceps);
 }
 
 /* Hay que actualizar: la pantalla entera en cobalto, en los dos temas. */
@@ -8256,8 +8187,6 @@ button:active:not(:disabled) {
   color: var(--muted);
 }
 
-/* Resumen (E4.5, #477; 17B): la cifra de cada puerta a la derecha, en Mono y
-   en tinta, como «Récords 8» en Entreno. */
 .puerta-cifra {
   flex: none;
   font-family: var(--font);
@@ -8267,10 +8196,139 @@ button:active:not(:disabled) {
   color: var(--text);
   white-space: nowrap;
 }
-.rep-fase {
-  margin-bottom: 14px;
+
+/* Resumen (#532): la media del peso manda y es un solo botón, con su dibujo;
+   debajo, tres filas con una barra por semana. Todo en tinta: ningún color
+   dice si va bien. */
+.res-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
-/* Cabecera de grupo con su cifra a la derecha (DESIGN.md → Superficies). */
+.res-cab .rep-titulo {
+  margin-bottom: 0;
+}
+.res-estado {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.res-fase {
+  margin: 8px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.res-peso {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.res-peso:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+}
+.res-peso > span {
+  display: block;
+}
+.res-cifra {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+}
+.res-num {
+  font-size: 54px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 58px;
+}
+.res-linea {
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.res-pie {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.curva {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 10px;
+  overflow: visible;
+}
+.curva-suelo {
+  stroke: var(--border);
+}
+.curva-rotulo {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 400;
+  fill: var(--muted);
+}
+.curva-pesada {
+  fill: var(--bg);
+  stroke: var(--muted);
+  stroke-width: 1.8;
+}
+.curva-media {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.curva-ahora {
+  fill: var(--text);
+}
+.res .rep-cabecera {
+  margin-top: 14px;
+}
+.res-semanas {
+  margin-top: 0;
+}
+.res-fila {
+  min-height: 70px;
+}
+.res-barras {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 30px;
+}
+.res-barras > span {
+  width: 7px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+.res-barras > .es-nada {
+  height: 2px;
+  background: var(--border);
+}
+.res-valor {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 78px;
+}
+.res-fila .puerta-chevron {
+  margin-left: -4px;
+}
+
 .toma-cabecera.rep-cabecera {
   padding-top: 4px;
   display: flex;
@@ -8278,11 +8336,6 @@ button:active:not(:disabled) {
   gap: 12px;
   padding-left: 20px;
   padding-right: 20px;
-}
-.rep-cabecera-cifra {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  text-transform: none;
 }
 /* «Conocerte» (18B): filas de 48 px, nombre a la izquierda y la cifra en Mono. */
 .rep-cifras {

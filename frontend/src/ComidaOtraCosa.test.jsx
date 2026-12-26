@@ -71,7 +71,6 @@ describe('Otra cosa', () => {
     api.listDishes.mockResolvedValue(PLATOS)
     api.getTargetProfile.mockResolvedValue({})
     api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: [] })
-    api.getCaredDays.mockResolvedValue({ days: [] })
     api.getPlan.mockResolvedValue(PLAN)
     api.logFood.mockResolvedValue({})
     api.logDish.mockResolvedValue({})

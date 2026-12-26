@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 
 import {
   deleteExercise,
-  getCaredDays,
   listDays,
   listExercises,
   mergeExercise,
@@ -18,8 +17,6 @@ import { ExerciseEditor, MusclePicker } from './ExerciseEditor.jsx'
 import { EditTrouble, NoteUndo, clashTrouble, focusEditorTrigger } from './EditTrouble.jsx'
 import { fold, formatIsoDayMonth, formatMonth, formatRange } from './format.js'
 import Rhythm from './Rhythm.jsx'
-import { CuidadosEsteMes, DiasCuidados, useDiasCuidados } from './DiasCuidados.jsx'
-import { foodDayIso } from './food.js'
 import { RhythmSkeleton, SummarySkeleton, useWaitFlag } from './Skeleton.jsx'
 import { MUSCLE_GROUPS, muscleColor, muscleFill, UNGROUPED } from './muscles.js'
 import { RetagUndo } from './MuscleRetag.jsx'
@@ -1385,18 +1382,12 @@ export default function Progress({
   // entraba con Evolución sola y las otras dos caían encima al llegar el dato.
   const waiting = useWaitFlag(!daysLoaded)
 
-  // Días cuidados: un pedido para la línea de la cabecera y la tarjeta de Cuerpo.
-  const hoyCuidados = foodDayIso()
-  const cuidados = useDiasCuidados(getCaredDays, hoyCuidados)
-
   const conEjercicio = partes.includes('ejercicio')
   const conCuerpo = partes.includes('cuerpo')
 
   return (
     <section>
       {titulo && <h1 className="prog-title">{titulo}</h1>}
-      {/* La cifra norte, a la vista nada más abrir. */}
-      {conCuerpo && <CuidadosEsteMes dias={cuidados} hoy={hoyCuidados} />}
 
       {conEjercicio && (
       <section id="prog-ejercicio" className="seccion-indice prog-seccion">
@@ -1819,10 +1810,8 @@ export default function Progress({
             Cuerpo
           </h2>
         )}
-          {/* El peso, y la constancia de todo: días en los que te cuidaste. */}
           <Weight />
           <PasosSieteDias />
-          <DiasCuidados dias={cuidados} hoy={hoyCuidados} />
       </section>
       )}
 

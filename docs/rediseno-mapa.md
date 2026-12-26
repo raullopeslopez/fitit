@@ -74,7 +74,7 @@ Issue #472, épica #471. Red de seguridad de la migración (`docs/rediseno.md` �
 | Revisión semanal (`weekly_review` 17) | Semana al planificar (y aviso en Hoy) | Por decidir 4 |
 | Comer fuera / tus sitios | Tú → `TusSitios`; `Plan` → `Fuera` | Tú (sitios); Comida → Semana (comida fuera del plan) |
 | **Resumen** | | |
-| Días que me cuidé (`cared_days` 4) | Progreso → `DiasCuidados` | Resumen → Conocerte |
+| Días que me cuidé (`cared_days` 4) | Progreso → `DiasCuidados` | Retirado de la pantalla (#532); la ruta sigue para los APK de antes |
 | Ocho semanas / evolución | Progreso → Evolución, `OchoSemanas` | Resumen → la fase en cifras |
 | Peso: pesarse, tendencia, último (`body_weight` 11) | Progreso → `Weight` | Resumen → puerta Cuerpo (ver *Por decidir* 1) |
 | Pasos del día (`daily_steps` 14) | Historial (por día); los sube la app nativa | Resumen → puerta Cuerpo (ver *Por decidir* 2) |

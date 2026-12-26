@@ -995,20 +995,35 @@ Fitit», tableros `ResumenPuertasB`, `ResumenConocerteB`, `TuFaseC`).
 
 - **Las fases se llaman Bajar, Mantener y Volumen** en toda la app (Comida, Resumen, Tú y
   la hoja del objetivo). «Subir» y «Ganar» se retiran: un concepto, un nombre.
-- **Arriba (Resumen).** Título «Resumen» y debajo la fase en `--muted`: «Bajar · desde el
-  1 de diciembre». Sin fase, nada.
-- **Las puertas (17B).** Fila de lista de 64 px: icono de 40 px, nombre (17 / 600) y
-  segunda línea en `--muted`; la cifra a la derecha en Mono 17 / 500 en tinta, y el
-  chevrón. Entreno: «Esta semana» · sesiones con alguna serie desde el lunes. Comida:
-  «Quedan hoy» · «1635 kcal»; pasado el objetivo, «Por encima hoy» · «39 kcal» sin color;
-  sin objetivo, «Hoy» · lo comido. Cuerpo: «8.400 pasos hoy» (sin pasos, «Pesado el 10
-  dic») · «82,4 kg». Sin dato, «—». Entrar: 1 toque.
-- **Conocerte (18B), a la vista.** «TU FASE EN CIFRAS» con los días a la derecha en Mono;
-  filas de 48 px: Peso (cambio con signo, «−0,6 kg»), Kcal al día, Días apuntados («10 de
-  11»: los días cerrados, sin hoy; el primer día no sale), Sesiones. «COMIDA Y ENTRENO»:
-  Días que entrenas / Días que no, en kcal. «FASES ANTERIORES»: «Mantener · jul – nov» con
-  su cambio de peso; tocarla abre sus cifras en su sitio. Sin dos pesadas, sin nada
-  apuntado: «—», nunca 0. Ver la fase: 0 toques.
+- **Resumen, desde 2026-12-26 (#532).** Elegido «A · La cifra» entre tres. Sustituye a las
+  puertas (17B) y a «Conocerte» (18B). Contesta cómo voy sin leer una tabla, y no repite lo
+  que ya dicen Comida («quedan hoy») y Entreno (la semana). **Cabe sin bajar en 390 × 844.**
+  - **El peso manda, y es tu media**, nunca una pesada: `98,9` a 54 / 600 y `kg` a 22;
+    `1,9 kg menos que el 2 de octubre` (`más`, `Igual que`) a 17; y en `--muted`, `Media de 3
+    pesadas · la última, 97,8 el 22 dic`. Se compara con la media que traías al empezar la
+    fase o, si no era reciente, con la primera de dentro. Tocarlo abre Cuerpo.
+  - **Sin inventar.** Una pesada sola: `—`, `Con otra pesada tendrás tu media`. Ninguna: `Aún
+    no te has pesado`. El primer día de una fase: `Con esto empiezas la fase`.
+  - **El dibujo.** Un círculo en contorno por pesada; la línea en tinta es la media y **se
+    corta** tras más de 30 días sin pesarse, con `sin pesadas` en el hueco. El tiempo va a
+    escala. Con una sola pesada no hay dibujo.
+  - **`Últimas 4 semanas`**, siempre hasta ayer: Comida (`12 días enteros` · `2567 kcal al
+    día`), Entreno (`Antes, 11` · `10 entrenos`) y Pasos (`Antes, 6.690` · `7.089 al día`),
+    con una barra por semana en `--muted`. Fase más corta: `Desde el 14 de diciembre`, sin
+    «Antes» (sólo se compara con cuatro semanas de la misma fase). El primer día: `Desde hoy`,
+    `Cuenta desde mañana`. Cada fila lleva a lo suyo. Sin selector de periodo.
+  - **Un día entero** tiene tres comidas o más —o todo su plan dicho— y todo medido
+    (`dias_enteros`, la regla del gasto medido). Los demás no entran en ninguna media.
+  - **Un entreno** cuenta con series o con lo contado al chat sin ellas.
+  - **`Fases anteriores`**, si hay: `Mantener · feb – jul` y lo que cambió la media; tocarla
+    abre sus cifras en su sitio.
+  - **Sin conexión**, lo último guardado y `Sin conexión` junto al título. Si falla el
+    servidor, `No se ha podido actualizar` y `Reintentar`.
+  - Toques: ver la tendencia, 0 (antes 1); ver comida, entreno y pasos de 4 semanas, 0 (antes
+    no se podía).
+- **Cuerpo pierde «Días cuidados»** (2026-12-26): se parecía a una nota. Sus pasos son los de
+  los siete días cerrados: hoy no cuenta, un día sin dato no es un cero, y cumplir la meta no
+  cambia el color.
 - **La fase en Tú (19C).** Grupo «TU FASE» con una fila «Fase · Bajar · desde 1 dic» que
   abre un menú anclado de iOS (250 px, radio 14): las tres fases con ✓ en la actual, una
   separación y «Cambiar el inicio…», que abre la fila «Desde» con el selector de fecha

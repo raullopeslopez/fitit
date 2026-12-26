@@ -48,7 +48,7 @@ async function mountEjercicio(user) {
 async function mountCuerpo(user) {
   await mountApp()
   await user.click(await screen.findByRole('button', { name: /^Resumen$/ }, { timeout: 5000 }))
-  await user.click(await screen.findByRole('button', { name: /Cuerpo/ }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: /98,9 kg/ }, { timeout: 5000 }))
   await vi.waitFor(() => expect(document.querySelector('.weight-card')).not.toBeNull(), { timeout: 5000 })
   await settle()
 }

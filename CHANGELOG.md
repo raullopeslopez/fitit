@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Resumen: cómo voy, de un vistazo (#532, rediseño #517).** Arriba, la media de tu peso, cuánto ha
+  cambiado en la fase y su dibujo, cortado donde no te pesaste. Debajo, `Últimas 4 semanas`: comida,
+  entreno y pasos, con una barra por semana. Se ve sin conexión.
 - **Recetas (#530, rediseño #517).** Un botón `Recetas` junto a la casilla de Comida abre las tuyas en
   una lista, con buscador. Cada una enseña ingredientes, pasos y enlace; `−` y `+` cambian las
   cantidades para cocinar, y `Apuntar 1 ración en Cena` la registra de un toque, con «Deshacer». Se
@@ -21,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Apuntar necesita conexión`. Si falla el servidor, `No se ha podido actualizar` y `Reintentar`.
 
 ### Fixed
+- **Las cifras de la fase ya no engañan (#532).** Las kcal al día sólo cuentan días enteros; el cambio
+  de peso va de media a media, no entre dos pesadas sueltas; los entrenos contados al chat sin series
+  cuentan; y en Cuerpo, la media de pasos no toma hoy ni los días sin dato por ceros.
 - **Comida se pone al día sola (#528).** Al volver del chat había que cambiar de pestaña para ver lo
   apuntado, y a la mañana siguiente seguía diciendo `Hoy` con el día de ayer.
 - **Los alimentos, con su nombre de aquí (#528).** `Plátano`, `Boniato` y `Patata hervida`, no «Guineo»,
@@ -35,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Inténtalo otra vez`, o la pantalla de `Actualizar`.
 
 ### Changed
+- **Cuerpo ya no enseña `Días cuidados` (#532)**, y Resumen ya no repite lo que queda hoy por comer ni
+  los entrenos de la semana, que están en sus pestañas.
 - **Guardar una receta desde el chat, a la primera (#530).** Decir «guárdala» ya es el sí. Admite la
   receta entera con sus raciones (Fitit divide), pasos de hasta 4.000 letras, y corregirla en su sitio.
   Un ingrediente que Fitit no conoce ya no lo impide: queda en «—» y se arregla después.
