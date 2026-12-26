@@ -1482,8 +1482,37 @@ class GroupRestoreIn(BaseModel):
     entries: list[GroupEntryIn] = Field(min_length=1, max_length=40)
 
 
+class EntryRestoreIn(BaseModel):
+    """Una toma borrada, tal como la leyó la pantalla (`LogEntryOut`). Las del
+    mismo `group_id` vuelven juntas, como un plato."""
+
+    food_id: int
+    grams: float = Field(gt=0)
+    edible_grams: float | None = None
+    logged_at: datetime
+    meal_slot: MealSlot | None = None
+    entry_source: str = Field(default="manual", max_length=16)
+    measure: Measure | None = None
+    measure_count: float | None = Field(default=None, gt=0)
+    measure_size: Literal["small", "large"] | None = None
+    quantity_source: str | None = Field(default=None, max_length=16)
+    quantity_estimated: bool | None = None
+    weight_basis: Literal["raw", "cooked"] | None = None
+    volume_ml: float | None = Field(default=None, gt=0)
+    dish_id: int | None = None
+    group_id: str | None = None
+    group_name: str | None = Field(default=None, max_length=160)
+    group_servings: float | None = Field(default=None, gt=0)
+
+
+class RestoreIn(BaseModel):
+    """Deshacer un borrado (#528): una toma, un plato o una comida entera."""
+
+    entries: list[EntryRestoreIn] = Field(min_length=1, max_length=200)
+
+
 class RepeatMealIn(BaseModel):
-    """«Como ayer» (#524): la comida entera de otro día, otra vez ahora."""
+    """«Repetir hoy» (#524, #528): la comida entera de otro día, otra vez ahora."""
 
     from_date: Date
     meal_slot: MealSlot

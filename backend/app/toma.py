@@ -50,13 +50,39 @@ def _mayuscula(texto: str) -> str:
     return texto[:1].upper() + texto[1:]
 
 
+# Palabras de otros sitios, y una sigla: valen para buscar, no para leer tu
+# diario (#528). Un plátano es un plátano, no un «Guineo».
+NO_DE_AQUI = frozenset(
+    fold(p)
+    for p in (
+        "papa papas guineo banana camote batata mani arveja arvejas jugo toronja frijol frijoles chile aove bajocas"
+    ).split()
+)
+
+
+def _con_tildes(alias: str, nombre: str) -> str:
+    """Los alias se guardan sin tildes; las pone el nombre del alimento, también
+    en su plural: «judias verdes» de «Judía verde» son «judías verdes»."""
+    escritas = {fold(p): p.lower() for p in re.findall(r"\w+", nombre)}
+
+    def escrita(palabra: str) -> str:
+        plegada = fold(palabra)
+        if plegada in escritas:
+            return escritas[plegada]
+        if plegada.endswith("s") and plegada[:-1] in escritas:
+            return escritas[plegada[:-1]] + "s"
+        return palabra
+
+    return " ".join(escrita(p) for p in alias.split())
+
+
 def nombre_corto(food: Food, aliases_unicos: Iterable[str]) -> str:
     """El nombre con el que la fila habla del alimento."""
     if food.user_id is not None:
         return food.name
-    alias = sorted(aliases_unicos, key=lambda a: (len(a), a))
+    alias = sorted((a for a in aliases_unicos if not palabras(a) & NO_DE_AQUI), key=lambda a: (len(a), a))
     if alias:
-        return _mayuscula(alias[0])
+        return _mayuscula(_con_tildes(alias[0], food.name))
     return food.name.split(",")[0].strip() or food.name
 
 

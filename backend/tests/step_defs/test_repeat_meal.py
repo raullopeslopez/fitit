@@ -177,3 +177,98 @@ def then_nothing(ctx):
 @then("today's cena is still empty")
 def then_empty(client):
     assert _cena(client, HOY) == []
+
+
+# --- Borrar una comida entera y deshacerlo (#528) ----------------------------
+def _dia(client):
+    resp = client.get("/food-log", params={"date": food_log_date(AYER).isoformat()})
+    assert resp.status_code == 200, resp.text
+    return resp.json()["entries"]
+
+
+@given(parsers.parse('yesterday\'s cena also had {grams:g} g of "{name}"'))
+def given_also(client, ctx, grams, name):
+    _log(client, _food(client, ctx, name), grams=grams)
+
+
+@given(parsers.parse('yesterday\'s snack was {grams:g} g of "{name}"'))
+def given_snack(client, ctx, grams, name):
+    _log(client, _food(client, ctx, name), grams=grams, meal_slot="snack")
+
+
+@given(parsers.parse('yesterday {grams:g} g of "{name}" went to no meal'))
+def given_no_meal(client, ctx, grams, name):
+    _log(client, _food(client, ctx, name), grams=grams, meal_slot=None)
+
+
+def _borrar(client, ctx, slot):
+    ctx["borradas"] = [e for e in _dia(client) if e["meal_slot"] == slot]
+    params = {"date": food_log_date(AYER).isoformat()}
+    if slot:
+        params["meal_slot"] = slot
+    ctx["resp"] = client.delete("/food-log/meals", params=params)
+
+
+@when("I delete yesterday's cena")
+def when_delete(client, ctx):
+    _borrar(client, ctx, "cena")
+
+
+@when("I delete what went to no meal yesterday")
+def when_delete_loose(client, ctx):
+    _borrar(client, ctx, None)
+
+
+def _deshacer(client, ctx, **cambio):
+    # Lo que manda la pantalla: lo que leyó antes de borrar, con el reloj del móvil.
+    entries = [{**e, "logged_at": AYER.isoformat(), **cambio} for e in ctx["borradas"]]
+    ctx["resp"] = client.post("/food-log/restore", json={"entries": entries})
+
+
+@when("I undo the deletion")
+def when_undo(client, ctx):
+    _deshacer(client, ctx)
+    assert ctx["resp"].status_code == 201, ctx["resp"].text
+
+
+@when("I undo the deletion with a food that is not mine")
+def when_undo_foreign(client, ctx):
+    ctx["borradas"][-1]["food_id"] = 999_999
+    _deshacer(client, ctx)
+    assert ctx["resp"].status_code == 404
+
+
+@then("yesterday's cena is empty")
+def then_cena_empty(client, ctx):
+    assert _cena(client, AYER) == []
+
+
+@then("yesterday's cena reads as it did")
+def then_as_it_did(client, ctx):
+    campos = (*LEIDO, "quantity_source", "weight_basis", "volume_ml", "dish_id", "entry_source", "logged_at")
+    assert ctx["borradas"]
+    assert [{k: e[k] for k in campos} for e in _cena(client, AYER)] == [
+        {k: e[k] for k in campos} for e in ctx["borradas"]
+    ]
+
+
+@then("only the dish is grouped")
+def then_only_dish(client):
+    assert [bool(e["group_id"]) for e in _cena(client, AYER)] == [True, False]
+
+
+@then("yesterday's snack is still there")
+def then_snack(client, ctx):
+    assert ctx["resp"].status_code == 204, ctx["resp"].text
+    assert [e["meal_slot"] for e in _dia(client)] == ["snack"]
+
+
+@then("nothing is left without a meal yesterday")
+def then_no_loose(client, ctx):
+    assert ctx["resp"].status_code == 204, ctx["resp"].text
+    assert _dia(client) == []
+
+
+@then("it says there is nothing to delete")
+def then_nothing_to_delete(ctx):
+    assert ctx["resp"].status_code == 404

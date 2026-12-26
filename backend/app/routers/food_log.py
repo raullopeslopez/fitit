@@ -62,6 +62,7 @@ from ..schemas import (
     RecomputeIn,
     RecomputeOut,
     RepeatMealIn,
+    RestoreIn,
     SlotTotalsOut,
 )
 from ..routers.targets import frozen_target, read_target
@@ -1041,7 +1042,7 @@ async def repeat_meal(
     user_id: int = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[LogEntryOut]:
-    """«Como ayer» (#524): apunta ahora la comida entera de otro día, toda o nada.
+    """«Repetir hoy» (#524, #528): apunta ahora la comida entera de otro día, toda o nada.
 
     Es apuntar, no copiar: la cantidad y cómo se dijo (medida, «≈», hueso) son las
     de aquel día, y las cifras salen del alimento de hoy, como en cualquier toma
@@ -1094,6 +1095,91 @@ async def repeat_meal(
         entry.group_id = groups.get(old.group_id)
         entry.group_name = old.group_name
         entry.group_servings = old.group_servings
+        entries.append(entry)
+    await add_entries(session, user_id, entries)
+    await session.commit()
+    for entry in entries:
+        await session.refresh(entry)
+    return [to_entry_out(e) for e in entries]
+
+
+@router.delete("/meals", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_meal(
+    day: date = Query(alias="date"),
+    meal_slot: MealSlot | None = Query(default=None),
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Borra una comida entera del diario (#528), y el plan se entera de cada
+    toma (`remove_entry`). Sin `meal_slot`, lo que no se asignó a ninguna. Lo
+    deshace `POST /food-log/restore`."""
+    entries = (
+        await session.execute(
+            select(LogEntry)
+            .where(
+                LogEntry.user_id == user_id,
+                LogEntry.log_date == day,
+                LogEntry.meal_slot == meal_slot if meal_slot else LogEntry.meal_slot.is_(None),
+            )
+            .order_by(LogEntry.id)
+        )
+    ).scalars().all()
+    if not entries:
+        raise HTTPException(status_code=404, detail="nothing to delete")
+    for entry in entries:
+        await remove_entry(session, entry, user_id)
+    await session.commit()
+
+
+@router.post("/restore", response_model=list[LogEntryOut], status_code=status.HTTP_201_CREATED)
+async def restore_entries(
+    payload: RestoreIn,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[LogEntryOut]:
+    """Deshacer un borrado: una toma, un plato o una comida, toda o nada (#528).
+
+    **Vuelve a escribir**, no recupera: las cifras salen del alimento con los
+    gramos que tenía cada toma. Todo lo demás —la medida, el «≈», el hueso, el
+    plato— vuelve como estaba, para que se lea igual.
+    """
+    ids = {e.food_id for e in payload.entries}
+    foods = {
+        f.id: f
+        for f in (
+            await session.execute(select(Food).where(Food.id.in_(ids), visible_foods(user_id)))
+        ).scalars()
+    }
+    if ids - foods.keys():
+        raise HTTPException(status_code=404, detail="food not found")
+    dish_ids = {e.dish_id for e in payload.entries if e.dish_id is not None}
+    mios = set(
+        (await session.scalars(select(Dish.id).where(Dish.id.in_(dish_ids), Dish.user_id == user_id))).all()
+    )
+    groups = {e.group_id: uuid4().hex for e in payload.entries if e.group_id}
+    entries = []
+    for old in payload.entries:
+        entry = new_entry(
+            foods[old.food_id],
+            old.grams,
+            user_id=user_id,
+            moment=old.logged_at,
+            meal_slot=old.meal_slot,
+            entry_source=old.entry_source,
+            measure=old.measure,
+            measure_count=old.measure_count,
+            with_bone=old.edible_grams is not None,
+        )
+        entry.measure_size = old.measure_size
+        entry.quantity_source = old.quantity_source
+        entry.quantity_estimated = old.quantity_estimated
+        entry.weight_basis = old.weight_basis
+        entry.volume_ml = old.volume_ml
+        entry.dish_id = old.dish_id if old.dish_id in mios else None
+        if old.group_id:
+            entry.group_id = groups[old.group_id]
+            entry.group_name = old.group_name
+            entry.group_servings = old.group_servings
         entries.append(entry)
     await add_entries(session, user_id, entries)
     await session.commit()
