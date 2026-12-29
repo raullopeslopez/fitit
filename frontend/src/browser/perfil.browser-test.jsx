@@ -26,7 +26,7 @@ const sinFallosDeContraste = (raiz) => expect(textContrastReport(raiz).filter((r
 
 function nadaSeCorta(raiz) {
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth)
-  for (const el of raiz.querySelectorAll('.tu-num, .tu-propuesta-titulo, .tu-fila-valor, .tu-opcion, .tu-aceptar, .fase-linea')) {
+  for (const el of raiz.querySelectorAll('.tu-num, .tu-fila-valor, .tu-opcion, .fase-linea')) {
     expect(lineRects(el).length, el.textContent).toBe(1)
   }
 }
@@ -38,7 +38,7 @@ async function abrir(fila) {
 }
 
 describe.each(['light', 'dark'])('Tú, %s', (tema) => {
-  it('el objetivo, la propuesta y tus datos se ven sin bajar, y todo se lee', async () => {
+  it('el objetivo y tus datos se ven sin bajar, y todo se lee', async () => {
     await page.viewport(390, 844)
     forceTheme(tema)
     await mountTu()
@@ -90,15 +90,10 @@ describe.each(['light', 'dark'])('Tú, %s', (tema) => {
     sinFallosDeContraste(raiz)
   })
 
-  it('la cuenta y el año, en su hoja', async () => {
+  it('el año, en su hoja', async () => {
     await page.viewport(390, 844)
     forceTheme(tema)
     await mountTu()
-    await userEvent.click(screen.getByRole('button', { name: 'Ver la cuenta y cambiarla' }))
-    await quieto()
-    await foto(`${tema}-6-cuenta`)
-    sinFallosDeContraste(document.querySelector('.sheet'))
-    await userEvent.keyboard('{Escape}')
     await userEvent.click(screen.getByRole('button', { name: /^Año/ }))
     await quieto()
     await foto(`${tema}-7-anio`)
@@ -106,6 +101,7 @@ describe.each(['light', 'dark'])('Tú, %s', (tema) => {
   })
 
   it.each([
+    ['Objetivo diario', 'objetivo'],
     ['Altura', 'altura'],
     ['Meta de pasos', 'pasos'],
   ])('la rueda de %s: de borde a borde, sin que nada se pise', async (fila, nombre) => {

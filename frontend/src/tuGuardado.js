@@ -1,7 +1,7 @@
 import { storage } from './platform/storage.js'
 
-// Lo último que Tú supo del servidor: el perfil, tus macros (`yo`), la
-// propuesta y las fases. Con ello se abre al momento, y sin conexión es lo que
+// Lo último que Tú supo del servidor: el perfil, tus macros (`yo`)
+// y las fases. Con ello se abre al momento, y sin conexión es lo que
 // hay (#537).
 const CLAVE = 'fitit_tu'
 

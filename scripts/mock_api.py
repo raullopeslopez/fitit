@@ -13,7 +13,6 @@ Datos, con «hoy» el día en que se arranca:
   662 g, y la comida de hoy gana hidrato por el entreno.
 - Días cuidados: cuatro de los seis días anteriores.
 - Lista de la compra de 35 artículos en 7 pasillos.
-- Revisión semanal pendiente, con el recuento del plan.
 - Una comida de fuera estimada en tres líneas, una por elegir.
 - Dos sitios («Bar Paco», «Táper de mamá»), y la cena de hoy reservada en
   «Bar Paco».
@@ -202,8 +201,6 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"week_start": m[1], "aisles": AISLES})
         if m := re.fullmatch(r"/plans/(\d{4}-\d\d-\d\d)", ruta):
             return self._send(200, PLANES[m[1]]) if m[1] in PLANES else self._send(404, {"detail": "no"})
-        if ruta == "/targets/review":
-            return self._send(200, {"due": True, "answer": None, "plan_meals": 28, "plan_meals_said": 26})
         if ruta.startswith("/targets"):
             return self._send(200, {"objetivo_kcal": 2150})
         if ruta == "/rules/verdicts":

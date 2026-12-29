@@ -41,7 +41,6 @@ beforeEach(() => {
   api.habitualFoods.mockResolvedValue([])
   api.listDishes.mockResolvedValue([PIZZA, PESTO])
   api.getPlan.mockResolvedValue(null)
-  api.getDayEnergy.mockResolvedValue(null)
   api.logDish.mockResolvedValue([{ id: 71 }, { id: 72 }])
   api.deleteFoodEntry.mockResolvedValue(null)
 })

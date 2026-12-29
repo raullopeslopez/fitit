@@ -81,8 +81,7 @@ from .routers.food_log import (
     new_entry,
     remove_entry,
 )
-from .energy_balance import EnergyBalance, FoodDay, PreviewKcal, balance_days
-from .energy_projection_contract import Projection
+from .energy_balance import EnergyBalance, FoodDay, balance_days
 from . import food_search
 from . import packages as formats
 from .product_identity import brand_terms, may_stand_for, requested_state, same_identity
@@ -451,14 +450,10 @@ class PreviewLine(CookingOut):
     package: PackageUse | None = None
 
 
-class PreviewDay(DaySoFar):
-    projection: Projection
-
-
 class Preview(BaseModel):
     lines: list[PreviewLine]
     unresolved: list[Unresolved]
-    day: PreviewDay
+    day: DaySoFar
     # Con `dish` (#504): el plato como una línea con su total y de dónde sale;
     # `lines` son sus ingredientes.
     dish: DishOut | None = None
@@ -757,7 +752,6 @@ async def with_energy(
     days: list[DayOut],
     *,
     as_of: datetime,
-    preview: PreviewKcal | None = None,
 ) -> list[DayOut]:
     """Los días con su balance (`energy_balance`), una lectura para todos."""
     food_today = food_log_date(as_of)
@@ -773,7 +767,7 @@ async def with_energy(
         )
         for d in days
     ]
-    balances = await balance_days(session, user_id, foods, as_of=as_of, preview=preview)
+    balances = await balance_days(session, user_id, foods, as_of=as_of)
     return [d.model_copy(update={"energy": balances[d.date]}) for d in days]
 
 
@@ -931,7 +925,6 @@ async def preview_items(
     meal_slot: MealSlot | None,
     moment: datetime,
     *,
-    as_of: datetime,
     dish: DishIn | None = None,
 ) -> Preview:
     """Lo que `log_food` apuntaría con estos mismos datos, sin escribir nada.
@@ -967,17 +960,10 @@ async def preview_items(
             )
         )
     read = await read_day(session, user_id, food_log_date(moment))
-    extra_kcal = None if unresolved else _plus(0.0, (line.kcal for line in lines))
-    (with_projection,) = await with_energy(
-        session, user_id, [read], as_of=as_of, preview=PreviewKcal(extra_kcal)
-    )
-    day = PreviewDay(
-        **_day_so_far(read, lines).model_dump(), projection=with_projection.energy.projection
-    )
     return Preview(
         lines=lines,
         unresolved=unresolved,
-        day=day,
+        day=_day_so_far(read, lines),
         dish=_dish_total(plan, lines, unresolved),
         dish_unresolved=dish_unresolved,
     )

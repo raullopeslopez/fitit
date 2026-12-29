@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 
 import { Desglose } from './Desglose.jsx'
-import { FilaEnergia, HojaEnergia, useEnergia } from './EnergiaDia.jsx'
 import {
   CabeceraNueva,
   Casilla,
@@ -178,8 +177,6 @@ export default function Comida({ onSemana = null }) {
   const [labelBlock, setLabelBlock] = useState(null)
   // El desglose del día por comida: se abre tocando el marcador o su tira.
   const [desglose, setDesglose] = useState(false)
-  // La energía se abre desde esa hoja y la sustituye: nunca una encima de otra.
-  const [energiaAbierta, setEnergiaAbierta] = useState(false)
   // El filtro que abre el chip de nutrientes desconocidos: sólo las entradas
   // a las que les falta algo, para poder corregirlas sin buscarlas a ojo.
   const [onlyIncomplete, setOnlyIncomplete] = useState(false)
@@ -364,7 +361,6 @@ export default function Comida({ onSemana = null }) {
   const note = unknownNote(day?.unknown)
   // Completado lo que faltaba ya no hay nada que filtrar.
   const filtrando = onlyIncomplete && Boolean(note)
-  const energia = useEnergia(day?.date === dayIso ? day : null)
   const editingEntry = editing != null ? (day?.entries.find((e) => e.id === editing) ?? null) : null
   // El plato abierto se vuelve a buscar en cada lectura del día: corregir un
   // ingrediente recarga el día y la hoja enseña lo de ahora.
@@ -736,20 +732,7 @@ export default function Comida({ onSemana = null }) {
       {desglose && day && (
         <Desglose day={day} hoy={isToday} onClose={() => setDesglose(false)}>
           {notaIncompletas}
-          {energia && (
-            <FilaEnergia
-              energy={energia}
-              onClick={() => {
-                setDesglose(false)
-                setEnergiaAbierta(true)
-              }}
-            />
-          )}
         </Desglose>
-      )}
-
-      {energiaAbierta && day && energia && (
-        <HojaEnergia day={day} energy={energia} onClose={() => setEnergiaAbierta(false)} />
       )}
 
       {!adding && editingEntry && (

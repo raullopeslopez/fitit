@@ -1,4 +1,4 @@
-"""El objetivo, derivado en vez de tecleado."""
+"""El objetivo que pones y el gasto medio que sale de tus datos."""
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta
@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.db import get_session
 from app.main import app
 from app.models import User
+from app.routers.targets import _peso, gasto_medio
 from app.targets import factor_actividad, mifflin
 
 scenarios("../features/derived_target.feature")
@@ -28,16 +29,6 @@ def _pesar(client, kg, on):
 def given_body(client, age, cm, kg):
     _perfil(client, height_cm=cm, birth_year=date.today().year - age, sex="male")
     _pesar(client, kg, date.today().isoformat())
-
-
-@given(parsers.parse("my goal is to lose {rate:g} kg a week"))
-def given_cut(client, rate):
-    _perfil(client, goal="cut", goal_rate=rate)
-
-
-@given("my goal is to maintain")
-def given_maintain(client):
-    _perfil(client, goal="maintain", goal_rate=0)
 
 
 @given(
@@ -149,12 +140,20 @@ def _comer(client, kcal_dia, *, dias, desde=1):
             assert resp.status_code == 201, resp.text
 
 
-@when("I ask what I should eat", target_fixture="propuesta")
-@given("I ask what I should eat", target_fixture="propuesta")
-def when_ask(client):
-    resp = client.get("/targets/proposal")
-    assert resp.status_code == 200, resp.text
-    return resp.json()
+@when("my expenditure is worked out", target_fixture="gasto")
+def when_expenditure(client):
+    """Por debajo y no por HTTP: el gasto medio sólo lo lee el chat."""
+
+    async def go():
+        gen = app.dependency_overrides[get_session]()
+        session = await gen.__anext__()
+        try:
+            user = (await session.execute(select(User))).scalar_one()
+            return await gasto_medio(session, user, await _peso(session, user.id))
+        finally:
+            await gen.aclose()
+
+    return asyncio.run(go())
 
 
 def _mantenimiento(client):
@@ -166,121 +165,97 @@ def _mantenimiento(client):
     return round(basal * factor_actividad(0), 0)
 
 
-@then(parsers.parse("it proposes my sedentary maintenance plus {extra:d} kcal"))
-def then_sedentary_plus(client, propuesta, extra):
+@then(parsers.parse("it is my sedentary maintenance plus {extra:d} kcal"))
+def then_sedentary_plus(client, gasto, extra):
     perfil = client.get("/targets").json()
     edad = date.today().year - perfil["birth_year"]
     peso = client.get("/body-weight").json()[0]["kg"]
     basal = mifflin(sex=perfil["sex"], kg=peso, cm=perfil["height_cm"], age=edad)
-    assert propuesta["kcal"] == round(basal * 1.2 + extra, 0)
+    assert gasto.kcal == round(basal * 1.2 + extra, 0)
 
 
 @then(parsers.parse("it counts {steps:d} steps a day"))
-def then_counts_steps(propuesta, steps):
-    assert propuesta["steps_per_day"] == steps
+def then_counts_steps(gasto, steps):
+    assert gasto.steps_per_day == steps
 
 
 @then("it does not count my steps")
-def then_no_steps(propuesta):
-    assert propuesta["steps_per_day"] is None
+def then_no_steps(gasto):
+    assert gasto.steps_per_day is None
 
 
 @then(parsers.parse("it counts {kcal:d} kcal a day of training"))
-def then_counts_training(propuesta, kcal):
-    assert propuesta["training_kcal_per_day"] == kcal
+def then_counts_training(gasto, kcal):
+    assert gasto.training_kcal_per_day == kcal
 
 
-@then("it proposes fewer calories than my maintenance")
-def then_below_maintenance(client, propuesta):
-    assert propuesta["kcal"] < _mantenimiento(client)
-
-
-@then("it proposes my maintenance")
-def then_maintenance(client, propuesta):
-    assert propuesta["kcal"] == _mantenimiento(client)
-
-
-@then(parsers.parse("it proposes {grams:d} g of protein"))
-def then_protein(propuesta, grams):
-    assert propuesta["protein"] == grams
-
-
-@then("it proposes a quarter of the calories as fat")
-def then_fat_quarter(propuesta):
-    assert propuesta["fat"] == round(propuesta["kcal"] * 0.25 / 9)
-
-
-@then("it proposes the rest as carbohydrates")
-def then_carbs_rest(propuesta):
-    resto = propuesta["kcal"] - 4 * propuesta["protein"] - 9 * propuesta["fat"]
-    assert propuesta["carbs"] == round(resto / 4)
-
-
-@then("my macro targets are the ones it proposed")
-def then_macros_set(client, propuesta):
-    me = client.get("/auth/me").json()
-    assert me["objetivo_proteina"] == propuesta["protein"]
-    assert me["objetivo_grasa"] == propuesta["fat"]
-    assert me["objetivo_hidratos"] == propuesta["carbs"]
+@then("it is my maintenance")
+def then_maintenance(client, gasto):
+    assert gasto.kcal == _mantenimiento(client)
 
 
 @then("it says the number came from the formula")
-def then_from_formula(propuesta):
-    assert propuesta["source"] == "formula"
+def then_from_formula(gasto):
+    assert gasto.source == "formula"
 
 
 @then("it says the number came from my own data")
-def then_from_data(propuesta):
-    assert propuesta["source"] == "measured"
+def then_from_data(gasto):
+    assert gasto.source == "measured"
 
 
-@then(parsers.parse("it proposes {kcal:g} kcal"))
-def then_proposes(propuesta, kcal):
-    assert propuesta["kcal"] == kcal
+@then(parsers.parse("it is {kcal:g} kcal"))
+def then_proposes(gasto, kcal):
+    assert gasto.kcal == kcal
 
 
-@then(parsers.parse("it proposes more than {kcal:g} kcal"))
-def then_proposes_more(propuesta, kcal):
-    assert propuesta["kcal"] > kcal
+@then(parsers.parse("it is more than {kcal:g} kcal"))
+def then_proposes_more(gasto, kcal):
+    assert gasto.kcal > kcal
 
 
 @then("it says it cannot work out a number yet")
-def then_no_number(propuesta):
-    assert propuesta["kcal"] is None
+def then_no_number(gasto):
+    assert gasto.kcal is None
 
 
 @then("it says what it is missing")
-def then_missing(propuesta):
-    assert propuesta["missing"], propuesta
+def then_missing(gasto):
+    assert gasto.missing, gasto
 
 
-@then("my daily target has not changed")
-def then_unchanged(client):
-    assert client.get("/targets").json()["objetivo_kcal"] is None
-
-
-@when("I accept what it proposes")
-@given("I accept what it proposes")
-def when_accept(client, propuesta):
-    resp = client.post("/targets/accept", json={"kcal": propuesta["kcal"]})
+@when(parsers.parse("I set my target to {kcal:g} kcal"))
+@given(parsers.parse("I set my target to {kcal:g} kcal"))
+def when_set_target(client, kcal):
+    resp = client.post("/targets/accept", json={"kcal": kcal})
     assert resp.status_code == 200, resp.text
 
 
-@then("my daily target is what it proposed")
-def then_target_set(client, propuesta):
-    assert client.get("/targets").json()["objetivo_kcal"] == propuesta["kcal"]
+@then(parsers.parse("my daily target is {kcal:g} kcal"))
+def then_target_set(client, kcal):
+    assert client.get("/targets").json()["objetivo_kcal"] == kcal
+
+
+@then(
+    parsers.parse(
+        "my macro targets are {p:d} g of protein, {f:d} g of fat and {c:d} g of carbohydrates"
+    )
+)
+def then_macros_set(client, p, f, c):
+    me = client.get("/auth/me").json()
+    assert (me["objetivo_proteina"], me["objetivo_grasa"], me["objetivo_hidratos"]) == (p, f, c)
+
+
+@then("the proposal, the weekly review and the day's energy are not in the app's API")
+def then_gone(client):
+    for path in ("/targets/proposal", "/targets/review", "/energy"):
+        assert client.get(path).status_code == 404, path
 
 
 @given("today's diary has been read", target_fixture="leido")
 def given_day_read(client):
     day = client.get("/food-log").json()
     return day["target_kcal"]
-
-
-@when(parsers.parse("I accept a target of {kcal:g} kcal instead"))
-def when_accept_other(client, kcal):
-    resp = client.post("/targets/accept", json={"kcal": kcal})
-    assert resp.status_code == 200, resp.text
 
 
 @then("what today's diary says I was aiming for has not moved")
@@ -331,107 +306,3 @@ def then_steps_goal_unset(perfil):
 @then("it is rejected")
 def then_rejected(rechazo):
     assert rechazo.status_code == 422, rechazo.text
-
-
-@then(parsers.parse("it says my expenditure is {kcal:g} kcal"))
-def then_expenditure(propuesta, kcal):
-    assert propuesta["expenditure"] == kcal
-
-
-@then("it says it has no expenditure")
-def then_no_expenditure(propuesta):
-    assert propuesta["expenditure"] is None
-
-
-# --- Plan con peso meta -------------------------------------------------------
-
-
-@given(parsers.parse("my goal is to lose {rate:g} kg a week, down to {meta:g} kg"))
-def given_cut_to(client, rate, meta):
-    _perfil(client, goal="cut", goal_rate=rate, goal_weight_kg=meta)
-
-
-def _en_la_base(fn):
-    """Ejecuta `fn(user)` sobre la misma base que ve `client` y devuelve dónde
-    empieza el plan.
-
-    El inicio del plan no se escribe por HTTP —lo pone `accept`, con el día de
-    hoy—, así que para probar «hace dos semanas» hay que escribirlo por debajo.
-    """
-
-    async def go():
-        gen = app.dependency_overrides[get_session]()
-        session = await gen.__anext__()
-        try:
-            user = (await session.execute(select(User))).scalar_one()
-            fn(user)
-            await session.commit()
-            return user.plan_started_on, user.plan_start_kg
-        finally:
-            await gen.aclose()
-
-    return asyncio.run(go())
-
-
-@given(parsers.parse("I started that plan {days:d} days ago from {kg:g} kg"))
-def given_plan_started(days, kg):
-    def poner(user):
-        user.plan_started_on = date.today() - timedelta(days=days)
-        user.plan_start_kg = kg
-
-    _en_la_base(poner)
-
-
-@when(parsers.parse("I change my goal weight to {kg:g} kg"))
-def when_change_goal_weight(client, kg):
-    _perfil(client, goal_weight_kg=kg)
-
-
-@when(parsers.parse("I change my height to {cm:g} cm"))
-def when_change_height(client, cm):
-    _perfil(client, height_cm=cm)
-
-
-@then(parsers.parse("my plan started today from {kg:g} kg"))
-def then_plan_started_today(client, kg):
-    assert _en_la_base(lambda user: None) == (date.today(), kg)
-
-
-@then(parsers.parse("my plan still started {days:d} days ago from {kg:g} kg"))
-def then_plan_still(client, days, kg):
-    assert _en_la_base(lambda user: None) == (date.today() - timedelta(days=days), kg)
-
-
-@then("my plan has no start")
-def then_plan_no_start(client):
-    assert _en_la_base(lambda user: None) == (None, None)
-
-
-@then(parsers.parse("it says I am in week {week:d} of {weeks:d}"))
-def then_week(propuesta, week, weeks):
-    assert (propuesta["plan"]["week"], propuesta["plan"]["weeks"]) == (week, weeks)
-
-
-@then(parsers.parse("it says {kg:g} kg are left"))
-def then_left(propuesta, kg):
-    assert propuesta["plan"]["remaining_kg"] == kg
-
-
-@then(parsers.parse("it says I should arrive in {weeks:d} weeks"))
-def then_eta(propuesta, weeks):
-    assert propuesta["plan"]["eta"] == (date.today() + timedelta(weeks=weeks)).isoformat()
-
-
-@then("it does not say I have arrived")
-def then_not_arrived(propuesta):
-    assert propuesta["plan"]["reached"] is False
-
-
-@then("it says I have arrived")
-def then_arrived(propuesta):
-    assert propuesta["plan"]["reached"] is True
-
-
-@then("it has no plan")
-def then_no_plan(propuesta):
-    assert propuesta["plan"] is None

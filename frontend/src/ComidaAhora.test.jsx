@@ -97,21 +97,17 @@ it('sin costumbre no propone nada: «Como ayer» se fue (#528)', async () => {
   expect(api.getFoodDay).not.toHaveBeenCalledWith('2026-08-30')
 })
 
-it('la energía y lo que falta por medir viven en «Tu día en cifras»', async () => {
+it('lo que falta por medir vive en «Tu día en cifras»', async () => {
   api.getFoodDay.mockResolvedValue(
     dia([toma(1, 'desayuno', 'Pan', { fiber: null }), toma(2, 'comida', 'Pollo')], { unknown: { ...CERO, fiber: 1 } }),
   )
-  api.getDayEnergy.mockResolvedValue({
-    projection: { method: 'projection/1', day_status: 'open', projected_expenditure_kcal: [2380, 2560] },
-  })
   render(<Comida />)
   await abreComidas()
   await screen.findByText('Pan')
-  expect(screen.queryByRole('button', { name: /Energía del día/ })).not.toBeInTheDocument()
   expect(screen.queryByText(/no es cero/)).not.toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Ver las cifras del día' }))
-  expect(await screen.findByRole('button', { name: /Energía del día/ })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog')).toBeInTheDocument()
   // Tocar la nota cierra la hoja y deja sólo lo que hay que completar; la
   // misma nota, ya en la pantalla, lo deshace.
   await userEvent.click(screen.getByRole('button', { name: /no es cero/ }))

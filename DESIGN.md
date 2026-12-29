@@ -591,22 +591,7 @@ y un botón con borde, **sin relleno**, `Abrir Fitit` (en el 4×1, sin la frase 
   Tocarlo abre Fitit.
 - **Sólo si no estás mirando.** Con la app delante vibra el marcador y no sale aviso. Mientras
   descansas no hay nada en la bandeja. `Saltar` lo quita.
-- El permiso de notificaciones se pide una vez, al apuntar la primera serie; es el mismo que
-  usa el aviso de la revisión.
-
-### El aviso de la revisión semanal
-- **Canal** `fitit_review`, «Revisión semanal», importancia normal (suena como una
-  notificación cualquiera: es el único aviso que Fitit da sin que hayas hecho nada).
-- **Texto.** Título `Revisión semanal`; cuerpo `Tu semana está lista. ¿Ajustamos el
-  objetivo?`. Se cierra al tocarla, y tocarla abre Comida, donde está la tarjeta de la
-  revisión.
-- **Cuándo.** Una comprobación al día, a las 9:00 locales y con red. Avisa sólo si el
-  servidor dice que la revisión está pendiente **y** su día es hoy: pendiente sigue
-  siendo cierto el lunes, y un «tu semana está lista» tres días tarde es ruido, no
-  recordatorio. Sin sesión, o con un fallo de red, no hace nada y no reintenta.
-- **Por qué una sola vez.** Se apunta la fecha de la revisión avisada: ni un segundo
-  disparo el mismo día ni un reintento repiten el aviso. Si no la abres, la tarjeta
-  espera en Comida; insistir sería regañar.
+- El permiso de notificaciones se pide una vez, al apuntar la primera serie.
 
 ## El sistema: base común (desde 2026-12-12)
 **Es el sistema de la app.** Lienzo «Sistema de diseño Fitit», elegido por el usuario el
@@ -768,8 +753,8 @@ dos, también de Entreno); estilos `.comida-*`.
   al leer, no se guarda.
 - **Movimiento.** Al abrir, los alimentos bajan a su sitio y las demás se apartan; una comida nueva
   entra desde abajo. Muelle en calma (`muelles.js`); con «reducir movimiento», nada se desplaza.
-- **Detrás de las comidas**, «Sin decir · 2», que se despliega dentro de su tarjeta. «Energía del día»
-  y la nota de lo sin medir («— no es cero…») viven en «Tu día en cifras»; tocar la nota deja las
+- **Detrás de las comidas**, «Sin decir · 2», que se despliega dentro de su tarjeta. La nota
+  de lo sin medir («— no es cero…») vive en «Tu día en cifras»; tocar la nota deja las
   comidas abiertas y sólo con lo incompleto.
 - **Vacío:** `Nada apuntado`. **Mientras carga**, el título desde el primer instante y el esqueleto con
   las medidas de lo que viene (visible a los 250 ms). **Después se abre
@@ -1039,18 +1024,16 @@ Código: `Perfil.jsx`, `useTu.js`, `FaseTu.jsx`, estilos `.tu-*`.
 - **La fase**, una línea de 17 / 600 en `--accent-ink`: `Bajar · desde el 27 de julio` (`desde hoy`,
   `Elegir fase`). Abre el menú 19C.
 - **El objetivo**: la cifra a 54 / 600, `kcal al día` a 22 y `Proteína 202 g · Hidratos 280 g · Grasa
-  71 g` a 17. Sin aceptar: `—` y `Aún no has aceptado ninguno`.
-- **La propuesta**, en una tarjeta: `Hoy te propongo 2314`, de dónde sale (`Gastas unas 2864 y quieres
-  bajar 0,5 kg por semana`; medido, sin «unas»), `Aceptar` y `Ver la cuenta y cambiarla`. Igual que el
-  objetivo: `Hoy te propongo lo mismo`, sin botón. Si falta algo: `Aún no puedo proponerte nada` y
-  `Falta: peso, altura`.
+  71 g` a 17. Sin poner: `—` y `Aún sin objetivo`.
 - **`Tus datos` y `Ajustes`**: filas de 52 px. Lo de pocas opciones se elige **en su fila** (44 px de
-  alto sobre `--gris`, la elegida en `--elegida`); la altura y la meta de pasos, con la rueda; el año,
+  alto sobre `--gris`, la elegida en `--elegida`); el objetivo diario, la altura y la meta de pasos, con la rueda; el año,
   con el teclado y ya seleccionado.
 - **Al pie**, `De dónde salen los alimentos` (el crédito que piden las licencias) y `Salir`.
 - **Sin conexión**: lo último guardado y `Sin conexión` junto al título. Lo que necesita al servidor
   se lee y pierde su chevrón; los ajustes son del móvil y siguen valiendo.
-- Toques: ver de dónde sale el objetivo, 0 (antes 1); aceptar la propuesta, 1 (antes 2); el sexo, 1
+- **Sin propuestas** (2026-12-29): el objetivo lo pone el usuario y nada más lo cambia. Al ponerlo, el
+  servidor reparte sus macros.
+- Toques: cambiar el objetivo, 2 y girar; el sexo, 1
   (antes 2); la altura, 2 y girar (antes 2, borrar y teclear).
 
 ### La rueda (#537, desde 2026-12-26)

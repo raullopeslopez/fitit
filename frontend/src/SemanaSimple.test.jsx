@@ -55,7 +55,6 @@ beforeEach(() => {
   api.getPlan.mockImplementation(async (week) => (week === ESTA ? planEsta() : null))
   api.getAdherence.mockResolvedValue(null)
   api.listDishes.mockResolvedValue([])
-  api.getReview.mockResolvedValue({ due: true })
   api.getTargetProfile.mockResolvedValue({ objetivo_kcal: 2569 })
   api.getShoppingList.mockResolvedValue({
     week_start: ESTA,
@@ -133,7 +132,6 @@ describe('Esta semana', () => {
     await screen.findByRole('table', { name: 'Plan de la semana' })
     expect(screen.queryByText('Cómo va la semana')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Generar otra' })).not.toBeInTheDocument()
-    expect(api.getReview).not.toHaveBeenCalled()
   })
 })
 

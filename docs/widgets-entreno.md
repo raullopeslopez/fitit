@@ -17,7 +17,6 @@ APK; en la web cada llamada no hace nada.
 | Widgets 4×2, 3×2 y 4×1 | Enseñan pasos, comida y último entreno. `Empezar entreno` abre el de hoy |
 | Cola de series | La envía el sistema con la app cerrada |
 | `Descanso terminado` | El único aviso del entreno |
-| Revisión semanal | `ReviewWorker`, una comprobación al día |
 
 ## Las piezas (`frontend/android/…/fitit/session/`)
 
@@ -70,6 +69,6 @@ nuevo:
    terminado`. Tocarlo abre Fitit.
 2. Lo mismo con Fitit delante: vibra una vez y no aparece aviso.
 3. `Saltar` y bloquear: no llega nada.
-4. En Ajustes → Fitit → Notificaciones sólo quedan «Descanso terminado», «Revisión semanal» y,
+4. En Ajustes → Fitit → Notificaciones sólo quedan «Descanso terminado» y,
    en Android 11 o anterior, «Envío de series».
 5. Los widgets de antes siguen puestos, sin botones de entreno; `Empezar entreno` abre el de hoy.

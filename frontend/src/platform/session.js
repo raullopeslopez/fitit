@@ -54,8 +54,8 @@ export const session = {
   // que ya tenía.
   summary: (summary) => run(() => FititSession.summary({ summary })),
 
-  // La orden con la que un widget o el aviso de la revisión abrieron la app:
-  // `{ action: 'start' | 'food' | 'review' }`. El nativo la guarda hasta que
+  // La orden con la que un widget abrió la app:
+  // `{ action: 'start' | 'food' }`. El nativo la guarda hasta que
   // alguien escucha, así que vale también para un arranque en frío.
   onLaunch(listener) {
     if (!isNative()) return () => {}

@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { getMe, getPhases, getTargetProfile, getTargetProposal } from './api.js'
+import { getMe, getPhases, getTargetProfile } from './api.js'
 import { onResume } from './platform/lifecycle.js'
 import { isKnownOffline } from './platform/network.js'
 import { STEPS_SYNCED } from './steps.js'
 import { guardarTu, leerTu } from './tuGuardado.js'
 
-const PIEZAS = { perfil: getTargetProfile, yo: getMe, propuesta: getTargetProposal, fases: getPhases }
+const PIEZAS = { perfil: getTargetProfile, yo: getMe, fases: getPhases }
 
 // Lo que enseña Tú: lo último guardado desde el primer instante y encima lo que
 // conteste el servidor, como en Resumen (`useResumen`). Cada pieza por su
-// cuenta: que falle la propuesta no deja la altura sin leer.
+// cuenta: que fallen las fases no deja la altura sin leer.
 export function useTu() {
   const [tu, setTu] = useState(leerTu)
   // null · 'cargando' · 'sinred' · 'fallo'

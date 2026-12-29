@@ -66,7 +66,6 @@ export default function App() {
   const [showRegister, setShowRegister] = useState(false)
   // Con qué semana se abre Plan. El aviso de la revisión la abre en la que
   // viene; entrar por la pestaña, en la que estás viviendo.
-  const [planInicial, setPlanInicial] = useState('esta')
   // El músculo o el ejercicio que abre un detalle de Entreno (E4.4).
   const [detalle, setDetalle] = useState(null)
   // Is the backend awake? Only asked once per launch, and only ever seen on the
@@ -192,7 +191,7 @@ export default function App() {
     if (token) startNativeQueue(token)
   }, [token])
 
-  // Abierta desde un widget o un aviso (docs/widgets-entreno.md): «empieza el de
+  // Abierta desde un widget (docs/widgets-entreno.md): «empieza el de
   // hoy» con la regla de siempre, la de «Empezar» en Entreno (entrenoDeHoy.js). Sólo con sesión: sin ella la orden
   // espera en el nativo a que entres. En la web no llega nunca.
   useEffect(() => {
@@ -204,13 +203,6 @@ export default function App() {
         openWorkout(null)
         setView('entreno')
         train().catch(() => {})
-      } else if (action === 'review') {
-        // El aviso de la revisión semanal: la revisión es el primer paso de
-        // planificar la semana que viene, y eso vive en Comida → Semana y
-        // compra.
-        openWorkout(null)
-        setPlanInicial('viene')
-        setView('semana')
       } else if (action === 'food') {
         // La pantalla Comida del widget. Si había un entreno abierto se
         // cierra, o taparía la vista.
@@ -280,7 +272,6 @@ export default function App() {
   function go(target, que = null) {
     openWorkout(null)
     setDetalle(que)
-    if (target === 'plan' || target === 'semana') setPlanInicial('esta')
     setView(target)
   }
 
@@ -343,7 +334,7 @@ export default function App() {
         ) : v === 'ejercicio' ? (
           <RepEjercicio nombre={detalle} onVolver={() => go('entreno')} />
         ) : v === 'semana' ? (
-          <RepSemana inicial={planInicial} onVolver={() => go('comida')} />
+          <RepSemana onVolver={() => go('comida')} />
         ) : v === 'tu' ? (
           <Perfil onLogout={handleLogout} />
         ) : (

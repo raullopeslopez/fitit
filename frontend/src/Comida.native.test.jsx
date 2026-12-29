@@ -85,7 +85,6 @@ describe('Comida dentro del APK', () => {
     api.getTargetProfile.mockResolvedValue({})
     api.getPlan.mockResolvedValue(null)
     api.getAdherence.mockResolvedValue(null)
-    api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: [] })
   })
 
   afterEach(() => {

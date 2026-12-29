@@ -89,6 +89,12 @@ export function formatMacro(value, { decimals = 0 } = {}) {
   })
 }
 
+// Kcal enteras, con la convención de `formatMacro` (RAE, es-ES): cuatro cifras
+// sin separador —«2230 kcal»— y a partir de cinco con punto —«10.000»—.
+export function conMiles(n) {
+  return formatMacro(n == null ? null : Math.round(n))
+}
+
 // Gramos. Sin decimales cuando no los hay: "100 g" y no "100,0 g".
 export function formatAmount(grams) {
   if (grams == null) return '—'

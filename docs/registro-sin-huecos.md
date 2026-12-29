@@ -75,8 +75,8 @@ en prod (12 oct) sólo 1 de 56 comidas del plan estaba dicha, y reemplazar la
 regla habría dejado el gasto sin datos. **Cambiado el 2026-12-10 (#443, #448):** un día con
 alguna comida del plan contestada «no sé» ya no cuenta, aunque tenga tres o más
 apuntadas; va con los días a medias. Así el gasto medido y el balance
-(`intake_completeness`) dicen lo mismo del mismo día. `GET /targets/review` devuelve
-`plan_meals` y `plan_meals_said`.
+(`intake_completeness`) dicen lo mismo del mismo día. `GET /targets/review` devolvía
+`plan_meals` y `plan_meals_said` (quitado el 2026-12-29, con la revisión semanal).
 
 **Hallazgo al construirla:** una comida del plan sólo se podía cerrar el mismo
 día. La API ya aceptaba la hora de un día pasado; era el frontend el que no lo

@@ -19,7 +19,6 @@ const PERFIL = {
   objetivo_kcal: 2230,
 }
 const YO = { id: 1, username: 'raul', objetivo_kcal: 2230, objetivo_proteina: 180, objetivo_hidratos: 220, objetivo_grasa: 70 }
-const PROPUESTA = { kcal: 2314, expenditure: 2864, source: 'formula', days: 0, missing: [], steps_per_day: 7089 }
 const FASES = { current: { kind: 'cut', started_on: '2026-07-27', ended_on: null, days: 100 }, previous: [] }
 
 // Tú (#537): la fase, el objetivo y todo lo que se corrige, en una pantalla.
@@ -28,15 +27,13 @@ const renderPerfil = (props = {}) => render(<Perfil onLogout={() => {}} {...prop
 // Una fila que abre su hoja, por su etiqueta: su nombre accesible la lleva delante.
 const fila = (label) => screen.findByRole('button', { name: new RegExp(`^${label}`) })
 const grupo = (name) => screen.findByRole('group', { name })
-const tarjeta = async () => (await screen.findByRole('button', { name: /^Ver la cuenta/ })).closest('.tu-propuesta')
-
 // Salir de la hoja del año: no hay «Guardar», cerrarla guarda. Escape es el
 // Atrás de Android; el fondo, el toque fuera.
 const salir = () => userEvent.keyboard('{Escape}')
 const tocarFondo = () => userEvent.click(document.querySelector('.sheet-scrim'))
 
 const sinRed = () => {
-  for (const f of ['getTargetProfile', 'getMe', 'getTargetProposal', 'getPhases']) api[f].mockRejectedValue(new TypeError('Failed to fetch'))
+  for (const f of ['getTargetProfile', 'getMe', 'getPhases']) api[f].mockRejectedValue(new TypeError('Failed to fetch'))
 }
 
 describe('Tú', () => {
@@ -47,7 +44,6 @@ describe('Tú', () => {
     api.getPhases.mockResolvedValue(FASES)
     api.getTargetProfile.mockResolvedValue(PERFIL)
     api.saveTargetProfile.mockResolvedValue(PERFIL)
-    api.getTargetProposal.mockResolvedValue(PROPUESTA)
   })
 
   it('la fase, el objetivo con sus macros y dos grupos: tus datos y ajustes', async () => {
@@ -60,68 +56,42 @@ describe('Tú', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Tus datos', 'Ajustes'])
   })
 
-  it('lo que sobraba ya no está: iniciales, sitios, peso meta y filas a la misma hoja', async () => {
+  it('lo que sobraba ya no está: iniciales, sitios, propuesta, ritmo y peso meta', async () => {
     const { container } = renderPerfil()
     await screen.findByText('2230')
 
     expect(container.querySelector('.tu-avatar')).toBeNull()
-    for (const name of [/Tus sitios/, /^Objetivo diario/, /^Propuesta/, /^Ritmo/, /^Peso meta/, 'Guardar']) {
+    for (const name of [/Tus sitios/, /^Hoy te propongo/, /^Aceptar/, /^Ver la cuenta/, /^Ritmo/, /^Peso meta/, 'Guardar']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     }
   })
 
   describe('El objetivo', () => {
-    it('la propuesta dice de dónde sale, y se acepta con un toque', async () => {
-      api.acceptTarget.mockResolvedValue({ ...PERFIL, objetivo_kcal: 2314 })
+    it('se cambia en su fila, con la rueda, y sus macros se ponen al día', async () => {
+      api.acceptTarget.mockResolvedValue({ ...PERFIL, objetivo_kcal: 2240 })
       renderPerfil()
-      const t = await tarjeta()
-      expect(t).toHaveTextContent('Hoy te propongo 2314')
-      expect(t).toHaveTextContent('Gastas unas 2864 y quieres bajar 0,5 kg por semana')
+      await userEvent.click(await screen.findByRole('button', { name: /^Objetivo diario.*2230 kcal/ }))
+      const hoja = await screen.findByRole('dialog', { name: 'Objetivo diario' })
+      expect(hoja).toHaveTextContent('Ahora, 2230 kcal')
+      within(hoja).getByRole('slider').focus()
+      await userEvent.keyboard('{ArrowRight}')
+      api.getTargetProfile.mockResolvedValue({ ...PERFIL, objetivo_kcal: 2240 })
+      api.getMe.mockResolvedValue({ ...YO, objetivo_kcal: 2240, objetivo_hidratos: 222 })
+      await userEvent.click(within(hoja).getByRole('button', { name: /^Poner 2.?240 kcal$/ }))
 
-      api.getTargetProfile.mockResolvedValue({ ...PERFIL, objetivo_kcal: 2314 })
-      api.getMe.mockResolvedValue({ ...YO, objetivo_kcal: 2314, objetivo_hidratos: 241 })
-      await userEvent.click(within(t).getByRole('button', { name: 'Aceptar 2314 kcal' }))
-
-      expect(api.acceptTarget).toHaveBeenCalledWith(2314)
-      expect(await screen.findByText('2314')).toBeInTheDocument()
-      expect(await screen.findByText('Proteína 180 g · Hidratos 241 g · Grasa 70 g')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /^Aceptar/ })).not.toBeInTheDocument()
-      expect(await tarjeta()).toHaveTextContent('Hoy te propongo lo mismo')
+      expect(api.acceptTarget).toHaveBeenCalledWith(2240)
+      expect(api.saveTargetProfile).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(await screen.findByText('2240')).toBeInTheDocument()
+      expect(await screen.findByText('Proteína 180 g · Hidratos 222 g · Grasa 70 g')).toBeInTheDocument()
     })
 
-    it('un gasto medido no lleva «unas»', async () => {
-      api.getTargetProposal.mockResolvedValue({ ...PROPUESTA, source: 'measured', days: 21 })
-      renderPerfil()
-      expect(await tarjeta()).toHaveTextContent('Gastas 2864 y quieres bajar 0,5 kg por semana')
-    })
-
-    it.each([
-      [{ goal: 'gain', goal_rate: 0.25 }, 'quieres subir 0,25 kg por semana'],
-      [{ goal: 'maintain', goal_rate: 0 }, 'quieres mantenerte'],
-    ])('con %o dice «%s»', async (cambio, frase) => {
-      api.getTargetProfile.mockResolvedValue({ ...PERFIL, ...cambio })
-      renderPerfil()
-      expect(await tarjeta()).toHaveTextContent(`Gastas unas 2864 y ${frase}`)
-    })
-
-    it('si no baja de 1.200, lo dice', async () => {
-      api.getTargetProposal.mockResolvedValue({ ...PROPUESTA, kcal: 1200, floored: true })
-      renderPerfil()
-      expect(await tarjeta()).toHaveTextContent('Con ese ritmo saldría menos, pero no baja de 1.200 kcal')
-    })
-
-    it('al llegar al peso meta, propone mantener', async () => {
-      api.getTargetProposal.mockResolvedValue({ ...PROPUESTA, plan: { reached: true, week: 9, weeks: 9 } })
-      renderPerfil()
-      expect(await tarjeta()).toHaveTextContent('Has llegado a tu peso meta: te propongo mantener')
-    })
-
-    // La regla del `NULL`: sin objetivo aceptado es una raya, y se dice.
-    it('sin objetivo aceptado es «—», nunca cero', async () => {
+    // La regla del `NULL`: sin objetivo es una raya, y se dice.
+    it('sin objetivo es «—», nunca cero', async () => {
       api.getTargetProfile.mockResolvedValue({ ...PERFIL, objetivo_kcal: null })
       api.getMe.mockResolvedValue({ id: 1, username: 'raul' })
       const { container } = renderPerfil()
-      expect(await screen.findByText('Aún no has aceptado ninguno')).toBeInTheDocument()
+      expect(await screen.findByText('Aún sin objetivo')).toBeInTheDocument()
       expect(container.querySelector('.tu-num')).toHaveTextContent('—')
       expect(screen.queryByText(/^Proteína/)).not.toBeInTheDocument()
     })
@@ -132,58 +102,25 @@ describe('Tú', () => {
       expect(await screen.findByText('Proteína 180 g · Hidratos 220 g · Grasa —')).toBeInTheDocument()
     })
 
-    it('si le falta algo, dice qué en vez de una cifra, y no hay qué aceptar', async () => {
-      api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: ['peso', 'altura'] })
-      renderPerfil()
-      const t = await tarjeta()
-      expect(t).toHaveTextContent('Aún no puedo proponerte nada')
-      expect(t).toHaveTextContent('Falta: peso, altura')
-      expect(screen.queryByRole('button', { name: /^Aceptar/ })).not.toBeInTheDocument()
-    })
-
-    it('«Ver la cuenta y cambiarla» abre la hoja, y aceptar allí la cierra', async () => {
-      api.acceptTarget.mockResolvedValue({ ...PERFIL, objetivo_kcal: 2314 })
-      renderPerfil()
-      await userEvent.click(await screen.findByRole('button', { name: 'Ver la cuenta y cambiarla' }))
-      const hoja = await screen.findByRole('dialog', { name: 'Tu objetivo' })
-      expect(api.acceptTarget).not.toHaveBeenCalled()
-      await userEvent.click(within(hoja).getByRole('button', { name: /^Aceptar/ }))
-      await waitFor(() => expect(api.acceptTarget).toHaveBeenCalledWith(2314))
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    })
-
-    it('«Guardar» deja la hoja abierta con la cifra nueva', async () => {
-      renderPerfil()
-      await userEvent.click(await screen.findByRole('button', { name: 'Ver la cuenta y cambiarla' }))
-      const hoja = await screen.findByRole('dialog', { name: 'Tu objetivo' })
-
-      api.getTargetProposal.mockResolvedValue({ kcal: 2480, source: 'formula', days: 0, missing: [] })
-      await userEvent.click(within(hoja).getByRole('button', { name: 'Volumen' }))
-      await userEvent.click(within(hoja).getByRole('button', { name: 'Guardar' }))
-
-      await waitFor(() => expect(api.saveTargetProfile).toHaveBeenCalled())
-      expect(api.saveTargetProfile.mock.calls[0][0]).toMatchObject({ goal: 'gain' })
-      expect(await within(hoja).findByText('2480')).toBeInTheDocument()
-    })
-
-    it('si no se puede aceptar, lo dice y se queda como estaba', async () => {
+    it('si no se puede guardar, lo dice y se queda como estaba', async () => {
       api.acceptTarget.mockRejectedValue(Object.assign(new Error(), { status: 500 }))
       renderPerfil()
-      await userEvent.click(await screen.findByRole('button', { name: 'Aceptar 2314 kcal' }))
-      expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido aceptar')
+      await userEvent.click(await fila('Objetivo diario'))
+      screen.getByRole('slider').focus()
+      await userEvent.keyboard('{ArrowRight}')
+      await userEvent.click(screen.getByRole('button', { name: /^Poner/ }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido guardar')
       expect(screen.getByText('2230')).toBeInTheDocument()
     })
   })
 
-  it('cambiar de fase cambia la línea y vuelve a pedir la propuesta', async () => {
+  it('cambiar de fase cambia la línea', async () => {
     api.startPhase.mockResolvedValue({ current: { ...FASES.current, kind: 'maintain' }, previous: [FASES.current] })
     renderPerfil()
     await userEvent.click(await fila('Bajar'))
-    api.getTargetProposal.mockResolvedValue({ ...PROPUESTA, kcal: 2864 })
     api.getPhases.mockResolvedValue({ current: { ...FASES.current, kind: 'maintain' }, previous: [FASES.current] })
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Mantener' }))
     expect(await fila('Mantener')).toBeInTheDocument()
-    await waitFor(async () => expect(await tarjeta()).toHaveTextContent('Hoy te propongo 2864'))
   })
 
   describe('Tus datos', () => {
@@ -219,7 +156,7 @@ describe('Tú', () => {
       expect(api.saveTargetProfile).toHaveBeenCalledWith({ height_cm: 189 })
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(await screen.findByRole('button', { name: /^Altura.*189 cm/ })).toBeInTheDocument()
-      await waitFor(() => expect(api.getTargetProposal).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(api.getTargetProfile).toHaveBeenCalledTimes(2))
     })
 
     it('cerrar la rueda, o poner lo que ya había, no manda nada', async () => {
@@ -245,11 +182,11 @@ describe('Tú', () => {
       expect(api.saveTargetProfile).toHaveBeenCalledWith({ height_cm: 170 })
     })
 
-    it('la meta de pasos va de 500 en 500, dice lo que andas y se lo cuenta al widget', async () => {
+    it('la meta de pasos va de 500 en 500 y se lo cuenta al widget', async () => {
       renderPerfil()
       await userEvent.click(await screen.findByRole('button', { name: /^Meta de pasos.*10\.000/ }))
       const hoja = screen.getByRole('dialog', { name: 'Meta de pasos' })
-      expect(hoja).toHaveTextContent('Últimas 4 semanas, 7.089 al día')
+      expect(hoja).toHaveTextContent('Ahora, 10.000')
       within(hoja).getByRole('slider').focus()
       await userEvent.keyboard('{ArrowRight}')
       await userEvent.click(within(hoja).getByRole('button', { name: 'Poner 10.500 pasos' }))
@@ -390,7 +327,7 @@ describe('Tú', () => {
 
   describe('Sin conexión', () => {
     beforeEach(() => {
-      guardarTu({ perfil: PERFIL, yo: YO, propuesta: PROPUESTA, fases: FASES })
+      guardarTu({ perfil: PERFIL, yo: YO, fases: FASES })
       sinRed()
     })
 
@@ -399,24 +336,13 @@ describe('Tú', () => {
       expect(await screen.findByText('Sin conexión')).toBeInTheDocument()
       expect(screen.getByText('2230')).toBeInTheDocument()
       expect(screen.getByText('Bajar · desde el 27 de julio')).toBeInTheDocument()
-      expect(screen.getByText('Hoy te propongo 2314')).toBeInTheDocument()
       for (const texto of ['190 cm', '1996', 'Hombre', '10.000']) expect(screen.getByText(texto)).toBeInTheDocument()
 
-      for (const name of [/^Bajar/, /^Aceptar/, /^Altura/, /^Año/, /^Meta de pasos/, 'Mujer']) {
+      for (const name of [/^Bajar/, /^Objetivo diario/, /^Altura/, /^Año/, /^Meta de pasos/, 'Mujer']) {
         expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
       }
       await userEvent.click(within(await grupo('Descanso')).getByRole('button', { name: '60 s' }))
       expect(localStorage.getItem('fitit_rest_seconds')).toBe('60')
-    })
-
-    it('la cuenta se mira, sin nada que cambiar', async () => {
-      renderPerfil()
-      await screen.findByText('Sin conexión')
-      await userEvent.click(screen.getByRole('button', { name: 'Ver la cuenta' }))
-      const hoja = screen.getByRole('dialog', { name: 'Tu objetivo' })
-      expect(within(hoja).getByRole('list', { name: 'La cuenta' })).toBeInTheDocument()
-      expect(within(hoja).queryByRole('button')).not.toBeInTheDocument()
-      expect(within(hoja).queryByRole('textbox')).not.toBeInTheDocument()
     })
 
     it('al volver la red se pone al día solo', async () => {
@@ -424,7 +350,6 @@ describe('Tú', () => {
       await screen.findByText('Sin conexión')
       api.getTargetProfile.mockResolvedValue({ ...PERFIL, objetivo_kcal: 2100 })
       api.getMe.mockResolvedValue(YO)
-      api.getTargetProposal.mockResolvedValue(PROPUESTA)
       api.getPhases.mockResolvedValue(FASES)
       act(() => window.dispatchEvent(new Event('online')))
       expect(await screen.findByText('2100')).toBeInTheDocument()
@@ -434,7 +359,7 @@ describe('Tú', () => {
   })
 
   it('si falla el servidor, se ve lo último y se puede reintentar', async () => {
-    guardarTu({ perfil: PERFIL, yo: YO, propuesta: PROPUESTA, fases: FASES })
+    guardarTu({ perfil: PERFIL, yo: YO, fases: FASES })
     api.getTargetProfile.mockRejectedValue(Object.assign(new Error(), { status: 500 }))
     renderPerfil()
     expect(await screen.findByText('No se ha podido actualizar')).toBeInTheDocument()

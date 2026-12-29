@@ -44,7 +44,6 @@ const DIA_VACIO = {
 function stubPerfil() {
   api.weightTrend.mockResolvedValue({ kg: null, weigh_ins: 0, up_to: null })
   api.getTargetProfile.mockResolvedValue({})
-  api.getTargetProposal.mockResolvedValue(null)
 }
 
 describe('App', () => {
@@ -175,24 +174,6 @@ describe('App', () => {
       act(() => launch.listener({ action }))
 
       expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
-    })
-
-    // «review», el aviso de la revisión semanal: la revisión vive al planificar
-    // la semana que viene, en Comida → Semana y compra.
-    it('«review» abre Semana y compra, en la semana que viene', async () => {
-      setToken('tok')
-      api.listDays.mockResolvedValue([])
-      api.getPlan.mockResolvedValue(null)
-      api.listDishes.mockResolvedValue([])
-      api.getReview.mockResolvedValue({ due: false })
-      api.getTargetProfile.mockResolvedValue({})
-      render(<App />)
-      await vi.waitFor(() => expect(launch.listener).toBeTypeOf('function'))
-
-      act(() => launch.listener({ action: 'review' }))
-
-      expect(await screen.findByRole('button', { name: 'La que viene' })).toHaveAttribute('aria-current', 'true')
       expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
     })
 
@@ -432,9 +413,7 @@ describe('las cuatro pestañas', () => {
     api.listExercises.mockResolvedValue([])
     api.weightTrend.mockResolvedValue({ kg: null, weigh_ins: 0, up_to: null })
     api.getTargetProfile.mockResolvedValue({})
-    api.getTargetProposal.mockResolvedValue(null)
     api.getPlan.mockResolvedValue(null)
-    api.getReview.mockResolvedValue({ due: false })
     setToken('tok')
   })
 
