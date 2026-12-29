@@ -324,6 +324,25 @@ Contratos de P0 (épica #408) que este apartado usa; la validación conjunta est
   asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
   en la primera nota de producción.
 
+### La tarjeta de lo apuntado (prueba, 2026-12-29)
+
+`log_food` puede contestar con una tarjeta que se toca, en los chats que admiten MCP Apps
+(Claude, ChatGPT). En los demás no cambia nada: sigue el texto.
+
+- **Qué hace.** Una fila por entrada, con `−` y `+`, y `Deshacer`. Corregir un número pasa de
+  otro mensaje a un toque. Llama a `edit_entry`, `undo_entries` y `get_day`: ni permisos ni
+  herramientas nuevos.
+- **No calcula calorías.** Las de cada fila y las del día las dice Fitit al guardar; mientras,
+  `…`. Por eso no lleva el total de la comida. Lo desconocido es `—`.
+- **En qué cuenta.** La medida de la entrada; si dijiste piezas, piezas; si no, gramos de 10 en 10.
+- **Al reabrir la conversación** el chat repite el resultado de entonces, así que mira en
+  `get_day` cómo está ahora.
+- **Le cuenta al modelo** lo que tocaste (`ui/update-model-context`), si el chat lo admite.
+- Una sola página sin nada de fuera: `app/mcp_card.html`, probada en
+  `frontend/src/tarjetaChat.test.js`. La letra es la del sistema: el marco no deja cargar otra.
+- **Por comprobar en `fitit-dev`:** que se ve en el móvil en Claude y en ChatGPT, y si piden
+  permiso en cada toque.
+
 ### Platos caseros: dictarlos y repetirlos por su nombre (#504)
 
 Decidido el 2026-12-19. Cocinas al día y casi siempre lo mismo. `log_food` y

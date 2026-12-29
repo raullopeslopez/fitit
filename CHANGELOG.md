@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Chat: lo apuntado, en una tarjeta que se toca (prueba).** En los chats que lo admiten, `−` y `+`
+  corrigen cada cantidad y `Deshacer` lo quita, sin escribir otro mensaje.
 - **Recetas: cocinar sin perder el paso.** Con una receta abierta la pantalla no se apaga, y el paso que
   tocas queda resaltado sobre los demás.
 - **Las gráficas se leen con el dedo.** Pasarlo por la curva de Resumen dice tu media de ese día; por la

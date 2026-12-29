@@ -23,6 +23,7 @@ herramientas están en `mcp_food.py`; aquí sólo se decide quién llama.
 
 import asyncio
 from datetime import date, datetime
+from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -78,6 +79,25 @@ DIARY_TIMEZONE = ZoneInfo("Europe/Madrid")
 def is_mcp_path(path: str) -> bool:
     """Las rutas que atiende el servidor MCP. Todo lo demás es la app."""
     return path == "/mcp" or path.startswith(("/mcp/", "/.well-known/oauth-protected-resource"))
+
+
+# La tarjeta que el chat enseña con lo apuntado (MCP Apps): `log_food` dice qué
+# página pinta su resultado y el chat la pide como recurso. Un chat que no las
+# conoce ignora el aviso y contesta con texto. La tarjeta llama a las mismas
+# herramientas que el modelo, con el mismo permiso; no lleva datos dentro.
+CARD_URI = "ui://fitit/apuntado.html"
+CARD_HTML = Path(__file__).with_name("mcp_card.html").read_text(encoding="utf-8")
+
+
+def _register_card(server: FastMCP) -> None:
+    @server.resource(
+        CARD_URI,
+        name="Lo apuntado",
+        mime_type="text/html;profile=mcp-app",
+        meta={"ui": {"prefersBorder": False}},
+    )
+    def card() -> str:
+        return CARD_HTML
 
 
 READS = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
@@ -229,6 +249,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
     _register_plan_tools(server, sessionmaker, caller)
     _register_shopping_tools(server, sessionmaker, caller)
     _register_recipe_tools(server, sessionmaker, caller)
+    _register_card(server)
     return server
 
 
@@ -460,7 +481,8 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
     @server.tool(
         annotations=ToolAnnotations(
             readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
-        )
+        ),
+        meta={"ui": {"resourceUri": CARD_URI}},
     )
     async def log_food(
         request_id: RequestId,

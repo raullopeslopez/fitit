@@ -192,6 +192,28 @@ def test_it_rejects_tokens_not_meant_for_it(client, signing_key, overrides):
     assert rpc(client, issue(signing_key, **claims)).status_code == 401
 
 
+def test_logging_food_brings_a_card_the_chat_can_show(client, signing_key):
+    """MCP Apps: la herramienta dice qué página pinta su resultado y el chat la lee."""
+    tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
+    cards = {t["name"]: t["_meta"]["ui"]["resourceUri"] for t in tools if "ui" in t.get("_meta", {})}
+    assert list(cards) == ["log_food"]
+
+    read = client.post(
+        "/mcp",
+        headers={
+            "Accept": "application/json, text/event-stream",
+            "Authorization": "Bearer " + issue(signing_key),
+        },
+        json={"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": cards["log_food"]}},
+    )
+    page = read.json()["result"]["contents"][0]
+    assert page["mimeType"] == "text/html;profile=mcp-app"
+    assert page["_meta"]["ui"]["prefersBorder"] is False
+    # Sólo llama a lo que el chat ya podía hacer, con el mismo permiso.
+    for tool in ("edit_entry", "undo_entries", "get_day"):
+        assert f"'{tool}'" in page["text"]
+
+
 def test_it_rejects_opaque_and_foreign_signed_tokens(client):
     assert rpc(client, "opaque").status_code == 401
     assert rpc(client, issue(Ed25519PrivateKey.generate())).status_code == 401

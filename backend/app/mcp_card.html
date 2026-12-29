@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fitit</title>
+<!-- Lo que `log_food` apuntó, para corregirlo con un toque sin salir del chat (MCP Apps).
+     Corre en un marco aislado: habla con el chat por `postMessage` y no puede cargar nada
+     de fuera, ni la letra de Fitit. Aquí no se calcula ninguna caloría: las dice Fitit. -->
+<style>
+:root{color-scheme:light dark;--bg:#F4F6FB;--surface:#FFF;--text:#101A3F;--muted:#59648A;--border:#DFE4F1;--gris:#E6EAF6;--accent:#1D3A9E}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0E1430;--surface:#172048;--text:#F4F6FB;--muted:#A9B3D3;--border:#2C386B;--gris:#26326A;--accent:#F4F6FB}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0E1430;--surface:#172048;--text:#F4F6FB;--muted:#A9B3D3;--border:#2C386B;--gris:#26326A;--accent:#F4F6FB}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:transparent}
+main{border-radius:20px;border:1px solid var(--border);background:var(--bg);color:var(--text);padding:14px;font:16px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main:empty{display:none}
+h1{font-size:20px;line-height:1.2;margin:0 0 10px;font-weight:700;overflow-wrap:anywhere}
+ul{list-style:none;margin:0;padding:0;border-radius:14px;background:var(--surface)}
+li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:6px 4px 6px 12px;overflow-wrap:anywhere}
+li+li{border-top:1px solid var(--border)}
+small{display:block;font-size:14px;color:var(--muted)}
+.mm{display:flex;align-items:center;flex:none}.mm b{min-width:30px;text-align:center;font-weight:600}
+button{font:600 16px system-ui,sans-serif;border:0;background:none;color:var(--accent);min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.mm button{width:44px;height:44px;padding:4px;border-radius:12px;background:var(--gris);background-clip:content-box;font-size:20px}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+footer{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin-top:8px;font-size:15px}
+footer button{padding:0 4px;flex:none}
+p{margin:8px 0 0;font-size:15px}
+.quitado ul{opacity:.5;text-decoration:line-through}
+</style></head><body><main></main>
+<script>{
+const main=document.querySelector('main')
+const COMIDAS={desayuno:'Desayuno',comida:'Comida',cena:'Cena',snack:'Snack'}
+const num=n=>n==null?'—':(Math.round(n*10)/10).toLocaleString('es-ES',{maximumFractionDigits:1,useGrouping:'always'})
+const kcal=n=>n==null?'—':num(Math.round(n))
+
+// --- El chat, por JSON-RPC ------------------------------------------------
+let siguiente=1,puede={}
+const pendientes=new Map(),oye={}
+const manda=m=>window.parent.postMessage({jsonrpc:'2.0',...m},'*')
+const pide=(method,params)=>new Promise((si,no)=>{const id=siguiente++
+  const reloj=setTimeout(()=>{pendientes.delete(id);no(new Error('sin respuesta'))},30000)
+  pendientes.set(id,m=>{clearTimeout(reloj);m.error?no(new Error(m.error.message)):si(m.result)});manda({id,method,params})})
+window.addEventListener('message',e=>{
+  const m=e.data
+  if((e.source&&e.source!==window.parent)||m?.jsonrpc!=='2.0')return
+  if(m.method){oye[m.method]?.(m.params??{});if(m.id!=null)manda({id:m.id,result:{}})}
+  else{const p=pendientes.get(m.id);pendientes.delete(m.id);p?.(m)}})
+const llama=async(name,args)=>{const r=await pide('tools/call',{name,arguments:args});if(r.isError||!r.structuredContent)throw new Error(r.content?.[0]?.text??name);return r.structuredContent}
+const ficha=()=>Date.now().toString(36)+Math.random().toString(36).slice(2)
+// Una respuesta perdida se vuelve a pedir igual: con la misma ficha Fitit no escribe dos veces.
+const escribe=async(name,args)=>{const a={request_id:ficha(),...args};try{return await llama(name,a)}catch{return llama(name,a)}}
+const alto=()=>manda({method:'ui/notifications/size-changed',params:{width:Math.ceil(document.documentElement.clientWidth),height:Math.ceil(main.getBoundingClientRect().height)}})
+const tema=c=>{if(c?.theme)document.documentElement.dataset.theme=c.theme}
+
+// --- Lo apuntado ------------------------------------------------------------
+let pedido={},filas=[],dia,titulo='',sueltos=[],estado='',aviso=''
+
+// En qué se cuenta una fila: su medida, las piezas que dijiste, o gramos.
+function cuenta(f){const e=f.e
+  if(e.measure&&e.measure_count)return{n:e.measure_count,paso:e.measure_count%1?.5:1,que:e.measure,args:n=>({measure_count:n})}
+  const piezas=f.pieza&&Math.round(e.grams/f.pieza*2)/2
+  if(piezas&&Math.abs(piezas*f.pieza-e.grams)<1)return{n:piezas,paso:piezas%1?.5:1,args:n=>({pieces:n})}
+  return{n:e.grams,paso:10,unidad:' g',args:n=>({grams:n})}}
+
+function cambia(f,sentido){const c=f.c,n=(f.quiere??c.n)+sentido*c.paso
+  if(n<c.paso)return
+  f.quiere=n;aviso='';pinta();clearTimeout(f.reloj);f.reloj=setTimeout(()=>guarda(f),500)}
+
+async function guarda(f){
+  if(f.va)return // al terminar, mira si hay algo más nuevo que guardar
+  f.va=true
+  while(f.quiere!=null&&f.quiere!==f.c.n){const n=f.quiere
+    try{const r=await escribe('edit_entry',{entry_id:f.e.id,...f.c.args(n)});f.e=r.entry;dia=r.day;f.c={...cuenta(f),args:f.c.args}
+      if(f.quiere===n)f.quiere=null
+      cuentaAlChat()
+    }catch{f.quiere=null;aviso='No se ha podido cambiar. Prueba otra vez.'}}
+  f.quiere=null;f.va=false;pinta()}
+
+async function deshace(){estado='quitando';aviso='';filas.forEach(f=>{clearTimeout(f.reloj);f.quiere=null});pinta()
+  try{await escribe('undo_entries',{entry_ids:filas.map(f=>f.e.id)});estado='quitado';cuentaAlChat()}
+  catch{estado='';aviso='No se ha podido deshacer. Prueba otra vez.'}
+  pinta()}
+
+// Que el modelo sepa lo que tocaste, para cuando le sigas hablando.
+function cuentaAlChat(){if(!puede.updateModelContext)return
+  const text=estado==='quitado'?`The user undid these entries on the card: ${filas.map(f=>f.e.food).join(', ')}.`
+    :`Corrected by the user on the card; the diary now has: ${filas.map(f=>`${f.e.food} (entry ${f.e.id}) ${num(f.e.grams)} g, ${kcal(f.e.kcal)} kcal`).join('; ')}. Day total: ${kcal(dia.kcal)} kcal.`
+  pide('ui/update-model-context',{content:[{type:'text',text}]}).catch(()=>{})}
+
+const el=(tag,props={},...hijos)=>{const n=Object.assign(document.createElement(tag),props);n.append(...hijos);return n}
+function boton(f,signo,texto){const b=el('button',{type:'button',textContent:texto,onclick:()=>cambia(f,signo)})
+  b.setAttribute('aria-label',`${signo<0?'Menos':'Más'} ${f.e.food}`)
+  b.disabled=estado!==''||(signo<0&&(f.quiere??f.c.n)-f.c.paso<f.c.paso);return b}
+function pinta(){
+  const foco=document.activeElement?.getAttribute('aria-label')
+  const ul=el('ul',{},...filas.map(f=>{const c=f.c,pendiente=f.quiere!=null
+    const dato=`${f.e.estimated?'≈ ':''}${pendiente?'…':kcal(f.e.kcal)} kcal${c.que?` · ${c.que}`:''}`
+    const quien=el('span',{},f.e.food,el('small',{textContent:dato}))
+    return el('li',{},quien,...(estado?[]:[el('span',{className:'mm'},boton(f,-1,'−'),el('b',{textContent:num(f.quiere??c.n)+(c.unidad??'')}),boton(f,1,'+'))]))}))
+  const lleva=estado==='quitado'?'Quitado de tu diario':`${pedido.day?'Ese día,':'Llevas'} ${kcal(dia?.kcal)}${dia?.target_kcal?` de ${kcal(dia.target_kcal)}`:''} kcal`
+  main.className=estado
+  main.replaceChildren(el('h1',{textContent:filas.length?titulo:'Fitit'}))
+  if(filas.length)main.append(ul,el('footer',{},el('span',{textContent:lleva}),...(estado?[]:[el('button',{type:'button',textContent:'Deshacer',onclick:deshace})])))
+  if(sueltos.length)main.append(el('p',{textContent:`Sin apuntar: ${sueltos.join(', ')}`}))
+  if(aviso){const p=el('p',{textContent:aviso});p.setAttribute('role','alert');main.append(p)}
+  if(foco)[...main.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===foco)?.focus()
+  alto()}
+
+async function llega(r){
+  const s=r.structuredContent
+  if(!s?.logged||(!s.logged.length&&!s.unresolved?.length))return
+  const items=pedido.items??[],casan=!s.dish&&!s.unresolved?.length&&items.length===s.logged.length
+  filas=s.logged.map((e,i)=>{const f={e,pieza:casan&&items[i].pieces?e.grams/items[i].pieces:null};f.c=cuenta(f);return f})
+  dia=s.day;sueltos=(s.unresolved??[]).map(u=>u.text)
+  titulo=s.dish?.name??COMIDAS[s.logged[0]?.meal]??'Apuntado'
+  pinta()
+  // Al volver a abrir la conversación el chat repite el resultado de entonces: se
+  // mira cómo está ahora en el diario.
+  if(!filas.length||!dia)return
+  try{const d=await llama('get_day',{day:dia.date})
+    if(estado||filas.some(f=>f.quiere!=null||f.va))return
+    const ahora=new Map(d.entries.map(e=>[e.id,e])),quedan=filas.filter(f=>ahora.has(f.e.id))
+    if(!quedan.length)estado='quitado'
+    else{filas=quedan;filas.forEach(f=>{f.e=ahora.get(f.e.id);f.c=cuenta(f)});dia={...dia,kcal:d.totals.kcal,target_kcal:d.target_kcal}}
+    pinta()}catch{/* se queda lo que dijo el resultado */}}
+
+oye['ui/notifications/tool-input']=p=>{pedido=p.arguments??{}}
+oye['ui/notifications/tool-result']=llega
+oye['ui/notifications/host-context-changed']=tema
+if(window.ResizeObserver)new ResizeObserver(alto).observe(main)
+pide('ui/initialize',{appCapabilities:{},appInfo:{name:'Fitit',version:'1'},protocolVersion:'2026-01-26'})
+  .then(r=>{puede=r.hostCapabilities??{};tema(r.hostContext);manda({method:'ui/notifications/initialized'})}).catch(()=>{})
+}</script></body></html>
