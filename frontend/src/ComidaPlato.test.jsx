@@ -69,8 +69,6 @@ beforeEach(() => {
   api.getTargetProfile.mockResolvedValue({})
   api.getPlan.mockResolvedValue(null)
   api.getAdherence.mockResolvedValue(null)
-  api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: [] })
-  api.getReview.mockResolvedValue({ due: false })
   api.updateFoodGroup.mockResolvedValue([])
   api.deleteFoodGroup.mockResolvedValue(null)
   api.restoreFood.mockResolvedValue([])

@@ -74,7 +74,6 @@ describe('Apuntar lo que has escrito', () => {
     api.usualAmounts.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])
     api.getTargetProfile.mockResolvedValue({})
-    api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: [] })
     api.getPlan.mockResolvedValue(null)
     api.readText.mockResolvedValue(LEIDO)
     api.logVoice.mockResolvedValue([])

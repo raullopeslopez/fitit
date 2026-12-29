@@ -150,7 +150,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Para repintar los widgets al encender el teléfono (WidgetRefreshReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- «Descanso terminado» y la revisión semanal. Android 13+ lo pregunta una vez,
+    <!-- «Descanso terminado». Android 13+ lo pregunta una vez,
          al registrar la primera serie del APK. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- La alarma de fin de descanso, exacta: la inexacta llegaba tarde con el

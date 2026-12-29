@@ -1,9 +1,11 @@
 package io.github.raullopeslopez.fitit.session;
 
 import android.Manifest;
+import android.app.NotificationManager;
 import android.content.Intent;
 import android.os.Build;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.work.WorkManager;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -211,9 +213,11 @@ public class SessionPlugin extends Plugin {
         store().setSession(token, apiBase, call.getString("clientVersion"));
         SessionWidget.updateAll(getContext());
         SessionSender.schedule(getContext());
-        // Cada APK con sesión entrega el token al arrancar: ahí se programa el aviso
-        // de la revisión, sin que nadie tenga que hacer nada tras actualizar.
-        ReviewScheduler.schedule(getContext());
+        // El aviso de la revisión semanal ya no existe, pero WorkManager guarda lo
+        // que programó una APK anterior: hay que cancelarlo, y quitar su canal.
+        WorkManager.getInstance(getContext()).cancelUniqueWork("fitit_review");
+        getContext().getSystemService(NotificationManager.class)
+                .deleteNotificationChannel("fitit_review");
         call.resolve();
     }
 

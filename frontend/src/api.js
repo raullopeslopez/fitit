@@ -421,13 +421,6 @@ export function getFoodWeek(endIso) {
   return apiFetch(`/food-log/week?end=${endIso}`)
 }
 
-export async function getDayEnergy(dayIso, { previewKcal, signal } = {}) {
-  const query = new URLSearchParams({ from: dayIso, to: dayIso })
-  if (previewKcal != null) query.set('preview_kcal', previewKcal)
-  const days = await apiFetch(`/energy?${query}`, { signal })
-  return days?.find((day) => day.date === dayIso)?.energy ?? null
-}
-
 // Repesar o recolocar una entrada. Los nutrientes se reescalan desde lo
 // congelado, nunca se releen del alimento.
 export function correctFoodEntry(entryId, fields) {
@@ -610,25 +603,9 @@ export function saveTargetProfile(fields) {
   return apiFetch('/targets', { method: 'PATCH', body: JSON.stringify(fields) })
 }
 
-// Lo que la app propone. **No lo fija**: un número que cambia sin avisar no se
-// obedece, se desconfía. `source` dice si salió de la fórmula o de tus datos.
-export function getTargetProposal() {
-  return apiFetch('/targets/proposal')
-}
-
+// Fija tu objetivo diario; el servidor reparte sus macros.
 export function acceptTarget(kcal) {
   return apiFetch('/targets/accept', { method: 'POST', body: JSON.stringify({ kcal }) })
-}
-
-// ¿Toca preguntar «¿apuntaste todo?»? Sólo lee: `due` dice si hay pregunta.
-export function getReview() {
-  return apiFetch('/targets/review')
-}
-
-// Contesta ('all' | 'most' | 'none') y devuelve la propuesta que sale con esa
-// respuesta. **No toca el objetivo**: aceptarla es `acceptTarget`.
-export function answerReview(answer) {
-  return apiFetch('/targets/review', { method: 'POST', body: JSON.stringify({ answer }) })
 }
 
 // --- el plan de la semana ----------------------------------------------------

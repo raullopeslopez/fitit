@@ -28,6 +28,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Comida se ve sin conexión (#528).** Lo último guardado, con `Sin conexión`, y la casilla dice
   `Apuntar necesita conexión`. Si falla el servidor, `No se ha podido actualizar` y `Reintentar`.
 
+### Removed
+- **El balance, la propuesta de objetivo y la revisión semanal.** No servían para decidir nada. Se van
+  `Energía del día` de «Tu día en cifras», con su balance proyectado y `Probar una cena`; la tarjeta
+  `Hoy te propongo N` y la hoja `Tu objetivo` (ritmo y peso meta) de Tú; y el aviso «Tu semana está
+  lista. ¿Ajustamos el objetivo?», que ya no llevaba a ninguna pregunta. El objetivo se cambia en
+  `Tus datos → Objetivo diario`, con la rueda. El APK nuevo cancela el aviso que programó el anterior.
+- Del servidor, `GET /targets/proposal`, `GET` y `POST /targets/review`, `GET /energy` y la proyección
+  (`projection/1`), también en el chat. El gasto medio y el `energy/2` del chat siguen. La tabla
+  `weekly_reviews` y las columnas del plan no se borran: las respuestas que diste siguen contando.
+
 ### Fixed
 - **Las cifras de la fase ya no engañan (#532).** Las kcal al día sólo cuentan días enteros; el cambio
   de peso va de media a media, no entre dos pesadas sueltas; los entrenos contados al chat sin series

@@ -79,8 +79,6 @@ describe('Alimento provisional de un chat', () => {
     api.getTargetProfile.mockResolvedValue({})
     api.getPlan.mockResolvedValue(null)
     api.getAdherence.mockResolvedValue(null)
-    api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: [] })
-    api.getReview.mockResolvedValue({ due: false })
   })
 
   afterEach(() => {

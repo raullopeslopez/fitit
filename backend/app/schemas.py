@@ -1615,8 +1615,8 @@ Sex = Literal["male", "female"]
 class TargetProfileIn(BaseModel):
     """Qué quieres que pase, y lo mínimo sobre tu cuerpo para poder estimarlo.
 
-    Todo opcional: se rellena a trozos. Lo que falte lo dirá la propuesta por su
-    nombre en vez de estimarlo a ciegas.
+    Todo opcional: se rellena a trozos. Lo que falte queda sin saber: no se
+    estima a ciegas.
     """
 
     goal: Goal | None = None
@@ -1627,11 +1627,8 @@ class TargetProfileIn(BaseModel):
     # La meta de pasos diaria del widget. `null` la borra; omitido la deja
     # como esté, igual que el resto de este perfil.
     steps_goal: int | None = Field(default=None, ge=1000, le=100000)
-    # El peso al que quieres llegar. Cambiarlo (o cambiar `goal`) empieza otro
-    # plan: el servidor borra dónde arrancó el anterior.
+    # El peso al que quieres llegar.
     goal_weight_kg: float | None = Field(default=None, ge=30, le=300)
-    # El día en que la app pregunta «¿apuntaste todo?»: 0 lunes … 6 domingo.
-    review_weekday: int | None = Field(default=None, ge=0, le=6)
 
 
 class TargetProfileOut(BaseModel):
@@ -1642,87 +1639,14 @@ class TargetProfileOut(BaseModel):
     height_cm: float | None = None
     birth_year: int | None = None
     sex: Sex | None = None
-    # Lo que hay fijado ahora mismo, que puede no ser lo que se propone.
+    # Lo que hay fijado ahora mismo.
     objetivo_kcal: float | None = None
     steps_goal: int | None = None
     goal_weight_kg: float | None = None
-    review_weekday: int = 6
-
-
-class GoalPlanOut(BaseModel):
-    """Dónde vas en el plan hacia tu peso meta (`targets.plan`)."""
-
-    week: int
-    weeks: int
-    remaining_kg: float
-    # El día estimado de llegada al ritmo elegido. `None` si ya llegaste.
-    eta: Date | None = None
-    reached: bool
-    goal_weight_kg: float
-
-
-class TargetProposalOut(BaseModel):
-    """Lo que la app propone. **Todavía no es tu objetivo** (decisión 18).
-
-    Un número que cambia sin avisar no se obedece, se desconfía. Así que esto se
-    mira, y se acepta aparte.
-    """
-
-    kcal: float | None = None
-    # 'measured' | 'formula' | None. La pantalla tiene que poder decir cuál, y
-    # no pintar una estimación con la misma tinta que una medición.
-    source: str | None = None
-    # Sobre cuántos días de registro se midió. 0 en la fórmula.
-    days: int = 0
-    # Días de la ventana con menos de tres comidas apuntadas: no cuentan para el
-    # gasto medido, y se dice cuántos para que la cifra se pueda entender.
-    partial_days: int = 0
-    # Qué falta para poder proponer nada, por su nombre.
-    missing: list[str] = Field(default_factory=list)
-    # Cómo se reparten esas kcal (`reparto_macros`), en gramos. `None` sin peso.
-    protein: int | None = None
-    fat: int | None = None
-    carbs: int | None = None
-    # Si la cifra tocó suelo. Recortar en silencio sería devolver otra cosa.
-    floored: bool = False
-    # Con qué se contó la actividad en la fórmula: tu media de pasos y lo que
-    # cuestan al día tus sesiones. `None` si se usó la escalera por días de
-    # entreno, o si la cifra es medida (ahí la actividad ya va dentro).
-    steps_per_day: int | None = None
-    training_kcal_per_day: int | None = None
-    # El gasto del que sale `kcal`, antes de sumarle o restarle el ritmo del
-    # objetivo. Le vale el mismo `source`. Con el suelo puesto sigue siendo el real.
-    expenditure: float | None = None
-    # En qué semana del plan vas. `None` sin peso meta o sin plan aceptado.
-    # Cuando `plan.reached`, `kcal` ya es el mantenimiento: se propone, no se aplica.
-    plan: GoalPlanOut | None = None
 
 
 class TargetAcceptIn(BaseModel):
     kcal: float = Field(gt=0, le=10000)
-
-
-ReviewAnswer = Literal["all", "most", "none"]
-
-
-class WeeklyReviewIn(BaseModel):
-    answer: ReviewAnswer
-
-
-class WeeklyReviewOut(BaseModel):
-    """Si toca preguntar «¿apuntaste todo?», y sobre qué días."""
-
-    review_date: Date
-    # La semana revisada: los siete días anteriores al día de revisión.
-    period_from: Date
-    period_to: Date
-    # Sin respuesta guardada y con algo apuntado en el periodo.
-    due: bool
-    answer: ReviewAnswer | None = None
-    # Las comidas del plan en la semana revisada, y de cuántas dijiste algo.
-    # 0 y 0 si esa semana no tenía plan.
-    plan_meals: int = 0
-    plan_meals_said: int = 0
 
 
 # --- Reglas -------------------------------------------------------------------

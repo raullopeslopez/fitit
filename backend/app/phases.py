@@ -71,10 +71,6 @@ async def empezar(
     else:
         session.add(Phase(user_id=user.id, kind=kind, started_on=started_on))
 
-    if user.goal != kind:
-        # Otra meta es otro plan: lo mismo que decía ya `PATCH /targets`.
-        user.plan_started_on = None
-        user.plan_start_kg = None
     user.goal = kind
 
 

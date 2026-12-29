@@ -20,6 +20,7 @@ import pytest
 import time_machine
 from sqlalchemy import event
 
+from app import mcp_food
 from app.activity import ACTIVITY_TIMEZONE, ActivitySessionIn
 from app.activity_log import log_session
 from app.auth import hash_password
@@ -142,20 +143,17 @@ def balances(sm, user, foods, today):
     return run(sm, lambda s: balance_days(s, user, foods, as_of=as_of))
 
 
-def login(client, sm, name):
-    new_user(sm, name)
-    r = client.post("/auth/login", json={"username": name, "password": "x"})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+def read_days(sm, user, first, last=None):
+    """La energía de unos días como la lee el chat (`get_days`), en JSON."""
 
+    async def read(session):
+        now = datetime.now(MADRID)
+        today = food_log_date(now)
+        out = await mcp_food.read_days(session, user, first, last or today, today)
+        days = await mcp_food.with_energy(session, user, out.days, as_of=now)
+        return [d.energy.model_dump(mode="json") for d in days]
 
-def uid(sm, name):
-    async def get(session):
-        from sqlalchemy import select
-
-        return (await session.execute(select(User.id).where(User.username == name))).scalar_one()
-
-    return run(sm, get)
+    return run(sm, read)
 
 
 @pytest.fixture()
@@ -168,22 +166,7 @@ def me(sm):
     return new_user(sm, "qa-me")
 
 
-# --- 1. Seguridad: /api/energy exige sesión, y cada uno ve lo suyo -------------------
-
-
-def test_energy_requires_a_token(unauthed_client):
-    for path in ("/energy",):
-        r = unauthed_client.get(path, params={"from": date.today().isoformat()})
-        assert r.status_code == 401, (path, r.status_code)
-
-
-def test_energy_rejects_a_forged_token(unauthed_client):
-    r = unauthed_client.get(
-        "/energy",
-        params={"from": date.today().isoformat()},
-        headers={"Authorization": "Bearer x.y.z"},
-    )
-    assert r.status_code == 401
+# --- 1. Seguridad: cada uno ve lo suyo ----------------------------------------------
 
 
 def test_another_users_plan_never_closes_my_day(sm):
@@ -225,29 +208,22 @@ def test_another_users_week_answered_no_never_reaches_me(sm):
     assert "week_answered_no" in theirs.warnings
 
 
-def test_rest_energy_reads_only_my_diary(unauthed_stack):
-    client, sm_ = unauthed_stack
-    alice = login(client, sm_, "qa-alice")
-    login(client, sm_, "qa-bob")
-    bob_id = uid(sm_, "qa-bob")
-    day = food_log_date(datetime.now(MADRID)) - timedelta(days=1)
-    for slot in ("desayuno", "comida", "cena"):
-        entry(sm_, bob_id, day, 900.0, slot)
-    r = client.get("/energy", params={"from": day.isoformat(), "to": day.isoformat()}, headers=alice)
-    assert r.status_code == 200, r.text
-    (d,) = r.json()
-    assert d["energy"]["intake_kcal"] is None
-    assert d["energy"]["scenario"]["unknown_reasons"][0] == "no_entries"
-
-
 # --- 2. Desconocido no es cero ---------------------------------------------------------
 
 
-def test_an_empty_day_is_unknown_everywhere_not_zero(client):
+def test_the_energy_reads_only_my_diary(sm, me):
+    other = new_user(sm, "qa-bob")
     day = food_log_date(datetime.now(MADRID)) - timedelta(days=1)
-    r = client.get("/energy", params={"from": day.isoformat(), "to": day.isoformat()})
-    assert r.status_code == 200, r.text
-    e = r.json()[0]["energy"]
+    for slot in ("desayuno", "comida", "cena"):
+        entry(sm, other, day, 900.0, slot)
+    (e,) = read_days(sm, me, day, day)
+    assert e["intake_kcal"] is None
+    assert e["scenario"]["unknown_reasons"][0] == "no_entries"
+
+
+def test_an_empty_day_is_unknown_everywhere_not_zero(sm, me):
+    day = food_log_date(datetime.now(MADRID)) - timedelta(days=1)
+    (e,) = read_days(sm, me, day, day)
     assert e["intake_kcal"] is None
     assert e["target_difference_kcal"] is None
     assert e["balance_kcal"] is None
@@ -271,37 +247,12 @@ def test_entries_without_meal_slot_are_entries_but_not_meals(sm, me):
     assert got.scenario.kcal is not None and got.scenario.unknown_reasons == []
 
 
-def test_rest_day_with_only_slotless_entries(client):
+def test_a_day_with_only_slotless_entries(sm, me):
     """Lo mismo de punta a punta: `with_energy` cuenta comidas con `meal_slot`."""
-    from app.db import get_session
-    from app.main import app
-
     day = food_log_date(datetime.now(MADRID)) - timedelta(days=1)
-    gen = app.dependency_overrides[get_session]()
-
-    async def add():
-        session = await gen.__anext__()
-        from app.auth import get_current_user
-
-        user = app.dependency_overrides[get_current_user]()
-        for _ in range(3):
-            session.add(
-                LogEntry(
-                    user_id=user,
-                    logged_at=datetime.combine(day, time(12), tzinfo=UTC),
-                    log_date=day,
-                    meal_slot=None,
-                    food_name_snapshot="Pan sintético",
-                    grams=100.0,
-                    kcal=800.0,
-                )
-            )
-        await session.commit()
-        await gen.aclose()
-
-    asyncio.run(add())
-    r = client.get("/energy", params={"from": day.isoformat(), "to": day.isoformat()})
-    e = r.json()[0]["energy"]
+    for _ in range(3):
+        entry(sm, me, day, 800.0, None)
+    (e,) = read_days(sm, me, day, day)
     assert e["intake_kcal"] == 2400
     assert e["intake_completeness"] == "unknown"
     assert "too_few_meals" in e["warnings"] and "no_entries" not in e["warnings"]
@@ -319,48 +270,42 @@ CORTES = [
 
 @pytest.mark.parametrize("night", CORTES, ids=str)
 @pytest.mark.parametrize(("hhmm", "status"), [((3, 59), "open"), ((4, 0), "closed")])
-def test_scenario_day_status_flips_at_four_madrid(client, night, hhmm, status):
+def test_scenario_day_status_flips_at_four_madrid(sm, me, night, hhmm, status):
     """El día alimentario D−1 sigue abierto a las 03:59 de D y cierra a las 04:00,
     también las dos noches de cambio de hora. Y sus pasos son los del día
     **civil** D−1, no los de D (que ya ha empezado)."""
     prev = night - timedelta(days=1)
-    r = client.put(
-        "/steps",
-        json={"days": [{"date": prev.isoformat(), "steps": 1111}, {"date": night.isoformat(), "steps": 2222}]},
-    )
-    assert r.status_code == 200, r.text
+    steps(sm, me, prev, 1111)
+    steps(sm, me, night, 2222)
     instant = datetime(night.year, night.month, night.day, *hhmm, tzinfo=MADRID)
     with time_machine.travel(instant, tick=False):
         assert food_log_date(datetime.now(MADRID)) == (prev if status == "open" else night)
-        r = client.get("/energy", params={"from": prev.isoformat(), "to": prev.isoformat()})
-    assert r.status_code == 200, r.text
-    e = r.json()[0]["energy"]
+        (e,) = read_days(sm, me, prev, prev)
     assert e["scenario"]["day_status"] == status
     assert ("food_day_not_finished" in e["warnings"]) == (status == "open")
     assert e["steps"] == 1111
 
 
-def test_at_0359_today_is_still_yesterday_and_tomorrow_is_refused(client):
+def test_at_0359_today_is_still_yesterday_and_tomorrow_is_refused(sm, me):
     night = date(2026, 3, 29)
     instant = datetime(2026, 3, 29, 3, 59, tzinfo=MADRID)
     with time_machine.travel(instant, tick=False):
         # El día civil 29 ya empezó, pero el alimentario 29 aún no: pedirlo es futuro.
-        r = client.get("/energy", params={"from": night.isoformat(), "to": night.isoformat()})
-        assert r.status_code == 422
-        r = client.get("/energy", params={"from": (night - timedelta(days=1)).isoformat()})
-        assert r.status_code == 200 and len(r.json()) == 1
+        with pytest.raises(mcp_food.McpRefused):
+            read_days(sm, me, night, night)
+        assert len(read_days(sm, me, night - timedelta(days=1))) == 1
 
 
 # --- 4. Rangos: 31 días en el límite, y una lectura para todos ------------------------
 
 
-def test_31_days_read_32_refused(client):
+def test_31_days_read_32_refused(sm, me):
     today = food_log_date(datetime.now(MADRID))
-    r = client.get("/energy", params={"from": (today - timedelta(days=30)).isoformat()})
-    assert r.status_code == 200 and len(r.json()) == 31
-    assert all(d["energy"]["method"] == "energy/2" for d in r.json())
-    r = client.get("/energy", params={"from": (today - timedelta(days=31)).isoformat()})
-    assert r.status_code == 422
+    days = read_days(sm, me, today - timedelta(days=30))
+    assert len(days) == 31
+    assert all(e["method"] == "energy/2" for e in days)
+    with pytest.raises(mcp_food.McpRefused):
+        read_days(sm, me, today - timedelta(days=31))
 
 
 def test_balance_days_cost_does_not_grow_with_the_range(sm, me):
@@ -601,9 +546,9 @@ def test_stale_weighing_no_longer_moves_the_reference(sm, me):
 # --- 8. Compatibilidad de los campos de siempre -------------------------------------
 
 
-def test_legacy_fields_keep_their_shape(client):
+def test_legacy_fields_keep_their_shape(sm, me):
     day = food_log_date(datetime.now(MADRID))
-    e = client.get("/energy", params={"from": day.isoformat()}).json()[0]["energy"]
+    (e,) = read_days(sm, me, day)
     for key in (
         "method", "sessions", "steps", "active_kcal", "active_coverage",
         "mean_expenditure_kcal", "mean_expenditure_source", "expenditure_kcal",

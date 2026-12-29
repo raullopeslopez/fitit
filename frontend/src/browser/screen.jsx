@@ -320,12 +320,8 @@ function stubNetwork(catalogue = FOODS, extra = []) {
         { id: 1, measured_on: '2026-09-04', kg: 80.1 },
       ],
     ],
-    // Lo demás que Perfil pide al abrirse: los datos del objetivo y su
-    // propuesta. Objetos, no la lista vacía por defecto.
-    // Sin revisión pendiente: la tarjeta no se pinta y no mueve la geometría.
+    // Lo demás que Tú pide al abrirse. Objetos, no la lista vacía por defecto.
     [/\/summary$/, SUMMARY],
-    [/\/targets\/review$/, { due: false }],
-    [/\/targets\/proposal$/, { kcal: 2314, expenditure: 2864, source: 'formula', days: 0, missing: [], steps_per_day: 7089, protein: 202, carbs: 216, fat: 71 }],
     [/\/auth\/me$/, { id: 1, username: 'prueba', objetivo_kcal: 2230, objetivo_proteina: 202, objetivo_hidratos: 195, objetivo_grasa: 71 }],
     [/\/phases$/, { current: FASE, previous: [] }],
     [/\/targets$/, { goal: 'cut', goal_rate: 0.5, height_cm: 190, birth_year: 1996, sex: 'male', steps_goal: 10000, objetivo_kcal: 2230 }],
@@ -496,11 +492,11 @@ export async function mountProgreso() {
   return view
 }
 
-/** Tú, con el objetivo y su propuesta ya cargados. */
+/** Tú, con el objetivo ya cargado. */
 export async function mountTu({ routes = [] } = {}) {
   const view = await mountApp({ routes })
   await userEvent.click(await screen.findByRole('button', { name: /^Tú$/ }, { timeout: 5000 }))
-  await screen.findByRole('button', { name: 'Ver la cuenta y cambiarla' }, { timeout: 5000 })
+  await screen.findByRole('button', { name: /^Objetivo diario/ }, { timeout: 5000 })
   await settle()
   return view
 }

@@ -18,7 +18,6 @@ import org.json.JSONObject;
 public final class SessionLaunch {
     public static final String EXTRA_ACTION = "fitit_launch";
     public static final String START = "start";
-    public static final String REVIEW = "review";
     public static final String FOOD = "food";
 
     private SessionLaunch() {}
@@ -36,13 +35,7 @@ public final class SessionLaunch {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** El aviso de la revisión semanal: la página abre Comida, donde está la tarjeta. */
-    static PendingIntent review(Context context) {
-        return PendingIntent.getActivity(context, 33, intent(context, REVIEW),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
-
-    /** La pantalla Comida del widget: la página abre Comida, como el aviso. */
+    /** La pantalla Comida del widget: la página abre Comida. */
     static PendingIntent food(Context context) {
         return PendingIntent.getActivity(context, 34, intent(context, FOOD),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

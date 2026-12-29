@@ -4,7 +4,7 @@ import { acceptTarget, saveTargetProfile } from './api.js'
 import { currentWeek, isDeload, toggleDeload } from './deload.js'
 import FaseTu from './FaseTu.jsx'
 import { formatRange } from './format.js'
-import ObjetivoSheet, { conMiles } from './Objetivo.jsx'
+import { conMiles } from './food.js'
 import { REST_OPTIONS, getRestSeconds, setRestSeconds } from './prefs.js'
 import { HojaRueda } from './Rueda.jsx'
 import { miles } from './steps.js'
@@ -30,6 +30,11 @@ const TEMAS = [
 // hay dato: nada se guarda sin el botón. La meta va de lo mínimo a lo máximo
 // que acepta el servidor.
 const RUEDAS = {
+  // El objetivo no va por PATCH: fijarlo reparte también sus macros (`acceptTarget`).
+  objetivo: {
+    titulo: 'Objetivo diario', campo: 'objetivo_kcal', unidad: 'kcal', min: 1200, max: 5000, paso: 10, partida: 2000,
+    nota: (p) => `Ahora, ${conMiles(p.objetivo_kcal)} kcal`,
+  },
   altura: {
     titulo: 'Altura', campo: 'height_cm', unidad: 'cm', min: 140, max: 220, paso: 1, partida: 170,
     nota: (p) => `Ahora, ${conComa(p.height_cm)} cm`,
@@ -37,31 +42,11 @@ const RUEDAS = {
   pasos: {
     titulo: 'Meta de pasos', campo: 'steps_goal', unidad: 'pasos', min: 1000, max: 100000, paso: 500, medio: 2, partida: 10000,
     marca: (v) => `${v / 1000} mil`,
-    nota: (p, propuesta) =>
-      propuesta?.steps_per_day == null
-        ? `Ahora, ${miles(p.steps_goal)}`
-        : `Últimas 4 semanas, ${miles(propuesta.steps_per_day)} al día`,
+    nota: (p) => `Ahora, ${miles(p.steps_goal)}`,
   },
 }
 
 const conComa = (n) => String(n).replace('.', ',')
-
-// «Gastas unas 2864 y quieres bajar 0,5 kg por semana»: de dónde sale lo que se
-// propone, sin abrir nada. «Unas» si el gasto es estimado; medido, la cifra.
-function porQue(perfil, propuesta) {
-  if (propuesta.kcal == null) return propuesta.missing?.length ? `Falta: ${propuesta.missing.join(', ')}` : null
-  if (propuesta.plan?.reached) return 'Has llegado a tu peso meta: te propongo mantener'
-  if (propuesta.expenditure == null) return null
-  const gasto = `Gastas ${propuesta.source === 'measured' ? '' : 'unas '}${conMiles(propuesta.expenditure)}`
-  const ritmo = perfil.goal_rate ? ` ${conComa(perfil.goal_rate)} kg por semana` : ''
-  const quieres = {
-    cut: ` y quieres bajar${ritmo}`,
-    maintain: ' y quieres mantenerte',
-    gain: ` y quieres subir${ritmo}`,
-  }[perfil.goal]
-  const suelo = propuesta.floored ? '. Con ese ritmo saldría menos, pero no baja de 1.200 kcal' : ''
-  return gasto + (quieres ?? '') + suelo
-}
 
 // `null` cuando no hay ninguno; uno suelto sin fijar es «—», nunca cero.
 function macros(yo) {
@@ -83,16 +68,14 @@ function macros(yo) {
  * y no se toca, y los ajustes, que son del móvil, siguen valiendo.
  */
 export default function Perfil({ onLogout }) {
-  const { perfil, yo, propuesta, fases, estado, pedir, pon } = useTu()
-  // 'objetivo', 'anio', 'fuentes' o una clave de `RUEDAS`.
+  const { perfil, yo, fases, estado, pedir, pon } = useTu()
+  // 'anio', 'fuentes' o una clave de `RUEDAS`.
   const [hoja, setHoja] = useState(null)
-  const [aceptando, setAceptando] = useState(false)
   // Lo último que no se pudo hacer: { donde, texto }.
   const [fallo, setFallo] = useState(null)
 
   const sinRed = estado === 'sinred'
   const p = perfil ?? {}
-  const kcal = propuesta?.kcal ?? null
   const cerrar = () => setHoja(null)
 
   async function guardar(campo, valor) {
@@ -106,40 +89,31 @@ export default function Perfil({ onLogout }) {
       pon({ perfil: p })
       setFallo({ donde: 'datos', texto: 'No se ha podido guardar' })
     }
-    // Y se vuelve a preguntar: la propuesta depende de lo que se acaba de guardar.
     await pedir()
   }
 
-  async function aceptar() {
+  async function ponerObjetivo(kcal) {
     setFallo(null)
-    setAceptando(true)
+    pon({ perfil: { ...p, objetivo_kcal: kcal } })
     try {
       await acceptTarget(kcal)
-      pon({
-        perfil: { ...p, objetivo_kcal: kcal },
-        yo: propuesta.protein == null ? yo : {
-          ...yo,
-          objetivo_proteina: propuesta.protein,
-          objetivo_hidratos: propuesta.carbs,
-          objetivo_grasa: propuesta.fat,
-        },
-      })
     } catch {
-      setFallo({ donde: 'objetivo', texto: 'No se ha podido aceptar' })
+      pon({ perfil: p })
+      setFallo({ donde: 'objetivo', texto: 'No se ha podido guardar' })
     }
+    // Los macros los reparte el servidor: se vuelven a leer.
     await pedir()
-    setAceptando(false)
   }
 
   const rueda = RUEDAS[hoja]
   const deRueda = (clave) => {
     const { titulo, campo, unidad } = RUEDAS[clave]
     const valor = p[campo]
-    const texto = clave === 'pasos' ? miles : conComa
+    const texto = { pasos: miles, objetivo: conMiles }[clave] ?? conComa
     return (
       <Fila
         nombre={titulo}
-        valor={perfil && (valor == null ? '—' : `${texto(valor)}${unidad === 'cm' ? ' cm' : ''}`)}
+        valor={perfil && (valor == null ? '—' : `${texto(valor)}${unidad === 'pasos' ? '' : ` ${unidad}`}`)}
         abrir={perfil && !sinRed ? () => setHoja(clave) : null}
       />
     )
@@ -180,22 +154,12 @@ export default function Perfil({ onLogout }) {
         </span>{' '}
         <span className="tu-unidad">kcal al día</span>
       </p>
-      {perfil && p.objetivo_kcal == null && <p className="tu-nota">Aún no has aceptado ninguno</p>}
+      {perfil && p.objetivo_kcal == null && <p className="tu-nota">Aún sin objetivo</p>}
       {macros(yo) && <p className="tu-macros">{macros(yo)}</p>}
       {fallo?.donde === 'objetivo' && <Fallo>{fallo.texto}</Fallo>}
 
-      {perfil && propuesta && (
-        <Propuesta
-          perfil={p}
-          propuesta={propuesta}
-          sinRed={sinRed}
-          ocupado={aceptando}
-          onAceptar={aceptar}
-          onCuenta={() => setHoja('objetivo')}
-        />
-      )}
-
       <Grupo nombre="Tus datos" fallo={fallo?.donde === 'datos' && fallo.texto}>
+        {deRueda('objetivo')}
         {deRueda('altura')}
         <Fila
           nombre="Año de nacimiento"
@@ -222,28 +186,17 @@ export default function Perfil({ onLogout }) {
         </button>
       </p>
 
-      {hoja === 'objetivo' && (
-        <ObjetivoSheet
-          perfil={p}
-          propuesta={propuesta}
-          soloVer={sinRed}
-          onClose={cerrar}
-          onSaved={pedir}
-          onAccepted={async () => {
-            cerrar()
-            await pedir()
-          }}
-        />
-      )}
       {rueda && (
         <HojaRueda
           {...rueda}
-          nota={p[rueda.campo] == null ? 'Aún sin poner' : rueda.nota(p, propuesta)}
+          nota={p[rueda.campo] == null ? 'Aún sin poner' : rueda.nota(p)}
           valor={p[rueda.campo] ?? rueda.partida}
           onClose={cerrar}
           onPoner={(valor) => {
             cerrar()
-            if (valor !== p[rueda.campo]) guardar(rueda.campo, valor)
+            if (valor === p[rueda.campo]) return
+            if (rueda.campo === 'objetivo_kcal') ponerObjetivo(valor)
+            else guardar(rueda.campo, valor)
           }}
         />
       )}
@@ -284,42 +237,6 @@ const Fallo = ({ children }) => (
     {children}
   </p>
 )
-
-// Lo que hoy tocaría comer y por qué. Aceptar es un toque aquí mismo; la cuenta
-// entera, y cambiarla, detrás del enlace. Mirarla no fija nada.
-function Propuesta({ perfil, propuesta, sinRed, ocupado, onAceptar, onCuenta }) {
-  const { kcal } = propuesta
-  const lomismo = kcal != null && perfil.objetivo_kcal != null && Math.round(kcal) === Math.round(perfil.objetivo_kcal)
-  const titulo =
-    kcal == null ? 'Aún no puedo proponerte nada' : lomismo ? 'Hoy te propongo lo mismo' : `Hoy te propongo ${conMiles(kcal)}`
-  const motivo = porQue(perfil, propuesta)
-
-  return (
-    <div className="tu-propuesta">
-      <div className="tu-propuesta-fila">
-        <div className="tu-propuesta-texto">
-          <p className="tu-propuesta-titulo">{titulo}</p>
-          {motivo && <p className="tu-propuesta-motivo">{motivo}</p>}
-        </div>
-        {kcal != null && !lomismo && !sinRed && (
-          <button
-            type="button"
-            className="primary tu-aceptar"
-            aria-label={`Aceptar ${conMiles(kcal)} kcal`}
-            disabled={ocupado}
-            onClick={onAceptar}
-          >
-            Aceptar
-          </button>
-        )}
-      </div>
-      <button type="button" className="tu-enlace es-accion" onClick={onCuenta}>
-        {sinRed ? 'Ver la cuenta' : 'Ver la cuenta y cambiarla'}
-        <Chevron />
-      </button>
-    </div>
-  )
-}
 
 const Chevron = () => (
   <svg className="tu-chevron" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">

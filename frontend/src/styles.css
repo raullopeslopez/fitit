@@ -3367,80 +3367,6 @@ button.set-action {
    `{ … }` — que era `.food-daynav` entero. La fila de fecha llevaba meses sin
    su `display: flex`, con los dos pasos apilados sobre y bajo el sello, y
    ningún test lo veía. Lo mide ahora `comida.browser-test.jsx`. */
-.energia-dia {
-  margin-top: 12px;
-}
-.energia-dia > .ui-row {
-  min-height: 64px;
-  padding: 10px 0;
-}
-.energia-dia .ui-row-label {
-  font-size: 17px;
-  font-weight: 600;
-}
-.energia-dia .ui-row-hint {
-  font-size: 14px;
-}
-.energia-lectura {
-  display: grid;
-  gap: 1.25rem;
-}
-.energia-lectura :is(dl, h3, p) {
-  margin: 0;
-}
-.energia-lectura h3 {
-  font-family: var(--font);
-  font-size: 1.15rem;
-  margin-block-end: 0.5rem;
-}
-.energia-lectura dl > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(55%);
-  align-items: baseline;
-  gap: 0.75rem;
-  padding-block: 0.45rem;
-  border-block-end: 1px solid var(--border);
-}
-.energia-lectura dd,
-.energia-estado time {
-  margin: 0;
-  color: var(--text);
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-}
-.energia-lectura dd {
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-.energia-lectura p {
-  margin-block-start: 0.5rem;
-}
-.energia-estado {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-}
-.energia-cena {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-block-end: 0.75rem;
-}
-.energia-cena input {
-  flex: 1;
-  min-width: 7rem;
-  font-family: var(--font);
-}
-.energia-volver {
-  margin-block-start: 0.75rem;
-}
-.energia-lectura .secondary,
-.energia-cena input {
-  min-height: 44px;
-}
-
 /* Sitio para la CTA fija: la lista corre por debajo, y sin este hueco su
    última fila —el último raíl, o el aviso de «Deshacer» que puede colgar de
    él— quedaría tapada por la barra. */
@@ -5596,86 +5522,11 @@ button.set-action {
   margin: 0.5rem 0 0;
 }
 
-/* La hoja «Tu objetivo». La cifra es una propuesta, no tu objetivo: se mira y
-   se acepta aparte. Big stat, que el Display ya es el del peso. */
-.perfil-figure {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  margin: 0 0 0.5rem;
-}
-.perfil-kcal {
-  font-family: var(--font);
-  font-size: 1.4rem;
-  font-weight: 600;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-.perfil-unit {
-  font-family: var(--font);
-  font-size: 1rem;
-  color: var(--text);
-}
-/* De dónde salió, con forma de chip pero sin ser un botón: una estimación y
-   una medición no se dicen igual, y la procedencia es una etiqueta, no un pie. */
-.perfil-fuente {
-  display: inline-block;
-  /* Es una etiqueta, no una fila: en la columna flex de la hoja se estiraba a
-     todo el ancho y parecía un campo. */
-  align-self: flex-start;
-  padding: 0.3rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.perfil-macros {
-  margin: 0.8rem 0 0;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 1rem;
-  color: var(--text);
-}
 .perfil-aviso {
   font-size: 0.85rem;
   color: var(--muted);
   margin: 0.7rem 0 0;
   max-width: 40ch;
-}
-/* La cuenta de «Tu objetivo»: etiqueta a la izquierda, cifra en mono a la
-   derecha, y la última —lo que toca comer— en negrita. */
-.objetivo-cuenta {
-  list-style: none;
-  margin: 0.9rem 0 0;
-  padding: 0;
-}
-.objetivo-cuenta li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 0.4rem 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 1rem;
-  color: var(--text);
-}
-.objetivo-cuenta li.is-total {
-  border-bottom: 0;
-  font-weight: 700;
-}
-.objetivo-cuenta-cifra {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-.objetivo-cuenta li.is-total .objetivo-cuenta-cifra {
-  font-weight: 700;
-}
-.perfil-campo-label {
-  margin: 1.1rem 0 0.5rem;
-  font-size: 0.85rem;
-  font-weight: 600;
 }
 .perfil-chips {
   display: flex;
@@ -6838,18 +6689,6 @@ button.set-action {
   font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
-}
-
-/* Tu objetivo (Marcador): «Te propongo» sobre la cifra y «La cuenta» sobre
-   de dónde sale, en sello. */
-.objetivo-sello {
-  margin: 0.75rem 0 0.25rem;
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
 }
 
 /* Tus platos (Marcador): «+» en la cabecera y filtro por comida en píldoras,
@@ -8295,42 +8134,6 @@ button.fase-linea:hover:not(:disabled) {
 }
 .tu-grupo-nombre + .tu-fallo {
   margin: 0 16px 6px;
-}
-
-.tu-propuesta {
-  margin-top: 16px;
-  padding: 12px 12px 4px 16px;
-  border-radius: 16px;
-  background: var(--surface);
-}
-.tu-propuesta-fila {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.tu-propuesta-texto {
-  flex: 1;
-  min-width: 0;
-}
-.tu-propuesta-titulo {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 22px;
-}
-.tu-propuesta-motivo {
-  margin: 2px 0 0;
-  font-size: 14px;
-  line-height: 19px;
-  color: var(--muted);
-}
-.tu-aceptar {
-  flex: none;
-  min-height: 44px;
-  padding: 0 18px;
-  border-radius: 22px;
-  font-size: 14px;
-  font-weight: 600;
 }
 
 /* Los grupos: el nombre fuera, las filas sobre superficie, la raya desde donde
