@@ -6,8 +6,10 @@ import userEvent from '@testing-library/user-event'
 import Comida from './Comida.jsx'
 import * as api from './api.js'
 import { olvidarComida } from './comidaGuardada.js'
+import { holdScreenAwake } from './platform/wakelock.js'
 
 vi.mock('./api.js')
+vi.mock('./platform/wakelock.js', () => ({ holdScreenAwake: vi.fn(() => () => {}) }))
 
 const NADA = { kcal: null, protein: null, fat: null, carbs: null, fiber: null }
 const HOY = '2026-08-31'
@@ -129,6 +131,31 @@ describe('la receta abierta', () => {
     const pasos = within(receta).getByRole('list', { name: 'Pasos' })
     expect(within(pasos).getAllByRole('listitem').map((p) => p.textContent)).toEqual(['Calienta el horno.', 'Hornea 10 minutos.'])
     expect(within(receta).getByRole('link', { name: /Ver el vídeo/ })).toHaveAttribute('href', PIZZA.source_url)
+  })
+
+  it('tocar un paso lo marca, tocar otro pasa la marca, y tocarlo otra vez la quita', async () => {
+    const receta = await abrePizza()
+    const [uno, dos] = within(within(receta).getByRole('list', { name: 'Pasos' })).getAllByRole('button')
+    const marcados = () => [uno, dos].map((b) => b.getAttribute('aria-pressed'))
+    expect(marcados()).toEqual(['false', 'false'])
+    await userEvent.click(uno)
+    expect(marcados()).toEqual(['true', 'false'])
+    await userEvent.click(dos)
+    expect(marcados()).toEqual(['false', 'true'])
+    await userEvent.click(dos)
+    expect(marcados()).toEqual(['false', 'false'])
+  })
+
+  it('la pantalla no se apaga mientras está abierta, y al cerrarla sí', async () => {
+    const suelta = vi.fn()
+    holdScreenAwake.mockReturnValue(suelta)
+    const lista = await abre()
+    expect(holdScreenAwake).not.toHaveBeenCalled()
+    await userEvent.click(await within(lista).findByRole('button', { name: /^Pizza casera/ }))
+    expect(holdScreenAwake).toHaveBeenCalledTimes(1)
+    expect(suelta).not.toHaveBeenCalled()
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Recetas' }))
+    expect(suelta).toHaveBeenCalledTimes(1)
   })
 
   it('apunta tu ración, aunque cocines para tres', async () => {

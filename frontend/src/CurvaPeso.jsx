@@ -1,9 +1,14 @@
+import { useId } from 'react'
+
 import { formatKg, hoyIso } from './fases.js'
 import { formatIsoDayMonth } from './format.js'
 
 // Tu peso en el tiempo (#532): un círculo por pesada y, encima, tu media. La
 // línea se corta donde no hay media, que es tras un hueco sin pesarte: unir los
 // dos lados sería dibujar un peso que nadie midió.
+//
+// Con el dedo encima (`dia`, `gestos`: ver `useDedo.js`), una raya en ese día y lo
+// que vino después, apagado. La cifra la dice quien la enseña, arriba.
 
 const ANCHO = 358
 const ALTO = 122
@@ -35,7 +40,8 @@ function meses(x0, x1) {
   return fechas.filter((_, i) => i % cada === 0)
 }
 
-export function CurvaPeso({ pesadas, hoy = hoyIso() }) {
+export function CurvaPeso({ pesadas, hoy = hoyIso(), dia = null, gestos }) {
+  const id = useId()
   if (pesadas.length < 2) return null
   const xs = pesadas.map((p) => dias(p.measured_on))
   const x0 = xs[0]
@@ -63,8 +69,15 @@ export function CurvaPeso({ pesadas, hoy = hoyIso() }) {
     ? `Tu media de peso: ${formatKg(conMedia[0].average_kg)} el ${formatIsoDayMonth(conMedia[0].measured_on)}, ${formatKg(conMedia.at(-1).average_kg)} el ${formatIsoDayMonth(conMedia.at(-1).measured_on)}`
     : `Tus ${pesadas.length} pesadas`
 
+  const leida = dia == null ? null : pesadas[dia]
+  const xDia = leida && X(xs[dia])
+  const media = lineas.map((t) => (
+    // Un punto solo también se pinta: el extremo redondo de una línea de largo cero.
+    <path key={t[0][0]} className="curva-media" d={`M${t.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}${t.length === 1 ? 'h0' : ''}`} />
+  ))
+
   return (
-    <svg className="curva" role="img" aria-label={leyenda} viewBox={`0 0 ${ANCHO} ${ALTO}`}>
+    <svg {...gestos?.(xs.map(X), ANCHO)} className="curva" role="img" aria-label={leyenda} viewBox={`0 0 ${ANCHO} ${ALTO}`}>
       <line className="curva-suelo" x1="0" x2={ANCHO} y1={SUELO} y2={SUELO} />
       {rotulos.map(([d, mes]) => (
         <text key={d} className="curva-rotulo" x={Math.min(X(d), ANCHO - 26)} y={ALTO - 6}>
@@ -77,13 +90,22 @@ export function CurvaPeso({ pesadas, hoy = hoyIso() }) {
         </text>
       )}
       {pesadas.map((p, i) => (
-        <circle key={p.measured_on} className="curva-pesada" cx={X(xs[i])} cy={Y(p.kg)} r="3.5" />
+        <circle key={p.measured_on} className={`curva-pesada${leida && i > dia ? ' es-luego' : ''}`} cx={X(xs[i])} cy={Y(p.kg)} r="3.5" />
       ))}
-      {lineas.map((t) => (
-        // Un punto solo también se pinta: el extremo redondo de una línea de largo cero.
-        <path key={t[0][0]} className="curva-media" d={`M${t.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}${t.length === 1 ? 'h0' : ''}`} />
-      ))}
-      {ultima && <circle className="curva-ahora" cx={ultima[0]} cy={ultima[1]} r="5.5" />}
+      {leida ? (
+        <>
+          <clipPath id={id}>
+            <rect x="-4" y="-4" width={xDia + 4} height={ALTO} />
+          </clipPath>
+          <line className="curva-dedo" x1={xDia} x2={xDia} y1="0" y2={SUELO} />
+          <g className="es-luego">{media}</g>
+          <g clipPath={`url(#${id})`}>{media}</g>
+          <circle className="curva-ahora" cx={xDia} cy={Y(leida.average_kg ?? leida.kg)} r="7" />
+        </>
+      ) : (
+        media
+      )}
+      {!leida && ultima && <circle className="curva-ahora" cx={ultima[0]} cy={ultima[1]} r="5.5" />}
       {huecos.map((h) => (
         <text key={h.desde} className="curva-rotulo" x={(h.desde + h.hasta) / 2} y={Math.min(h.y + 22, SUELO - 8)} textAnchor="middle">
           sin pesadas

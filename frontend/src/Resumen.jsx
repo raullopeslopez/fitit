@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { CurvaPeso } from './CurvaPeso.jsx'
 import { FASES, desdeLargo, diaLargo, formatKg, hoyIso, tramo } from './fases.js'
@@ -7,6 +7,7 @@ import { formatIsoDayMonth } from './format.js'
 import { IconoComida, IconoEntreno, IconoPasos } from './iconosNuevos.jsx'
 import { ResumenSkeleton, useWaitFlag } from './Skeleton.jsx'
 import { miles } from './steps.js'
+import { useDedo } from './useDedo.js'
 import { useResumen } from './useResumen.js'
 
 // Resumen (#532): cómo voy, en unos segundos y sin leer una tabla. Manda la
@@ -32,17 +33,28 @@ function deDonde({ kg, averaged, last }) {
   return kg == null ? `La ${ultima}` : `Media de ${averaged} pesadas · la ${ultima}`
 }
 
+// Pasar el dedo por la curva dice la media de ese día; tocar abre Cuerpo.
 function Peso({ peso, fase, onIr }) {
-  const linea = contraQue(peso, fase)
-  const pie = deDonde(peso)
+  const { dia, gestos, acabaDeLeer } = useDedo()
+  const leida = dia == null ? null : peso.weigh_ins[dia]
+  const kg = leida ? leida.average_kg : peso.kg
+  const linea = leida ? `${kg == null ? 'Sin' : 'Tu'} media el ${diaLargo(leida.measured_on)}` : contraQue(peso, fase)
+  const pie = leida ? `Ese día pesaste ${formatKg(leida.kg).replace(' kg', '')}` : deDonde(peso)
+  // Lo de ese día es más corto: sin guardar el alto, la curva se iría de debajo del dedo.
+  const dicho = useRef(null)
+  const alto = useRef(null)
+  if (!leida) alto.current = null
+  else alto.current ??= dicho.current?.getBoundingClientRect().height
   return (
-    <button type="button" className="res-peso" onClick={() => onIr('cuerpo')}>
-      <span className="res-cifra">
-        <span className="res-num">{formatKg(peso.kg).replace(' kg', '')}</span> kg
+    <button type="button" className="res-peso" onClick={() => acabaDeLeer() || onIr('cuerpo')}>
+      <span ref={dicho} style={leida ? { minHeight: alto.current } : undefined}>
+        <span className="res-cifra">
+          <span className="res-num">{formatKg(kg).replace(' kg', '')}</span> kg
+        </span>
+        {linea && <span className="res-linea">{linea}</span>}
+        {pie && <span className="res-pie">{pie}</span>}
       </span>
-      {linea && <span className="res-linea">{linea}</span>}
-      {pie && <span className="res-pie">{pie}</span>}
-      <CurvaPeso pesadas={peso.weigh_ins} />
+      <CurvaPeso pesadas={peso.weigh_ins} dia={dia} gestos={gestos} />
     </button>
   )
 }

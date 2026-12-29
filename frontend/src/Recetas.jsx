@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { formatAmount, formatMacro } from './food.js'
 import { fold } from './format.js'
+import { animar } from './muelles.js'
+import { holdScreenAwake } from './platform/wakelock.js'
 import { racionesTexto } from './PlatoDiario.jsx'
 import { useAtras } from './useAtras.js'
 
@@ -164,12 +166,53 @@ function SinRecetas({ sabidas, estado, sinRed, onReintentar }) {
   )
 }
 
+// Cocinar sin perder el paso: el que tocas se queda en tinta y los demás se apagan.
+// Tocarlo otra vez quita la marca. La luz viaja del paso de antes al nuevo.
+function Pasos({ pasos }) {
+  const [aqui, setAqui] = useState(null)
+  const luz = useRef(null)
+  const antes = useRef(null)
+  useLayoutEffect(() => {
+    if (aqui == null) {
+      antes.current = null
+      return
+    }
+    const fila = luz.current.parentElement
+    const ahora = { top: fila.offsetTop, alto: fila.offsetHeight }
+    const de = antes.current
+    animar(
+      luz.current,
+      de
+        ? [
+            { transform: `translateY(${de.top - ahora.top}px)`, height: `${de.alto}px` },
+            { transform: 'none', height: `${ahora.alto}px` },
+          ]
+        : [{ opacity: 0 }, { opacity: 1 }],
+    )
+    antes.current = ahora
+  }, [aqui])
+  return (
+    <ol className={`receta-grupo receta-pasos${aqui == null ? '' : ' es-cocinando'}`} aria-labelledby="receta-pasos">
+      {pasos.map((p, i) => (
+        <li key={i}>
+          {aqui === i && <span className="receta-luz" ref={luz} aria-hidden="true" />}
+          <button type="button" className="receta-paso" aria-pressed={aqui === i} onClick={() => setAqui(aqui === i ? null : i)}>
+            <span>{p}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 function Receta({ receta, donde, sinRed, ocupado, onApuntar, onCerrar }) {
   const [raciones, setRaciones] = useState(receta.servings)
   const titulo = useRef(null)
   useAtras(true, onCerrar)
   // Lo que se lee primero es la receta, no el botón que la abrió.
   useEffect(() => titulo.current?.focus({ preventScroll: true }), [])
+  // Con las manos en la masa, la pantalla no puede apagarse.
+  useEffect(() => holdScreenAwake(), [])
   const factor = raciones / receta.servings
   const { cifra, unidad } = racionesTexto(raciones)
   const pasos = pasosDe(receta.notes)
@@ -230,11 +273,7 @@ function Receta({ receta, donde, sinRed, ocupado, onApuntar, onCerrar }) {
         {pasos.length > 0 && (
           <>
             <h3 className="receta-cabecera" id="receta-pasos">Pasos</h3>
-            <ol className="receta-grupo receta-pasos" aria-labelledby="receta-pasos">
-              {pasos.map((p, i) => (
-                <li key={i}>{p}</li>
-              ))}
-            </ol>
+            <Pasos pasos={pasos} />
           </>
         )}
 

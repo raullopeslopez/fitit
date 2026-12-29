@@ -3,9 +3,10 @@
 import { afterEach } from 'vitest'
 import { page } from '@vitest/browser/context'
 
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { diaLargo } from '../fases.js'
 import { FASE, mountApp, SUMMARY } from './screen.jsx'
 import { clearForcedTheme, forceTheme, lineRects, paintedRect, settle, textContrastReport } from './geometry.js'
 
@@ -32,6 +33,10 @@ function nadaSeCorta(raiz) {
   for (const el of raiz.querySelectorAll('.puerta-cifra, .puerta-nombre, .res-valor .puerta-detalle, .res-cifra')) {
     expect(lineRects(el).length, el.textContent).toBe(1)
   }
+  // La cifra, contra qué y de dónde sale: una debajo de otra.
+  const [cifra, linea, pie] = ['.res-cifra', '.res-linea', '.res-pie'].map((c) => paintedRect(raiz.querySelector(c)))
+  expect(linea.top).toBeGreaterThanOrEqual(cifra.bottom - 1)
+  expect(pie.top).toBeGreaterThanOrEqual(linea.bottom - 1)
   // Lo escrito en el dibujo, dentro de él.
   const caja = paintedRect(raiz.querySelector('.res-peso'))
   for (const t of raiz.querySelectorAll('.curva text')) {
@@ -81,4 +86,56 @@ it('en 360 px y con la letra al 130 % nada se corta', async () => {
   await settle()
   await foto('light-4-130')
   nadaSeCorta(raiz)
+})
+
+// El dedo por la curva: la cifra de arriba es la de ese día.
+describe('el dedo por la curva del peso', () => {
+  const lee = (raiz) => ['.res-cifra', '.res-linea', '.res-pie'].map((c) => raiz.querySelector(c).textContent)
+  const en = (raiz, i) => {
+    const r = raiz.querySelectorAll('.curva-pesada')[i].getBoundingClientRect()
+    return { clientX: r.left + r.width / 2, clientY: r.top, pointerId: 1, button: 0 }
+  }
+
+  it.each(['light', 'dark'])('dice la media de ese día sin mover nada, y al soltar vuelve (%s)', async (tema) => {
+    await page.viewport(390, 844)
+    forceTheme(tema)
+    const raiz = await abrir()
+    const curva = raiz.querySelector('.curva')
+    const antes = lee(raiz)
+    const sitio = paintedRect(curva).top
+    const dia = SUMMARY.weight.weigh_ins
+    fireEvent.pointerDown(curva, en(raiz, 6))
+    expect(lee(raiz)).toEqual(antes)
+    fireEvent.pointerMove(curva, en(raiz, 3))
+    expect(lee(raiz)[0]).toBe('100,3 kg')
+    expect(lee(raiz)[1]).toBe(`Tu media el ${diaLargo(dia[3].measured_on)}`)
+    expect(lee(raiz)[2]).toBe('Ese día pesaste 99,8')
+    expect(paintedRect(curva).top).toBe(sitio)
+    await foto(`${tema}-4-dedo`)
+    // Sin media aquel día, no se inventa.
+    fireEvent.pointerMove(curva, en(raiz, 4))
+    expect(lee(raiz)).toEqual(['— kg', `Sin media el ${diaLargo(dia[4].measured_on)}`, 'Ese día pesaste 99,9'])
+    expect(paintedRect(curva).top).toBe(sitio)
+    fireEvent.pointerUp(curva, en(raiz, 4))
+    expect(lee(raiz)).toEqual(antes)
+    // El click que cierra el arrastre no abre Cuerpo…
+    fireEvent.click(curva)
+    expect(document.querySelector('.res')).not.toBeNull()
+    // …y un toque de verdad, sí.
+    await new Promise((r) => setTimeout(r, 350))
+    fireEvent.pointerDown(curva, en(raiz, 3))
+    fireEvent.pointerUp(curva, en(raiz, 3))
+    fireEvent.click(curva)
+    await vi.waitFor(() => expect(document.querySelector('.res')).toBeNull())
+  })
+
+  it('bajar la pantalla con el dedo en la curva no la lee', async () => {
+    const raiz = await abrir()
+    const curva = raiz.querySelector('.curva')
+    const antes = lee(raiz)
+    const p = en(raiz, 3)
+    fireEvent.pointerDown(curva, p)
+    fireEvent.pointerMove(curva, { ...p, clientY: p.clientY - 40, clientX: p.clientX + 10 })
+    expect(lee(raiz)).toEqual(antes)
+  })
 })

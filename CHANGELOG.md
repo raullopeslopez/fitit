@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Recetas: cocinar sin perder el paso.** Con una receta abierta la pantalla no se apaga, y el paso que
+  tocas queda resaltado sobre los demás.
+- **Las gráficas se leen con el dedo.** Pasarlo por la curva de Resumen dice tu media de ese día; por la
+  de un ejercicio, la serie más pesada de esa sesión. Al soltar vuelve lo de siempre.
 - **Tú: el objetivo arriba y todo en una pantalla (#537, rediseño #517).** La fase, tu objetivo con sus
   macros y `Hoy te propongo N`, que dice de dónde sale y se acepta con un toque. Debajo, `Tus datos` y
   `Ajustes`, que se cambian en su propia fila. Se ve sin conexión.

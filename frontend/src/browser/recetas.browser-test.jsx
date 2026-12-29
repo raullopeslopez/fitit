@@ -82,6 +82,19 @@ describe.each(['light', 'dark'])('Recetas, %s', (tema) => {
     expect(abierta.contains(document.elementFromPoint(nav.left + 40, nav.top + 20))).toBe(true)
     expect(textContrastReport(abierta).filter((r) => r.ratio < r.floor)).toEqual([])
     await foto(`${tema}-4-receta`)
+
+    // Cocinando: el paso tocado, en tinta; los demás, apagados y legibles. Nada cambia de sitio.
+    const pasos = within(within(abierta).getByRole('list', { name: 'Pasos' })).getAllByRole('button')
+    const altos = pasos.map((b) => paintedRect(b).height)
+    for (const b of pasos) expect(paintedRect(b).height).toBeGreaterThanOrEqual(48)
+    await userEvent.click(pasos[0])
+    await userEvent.click(pasos[1])
+    await settle()
+    pasos[1].scrollIntoView({ block: 'center' })
+    expect(pasos.map((b) => paintedRect(b).height)).toEqual(altos)
+    expect(getComputedStyle(pasos[1]).color).not.toBe(getComputedStyle(pasos[0]).color)
+    expect(textContrastReport(abierta).filter((r) => r.ratio < r.floor)).toEqual([])
+    await foto(`${tema}-5-cocinando`)
   })
 })
 

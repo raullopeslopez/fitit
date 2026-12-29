@@ -937,6 +937,10 @@ Encontrar una tuya, cocinar con ella y apuntarla. Nacen en el chat («guárdala�
 - **La receta** tapa también la barra. Título 1,6rem; `−` `2 raciones` `+` cambia sólo las cantidades,
   para cocinar; `529 kcal por ración` no se mueve. `Ingredientes` (cantidad a la derecha, «≈» si es
   estimada), `Pasos` numerados, y el enlace: `Ver el vídeo` o `Ver la receta original`, con su sitio.
+- **Cocinando** (desde 2026-12-29). Con la receta abierta la pantalla no se apaga. Tocar un paso lo
+  deja en tinta, con su número relleno en `--accent` y una luz de `--accent` al 14 %; los demás pasan
+  a `--muted`. Tocar otro lleva la luz hasta él; tocarlo otra vez la quita. Hasta el primer toque,
+  todos iguales. Sólo cambia al tocar, nunca al desplazarse. Cerrar la receta la olvida.
 - **`Apuntar 1 ración en Cena`**, fijo abajo: tu ración, cocines para cuantos cocines, en la comida que
   toca. En otro día dice cuál: `Apuntar 1 ración en Cena, ayer`. Vuelve al día con `Apuntado: Pizza
   casera` y «Deshacer».
@@ -992,6 +996,11 @@ Fitit», tableros `ResumenPuertasB`, `ResumenConocerteB`, `TuFaseC`).
   - **El dibujo.** Un círculo en contorno por pesada; la línea en tinta es la media y **se
     corta** tras más de 30 días sin pesarse, con `sin pesadas` en el hueco. El tiempo va a
     escala. Con una sola pesada no hay dibujo.
+  - **El dedo por la curva** (desde 2026-12-29, `useDedo.js`). De lado, la cifra es la media de ese
+    día: `Tu media el 2 de octubre` y `Ese día pesaste 100,6`; sin media, `—` y `Sin media el…`. Una
+    raya en el día y lo posterior al 25 %; nada se mueve de sitio. Al soltar vuelve la de hoy.
+    Tocar sigue abriendo Cuerpo. **Igual en la gráfica de un ejercicio**: la serie de esa sesión y
+    `El 20 oct`, o `Récord del…` si lo fue. Sin vibración: leer no es confirmar.
   - **`Últimas 4 semanas`**, siempre hasta ayer: Comida (`12 días enteros` · `2567 kcal al
     día`), Entreno (`Antes, 11` · `10 entrenos`) y Pasos (`Antes, 6.690` · `7.089 al día`),
     con una barra por semana en `--muted`. Fase más corta: `Desde el 14 de diciembre`, sin
