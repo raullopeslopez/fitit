@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Chat: la receta de un Short, leída del vídeo.** Si ni la descripción ni sus enlaces la traen y dura
+  hasta 3 minutos, el chat la saca del propio vídeo y te lo dice, en vez de pedirte capturas.
 - **Chat: lo apuntado, en una tarjeta que se toca (prueba).** En los chats que lo admiten, `−` y `+`
   corrigen cada cantidad y `Deshacer` lo quita, sin escribir otro mensaje.
 - **Recetas: cocinar sin perder el paso.** Con una receta abierta la pantalla no se apaga, y el paso que
