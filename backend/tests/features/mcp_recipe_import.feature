@@ -1,10 +1,11 @@
 Feature: Import a recipe from a link, from the chat (MCP)
   I share a link with the chat (above all a YouTube Short) and say «guárdala»,
   and I end up with a dish of mine in Fitit, for one serving, ready for the
-  cooking slots of the plan (docs/importar-recetas.md). There is no model on the
-  server: the server brings the text (import_recipe), the chat reads it and
-  estimates what the source does not say, and the server matches and keeps it
-  (preview_dish, save_dish). Every import leaves a trace so that when one goes
+  cooking slots of the plan (docs/importar-recetas.md). The server only brings
+  text (import_recipe): the description, a linked page or, when there is neither,
+  what a model transcribes from the video. The chat reads it and estimates what
+  the source does not say, and the server matches and keeps it (preview_dish,
+  save_dish). Every import leaves a trace so that when one goes
   wrong anyone can see where (diagnose_import).
 
   YouTube is read through its Data API with a key, never the page: from a cloud
@@ -157,6 +158,105 @@ Feature: Import a recipe from a link, from the chat (MCP)
     When the chat imports "https://youtu.be/PHUDLyNWtIA" twice with the same request id
     Then both answers have the same attempt id
     And there is 1 import attempt
+
+  # --- import_recipe: la receta que sólo está en el vídeo -----------------------------
+
+  Scenario: A Short with no description is read from the video
+    Given the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And the model reads in the video for 2 servings:
+      | text                     | amount_given | seen_in |
+      | 500 g de ternera picada  | yes          | speech  |
+      | yogur griego             | no           | screen  |
+    When the chat imports "https://youtube.com/shorts/OJIuSDgylfs"
+    Then the import is ok
+    And the recipe comes from the video, for 2 servings, with "500 g de ternera picada"
+    And "yogur griego" comes from the video without an amount
+    And the model was asked once, for "https://www.youtube.com/watch?v=OJIuSDgylfs"
+    And that import used 1 of today's model calls
+
+  Scenario: A description with the recipe never calls the model
+    Given the video "PHUDLyNWtIA" has a description listing its ingredients
+    When the chat imports "https://youtu.be/PHUDLyNWtIA"
+    Then the import is ok
+    And no recipe comes from the video
+    And the model was not asked
+
+  Scenario: A linked blog with the recipe never calls the model
+    Given the video "abcdefghijk" has the description:
+      """
+      https://blog.example.com/pollo-al-curry
+      """
+    And the page "https://blog.example.com/pollo-al-curry" publishes its recipe in a @graph with @type ["Recipe", "NewsArticle"]:
+      | name           | Pollo al curry            |
+      | recipeYield    | 4                         |
+      | ingredients    | 600 g de pechuga de pollo |
+      | instructions   | Dora el pollo.            |
+    When the chat imports "https://youtu.be/abcdefghijk"
+    Then the import is ok
+    And the model was not asked
+
+  Scenario: A video without a recipe still asks for a screenshot
+    Given the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And the model finds no recipe in the video
+    When the chat imports "https://youtu.be/OJIuSDgylfs"
+    Then the import fails with "NO_RECIPE_TEXT" and a hint "captura"
+    And it warns "VIDEO_NO_RECIPE" about the video
+
+  Scenario Outline: Only a video of up to 3 minutes is read
+    Given the video "OJIuSDgylfs" lasts "<duration>" and has no description
+    And the model finds no recipe in the video
+    When the chat imports "https://youtu.be/OJIuSDgylfs"
+    Then the import fails with "NO_RECIPE_TEXT" and a hint "captura"
+    And it warns "<warning>" about the video
+
+    Examples:
+      | duration | warning         |
+      | PT3M     | VIDEO_NO_RECIPE |
+      | PT3M1S   | VIDEO_TOO_LONG  |
+      | PT1H     | VIDEO_TOO_LONG  |
+      | P0D      | VIDEO_TOO_LONG  |
+
+  Scenario: Without the Gemini key it asks for a screenshot, as before
+    Given the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And the Gemini key is not set
+    When the chat imports "https://youtu.be/OJIuSDgylfs"
+    Then the import fails with "NO_RECIPE_TEXT" and a hint "captura"
+    And it warns "VIDEO_READ_OFF" about the video
+
+  Scenario: Out of today's model calls it asks for a screenshot, as before
+    Given the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And today's model calls are spent
+    When the chat imports "https://youtu.be/OJIuSDgylfs"
+    Then the import fails with "NO_RECIPE_TEXT" and a hint "captura"
+    And it warns "VIDEO_READ_QUOTA" about the video
+    And the model was not asked
+
+  Scenario: A saturated model gives way to the fallback
+    Given the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And the main video model is saturated
+    And the model reads in the video for 2 servings:
+      | text         | amount_given | seen_in |
+      | yogur griego | no           | screen  |
+    When the chat imports "https://youtu.be/OJIuSDgylfs"
+    Then the import is ok
+    And "yogur griego" comes from the video without an amount
+    And that import used 1 of today's model calls
+
+  Scenario: With every model saturated it asks for a screenshot
+    Given the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And every video model is saturated
+    When the chat imports "https://youtu.be/OJIuSDgylfs"
+    Then the import fails with "NO_RECIPE_TEXT" and a hint "captura"
+    And it warns "VIDEO_READ_FAILED" about the video
+
+  Scenario: The same import request twice reads the video once
+    Given the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And the model reads in the video for 2 servings:
+      | text         | amount_given | seen_in |
+      | yogur griego | no           | screen  |
+    When the chat imports "https://youtu.be/OJIuSDgylfs" twice with the same request id
+    Then both answers have the same attempt id
+    And the model was asked once, for "https://www.youtube.com/watch?v=OJIuSDgylfs"
 
   # --- preview_dish / save_dish ----------------------------------------------------
 
@@ -380,6 +480,16 @@ Feature: Import a recipe from a link, from the chat (MCP)
     Then the summary counts 2 attempts, 1 ok and 1 error "NO_RECIPE_TEXT"
     And the summary counts 1 attempt never saved
     And a finding mentions "NO_RECIPE_TEXT"
+
+  Scenario: The summary says how many recipes came from the video
+    Given the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And the model reads in the video for 2 servings:
+      | text         | amount_given | seen_in |
+      | yogur griego | no           | screen  |
+    And the chat imported "https://youtu.be/OJIuSDgylfs"
+    When the chat asks for the import summary
+    Then the summary counts 1 recipe read from the video
+    And a finding mentions "vídeo"
 
   Scenario: The self-test finds a missing key
     Given the YouTube key is not set

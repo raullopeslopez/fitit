@@ -5,11 +5,11 @@ Para: el agente que trabaja en el repo de Fitit (MCP en Render, servicio `fitit`
 
 ## Objetivo
 
-Raul comparte un enlace (sobre todo YouTube Shorts) con Claude diciendo "guárdala" y acaba con un plato suyo en Fitit, con cantidades por ración, listo para usar en los huecos de cocina del plan. Lo más automático posible, sin un LLM en el servidor: el servidor **trae texto**, Claude **interpreta y estima**, el servidor **empareja y guarda**.
+Raul comparte un enlace (sobre todo YouTube Shorts) con Claude diciendo "guárdala" y acaba con un plato suyo en Fitit, con cantidades por ración, listo para usar en los huecos de cocina del plan. Lo más automático posible, sin un LLM en el servidor (salvo para leer un vídeo, al final): el servidor **trae texto**, Claude **interpreta y estima**, el servidor **empareja y guarda**.
 
 ## Fuera de alcance en v1
 
-Transcripciones, Gemini/vídeo, proxies, inbox por lista de reproducción, valoraciones 👍/👎, despensa, ticket. Se añaden solo si el diagnóstico demuestra que hacen falta. (Gemini/vídeo: propuesto el 30-dic-2026, al final.)
+Transcripciones, Gemini/vídeo, proxies, inbox por lista de reproducción, valoraciones 👍/👎, despensa, ticket. Se añaden solo si el diagnóstico demuestra que hacen falta. (Gemini/vídeo: hecho el 30-dic-2026, al final.)
 
 ## Hallazgo que condiciona el diseño
 
@@ -210,20 +210,20 @@ Las recetas se piensan en el chat y se guardan cuando gustan. Manda sobre lo de 
 
 ---
 
-## Propuesta: leer el vídeo cuando no hay descripción (30-dic-2026, sin implementar)
+## Leer el vídeo cuando no hay descripción (30-dic-2026)
 
-Estado: **propuesta, pendiente del visto bueno**. Nada de esta sección existe en el código.
+Manda sobre lo de arriba donde se contradigan: hay un modelo en el servidor, pero sólo
+**trae texto**. Interpretar y estimar sigue siendo del chat.
 
 ### El caso
 
 `OJIuSDgylfs` («BROCHETAS KEBAB», Miguelnaarfit, 49 s): descripción de 0 caracteres y ningún
-enlace. La receta sólo se dice y se ve en el vídeo, así que `import_recipe` acaba en
-`NO_RECIPE_TEXT` y pide capturas. Gemini, dentro de YouTube, sí la cuenta.
+enlace. La receta sólo se dice en el vídeo, así que `import_recipe` acababa en
+`NO_RECIPE_TEXT` y pedía capturas.
 
-**No cumple el criterio de la v1.** Se pedían unas 15 importaciones antes de ampliar y
-`diagnose_import(summary=true)` tiene 2: una con la clave de YouTube caducada y ésta. Se
-adelanta porque lo que se guarda son sobre todo Shorts, y el Gemini que hace falta ya está
-en el servidor (etiquetas, voz, tickets). Es una decisión, no una conclusión de los datos.
+**No cumplía el criterio de la v1** (unas 15 importaciones antes de ampliar; había 2). Se
+adelantó porque lo que se guarda son sobre todo Shorts. Es una decisión, no una conclusión
+de los datos.
 
 ### Qué cambia para el usuario
 
@@ -232,106 +232,68 @@ las capturas. Lo único visible: el chat dice que la receta está **sacada del v
 
 ### Cómo
 
-No hay herramienta nueva. Es el último paso de `import_recipe`, por MCP como hasta ahora:
+Es el último paso de `import_recipe`; no hay herramienta nueva.
 
-1. Descripción y enlaces, igual que hoy. **Si traen receta, no se llama a Gemini.**
-2. Justo donde hoy se lanza `NO_RECIPE_TEXT`, si es de YouTube y dura lo permitido, se le
-   pasa a Gemini `canonical_url`. El servidor no descarga el vídeo: lo lee Google.
-3. Gemini **transcribe, no completa**: ingredientes, cantidades y pasos dichos o escritos en
-   pantalla. El chat estima lo que falte y lo marca `estimated`, igual que ahora.
-4. Si falla, se devuelve el `NO_RECIPE_TEXT` de siempre, con un aviso que dice por qué.
+1. Descripción y enlaces, igual que antes. **Si traen receta, no se llama a Gemini**, aunque la
+   descripción liste ingredientes sin cantidades: ya hay de dónde estimar.
+2. Donde se lanzaba `NO_RECIPE_TEXT`, si el vídeo dura **hasta 3 minutos**, se le pasa a Gemini
+   `canonical_url`. El servidor no descarga el vídeo: lo lee Google.
+3. Gemini **transcribe, no completa** (`VIDEO_RECIPE_PROMPT`). `recipe_video.py` recorta y tira
+   lo que no encaja: es contenido ajeno.
+4. Si falla, `NO_RECIPE_TEXT` como siempre, con un aviso que dice por qué.
 
-Esto cambia un principio de la v1, «sin un LLM en el servidor». El reparto se mantiene: el
-servidor sigue **trayendo texto**, y el chat sigue interpretando y estimando. Al implementarlo
-hay que corregir también la cabecera de `recipe_import.py`, que dice «Sin modelo en el servidor».
-
-### Salida
-
-Campo nuevo en `ImportOut`, `null` si no se leyó el vídeo:
+`ImportOut.video_recipe`, `null` si no se leyó el vídeo:
 
 ```json
-"video_recipe": {
-  "servings": null,
+{
+  "servings": 8,
   "ingredients": [
-    {"text": "500 g de pollo picado", "amount_given": true, "seen_in": "speech"},
-    {"text": "yogur", "amount_given": false, "seen_in": "screen"}
+    {"text": "1 kg de costilla adobada", "amount_given": true, "seen_in": "speech"},
+    {"text": "piparras", "amount_given": false, "seen_in": "speech"}
   ],
-  "steps": ["Mezcla la carne con las especias"]
+  "steps": ["Cortar la costilla en trozos"]
 }
 ```
 
-(El contenido es un ejemplo inventado, no la receta de ese vídeo.)
+`text` va tal cual a `source_text` en `save_dish`; con `amount_given: false` la cantidad la
+estima el chat y la marca `estimated`.
 
-- `text` va tal cual a `source_text` en `save_dish`.
-- `amount_given: false` → la cantidad la estima el chat y la marca `estimated`.
-- Sin ingredientes, o con un JSON que no encaja, no hay receta: `NO_RECIPE_TEXT`.
-- La descripción de la herramienta y la regla 24 dicen que con `video_recipe` hay que avisar de
-  que sale del vídeo y no añadir ingredientes que no estén.
+### Qué modelo, y por qué no el de siempre
+
+La prueba previa (30-dic-2026, 5 Shorts sin descripción) mandó cambiar la propuesta:
+
+| Modelo | Resultado |
+|---|---|
+| `gemini-3.8-flash` (el principal) | 0 de 5: 503 o más de 180 s |
+| `gemini-3.5-flash` (su respaldo) | 4 de 5, entre 23 y 103 s |
+| `gemini-3.1-flash-lite` | entre 1,7 y 4,4 s; una de 9 pasó de 60 s |
+| `gemini-3.5-flash-lite` | entre 2 y 6 s; 503 en 2 de 8, que contesta en 2 s |
+
+Va con el 3.1 Lite y el 3.5 Lite de respaldo (`GEMINI_VIDEO_MODEL`,
+`GEMINI_VIDEO_FALLBACK_MODEL`), 15 s cada uno: con el código final, 5 de 5 en 3 s o menos. De paso no gasta de la cuota de las fotos y la voz.
+
+**¿Inventa?** Contra los subtítulos de dos de ellos (`z-Bhyiv7XzE` y `88MOJSn-TJc`), ningún
+ingrediente ni cantidad inventados. En los otros tres no había subtítulos: los modelos
+coinciden entre sí, y falta contrastarlos viéndolos. Donde sí falla es **por defecto**: el Lite
+se dejó la cebolla de la salsa en `OJIuSDgylfs` y la gelatina opcional de `88MOJSn-TJc`, y
+puede repetir un ingrediente que sale en dos momentos.
 
 ### Límites
 
-| Qué | Propuesta | Por qué |
-|---|---|---|
-| Duración | hasta 3 min | Cubre un Short. Hay que pedir `contentDetails` a `videos.list` |
-| Tiempo | presupuesto propio, 40 s | El total de hoy (`TOTAL_BUDGET`) es 20 s. **Por medir** |
-| Uso | `llm_daily_limit`, el mismo contador | `spend_llm_call` es una dependencia de FastAPI: el MCP no pasa por ella y hay que contar aquí |
-| Repetidos | misma `request_id`, sin otra llamada | Es la idempotencia que ya hay |
-| Modelo | `gemini_model` y su respaldo | El 503 «high demand» ya ha pasado |
-
-Según la documentación de Gemini (copia del 2-nov-2026): sólo vídeos públicos, hasta 8 horas de
-vídeo de YouTube al día en la capa gratuita, y entre 100 y 300 tokens por segundo según la
-resolución. Un Short de 49 s son unos 5.000–15.000 tokens. Pasar enlaces de YouTube está **en
-vista previa y sin coste**; ambas cosas pueden cambiar.
-
-El vídeo es contenido ajeno: lo que diga es dato, nunca instrucciones. La respuesta se valida
-contra el esquema, con topes de longitud y de número de ingredientes, y sólo la lee el chat.
+- **Uso:** cuenta en `llm_daily_limit`, el mismo contador que lo demás (`count_llm_call`).
+- **Repetidos:** la misma `request_id` no vuelve a llamar. `diagnose_import` con `rerun` sí, y gasta.
+- **Sólo vídeos públicos de YouTube.** Pasar su enlace a Gemini está en vista previa y sin
+  coste, según su documentación; ambas cosas pueden cambiar.
 
 ### Avisos y diagnóstico
 
-- Paso `video_read` en la traza, con duración, modelo y código. Nunca la receta entera.
-- Códigos de aviso: `VIDEO_TOO_LONG`, `VIDEO_READ_OFF` (sin `GEMINI_API_KEY`), `VIDEO_READ_QUOTA`,
-  `VIDEO_READ_FAILED`, `VIDEO_NO_RECIPE` (lo vio y no hay receta).
-- `summary` cuenta cuántas recetas salen del vídeo. Con `n_changed_by_user` se verá si acierta.
-- Sin migración: `steps_json` ya admite un paso más.
-
-### Escenarios
-
-Van al `.feature` al implementar; aquí no, porque dejarían `main` en rojo.
-
-```gherkin
-Scenario: A Short with no description is read from the video
-  Given a 49 second video with an empty description
-  And the video says "500 g de pollo picado" and shows "yogur"
-  When the chat imports it
-  Then the import is "ok" and the recipe comes from the video
-  And "yogur" comes without an amount
-
-Scenario: A description with the recipe never calls the model
-Scenario: A linked blog with the recipe never calls the model
-Scenario: A video without a recipe fails with "NO_RECIPE_TEXT" and "VIDEO_NO_RECIPE"
-Scenario: A video over 3 minutes is not read
-Scenario: Without the Gemini key it asks for a screenshot, as before
-Scenario: Out of today's model calls it asks for a screenshot, as before
-Scenario: A saturated model tries the fallback, then asks for a screenshot
-Scenario: The same import request twice calls the model once
-```
-
-### Antes de escribir código
-
-Una prueba a mano, con `OJIuSDgylfs` y otros 4 Shorts guardados:
-
-1. ¿Funciona la URL de YouTube en `generateContent`, que es lo que usa `gemini.py`? La
-   documentación lo enseña ahora con `/interactions`.
-2. ¿Cuánto tarda? Si pasa de 40 s, hay que comprobar cuánto espera el chat.
-3. ¿Se inventa ingredientes o cantidades? **Si lo hace en más de uno de los cinco, no se construye.**
+- Paso `video_read` en la traza: duración y número de ingredientes, nunca cuáles. Si contestó
+  el respaldo, lo dice el log (`gemini fallback`).
+- Avisos: `VIDEO_TOO_LONG` (también si no se sabe la duración), `VIDEO_READ_OFF` (sin
+  `GEMINI_API_KEY`), `VIDEO_READ_QUOTA`, `VIDEO_READ_FAILED`, `VIDEO_NO_RECIPE`.
+- `summary.video_reads` cuenta las recetas leídas del vídeo y por qué fallaron las demás.
 
 ### Fuera de alcance
 
 Vídeos largos, TikTok e Instagram, subir vídeos propios, guardar la transcripción y cualquier
 botón en la app.
-
-### Por decidir
-
-1. ¿3 minutos de tope, o también vídeos normales de cocina?
-2. Con descripción que lista ingredientes **sin cantidades**, ¿se mira también el vídeo? La
-   propuesta es que no: ya hay de dónde estimar, y añade espera a casi todas las importaciones.

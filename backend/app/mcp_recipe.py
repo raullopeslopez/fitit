@@ -1,6 +1,7 @@
 """Importar recetas desde el chat (docs/importar-recetas.md).
 
-El servidor trae el texto (`import_recipe`, con `recipe_import.py`), el chat lo
+El servidor trae el texto (`import_recipe`, con `recipe_import.py`; si sólo está
+en el vídeo, lo transcribe un modelo, `_watcher`), el chat lo
 interpreta y estima lo que la fuente no dice, y el servidor casa y guarda
 (`preview_dish`, `save_dish`): un plato tuyo, por ración, que el plan puede
 usar por su `dish_id`. Cada intento deja su traza en `recipe_import_attempts`,
@@ -25,12 +26,15 @@ from sqlalchemy.orm import selectinload
 
 from . import recipe_import
 from .config import settings
+from .gemini import ModelUnavailable, read_video_recipe
+from .llm_quota import count_llm_call
 from .mcp_food import ItemIn, McpRefused, Unresolved, _once, _resolve
 from .models import Dish, DishIngredient, Food, McpOperation, Plan, PlanEntry, RecipeImportAttempt
 from .naming import fold_exercise_name
 from .nutrition import NUTRIENTS, food_log_date, macros_de, macros_de_plato, macros_por_racion
 from .pending import Pending, dump_pending, line_estimated, read_pending
-from .recipe_import import ImportFailed, Imported, hint_for
+from .recipe_import import ImportFailed, Imported, VideoWatcher, hint_for
+from .recipe_video import VideoRecipe, parse_video_recipe
 
 RETENTION = timedelta(days=90)
 MAX_TRACE_ATTEMPTS = 10
@@ -89,6 +93,11 @@ class ImportOut(BaseModel):
     description: str | None
     has_ingredient_section: bool | None
     linked_recipes: list[LinkedRecipe]
+    # Con valor por defecto: las respuestas guardadas de antes no lo traen.
+    video_recipe: VideoRecipe | None = Field(
+        default=None,
+        description="Read from the video itself, because no text had the recipe. Tell the user so.",
+    )
     already_saved: AlreadySaved | None = Field(
         description="The user already has a dish from this recipe. It does not block."
     )
@@ -148,6 +157,39 @@ def _youtube_key() -> str:
     return settings.youtube_api_key.get_secret_value()
 
 
+def _watcher(session: AsyncSession, user_id: int) -> VideoWatcher:
+    """Quién lee la receta de un vídeo: Gemini, si hay clave y queda cuota.
+
+    La llamada se cuenta en una sesión aparte. `import_recipe` está a mitad de
+    su transacción (`_once`), y contar confirma: con la misma, dejaría guardada
+    una operación sin respuesta."""
+
+    async def watch(url: str) -> VideoRecipe:
+        key = settings.gemini_api_key.get_secret_value()
+        if not key:
+            raise ImportFailed("VIDEO_READ_OFF", detail="GEMINI_API_KEY is empty")
+        async with AsyncSession(session.bind) as own:
+            if not await count_llm_call(own, user_id):
+                raise ImportFailed("VIDEO_READ_QUOTA", detail="today's model calls are spent")
+        try:
+            raw = await read_video_recipe(
+                url,
+                api_key=key,
+                model=settings.gemini_video_model,
+                fallback=settings.gemini_video_fallback_model or None,
+            )
+        except ModelUnavailable as exc:
+            if exc.quota:
+                raise ImportFailed("VIDEO_READ_QUOTA", detail=f"Gemini quota: {exc.quota}") from exc
+            raise ImportFailed("VIDEO_READ_FAILED", detail=f"Gemini: {exc.detail}") from exc
+        recipe = parse_video_recipe(raw)
+        if recipe is None:
+            raise ImportFailed("VIDEO_NO_RECIPE", detail="no ingredients said or shown")
+        return recipe
+
+    return watch
+
+
 async def import_recipe(
     session: AsyncSession, user_id: int, client_id: str, request_id: str, url: str
 ) -> ImportOut:
@@ -155,7 +197,7 @@ async def import_recipe(
     es un solo intento (`_once`)."""
 
     async def work(_operation: McpOperation) -> ImportOut:
-        imported = await recipe_import.run(url, _youtube_key())
+        imported = await recipe_import.run(url, _youtube_key(), _watcher(session, user_id))
         await purge_attempts(session, user_id)
         attempt = RecipeImportAttempt(
             id=_new_attempt_id(),
@@ -192,6 +234,7 @@ async def import_recipe(
                 )
                 for r in imported.linked
             ],
+            video_recipe=imported.video,
             already_saved=AlreadySaved(dish_id=dish.id, name=dish.name) if dish else None,
             warnings=[ImportWarning(**w) for w in imported.warnings],
             error=_error_out(imported),
@@ -845,6 +888,9 @@ class Summary(BaseModel):
     mean_estimated_share: float | None = Field(description="n_estimated / n_ingredients, saved.")
     mean_changed_by_user: float | None
     quota_errors: int
+    video_reads: dict[str, int] = Field(
+        description="Recipes read from the video itself (ok), and why the others were not."
+    )
 
 
 class SelfTest(BaseModel):
@@ -900,6 +946,12 @@ def _trace_findings(t: AttemptTrace) -> list[str]:
     for step in t.steps:
         if step.get("code") == "NO_JSONLD":
             out.append(f"{step.get('domain')} no publica la receta en JSON-LD.")
+        if step.get("name") == "video_read":
+            out.append(
+                f"La receta no se pudo leer del vídeo: {step['code']}."
+                if step.get("code")
+                else "La receta se leyó del vídeo: no estaba escrita en ningún sitio."
+            )
     if t.result_code and not failed:
         out.append(f"Resultado {t.result_code}: {hint_for(t.result_code)}")
     if t.result == "ok" and not out:
@@ -956,7 +1008,9 @@ async def _by_url(session: AsyncSession, user_id: int, url: str, rerun: bool) ->
     again = None
     if rerun:
         # Verbose y sin abrir un intento: no es una importación del usuario.
-        imported = await recipe_import.run(url, _youtube_key(), verbose=True)
+        imported = await recipe_import.run(
+            url, _youtube_key(), _watcher(session, user_id), verbose=True
+        )
         again = Rerun(
             result=imported.result,
             error=_error_out(imported),
@@ -1001,6 +1055,14 @@ def _domain_stats(rows: list[RecipeImportAttempt]) -> list[DomainStats]:
     )
 
 
+def _video_reads(rows: list[RecipeImportAttempt]) -> dict[str, int]:
+    """Cuántas veces hubo que mirar el vídeo y cómo acabó: `ok` o su código."""
+    steps = [step for a in rows for step in json.loads(a.steps_json or "[]")]
+    return dict(
+        Counter(s.get("code") or "ok" for s in steps if s.get("name") == "video_read")
+    )
+
+
 def _summary_findings(out: Summary, errors: Counter) -> list[str]:
     findings = []
     if not out.attempts:
@@ -1014,6 +1076,12 @@ def _summary_findings(out: Summary, errors: Counter) -> list[str]:
             )
         if d.attempts and d.with_jsonld_pct == 0 and not d.http_errors:
             findings.append(f"{d.domain} nunca publica JSON-LD: candidato a un lector propio.")
+    for code, n in out.video_reads.items():
+        findings.append(
+            f"{n} de {out.attempts} recetas se leyeron del vídeo."
+            if code == "ok"
+            else f"{n} de {out.attempts} vídeos no se pudieron leer: {code}."
+        )
     if out.mean_estimated_share is not None:
         findings.append(
             f"{round(out.mean_estimated_share * 100)} % de los ingredientes guardados son estimados."
@@ -1054,6 +1122,7 @@ async def _summary(session: AsyncSession, user_id: int, days: int) -> Diagnosis:
         mean_estimated_share=round(sum(shares) / len(shares), 2) if shares else None,
         mean_changed_by_user=round(sum(changes) / len(changes), 1) if changes else None,
         quota_errors=errors.get("QUOTA_EXCEEDED", 0),
+        video_reads=_video_reads(rows),
     )
     return Diagnosis(summary=out, findings=_summary_findings(out, errors))
 
@@ -1064,7 +1133,7 @@ async def _check_key(key: str) -> tuple[bool | None, str | None, bool | None]:
         return None, "API_KEY_MISSING", None
     trace = recipe_import.Trace()
     try:
-        await recipe_import.youtube_snippet(recipe_import.SELFTEST_VIDEO_ID, key, trace)
+        await recipe_import.youtube_video(recipe_import.SELFTEST_VIDEO_ID, key, trace)
     except ImportFailed as failed:
         reached = failed.code != "UPSTREAM_TIMEOUT" and trace.steps[0].http_status is not None
         valid = {"API_KEY_INVALID": False, "VIDEO_NOT_FOUND": True, "VIDEO_PRIVATE": True,

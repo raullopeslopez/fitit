@@ -22,9 +22,17 @@ from pytest_bdd import given, scenarios, then, when
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app import recipe_import
+from app import gemini, recipe_import
 from app.config import settings
-from app.models import Dish, ExternalIdentity, McpFeedback, Plan, PlanEntry, RecipeImportAttempt
+from app.models import (
+    Dish,
+    ExternalIdentity,
+    LlmUsage,
+    McpFeedback,
+    Plan,
+    PlanEntry,
+    RecipeImportAttempt,
+)
 from app.nutrition import food_log_date
 from app.recipe_page import PageUnreachable
 from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixtures
@@ -63,6 +71,21 @@ class FakeWeb:
         self.quota_spent = False
         self.pages: dict[str, tuple[int, str]] = {}
         self.fetched: list[str] = []
+        # Lo que dura cada vídeo (`contentDetails`), el JSON que da el modelo
+        # que lo mira, qué modelos contestan 503 y qué se le ha pedido.
+        self.durations: dict[str, str] = {}
+        self.video_reading: dict = {"servings": None, "ingredients": [], "steps": []}
+        self.saturated: set[str] = set()
+        self.asked: list[str] = []
+
+    def gemini(self, request: httpx.Request) -> httpx.Response:
+        model = request.url.path.rsplit("/", 1)[-1].removesuffix(":generateContent")
+        if model in self.saturated:
+            return httpx.Response(503, json={"error": {"code": 503, "status": "UNAVAILABLE"}})
+        parts = json.loads(request.content)["contents"][0]["parts"]
+        self.asked.append(parts[0]["file_data"]["file_uri"])
+        text = json.dumps(self.video_reading)
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
 
     def youtube(self, request: httpx.Request) -> httpx.Response:
         params = request.url.params
@@ -94,7 +117,12 @@ class FakeWeb:
             200,
             json={
                 "items": [
-                    {"id": video_id, "snippet": snippet, "status": {"privacyStatus": "public"}}
+                    {
+                        "id": video_id,
+                        "snippet": snippet,
+                        "status": {"privacyStatus": "public"},
+                        "contentDetails": {"duration": self.durations.get(video_id, "PT49S")},
+                    }
                 ]
             },
         )
@@ -116,6 +144,11 @@ def web():
         patch.object(recipe_import, "YOUTUBE_TRANSPORT", httpx.MockTransport(fake.youtube)),
         patch.object(recipe_import, "fetch_page", fake.fetch),
         patch.object(settings, "youtube_api_key", SecretStr(GOOD_KEY)),
+        patch.object(gemini, "TRANSPORT", httpx.MockTransport(fake.gemini)),
+        patch.object(settings, "gemini_api_key", SecretStr(GOOD_KEY)),
+        patch.object(settings, "gemini_video_model", "main-model"),
+        patch.object(settings, "gemini_video_fallback_model", "other-model"),
+        patch.object(settings, "llm_daily_limit", 60),
     ):
         yield fake
 
@@ -215,6 +248,11 @@ def _attempt(chat):
     return next(a for a in _attempts(chat) if a.id == chat.attempt_id)
 
 
+def _attempt_steps(chat):
+    """Los pasos del último intento abierto."""
+    return json.loads(max(_attempts(chat), key=lambda a: a.created_at).steps_json)
+
+
 def _recipe_page(fields):
     node = {
         "@type": ["Recipe", "NewsArticle"],
@@ -252,6 +290,48 @@ def given_video(web, video_id, docstring):
 @given(P('the video "{video_id:Q}" has a description listing its ingredients'))
 def given_video_ingredients(web, video_id):
     web.videos[video_id] = {"title": "Receta", "channelTitle": "Canal", "description": INGREDIENTS}
+
+
+@given(P('the video "{video_id:Q}" lasts "{duration:Q}" and has no description'))
+def given_video_silent(web, video_id, duration):
+    web.videos[video_id] = {"title": "Brochetas", "channelTitle": "Canal", "description": ""}
+    web.durations[video_id] = duration
+
+
+@given(P("the model reads in the video for {servings:d} servings:"))
+def given_video_reading(web, servings, datatable):
+    web.video_reading = {
+        "servings": servings,
+        "ingredients": [
+            {**row, "amount_given": row["amount_given"] == "yes"} for row in _rows(datatable)
+        ],
+        "steps": ["Mezcla la carne con las especias"],
+    }
+
+
+@given("the model finds no recipe in the video")
+def given_video_without_recipe(web):
+    web.video_reading = {"servings": None, "ingredients": [], "steps": []}
+
+
+@given("the Gemini key is not set")
+def given_no_gemini(web):
+    settings.gemini_api_key = SecretStr("")
+
+
+@given("today's model calls are spent")
+def given_llm_spent(web):
+    settings.llm_daily_limit = 0
+
+
+@given("the main video model is saturated")
+def given_main_saturated(web):
+    web.saturated = {"main-model"}
+
+
+@given("every video model is saturated")
+def given_all_saturated(web):
+    web.saturated = {"main-model", "other-model"}
 
 
 @given(P('the video "{video_id:Q}" is private'))
@@ -497,6 +577,59 @@ def then_warns(chat, code, url):
     assert {"code": code, "url": url} in [
         {"code": w["code"], "url": w["url"]} for w in chat.content()["warnings"]
     ]
+
+
+def _from_video(chat, text):
+    return next(i for i in chat.content()["video_recipe"]["ingredients"] if i["text"] == text)
+
+
+@then(P('the recipe comes from the video, for {servings:d} servings, with "{text:Q}"'))
+def then_from_video(chat, servings, text):
+    recipe = chat.content()["video_recipe"]
+    assert recipe["servings"] == servings
+    assert recipe["steps"] == ["Mezcla la carne con las especias"]
+    assert _from_video(chat, text)["amount_given"] is True
+
+
+@then(P('"{text:Q}" comes from the video without an amount'))
+def then_without_amount(chat, text):
+    line = _from_video(chat, text)
+    assert line["amount_given"] is False
+    assert line["seen_in"] == "screen"
+
+
+@then("no recipe comes from the video")
+def then_no_video_recipe(chat):
+    assert chat.content()["video_recipe"] is None
+
+
+@then("the model was not asked")
+def then_not_asked(web):
+    assert web.asked == []
+
+
+@then(P('the model was asked once, for "{url:Q}"'))
+def then_asked_once(web, url):
+    assert web.asked == [url]
+
+
+@then(P("that import used {n:d} of today's model calls"))
+def then_llm_calls(chat, n):
+    async def read(session):
+        return list(await session.scalars(select(LlmUsage.calls)))
+
+    assert chat.db(read) == [n]
+
+
+@then(P('it warns "{code:Q}" about the video'))
+def then_warns_video(chat, code):
+    assert [w["code"] for w in chat.content()["warnings"]] == [code]
+    assert _attempt_steps(chat)[-1]["code"] == code
+
+
+@then(P("the summary counts {n:d} recipe read from the video"))
+def then_summary_video(chat, n):
+    assert chat.content()["summary"]["video_reads"] == {"ok": n}
 
 
 @then(P('the import fails with "{code:Q}" and a hint "{word:Q}"'))

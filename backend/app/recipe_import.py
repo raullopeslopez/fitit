@@ -1,9 +1,12 @@
 """Traer el texto de una receta desde un enlace (docs/importar-recetas.md).
 
-Sin modelo en el servidor: aquí sólo se **trae texto** —la descripción de un
-vídeo de YouTube, la receta JSON-LD de un blog— y se apunta qué pasó en cada
-paso. Interpretarlo y estimar lo que falta es del chat; casar y guardar, de
-`mcp_recipe.py`.
+Aquí sólo se **trae texto** —la descripción de un vídeo de YouTube, la receta
+JSON-LD de un blog— y se apunta qué pasó en cada paso. Interpretarlo y estimar
+lo que falta es del chat; casar y guardar, de `mcp_recipe.py`.
+
+El modelo es el último recurso: si ni la descripción ni sus enlaces traen receta,
+`watch` (lo pone quien llama) transcribe la del vídeo. También trae texto: ni
+interpreta ni completa.
 
 YouTube se lee por la Data API v3 con clave, nunca la página: desde una IP de
 nube la página no se sirve de forma fiable y la API sí. Las webs, por su JSON-LD
@@ -32,6 +35,7 @@ from .recipe_page import (
     jsonld_summary,
     read_recipe_details,
 )
+from .recipe_video import VideoRecipe
 
 # --- Límites ------------------------------------------------------------------
 
@@ -39,6 +43,8 @@ API_TIMEOUT = 5.0
 WEB_TIMEOUT = 8.0
 TOTAL_BUDGET = 20.0
 MAX_LINKS = 3
+# Hasta cuánto dura un vídeo que se le da a leer al modelo: lo que un Short.
+VIDEO_MAX_SECONDS = 180
 DETAIL_MAX = 300
 VERBOSE_BODY = 500
 YOUTUBE_API = "https://www.googleapis.com/youtube/v3/videos"
@@ -93,8 +99,8 @@ HINTS = {
     "a screenshot of them.",
     "NO_JSONLD": "The page does not publish its recipe in a form Fitit reads. Ask the user to "
     "paste the ingredients or send a screenshot of them (captura).",
-    "NO_RECIPE_TEXT": "There is no recipe text to read: neither the description nor a linked "
-    "page lists ingredients. Ask the user for a screenshot (captura) of the ingredients or to "
+    "NO_RECIPE_TEXT": "There is no recipe to read: neither the description nor a linked "
+    "page lists ingredients, and it could not be read from the video (`warnings` says why). Ask the user for a screenshot (captura) of the ingredients or to "
     "say them.",
 }
 
@@ -309,6 +315,8 @@ class Imported:
     description: str | None = None
     has_ingredient_section: bool | None = None
     linked: list[Linked] = field(default_factory=list)
+    # La receta leída del vídeo; `None` si no hizo falta o no se pudo.
+    video: VideoRecipe | None = None
     warnings: list[dict] = field(default_factory=list)
     error: str | None = None
     error_detail: str | None = None
@@ -355,8 +363,22 @@ def _youtube_error(response: httpx.Response) -> ImportFailed:
     return ImportFailed(f"UPSTREAM_HTTP_{response.status_code}", response.status_code, detail)
 
 
-async def youtube_snippet(video_id: str, key: str, trace: Trace) -> dict:
-    """El `snippet` del vídeo por la Data API, con su paso en la traza."""
+_DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
+
+
+def seconds_of(duration: str | None) -> int | None:
+    """Los segundos de una duración de YouTube («PT2M53S»). `None` si no se
+    entiende o es cero, que es lo que da un directo: no se sabe cuánto dura."""
+    match = _DURATION.match(duration or "")
+    if match is None:
+        return None
+    days, hours, minutes, seconds = (int(g or 0) for g in match.groups())
+    return ((days * 24 + hours) * 60 + minutes) * 60 + seconds or None
+
+
+async def youtube_video(video_id: str, key: str, trace: Trace) -> tuple[dict, int | None]:
+    """El `snippet` del vídeo por la Data API y lo que dura en segundos, con su
+    paso en la traza."""
     started = time.monotonic()
     step = Step(name="yt_api", status="ok", domain="googleapis.com")
     try:
@@ -367,7 +389,7 @@ async def youtube_snippet(video_id: str, key: str, trace: Trace) -> dict:
                 transport=YOUTUBE_TRANSPORT, timeout=min(API_TIMEOUT, max(trace.remaining(), 1))
             ) as client:
                 response = await client.get(
-                    YOUTUBE_API, params={"part": "snippet,status", "id": video_id, "key": key}
+                    YOUTUBE_API, params={"part": "snippet,status,contentDetails", "id": video_id, "key": key},
                 )
         except httpx.TimeoutException as exc:
             raise ImportFailed("UPSTREAM_TIMEOUT", detail="YouTube Data API") from exc
@@ -389,7 +411,7 @@ async def youtube_snippet(video_id: str, key: str, trace: Trace) -> dict:
         step.detail = f"description {len(description)} chars"
         if trace.verbose:
             step.verbose["description"] = description[:VERBOSE_BODY]
-        return snippet
+        return snippet, seconds_of((item.get("contentDetails") or {}).get("duration"))
     except ImportFailed as failed:
         step.status, step.code = "error", failed.code
         step.http_status = failed.http_status or step.http_status
@@ -490,10 +512,40 @@ async def read_page(url: str, trace: Trace) -> RecipeDetails | None:
     return recipe
 
 
+# --- El vídeo ------------------------------------------------------------------
+
+# Lee la receta de un vídeo, por su URL canónica. Si no puede, `ImportFailed` con
+# `VIDEO_READ_OFF`, `VIDEO_READ_QUOTA`, `VIDEO_READ_FAILED` o `VIDEO_NO_RECIPE`.
+VideoWatcher = Callable[[str], Awaitable[VideoRecipe]]
+
+
+async def read_video(
+    url: str, seconds: int | None, watch: VideoWatcher, trace: Trace
+) -> VideoRecipe:
+    """La receta que se dice o se ve en el vídeo, con el paso `video_read` en la
+    traza: cuántos ingredientes, nunca cuáles."""
+    started = time.monotonic()
+    step = Step(name="video_read", status="ok", domain="youtube.com")
+    lasts = f"{seconds} s" if seconds else "unknown duration"
+    try:
+        if seconds is None or seconds > VIDEO_MAX_SECONDS:
+            raise ImportFailed("VIDEO_TOO_LONG", detail=f"{lasts}, the limit is {VIDEO_MAX_SECONDS} s")
+        recipe = await watch(url)
+        step.detail = f"{lasts}, {len(recipe.ingredients)} ingredients"
+        return recipe
+    except ImportFailed as failed:
+        # Un aviso y no un error: el que falla es el último recurso, y lo que se
+        # le cuenta al chat es que no hay receta que leer.
+        step.status, step.code, step.detail = "warn", failed.code, failed.detail
+        raise
+    finally:
+        trace.add(step, started)
+
+
 # --- El intento ---------------------------------------------------------------
 
 
-async def run(url: str, key: str, *, verbose: bool = False) -> Imported:
+async def run(url: str, key: str, watch: VideoWatcher, *, verbose: bool = False) -> Imported:
     """Un intento de importar `url`: lo que se trajo y la traza, nunca una
     excepción. Resultados parciales antes que fallo total: si la descripción
     llega y un enlace falla, se devuelve la descripción con un aviso."""
@@ -511,7 +563,7 @@ async def run(url: str, key: str, *, verbose: bool = False) -> Imported:
             started,
         )
         if out.source.kind == "youtube":
-            await _from_youtube(out, key, trace)
+            await _from_youtube(out, key, watch, trace)
         else:
             await _from_web(out, trace)
     except ImportFailed as failed:
@@ -521,8 +573,8 @@ async def run(url: str, key: str, *, verbose: bool = False) -> Imported:
     return out
 
 
-async def _from_youtube(out: Imported, key: str, trace: Trace) -> None:
-    snippet = await youtube_snippet(out.source.video_id, key, trace)
+async def _from_youtube(out: Imported, key: str, watch: VideoWatcher, trace: Trace) -> None:
+    snippet, seconds = await youtube_video(out.source.video_id, key, trace)
     out.title = snippet.get("title")
     out.channel = snippet.get("channelTitle")
     out.language = snippet.get("defaultAudioLanguage") or snippet.get("defaultLanguage")
@@ -542,11 +594,16 @@ async def _from_youtube(out: Imported, key: str, trace: Trace) -> None:
             continue
         out.jsonld_found += 1
         out.linked.append(_linked(link, recipe))
-    if not out.linked and not is_recipe_text(out.description):
+    if out.linked or is_recipe_text(out.description):
+        return
+    try:
+        out.video = await read_video(out.source.canonical_url, seconds, watch, trace)
+    except ImportFailed as failed:
+        out.warnings.append({"code": failed.code, "url": None, "detail": failed.detail})
         raise ImportFailed(
             "NO_RECIPE_TEXT",
             detail=f"description {len(out.description or '')} chars, {out.links_found} links",
-        )
+        ) from failed
 
 
 async def _from_web(out: Imported, trace: Trace) -> None:
