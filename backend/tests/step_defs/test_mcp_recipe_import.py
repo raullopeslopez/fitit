@@ -92,7 +92,7 @@ class FakeWeb:
         if request.url.path.endswith("/oembed"):
             video_id = params["url"].rsplit("=", 1)[-1]
             return httpx.Response(401 if video_id in self.private else 404, text="Unauthorized")
-        if params.get("key") == BAD_KEY:
+        if request.headers.get("x-goog-api-key") == BAD_KEY:
             return httpx.Response(
                 400,
                 json={

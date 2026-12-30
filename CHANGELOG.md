@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `weekly_reviews` y las columnas del plan no se borran: las respuestas que diste siguen contando.
 
 ### Fixed
+- **La clave de YouTube ya no sale en los logs.** Iba en la dirección de cada petición, que el servidor
+  escribe entera; ahora va en una cabecera. En la app no cambia nada.
 - **Las cifras de la fase ya no engañan (#532).** Las kcal al día sólo cuentan días enteros; el cambio
   de peso va de media a media, no entre dos pesadas sueltas; los entrenos contados al chat sin series
   cuentan; y en Cuerpo, la media de pasos no toma hoy ni los días sin dato por ceros.

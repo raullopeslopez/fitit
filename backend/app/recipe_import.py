@@ -389,7 +389,11 @@ async def youtube_video(video_id: str, key: str, trace: Trace) -> tuple[dict, in
                 transport=YOUTUBE_TRANSPORT, timeout=min(API_TIMEOUT, max(trace.remaining(), 1))
             ) as client:
                 response = await client.get(
-                    YOUTUBE_API, params={"part": "snippet,status,contentDetails", "id": video_id, "key": key},
+                    YOUTUBE_API,
+                    params={"part": "snippet,status,contentDetails", "id": video_id},
+                    # En cabecera y no en la query: httpx apunta la dirección
+                    # entera en el log, y con ella iba la clave.
+                    headers={"x-goog-api-key": key},
                 )
         except httpx.TimeoutException as exc:
             raise ImportFailed("UPSTREAM_TIMEOUT", detail="YouTube Data API") from exc
