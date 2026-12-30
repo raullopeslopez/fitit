@@ -45,6 +45,12 @@ def when_merge_exercise(client, source, target):
     assert resp.status_code == 200, resp.text
 
 
+@when(parsers.parse('I note "{note}" on "{name}"'))
+def when_note(client, note, name):
+    resp = client.patch(f"/exercises/{_exercise(client, name)['id']}", json={"note": note})
+    assert resp.status_code == 200, resp.text
+
+
 @when(parsers.parse('I try to rename "{name}" to "{new_name}"'), target_fixture="refusal")
 def when_try_rename(client, name, new_name):
     """Kept as a fixture rather than asserted here: the point of these scenarios
@@ -81,3 +87,8 @@ def then_workout_empty(client, workout):
 def then_set_count(client, workout, name, count):
     sets = client.get(f"/workouts/{workout['id']}").json()["sets"]
     assert len([s for s in sets if s["exercise_name"] == name]) == count
+
+
+@then(parsers.parse('"{name}" carries the note "{note}"'))
+def then_carries_note(client, name, note):
+    assert _exercise(client, name)["note"] == note

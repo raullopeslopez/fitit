@@ -1,18 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 76" width="76" height="76" fill="none">
-  <rect x="3" y="3" width="10" height="10" fill="currentColor"></rect>
-  <rect x="22" y="2" width="12" height="12" fill="currentColor"></rect>
-  <rect x="41" y="1" width="14" height="14" fill="currentColor"></rect>
-  <rect x="60" y="0" width="16" height="16" fill="currentColor"></rect>
-  <rect x="4" y="24" width="8" height="8" fill="currentColor"></rect>
-  <rect x="23" y="23" width="10" height="10" fill="currentColor"></rect>
-  <rect x="42" y="22" width="12" height="12" fill="currentColor"></rect>
-  <rect x="61" y="21" width="14" height="14" fill="currentColor"></rect>
-  <rect x="5" y="45" width="6" height="6" fill="currentColor"></rect>
-  <rect x="24" y="44" width="8" height="8" fill="currentColor"></rect>
-  <rect x="43" y="43" width="10" height="10" fill="currentColor"></rect>
-  <rect x="62" y="42" width="12" height="12" fill="currentColor"></rect>
-  <rect x="6" y="66" width="4" height="4" fill="currentColor"></rect>
-  <rect x="25" y="65" width="6" height="6" fill="currentColor"></rect>
-  <rect x="44" y="64" width="8" height="8" fill="currentColor"></rect>
-  <rect x="63" y="63" width="10" height="10" fill="currentColor"></rect>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200"><path fill="currentColor" fill-rule="evenodd" d="M0 -100A100 100 0 0 0 0 100V13A13 13 0 0 1 0 -13ZM-33.97 -69.66A77.5 77.5 0 0 0 -64.25 -43.34A12.5 12.5 0 0 0 -43.52 -29.36A52.5 52.5 0 0 1 -23.01 -47.19A12.5 12.5 0 0 0 -33.97 -69.66ZM-64.25 43.34A77.5 77.5 0 0 0 -33.97 69.66A12.5 12.5 0 0 0 -23.01 47.19A52.5 52.5 0 0 1 -43.52 29.36A12.5 12.5 0 0 0 -64.25 43.34ZM0 -100A100 100 0 0 1 0 100V89.19A89.19 89.19 0 0 0 0 -89.19ZM0 -63.85A63.85 63.85 0 0 1 0 63.85V56.08A56.08 56.08 0 0 0 0 -56.08Z"/></svg>

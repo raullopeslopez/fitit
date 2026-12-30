@@ -241,7 +241,6 @@ Feature: Activity told to the chat (MCP)
     When the chat reads yesterday's food day
     And the chat reads the food days from yesterday to today
     Then yesterday's energy is the same in both
-    And the app reads the same energy for yesterday
 
   # --- The epic's acceptance case, end to end (#433) -----------------------------
 

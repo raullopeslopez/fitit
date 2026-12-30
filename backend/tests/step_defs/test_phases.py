@@ -5,6 +5,8 @@ from datetime import date, timedelta
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from tests.resumen_datos import comer_dia_entero, contar_carrera
+
 scenarios("../features/phases.feature")
 
 
@@ -97,6 +99,16 @@ def given_ate(client, kcal, n):
     assert resp.status_code == 201, resp.text
 
 
+@given(parsers.parse("I ate a whole day of {kcal:d} kcal {n:d} days ago"))
+def given_whole_day(client, kcal, n):
+    comer_dia_entero(client, kcal, n)
+
+
+@given(parsers.parse("I told the chat I ran {n:d} days ago"))
+def given_told(client, n):
+    contar_carrera(client, n)
+
+
 @given(parsers.parse("I trained {n:d} days ago"))
 def given_trained(client, n):
     workout = client.post("/workouts", json={"date": _dia(n)}).json()
@@ -182,14 +194,10 @@ def then_change_previous(fases, kind, delta):
     assert _anterior(fases, kind)["change_kg"] == pytest.approx(delta)
 
 
-@then(
-    parsers.parse(
-        "the current phase averaged {kcal:d} kcal a day over {logged:d} logged days of {days:d}"
-    )
-)
-def then_average(fases, kcal, logged, days):
+@then(parsers.parse("the current phase averaged {kcal:d} kcal a day over {full:d} whole days"))
+def then_average(fases, kcal, full):
     actual = fases()["current"]
-    assert (actual["kcal_per_day"], actual["logged_days"], actual["days"]) == (kcal, logged, days)
+    assert (actual["kcal_per_day"], actual["full_days"]) == (kcal, full)
 
 
 @then(parsers.parse("the current phase has {n:d} sessions"))
@@ -206,7 +214,7 @@ def then_change_unknown(fases):
 def then_average_unknown(fases):
     actual = fases()["current"]
     assert actual["kcal_per_day"] is None
-    assert actual["logged_days"] == 0
+    assert (actual["logged_days"], actual["full_days"]) == (0, 0)
 
 
 @then(parsers.parse("the current phase averaged {kcal:d} kcal on training days"))

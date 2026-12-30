@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
+import { CASILLA } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -69,8 +70,6 @@ describe('Otra cosa', () => {
     api.usualAmounts.mockResolvedValue([])
     api.listDishes.mockResolvedValue(PLATOS)
     api.getTargetProfile.mockResolvedValue({})
-    api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: [] })
-    api.getCaredDays.mockResolvedValue({ days: [] })
     api.getPlan.mockResolvedValue(PLAN)
     api.logFood.mockResolvedValue({})
     api.logDish.mockResolvedValue({})
@@ -94,12 +93,7 @@ describe('Otra cosa', () => {
 
   async function abrir() {
     render(<Comida />)
-    const cena = await waitFor(() => {
-      const g = document.querySelector('.toma-grupo[data-slot="cena"]')
-      if (!g) throw new Error('sin cena')
-      return g
-    })
-    await userEvent.click(within(cena).getByRole('button', { name: 'Otra cosa…' }))
+    await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
     return screen.findByRole('dialog', { name: 'Añadir a cena' })
   }
 

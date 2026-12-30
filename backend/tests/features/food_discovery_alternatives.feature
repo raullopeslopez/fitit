@@ -27,6 +27,11 @@ Feature: Alternatives the chat can offer
     When the chat asks for alternatives with at least 10 g of protein per 100 g
     Then "Queso de cabra" has no amount, and says the amount is unknown
 
+  Scenario: A small package with the calories of a meal is not one serving
+    Given the shared catalogue has "Turrón de almendra" from "Hacendado" with 557 kcal and 18 g of protein per 100 g in pots of 150 g
+    When the chat asks for alternatives with at least 10 g of protein per 100 g
+    Then "Turrón de almendra" has no amount, and says the amount is unknown
+
   Scenario: A pack of cold cuts is never one serving, however small
     Given the shared catalogue has "Jamón cocido" from "Hacendado" with 101 kcal and 18.6 g of protein per 100 g in pots of 100 g
     When the chat asks for alternatives with at least 10 g of protein per 100 g
@@ -55,6 +60,37 @@ Feature: Alternatives the chat can offer
     Then "Pechuga de pavo" is offered as 200 g, as I usually have it
     And "Pechuga de pavo" brings 210 kcal and 42 g of protein
 
+  # --- La merienda (#426) --------------------------------------------------------------
+  # Lo nuevo tiene que parecer una merienda; lo que yo meriendo lo es, sea lo que sea.
+
+  Scenario: A snack is not raw meat or fish for the oven
+    Given the shared catalogue has "Bacalao" from "Hacendado" with 80 kcal and 20.5 g of protein per 100 g in pots of 120 g
+    When the chat asks for a snack with at least 10 g of protein per 100 g
+    Then the alternatives are "Skyr natural"
+
+  Scenario: A snack knows the dairy family of the catalogue
+    Given the shared catalogue has "Especialidad láctea" in the dairy family with 90 kcal and 12 g of protein per 100 g
+    When the chat asks for a snack with at least 10 g of protein per 100 g
+    Then the alternatives are "Skyr natural" and "Especialidad láctea"
+
+  Scenario: Grated or powdered, it is for cooking and not a snack
+    Given the shared catalogue has "Queso rallado" from "Hacendado" with 380 kcal and 28 g of protein per 100 g
+    When the chat asks for a snack with at least 10 g of protein per 100 g
+    Then the alternatives are "Skyr natural"
+
+  Scenario: What I have as a snack is one, whatever it is
+    Given I have had 80 g of "Pechuga de pavo" as a snack on 2 days
+    When the chat asks for a snack with at least 10 g of protein per 100 g
+    Then the alternatives are "Skyr natural" and "Pechuga de pavo"
+
+  Scenario: Asked for by family, a snack can be anything of it
+    When the chat asks for a snack of the meat family
+    Then the alternatives are "Pechuga de pavo"
+
+  Scenario: Dinner is not limited to snacks
+    When the chat asks for a dinner with at least 10 g of protein per 100 g
+    Then the alternatives are "Skyr natural" and "Pechuga de pavo"
+
   Scenario: A measure I repeat stays a measure
     Given I have logged 2 "cda" of "Yogur griego" weighing 30 g on 2 days
     When the chat asks for alternatives without filters
@@ -70,6 +106,11 @@ Feature: Alternatives the chat can offer
     When the chat asks for alternatives of at most 120 kcal and at least 15 g of protein
     Then the alternatives are "Skyr natural"
     And the answer says 1 food was left out for an unknown amount
+
+  Scenario: With limits on the amount, a big catalogue does not hide what can be counted
+    Given the shared catalogue has 320 more foods with every figure and no package
+    When the chat asks for alternatives of at most 120 kcal and at least 15 g of protein
+    Then the alternatives are "Skyr natural"
 
   Scenario: An alternative I can count comes before one without an amount
     Given the shared catalogue has "Bacalao salado, seco" with 206 kcal and 47.6 g of protein per 100 g

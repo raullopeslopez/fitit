@@ -40,8 +40,8 @@ def _eat(chat, day, slots, kcal_each=700):  # noqa: F811
         chat.log_in_app("Pan", kcal_each, slot=slot, logged_at=moment.isoformat())
 
 
-def test_get_days_and_rest_say_the_same_over_a_range(linked):
-    """Paridad en rango: un día cerrado de 3 comidas, uno de 2, uno vacío y hoy."""
+def test_get_days_reads_closed_empty_and_open_days(linked):
+    """Un rango: un día cerrado de 3 comidas, uno de 2, uno vacío y hoy."""
     c = linked
     today = food_log_date(datetime.now(DIARY_TIMEZONE))
     _eat(c, today - timedelta(days=3), ["desayuno", "comida", "cena"])
@@ -49,18 +49,12 @@ def test_get_days_and_rest_say_the_same_over_a_range(linked):
     _eat(c, today, ["desayuno"])
     first = (today - timedelta(days=3)).isoformat()
 
-    # Ambos clientes consultan el mismo instante, incluido projection.window.as_of.
-    with time_machine.travel(datetime.now(DIARY_TIMEZONE), tick=False):
-        c.call("get_days", from_day=first, to_day=today.isoformat())
-        by_chat = {d["date"]: d["energy"] for d in c.content()["days"]}
-        r = c.web.get("/api/energy", params={"from": first, "to": today.isoformat()})
-    assert r.status_code == 200, r.text
-    by_app = {d["date"]: d["energy"] for d in r.json()}
+    c.call("get_days", from_day=first, to_day=today.isoformat())
+    read = {d["date"]: d["energy"] for d in c.content()["days"]}
 
-    assert by_chat == by_app
-    statuses = [by_app[k]["scenario"]["day_status"] for k in sorted(by_app)]
+    statuses = [read[k]["scenario"]["day_status"] for k in sorted(read)]
     assert statuses == ["closed", "closed", "closed", "open"]
-    empty = by_app[(today - timedelta(days=1)).isoformat()]
+    empty = read[(today - timedelta(days=1)).isoformat()]
     assert empty["intake_kcal"] is None and empty["scenario"]["unknown_reasons"][0] == "no_entries"
 
 
@@ -72,13 +66,11 @@ def test_get_day_for_a_civil_future_day_is_refused_not_a_crash(linked):
 
 
 # F1 (#450), arreglado el 2026-12-10: get_day rechaza un día alimentario que aún
-# no ha empezado, como get_days y GET /api/energy.
+# no ha empezado.
 def test_at_two_am_get_day_refuses_the_food_day_that_has_not_started(linked):
     c = linked
     night = food_log_date(datetime.now(DIARY_TIMEZONE)) - timedelta(days=5)
     instant = datetime(night.year, night.month, night.day, 2, 0, tzinfo=DIARY_TIMEZONE)
     with time_machine.travel(instant, tick=False):
-        r = c.web.get("/api/energy", params={"from": night.isoformat(), "to": night.isoformat()})
-        assert r.status_code == 422  # la app: ese día alimentario es futuro
         c.call("get_day", day=night.isoformat())
     assert c.result["isError"], c.result["structuredContent"]["energy"]["scenario"]

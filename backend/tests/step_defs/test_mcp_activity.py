@@ -9,7 +9,6 @@ import json
 import uuid
 from datetime import datetime, timedelta
 
-import time_machine
 from pytest_bdd import given, scenarios, then, when
 from sqlalchemy import func, select
 
@@ -678,9 +677,7 @@ def when_read_food_day(chat, word):
 
 @when("the chat reads the food days from yesterday to today")
 def when_read_food_days(chat):
-    as_of = datetime.fromisoformat(chat.single["energy"]["projection"]["window"]["as_of"])
-    with time_machine.travel(as_of, tick=False):
-        chat.call("get_days", from_day=day_of("yesterday").isoformat())
+    chat.call("get_days", from_day=day_of("yesterday").isoformat())
 
 
 def energy(chat):
@@ -764,18 +761,6 @@ def then_intake_incomplete(chat):
 def then_same_energy(chat):
     many = {d["date"]: d for d in chat.content()["days"]}
     assert many[day_of("yesterday").isoformat()]["energy"] == chat.single["energy"]
-
-
-@then("the app reads the same energy for yesterday")
-def then_app_same(chat):
-    yesterday = day_of("yesterday").isoformat()
-    as_of = datetime.fromisoformat(chat.single["energy"]["projection"]["window"]["as_of"])
-    with time_machine.travel(as_of, tick=False):
-        resp = chat.web.get("/api/energy", params={"from": yesterday, "to": yesterday})
-    assert resp.status_code == 200, resp.text
-    (day,) = resp.json()
-    assert day["date"] == yesterday
-    assert day["energy"] == chat.single["energy"]
 
 
 TREADMILL = [

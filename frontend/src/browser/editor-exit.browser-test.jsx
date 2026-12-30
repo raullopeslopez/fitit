@@ -21,7 +21,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { EPS, settle } from './geometry.js'
-import { MAIN, mountEntreno, mountProgreso, openEditor } from './screen.jsx'
+import { MAIN, mountProgreso, openEditor } from './screen.jsx'
 
 let user
 
@@ -66,7 +66,6 @@ const EXITS = {
 }
 
 for (const [screenName, mount] of Object.entries({
-  Entreno: mountEntreno,
   Progreso: mountProgreso,
 })) {
   describe(`${screenName} · las cuatro salidas dejan lo mismo`, () => {

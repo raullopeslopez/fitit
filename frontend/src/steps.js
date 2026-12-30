@@ -62,7 +62,8 @@ export async function stepsByDate(from, to) {
 
 // «8.432 pasos». El punto de miles siempre, también en 4 cifras, que es donde
 // cae casi cualquier día.
+export const miles = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+
 export function formatSteps(steps) {
-  const n = String(Math.round(steps)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  return `${n} ${steps === 1 ? 'paso' : 'pasos'}`
+  return `${miles(steps)} ${steps === 1 ? 'paso' : 'pasos'}`
 }

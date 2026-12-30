@@ -58,111 +58,32 @@ function Bar({ w, h, strong = false, style }) {
 
 const Dot = ({ size }) => <Bar w={size} h={size} style={{ borderRadius: '50%' }} />
 
-// Tres días, siempre tres, traiga lo que traiga la respuesta: un esqueleto de
-// nueve filas que colapsa a tres promete un log que no existe. Los anchos de
-// los nombres varían porque los nombres varían; la cuenta de filas, no.
-const DAY_NAMES = [132, 106, 148]
+// Cinco filas, siempre cinco. Los anchos varían porque los nombres varían; la
+// cuenta de filas, no.
+const NOMBRES = [92, 74, 148, 126, 84]
 
-export function DaysSkeleton() {
+export function EntrenosSkeleton() {
   return (
-    <div className="week">
-      {/* La semana en la que estás la sabe el móvil sin preguntar a nadie, así
-          que no es un bloque: es la misma regla que va a quedarse ahí. El total
-          sí depende del log. */}
-      <div className="week-head">
-        <span className="week-label">ESTA SEMANA</span>
-        <span className="week-totals">
-          <Bar w={104} h={11} />
-        </span>
+    <div className="entreno-esqueleto" aria-hidden="true">
+      <div className="entreno-rotulo">
+        <Bar w={148} h={12} />
       </div>
-      {DAY_NAMES.map((w, i) => (
-        <div className="day-slot" key={i}>
-          <div className="day-block">
-            <h2 className="day-date">
-              <Bar w={46} h={13} />
-              <Bar w={26} h={11} style={{ marginTop: 5 }} />
-            </h2>
-            <ul className="sets day-sessions">
-              <li className="day-session-row">
-                <span className="day-session">
-                  <span className="day-session-main">
-                    <span className="day-session-top">
-                      <Bar w={w} h={13} />
-                    </span>
-                    <span className="day-session-bottom">
-                      <span className="day-cells">
-                        <Bar w={107} h={8} style={{ borderRadius: 2 }} />
-                      </span>
-                      <Bar w={42} h={14} strong />
-                    </span>
-                  </span>
-                </span>
-                <span className="day-repeat day-repeat-empty" aria-hidden="true" />
-              </li>
-            </ul>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function ComposeFrame() {
-  return (
-    <div className="card card-compose">
-      <div className="field">
-        <label htmlFor="exercise-waiting">Ejercicio</label>
-        <input id="exercise-waiting" placeholder="Buscar o escribir…" disabled readOnly />
-      </div>
-      <button type="button" className="btn-full" disabled>
-        Añadir ejercicio
-      </button>
-    </div>
-  )
-}
-
-export function WorkoutSkeleton({ onExit }) {
-  return (
-    <section>
-      <div className="workout-head">
-        {/* Lo único que sigue funcionando mientras se espera, así que es real. */}
-        <button type="button" className="secondary head-back" aria-label="Volver" onClick={onExit}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </button>
-        {/* El nombre sobre la fecha, centrados entre los dos botones: la misma
-            caja que va a ocupar el título, para que al llegar no se mueva. */}
-        <span className="workout-title" style={{ gap: 6 }}>
-          <Bar w={96} h={16} />
-          <Bar w={132} h={11} />
-        </span>
-        <div className="head-menu">
-          {/* Un `button`, no un `span`: el marco de este control lo pinta
-              `button.secondary`, y sin el elemento el glifo se queda desnudo. */}
-          <button type="button" className="secondary set-action head-menu-btn" disabled>
-            ⋯
-          </button>
-        </div>
-      </div>
-
-      {[158, 126].map((w, i) => (
-        <div className="card card-quiet is-folded" key={i}>
-          <div className="card-toggle" style={{ alignItems: 'center' }}>
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <Bar w={i === 0 ? 74 : 62} h={11} />
-              <Bar w={w} h={17} />
+      <div className="entreno-grupo">
+        {NOMBRES.map((w, i) => (
+          <div className="entreno-fila" key={i}>
+            <span className="entreno-fecha">
+              <Bar w={26} h={11} />
+              <Bar w={20} h={15} style={{ marginTop: 4 }} />
             </span>
-            <span className="card-chevron" aria-hidden="true" />
+            <span className="entreno-que">
+              <Bar w={w} h={15} />
+              <Bar w={w + 40} h={11} style={{ marginTop: 6 }} />
+            </span>
+            <Bar w={52} h={12} style={{ marginRight: 16 }} />
           </div>
-          <p className="hint card-digest">
-            <Bar w={i === 0 ? 146 : 128} h={13} strong />
-          </p>
-        </div>
-      ))}
-
-      <ComposeFrame />
-    </section>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -227,6 +148,54 @@ export function RhythmSkeleton() {
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+// Comida, que es donde abre la app: la cifra y la semana dentro de la cabecera,
+// y debajo las comidas, una línea cada una, con las medidas de lo que viene. El
+// hueco se guarda desde el primer instante; los bloques, sólo si la espera se nota.
+export function ComidaSkeletonCabecera() {
+  const show = useWaitFlag(true)
+  return (
+    <div aria-hidden="true" className="comida-espera" style={{ opacity: show ? 1 : 0 }}>
+      <Bar w={250} h={44} strong style={{ display: 'block', borderRadius: 8, margin: '14px 0 20px' }} />
+      <Bar w="100%" h={6} style={{ display: 'block' }} />
+      <Bar w={132} h={14} style={{ display: 'block', marginTop: 14 }} />
+      <div className="comida-semana">
+        {Array.from({ length: 7 }, (_, i) => (
+          <span className="comida-dia" key={i}>
+            <Bar w={26} h={36} style={{ borderRadius: 6 }} />
+            <Bar w={14} h={12} style={{ marginTop: 6 }} />
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function ComidaSkeleton() {
+  const show = useWaitFlag(true)
+  return (
+    <div role="status" aria-label="Cargando el día" className="comida-espera comidas" style={{ opacity: show ? 1 : 0 }}>
+      {[96, 80, 64].map((w) => (
+        <div className="toma-grupo comida-abre" key={w}>
+          <Bar w={w} h={18} style={{ display: 'block' }} />
+          <Bar w={w * 2.4} h={14} style={{ display: 'block', marginTop: 9 }} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// Resumen: el peso con su dibujo, y las tres filas.
+export function ResumenSkeleton() {
+  return (
+    <div aria-hidden="true" className="res-espera">
+      <Bar w={170} h={44} strong style={{ display: 'block', borderRadius: 8, margin: '14px 0 12px' }} />
+      <Bar w={240} h={16} style={{ display: 'block' }} />
+      <Bar w="100%" h={120} style={{ display: 'block', borderRadius: 12, margin: '20px 0 36px' }} />
+      <Bar w="100%" h={210} style={{ display: 'block', borderRadius: 16 }} />
     </div>
   )
 }

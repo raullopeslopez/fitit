@@ -162,7 +162,10 @@ async def _candidatos(
                 .options(selectinload(Dish.ingredients))
                 # Tus sitios son platos `fuera`: dónde comiste, no qué cocinas.
                 # El generador no los baraja (fase 4 los reserva aparte).
-                .where(Dish.user_id == user_id, Dish.kind == "casa")
+                # Con algo sin reconocer (#530) sus cifras no se saben: no cuadra un día.
+                .where(
+                    Dish.user_id == user_id, Dish.kind == "casa", Dish.pending_json.is_(None)
+                )
             )
         )
         .scalars()
@@ -1058,6 +1061,16 @@ async def estimate_out(
     )
 
 
+def _entera(dish: Dish) -> None:
+    """Una receta con algo sin reconocer (#530) no va en el plan: no se sabe
+    lo que suma."""
+    if dish.pending_json:
+        raise HTTPException(
+            status_code=409,
+            detail={"motivo": "a esa receta le falta un ingrediente por reconocer"},
+        )
+
+
 def _gramos_a_congelar(fila: PlanEntry, dish: Dish, payload: PlanEntryPatch) -> list[float]:
     """Los gramos que se apuntan al confirmar: una parte de la olla, la receta
     de un sustituto, o lo que el plan congeló."""
@@ -1143,6 +1156,7 @@ async def correct_entry(
         ).scalar_one_or_none()
         if dish is None:
             raise HTTPException(status_code=404, detail="dish not found")
+        _entera(dish)
         ids = [i.food_id for i in dish.ingredients]
         foods = {
             food.id: food
@@ -1409,6 +1423,7 @@ async def replan_entry(
     ).scalar_one_or_none()
     if dish is None:
         raise HTTPException(status_code=404, detail="dish not found")
+    _entera(dish)
 
     await poner_plato(session, user_id, fila, dish)
     await session.commit()

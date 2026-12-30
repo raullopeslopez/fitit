@@ -112,3 +112,22 @@ def test_un_nombre_repetido_en_el_catalogo_lleva_la_racion_en_todas(db):
 
     run(db, otro)
     assert run(db, lambda s: sembrar(s, RACIONES))[0] == 2
+
+
+@pytest.mark.parametrize(
+    "huevo",
+    [
+        "Huevo, frito, salado",
+        "Huevo, duro",
+        "Huevo, a la plancha, sin grasa",
+        "Huevo, escalfado",
+        "Huevo, pasado por agua",
+    ],
+)
+def test_un_huevo_entero_cocinado_se_cuenta_por_piezas(huevo):
+    """«2 huevos» coge el que más apuntas, que puede ser el frito (#415). El peso
+    es una estimación: uno de 55 g, menos el agua que pierde al cocinarse."""
+    raciones = json.loads(DATA.read_text(encoding="utf-8"))
+    assert {"food": huevo, "label": "huevo", "grams": 50} in raciones
+    catalogo = (DATA.parent / "ciqual_es.json").read_text(encoding="utf-8")
+    assert f'"{huevo}"' in catalogo

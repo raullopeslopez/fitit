@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, computed_field, Field, field_validator, model_validator
 
+from .activity_log import BlockOut
 from .auth import BCRYPT_MAX_BYTES
 
 # Weights are kilos and distances kilometres, everywhere, with no alternative to
@@ -124,6 +125,10 @@ class SetIn(BaseModel):
     # business moving it in time.
     # Spec: tests/features/set_moment.feature
     performed_at: datetime | None = None
+    # False for a set written or dictated after the fact: `performed_at` is then
+    # when it was told, not when it was done, and it does not time the session.
+    # Only honoured on create. Spec: tests/features/log_afterwards.feature
+    timed: bool = True
     # Stamped by the client when the set is logged, and resent unchanged on every
     # retry: a second arrival with the same id in the same workout is the same
     # set. Optional, like `performed_at`. Only honoured on create.
@@ -157,6 +162,8 @@ class SetOut(BaseModel):
     # phone can tell which of its queued sets this one is.
     # Spec: tests/features/log_set.feature
     client_id: str | None = None
+    # Whether `created_at` is when it was done. False for one told afterwards.
+    timed: bool = True
 
 
 class WorkoutIn(BaseModel):
@@ -167,9 +174,26 @@ class WorkoutIn(BaseModel):
 
 
 class WorkoutPatch(BaseModel):
+    """Only the fields sent are touched: moving the day leaves the name alone.
+
+    Spec: tests/features/log_afterwards.feature
+    """
+
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str | None = Field(default=None, max_length=80)
+    # Null puts it back to what its sets measure.
+    duration_seconds: int | None = Field(default=None, ge=60, le=86400)
+    # Null is ignored: a workout always belongs to a day.
+    date: Date | None = None
+
+
+class HeardOut(BaseModel):
+    """A dictated session, as text. 'unreadable' | 'quota' | 'busy' when it couldn't."""
+
+    transcript: str = ""
+    refusal: str | None = None
+    quota_scope: str | None = None
 
 
 class WorkoutOut(BaseModel):
@@ -179,12 +203,16 @@ class WorkoutOut(BaseModel):
     date: Date  # the day this workout belongs to
     name: str | None = None
     sets: list[SetOut] = []
-    # How long the session took, derived from the sets' own moments — never
-    # stored, so correcting or deleting a set can't leave a stale total behind.
+    # How long the session took: what I said, or else derived from the sets' own
+    # moments — the derived one is never stored, so correcting or deleting a set can't leave a stale total behind.
     # None when there is nothing honest to say: a single set has no span, and a
     # session typed in days later times the typing.
     # Spec: tests/features/session_length.feature
     duration_seconds: int | None = None
+    # Whether that length is the one I said, and not the one measured.
+    duration_stated: bool = False
+    # Lo que el chat apuntó en resumen: sus tramos, tal cual los dijo (#526).
+    blocks: list[BlockOut] = []
 
 
 class DayOut(BaseModel):
@@ -244,6 +272,29 @@ class PreviousMarks(BaseModel):
     # day I trained. None when the lift has no history.
     last_date: Date | None = None
     kind: str | None = None  # the exercise's kind, or None if it doesn't exist yet
+
+
+class UsualSet(BaseModel):
+    reps: int | None = None
+    weight: float | None = None
+    duration_seconds: int | None = None
+    distance: float | None = None
+
+
+class UsualExercise(BaseModel):
+    """One of my exercises with what its line on the training screen needs.
+
+    Spec: tests/features/usual_exercises.feature
+    """
+
+    id: int
+    name: str
+    muscle_group: str | None
+    kind: str
+    note: str | None
+    last_date: Date | None
+    last_sets: list[UsualSet]
+    best_by_reps: list[RepMark]
 
 
 class NextExercise(BaseModel):
@@ -984,6 +1035,13 @@ class LogEntryOut(BaseModel):
     # De qué plato salió, cuando salió de uno. La fila se lee igual sin él; esto
     # es lo que deja a la pantalla agrupar.
     dish_id: int | None = None
+    # El plato al que pertenece en el diario (#503): mismo `group_id` en todas
+    # sus tomas, con el nombre y las raciones congelados al apuntarlo. Lo de Tus
+    # platos apuntado antes no tiene grupo: la lectura del día le pone en
+    # `group_name` el nombre **de hoy** del plato, y raciones nulas («—»).
+    group_id: str | None = None
+    group_name: str | None = None
+    group_servings: float | None = None
     # Diseño nuevo (#474, `app/toma.py`): el nombre corto del alimento **de
     # ahora** y la familia de su icono. No son cifras de la entrada —`food_name`
     # sigue siendo el congelado—, son cómo se lee. Sólo los rellena la lectura
@@ -1333,6 +1391,18 @@ class DishIngredientOut(BaseModel):
     grams: float
     min_grams: float | None = None
     max_grams: float | None = None
+    # Los gramos los dedujo el chat: van con «≈».
+    estimated: bool = False
+    # Cómo se lee, como en el diario (`app/toma.py`).
+    short_name: str | None = None
+
+
+class DishPendingOut(BaseModel):
+    """Un ingrediente que Fitit no reconoce: gramos del plato entero, sin cifras."""
+
+    name: str
+    grams: float
+    estimated: bool = False
 
 
 class BatchIn(BaseModel):
@@ -1368,6 +1438,12 @@ class DishOut(BaseModel):
     # Cuántos de sus ingredientes hay en casa (fase 6.2), según los tickets.
     at_home: int = 0
     ingredients: list[DishIngredientOut] = Field(default_factory=list)
+    pending: list[DishPendingOut] = Field(default_factory=list)
+    # Los pasos, uno por línea, y de dónde salió la receta (#530).
+    notes: str | None = None
+    source_url: str | None = None
+    # La última vez que se guardó o se apuntó: lo último, arriba. Sólo en la lista.
+    last_used_at: datetime | None = None
     # Lo que se come de una vez, que es el número que acaba en el diario.
     # `None` en un nutriente significa que algún ingrediente no lo tenía medido.
     per_serving: dict[str, float | None] = Field(default_factory=dict)
@@ -1379,6 +1455,87 @@ class DishOut(BaseModel):
 class DishLogIn(BaseModel):
     servings: float = Field(default=1, gt=0)
     meal_slot: str | None = None
+    logged_at: datetime | None = None
+
+
+class GroupServingsIn(BaseModel):
+    """Corregir un plato del diario: el − / + de raciones (#503) o su nombre.
+    Uno de los dos, o los dos."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    servings: float | None = Field(default=None, gt=0, le=50)
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+
+    @model_validator(mode="after")
+    def _something(self) -> "GroupServingsIn":
+        if self.servings is None and self.name is None:
+            raise ValueError("give servings, a name, or both")
+        return self
+
+
+class GroupEntryIn(BaseModel):
+    """Una toma de un plato que vuelve al diario: los gramos que tenía y la
+    medida con la que se contaba, para que se lea igual que antes de borrarla."""
+
+    food_id: int
+    grams: float = Field(gt=0, le=5000)
+    measure: Measure | None = None
+    measure_count: float | None = Field(default=None, gt=0, le=100)
+    measure_size: Literal["small", "large"] | None = None
+    estimated: bool = False
+
+
+class GroupRestoreIn(BaseModel):
+    """Deshacer el borrado de un plato del diario (#503): vuelve a escribir sus
+    tomas como un grupo, con su nombre, sus raciones y su hora."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=160)
+    servings: float | None = Field(default=None, gt=0, le=50)
+    dish_id: int | None = None
+    meal_slot: MealSlot | None = None
+    logged_at: datetime | None = None
+    entries: list[GroupEntryIn] = Field(min_length=1, max_length=40)
+
+
+class EntryRestoreIn(BaseModel):
+    """Una toma borrada, tal como la leyó la pantalla (`LogEntryOut`). Las del
+    mismo `group_id` vuelven juntas, como un plato. Sin `food_id` es lo que una
+    receta llevaba y Fitit no reconoce (#530): vuelve con su nombre y sin cifras."""
+
+    food_id: int | None = None
+    food_name: str | None = Field(default=None, min_length=1, max_length=160)
+    grams: float = Field(gt=0)
+    edible_grams: float | None = None
+    logged_at: datetime
+    meal_slot: MealSlot | None = None
+    entry_source: str = Field(default="manual", max_length=16)
+    measure: Measure | None = None
+    measure_count: float | None = Field(default=None, gt=0)
+    measure_size: Literal["small", "large"] | None = None
+    quantity_source: str | None = Field(default=None, max_length=16)
+    quantity_estimated: bool | None = None
+    weight_basis: Literal["raw", "cooked"] | None = None
+    volume_ml: float | None = Field(default=None, gt=0)
+    dish_id: int | None = None
+    group_id: str | None = None
+    group_name: str | None = Field(default=None, max_length=160)
+    group_servings: float | None = Field(default=None, gt=0)
+
+
+class RestoreIn(BaseModel):
+    """Deshacer un borrado (#528): una toma, un plato o una comida entera."""
+
+    entries: list[EntryRestoreIn] = Field(min_length=1, max_length=200)
+
+
+class RepeatMealIn(BaseModel):
+    """«Repetir hoy» (#524, #528): la comida entera de otro día, otra vez ahora."""
+
+    from_date: Date
+    meal_slot: MealSlot
     logged_at: datetime | None = None
 
 
@@ -1458,8 +1615,8 @@ Sex = Literal["male", "female"]
 class TargetProfileIn(BaseModel):
     """Qué quieres que pase, y lo mínimo sobre tu cuerpo para poder estimarlo.
 
-    Todo opcional: se rellena a trozos. Lo que falte lo dirá la propuesta por su
-    nombre en vez de estimarlo a ciegas.
+    Todo opcional: se rellena a trozos. Lo que falte queda sin saber: no se
+    estima a ciegas.
     """
 
     goal: Goal | None = None
@@ -1470,11 +1627,8 @@ class TargetProfileIn(BaseModel):
     # La meta de pasos diaria del widget. `null` la borra; omitido la deja
     # como esté, igual que el resto de este perfil.
     steps_goal: int | None = Field(default=None, ge=1000, le=100000)
-    # El peso al que quieres llegar. Cambiarlo (o cambiar `goal`) empieza otro
-    # plan: el servidor borra dónde arrancó el anterior.
+    # El peso al que quieres llegar.
     goal_weight_kg: float | None = Field(default=None, ge=30, le=300)
-    # El día en que la app pregunta «¿apuntaste todo?»: 0 lunes … 6 domingo.
-    review_weekday: int | None = Field(default=None, ge=0, le=6)
 
 
 class TargetProfileOut(BaseModel):
@@ -1485,87 +1639,14 @@ class TargetProfileOut(BaseModel):
     height_cm: float | None = None
     birth_year: int | None = None
     sex: Sex | None = None
-    # Lo que hay fijado ahora mismo, que puede no ser lo que se propone.
+    # Lo que hay fijado ahora mismo.
     objetivo_kcal: float | None = None
     steps_goal: int | None = None
     goal_weight_kg: float | None = None
-    review_weekday: int = 6
-
-
-class GoalPlanOut(BaseModel):
-    """Dónde vas en el plan hacia tu peso meta (`targets.plan`)."""
-
-    week: int
-    weeks: int
-    remaining_kg: float
-    # El día estimado de llegada al ritmo elegido. `None` si ya llegaste.
-    eta: Date | None = None
-    reached: bool
-    goal_weight_kg: float
-
-
-class TargetProposalOut(BaseModel):
-    """Lo que la app propone. **Todavía no es tu objetivo** (decisión 18).
-
-    Un número que cambia sin avisar no se obedece, se desconfía. Así que esto se
-    mira, y se acepta aparte.
-    """
-
-    kcal: float | None = None
-    # 'measured' | 'formula' | None. La pantalla tiene que poder decir cuál, y
-    # no pintar una estimación con la misma tinta que una medición.
-    source: str | None = None
-    # Sobre cuántos días de registro se midió. 0 en la fórmula.
-    days: int = 0
-    # Días de la ventana con menos de tres comidas apuntadas: no cuentan para el
-    # gasto medido, y se dice cuántos para que la cifra se pueda entender.
-    partial_days: int = 0
-    # Qué falta para poder proponer nada, por su nombre.
-    missing: list[str] = Field(default_factory=list)
-    # Cómo se reparten esas kcal (`reparto_macros`), en gramos. `None` sin peso.
-    protein: int | None = None
-    fat: int | None = None
-    carbs: int | None = None
-    # Si la cifra tocó suelo. Recortar en silencio sería devolver otra cosa.
-    floored: bool = False
-    # Con qué se contó la actividad en la fórmula: tu media de pasos y lo que
-    # cuestan al día tus sesiones. `None` si se usó la escalera por días de
-    # entreno, o si la cifra es medida (ahí la actividad ya va dentro).
-    steps_per_day: int | None = None
-    training_kcal_per_day: int | None = None
-    # El gasto del que sale `kcal`, antes de sumarle o restarle el ritmo del
-    # objetivo. Le vale el mismo `source`. Con el suelo puesto sigue siendo el real.
-    expenditure: float | None = None
-    # En qué semana del plan vas. `None` sin peso meta o sin plan aceptado.
-    # Cuando `plan.reached`, `kcal` ya es el mantenimiento: se propone, no se aplica.
-    plan: GoalPlanOut | None = None
 
 
 class TargetAcceptIn(BaseModel):
     kcal: float = Field(gt=0, le=10000)
-
-
-ReviewAnswer = Literal["all", "most", "none"]
-
-
-class WeeklyReviewIn(BaseModel):
-    answer: ReviewAnswer
-
-
-class WeeklyReviewOut(BaseModel):
-    """Si toca preguntar «¿apuntaste todo?», y sobre qué días."""
-
-    review_date: Date
-    # La semana revisada: los siete días anteriores al día de revisión.
-    period_from: Date
-    period_to: Date
-    # Sin respuesta guardada y con algo apuntado en el periodo.
-    due: bool
-    answer: ReviewAnswer | None = None
-    # Las comidas del plan en la semana revisada, y de cuántas dijiste algo.
-    # 0 y 0 si esa semana no tenía plan.
-    plan_meals: int = 0
-    plan_meals_said: int = 0
 
 
 # --- Reglas -------------------------------------------------------------------

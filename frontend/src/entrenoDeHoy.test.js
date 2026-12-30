@@ -6,7 +6,7 @@ vi.mock('./api.js', () => ({
 }))
 
 import * as api from './api.js'
-import { entrenoDeHoy } from './entrenoDeHoy.js'
+import { entrenoDe, entrenoDeHoy } from './entrenoDeHoy.js'
 
 describe('entrenoDeHoy', () => {
   beforeEach(() => {
@@ -55,5 +55,18 @@ describe('entrenoDeHoy', () => {
 
     await entrenoDeHoy()
     expect(api.createWorkout).toHaveBeenCalledWith({ date: '2026-07-17', name: null })
+  })
+})
+
+describe('entrenoDe', () => {
+  beforeEach(() => vi.resetAllMocks())
+
+  it('el de otro día: si ya hay uno, ése; si no, uno nuevo con su fecha', async () => {
+    api.listDays.mockResolvedValue([{ id: 2, date: '2026-07-16', workouts: [{ id: 5, name: 'Push', sets: [] }] }])
+    expect(await entrenoDe('2026-07-16')).toEqual(expect.objectContaining({ id: 5 }))
+    expect(api.createWorkout).not.toHaveBeenCalled()
+    api.createWorkout.mockResolvedValue({ id: 9, date: '2026-07-15', name: null, sets: [] })
+    expect(await entrenoDe('2026-07-15')).toEqual(expect.objectContaining({ id: 9 }))
+    expect(api.createWorkout).toHaveBeenCalledWith({ date: '2026-07-15', name: null })
   })
 })

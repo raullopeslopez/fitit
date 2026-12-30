@@ -12,8 +12,8 @@ De dónde sale la cantidad, en este orden, sin inventar nada:
    si cabe en una vez (`serving_cap`).
 3. **Su ración** (`portion`): la porción por defecto del alimento.
 4. **El envase entero, si es de una vez** (`package`): un yogur, una lata
-   pequeña. «De una vez» es hasta `serving_cap`, y nunca un fiambre; una bolsa
-   de 500 g no lo es, y ahí no hay cantidad.
+   pequeña. «De una vez» es hasta `serving_cap` y hasta `SINGLE_SERVE_MAX_KCAL`,
+   y nunca un fiambre; una bolsa de 500 g no lo es, y ahí no hay cantidad.
 
 Si ninguna aplica, **no hay cantidad**: el candidato sale con `amount = null` y
 `amount_unknown`, y el chat estima como en cualquier registro (regla 5). Las
@@ -26,10 +26,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import FoodPackage, LogEntry, Portion
+from .models import Food, FoodPackage, LogEntry, Portion
 from .product_identity import COLD_CUT, food_words, state_of
 from .repeated import most_repeated
 
@@ -51,6 +51,13 @@ USUAL_SCAN = 1500
 # ración guardada no tienen tope: son cantidades que alguien eligió.
 SOLID_SERVE_MAX_G = 150
 DRINK_SERVE_MAX_G = 350
+# El peso solo no basta para el envase entero: 150 g de turrón (835 kcal), de
+# chía (696) o de beicon (440) pesan lo que un skyr (#426). En el catálogo de
+# producción, hasta ~300 kcal los envases pequeños son yogures, latas de pescado,
+# flanes y barritas sueltas; por encima, tabletas, quesos y bolsas de aperitivo,
+# que son de varias veces. Sin kcal no se sabe, y entonces no hay cantidad. No
+# toca la unidad declarada por la etiqueta: ésa sí es una.
+SINGLE_SERVE_MAX_KCAL = 300
 # Una bebida se reconoce por su grupo de CIQUAL (06, «Aguas y bebidas») o, en el
 # catálogo comercial, por la primera palabra del nombre: «batido de cacao» es una
 # bebida y «queso fresco batido» no.
@@ -105,6 +112,37 @@ def serving_cap(food) -> float:
     if words and words[0] in DRINK_WORDS:
         return DRINK_SERVE_MAX_G
     return SOLID_SERVE_MAX_G
+
+
+def maybe_countable(user_id: int):
+    """En SQL, lo que puede tener cantidad práctica sin historial. Sólo ordena
+    qué filas se traen; la cantidad la decide `practical_amounts`, así que aquí
+    basta con no dejarse ninguna."""
+    drink = or_(
+        func.trim(Food.group_code) == DRINK_GROUP,
+        *(Food.name_folded.startswith(w) for w in sorted(DRINK_WORDS)),
+    )
+    small = or_(
+        Food.package_grams <= SOLID_SERVE_MAX_G,
+        and_(drink, Food.package_grams <= DRINK_SERVE_MAX_G),
+    )
+    return or_(
+        and_(
+            Food.package_grams > 0,
+            small,
+            Food.kcal_100g * Food.package_grams / 100 <= SINGLE_SERVE_MAX_KCAL,
+        ),
+        exists().where(
+            FoodPackage.food_id == Food.id,
+            FoodPackage.unit_grams > 0,
+            FoodPackage.unit_grams <= DRINK_SERVE_MAX_G,
+        ),
+        exists().where(
+            Portion.food_id == Food.id,
+            Portion.is_default.is_(True),
+            or_(Portion.user_id.is_(None), Portion.user_id == user_id),
+        ),
+    )
 
 
 async def _usual(session, user_id, ids, meal_slot, today) -> dict[int, Amount]:
@@ -180,6 +218,8 @@ def _single_serve(food, cap: float) -> Amount | None:
     if state_of(food)[0] == COLD_CUT:
         return None
     grams = food.package_grams
-    if grams is not None and 0 < grams <= cap:
+    if grams is None or not 0 < grams <= cap or food.kcal_100g is None:
+        return None
+    if food.kcal_100g * grams / 100 <= SINGLE_SERVE_MAX_KCAL:
         return Amount("unidad", 1, grams, "package")
     return None

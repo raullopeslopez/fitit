@@ -41,10 +41,11 @@ function loadGis() {
  * el ID token cuando alguien elige cuenta. Devuelve la función que lo retira.
  *
  * `isLive` lo consulta al terminar de cargar el script: si la pantalla ya se
- * fue, no pinta nada.
+ * fue, no pinta nada. `texto` es el del botón del APK; el de la web lo escribe
+ * Google.
  */
-export function showGoogleSignIn({ clientId, slot, isLive, onCredential }) {
-  if (isNative()) return showNativeButton({ clientId, slot, onCredential })
+export function showGoogleSignIn({ clientId, slot, isLive, texto = 'Continuar con Google', onCredential }) {
+  if (isNative()) return showNativeButton({ clientId, slot, texto, onCredential })
 
   loadGis()
     .then(() => {
@@ -58,11 +59,10 @@ export function showGoogleSignIn({ clientId, slot, isLive, onCredential }) {
         theme: 'outline',
         size: 'large',
         text: 'continue_with',
-        shape: 'rectangular',
+        shape: 'pill',
         locale: 'es',
-        // Google sizes to content unless told otherwise, which leaves this
-        // narrower than the Entrar button right under it.
-        width: slot().offsetWidth || 320,
+        // Google sizes to content unless told otherwise, and it stops at 400.
+        width: Math.min(slot().offsetWidth || 320, 400),
       })
       // The card that appears unprompted for anyone with a live Google
       // session — the whole "no tap at all" case.
@@ -70,7 +70,7 @@ export function showGoogleSignIn({ clientId, slot, isLive, onCredential }) {
     })
     .catch(() => {
       // Deliberately silent. Nothing was promised on screen yet, and the
-      // password form is intact; an alert here would be an error about a
+      // password is one tap below; an alert here would be an error about a
       // feature the user never asked for.
     })
 
@@ -87,14 +87,14 @@ export function showGoogleSignIn({ clientId, slot, isLive, onCredential }) {
 // Sin él, el login falla con un error y la contraseña sigue siendo la entrada.
 let nativeReady = null
 
-function showNativeButton({ clientId, slot, onCredential }) {
+function showNativeButton({ clientId, slot, texto, onCredential }) {
   const host = slot()
   if (!host) return () => {}
 
   const button = document.createElement('button')
   button.type = 'button'
-  button.className = 'secondary btn-full google-native'
-  button.textContent = 'Continuar con Google'
+  button.className = 'primary entrar-boton'
+  button.textContent = texto
   button.addEventListener('click', async () => {
     try {
       nativeReady ??= SocialLogin.initialize({ google: { webClientId: clientId } })

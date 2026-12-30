@@ -1,9 +1,12 @@
 """Las piezas puras de importar recetas: enlaces y JSON-LD, sin red."""
 
 import json
+import logging
 
+import httpx
 import pytest
 
+from app import recipe_import
 from app.recipe_import import (
     ImportFailed,
     has_ingredient_section,
@@ -120,3 +123,21 @@ def test_long_steps_are_summarised():
 
 def test_no_recipe_no_details():
     assert read_recipe_details("<html></html>") is None
+
+
+async def test_la_clave_de_youtube_no_sale_en_los_logs(monkeypatch, caplog):
+    """httpx apunta la dirección entera de cada petición. Con la clave en la
+    query, estuvo saliendo tal cual en los logs de Render (2026-12-30)."""
+    asked = []
+
+    def youtube(request):
+        asked.append(request)
+        return httpx.Response(200, json={"items": [{"snippet": {"description": ""}}]})
+
+    monkeypatch.setattr(recipe_import, "YOUTUBE_TRANSPORT", httpx.MockTransport(youtube))
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        await recipe_import.youtube_video("abcdefghijk", "clave-secreta", recipe_import.Trace())
+
+    assert "HTTP Request" in caplog.text
+    assert "clave-secreta" not in caplog.text
+    assert asked[0].headers["x-goog-api-key"] == "clave-secreta"

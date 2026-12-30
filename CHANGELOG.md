@@ -8,6 +8,133 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Chat: la receta de un Short, leída del vídeo.** Si ni la descripción ni sus enlaces la traen y dura
+  hasta 3 minutos, el chat la saca del propio vídeo y te lo dice, en vez de pedirte capturas.
+- **Chat: lo apuntado, en una tarjeta que se toca (prueba).** En los chats que lo admiten, `−` y `+`
+  corrigen cada cantidad y `Deshacer` lo quita, sin escribir otro mensaje.
+- **Recetas: cocinar sin perder el paso.** Con una receta abierta la pantalla no se apaga, y el paso que
+  tocas queda resaltado sobre los demás.
+- **Las gráficas se leen con el dedo.** Pasarlo por la curva de Resumen dice tu media de ese día; por la
+  de un ejercicio, la serie más pesada de esa sesión. Al soltar vuelve lo de siempre.
+- **Tú: el objetivo arriba y todo en una pantalla (#537, rediseño #517).** La fase, tu objetivo con sus
+  macros y `Hoy te propongo N`, que dice de dónde sale y se acepta con un toque. Debajo, `Tus datos` y
+  `Ajustes`, que se cambian en su propia fila. Se ve sin conexión.
+- **La rueda (#537).** La altura y la meta de pasos se ponen girando una rueda con el pulgar, que vibra
+  en cada raya.
+- **Resumen: cómo voy, de un vistazo (#532, rediseño #517).** Arriba, la media de tu peso, cuánto ha
+  cambiado en la fase y su dibujo, cortado donde no te pesaste. Debajo, `Últimas 4 semanas`: comida,
+  entreno y pasos, con una barra por semana. Se ve sin conexión.
+- **Recetas (#530, rediseño #517).** Un botón `Recetas` junto a la casilla de Comida abre las tuyas en
+  una lista, con buscador. Cada una enseña ingredientes, pasos y enlace; `−` y `+` cambian las
+  cantidades para cocinar, y `Apuntar 1 ración en Cena` la registra de un toque, con «Deshacer». Se
+  leen sin conexión.
+- **El chat lee tus recetas (#530).** `get_dish` trae una entera, para cocinarla o corregirla.
+- **Comida: repetir, borrar entera y mirar más atrás (#528).** Mantener pulsada una comida saca `Borrar`
+  y, en otro día, `Repetir hoy`; los dos están también al final de la comida abierta. Una flecha, o
+  deslizar, lleva la semana hacia atrás, e `Ir a hoy` devuelve en un toque. `Borrar plato`, al final
+  de su hoja.
+- **Comida se ve sin conexión (#528).** Lo último guardado, con `Sin conexión`, y la casilla dice
+  `Apuntar necesita conexión`. Si falla el servidor, `No se ha podido actualizar` y `Reintentar`.
+
+### Removed
+- **El balance, la propuesta de objetivo y la revisión semanal.** No servían para decidir nada. Se van
+  `Energía del día` de «Tu día en cifras», con su balance proyectado y `Probar una cena`; la tarjeta
+  `Hoy te propongo N` y la hoja `Tu objetivo` (ritmo y peso meta) de Tú; y el aviso «Tu semana está
+  lista. ¿Ajustamos el objetivo?», que ya no llevaba a ninguna pregunta. El objetivo se cambia en
+  `Tus datos → Objetivo diario`, con la rueda. El APK nuevo cancela el aviso que programó el anterior.
+- Del servidor, `GET /targets/proposal`, `GET` y `POST /targets/review`, `GET /energy` y la proyección
+  (`projection/1`), también en el chat. El gasto medio y el `energy/2` del chat siguen. La tabla
+  `weekly_reviews` y las columnas del plan no se borran: las respuestas que diste siguen contando.
+
+### Fixed
+- **La clave de YouTube ya no sale en los logs.** Iba en la dirección de cada petición, que el servidor
+  escribe entera; ahora va en una cabecera. En la app no cambia nada.
+- **Las cifras de la fase ya no engañan (#532).** Las kcal al día sólo cuentan días enteros; el cambio
+  de peso va de media a media, no entre dos pesadas sueltas; los entrenos contados al chat sin series
+  cuentan; y en Cuerpo, la media de pasos no toma hoy ni los días sin dato por ceros.
+- **Comida se pone al día sola (#528).** Al volver del chat había que cambiar de pestaña para ver lo
+  apuntado, y a la mañana siguiente seguía diciendo `Hoy` con el día de ayer.
+- **Los alimentos, con su nombre de aquí (#528).** `Plátano`, `Boniato` y `Patata hervida`, no «Guineo»,
+  «Camote» y «Papa hervida»; y con sus tildes.
+- **`Lo de siempre` ya no propone ingredientes sueltos de un plato (#528).**
+- **«Deshacer» devuelve un alimento tal como estaba (#528)**, con su medida y su «≈».
+- **La sesión ya no te echa cada semana.** Duraba siete días desde que entrabas, aunque usaras la app
+  a diario. Ahora cuentan desde la última vez que la abres: la app la renueva sola, como mucho una
+  vez al día (`POST /auth/renew`), y se la pasa al APK para que siga enviando series con la app cerrada.
+- **Entrar dice qué ha fallado.** Sin red, con el servidor caído o con una versión que ya no vale decía
+  `Usuario o contraseña incorrectos`. Ahora: `Sin conexión. Inténtalo otra vez`, `Fitit no responde.
+  Inténtalo otra vez`, o la pantalla de `Actualizar`.
+
+### Changed
+- **Tú pierde lo que sobraba (#537).** Se van la banda amarilla, las filas que abrían la misma hoja, tus
+  iniciales y `Tus sitios`. El peso meta se cambia en `Ver la cuenta y cambiarla`.
+- **Cuerpo ya no enseña `Días cuidados` (#532)**, y Resumen ya no repite lo que queda hoy por comer ni
+  los entrenos de la semana, que están en sus pestañas.
+- **Guardar una receta desde el chat, a la primera (#530).** Decir «guárdala» ya es el sí. Admite la
+  receta entera con sus raciones (Fitit divide), pasos de hasta 4.000 letras, y corregirla en su sitio.
+  Un ingrediente que Fitit no conoce ya no lo impide: queda en «—» y se arregla después.
+- **Comida, segunda vuelta (#528, rediseño #517).** Cada comida dice debajo qué llevaba, de más a menos
+  kcal; un plato, por su nombre. Los iconos salen al abrirla. Con algo sin medir empieza por qué es:
+  `Judía verde sin medir.` Borrar ya no pregunta: se deshace, siempre encima de la casilla. El
+  calendario de arriba dice ahora `Semana y compra`. Se va `Como ayer`.
+- **Entreno, rehecha (#526, rediseño #517).** Se abre en tus entrenos: arriba, cuántos días hace de
+  Pull, Push y Pierna; debajo, cada entreno en una fila con lo que hiciste, `Récord` si lo hubo y sus
+  series; lo anterior al mes pasado, plegado en `Antes`. Fijo abajo, `Apuntar entreno` / `Seguir` /
+  `Añadir algo más` y el micrófono, que abre ya escuchando. `Apuntar otro día` ofrece `Ayer` y
+  `Anteayer`. Mantener pulsada una fila saca `Repetir hoy`, que deja sus series apuntadas, y
+  `Borrar`, que borra ese entreno y se deshace. Se ve sin conexión.
+- **Lo que le cuentas al chat se ve.** Un entreno apuntado en resumen («corrí 45 minutos, 5 km»)
+  salía vacío; ahora dice qué fue y cuánto en Entreno, y entero al abrirlo (`blocks` en `/days` y
+  `/workouts`).
+- **Comida: el día, una línea por comida (#524, rediseño #517).** Cada comida es su nombre, sus kcal y
+  un icono por alimento; tocarla la abre en su sitio, con nombres y cantidades. El día entero cabe sin
+  bajar. La que toca sale en su sitio con `Apuntar`: `Lo de siempre` o, sin costumbre, `Como ayer`, que
+  repite la comida entera y se deshace entera. Abajo, la casilla `Escribe o dicta` sustituye a «Otra
+  cosa…». El título es el día (`Hoy`, `Domingo 20`), la proteína que queda sale bajo las kcal y
+  `Semana y compra` es el calendario de arriba. La fase queda en Resumen y Tú. Toques: repetir la
+  comida de ayer, 1; dictar, 2 → 1; corregir un alimento, 1 → 2.
+- **La línea abierta en Entrenando (#520):** `Cambiar ejercicio`, `Nota` y `Quitar ejercicio` pasan
+  a `Es otro`, `Editar` y `Quitar`. La nota se lee ahí y se cambia en la hoja.
+- **La pantalla de entrar, con la marca nueva (rediseño #517).** El logo grande sobre fondo claro, con el
+  disco en tomate y limón; `Continuar con Google` y, detrás de `Entrar con contraseña`, el
+  formulario, que abre con el cursor puesto y deja ver la contraseña. Mientras contesta, el disco
+  rueda por las letras, y a los 4 s avisa de que `Puede tardar un minuto.` Al entrar, el botón crece
+  hasta ser la cabecera de Comida. Si la sesión ha caducado lo dice: `Sesión caducada` / `Tus series
+  siguen guardadas.` Los toques no cambian.
+- **Entrenando, rehecha (#519, rediseño #517).** La pantalla de apuntar es ahora la lista del día.
+  Abajo hay una casilla, `Escribe o dicta`, que entiende «Remo T 4x10 55», «dominadas 15 15 12 10»
+  o «cinta 25 min 3 km»; lo que no entiende no lo apunta. Cada ejercicio enseña la última vez, y el
+  `+` lo repite entero de un toque. Tocar un ejercicio abre el **marcador**: kilos y repeticiones en
+  grande, `Apuntar serie 3` y el descanso dentro, con `−15`, `+15` y `Saltar`. Una serie hecha se
+  corrige tocándola, en la lista o en el marcador, y todo se deshace. La cabecera abre la fecha y la
+  duración. Apuntar después no cuenta como tiempo de entreno, y abrir la pantalla sin apuntar nada
+  no crea uno. Toques: igual que la última vez, 5 → 1; en directo, los mismos; dictado entero, 2.
+- **Los widgets de Android ya no controlan el entreno (#519).** Enseñan pasos, comida y el último
+  entreno, y `Empezar entreno` abre el de hoy.
+- **La marca nueva en toda la app (#516, primera tarea del rediseño #517).** Letra Host Grotesk,
+  que viaja dentro de la app; cobalto para lo que se toca, limón para la comida, tomate para el
+  entreno y loza de fondo, de día y de noche. Entreno abre en tomate y Comida en cobalto. Icono y
+  logo nuevos (medio disco, medio plato) en la web, la PWA y Android. Al arrancar, el disco rueda
+  por el nombre mientras se espera y la app se abre desde su agujero. Los toques no cambian.
+
+### Removed
+- **La notificación fija del entreno (#519)**, con su `+1` y su ajuste de peso. En su lugar, un solo
+  aviso cuando acaba el descanso y no estás mirando la app: `Descanso terminado`. Vibra, no suena y
+  se quita solo. Al actualizar desaparecen la tarjeta vieja y sus canales de Ajustes. Se va también
+  el ajuste `Pantalla activa` de Tú: el marcador siempre la mantiene encendida.
+
+### Added
+- **Repetir la comida de otro día (#524).** `POST /food-log/repeat` apunta entera, o nada, la comida de
+  una fecha: mismas cantidades, medidas, «≈», hueso y platos, con las cifras que tiene hoy cada alimento.
+- **Editar, juntar y borrar un ejercicio sin salir de Entrenando (#520, rediseño #517).** Tocar el
+  nombre en el marcador —o `Editar` en la línea abierta— abre su hoja: nombre, nota, músculo y
+  `Borrar ejercicio`. Cerrarla guarda y se deshace; el descanso sigue y lo puesto no se pierde. Si
+  hay otro que parece el mismo, ofrece `Juntar con …`, y al escribir salen los que ya tienes.
+  Borrar dice cuántas series se van y ofrece `Solo de este entreno`. Las series sin enviar siguen
+  al ejercicio, y uno renombrado, juntado o borrado no vuelve a aparecer. Sin conexión se lee pero
+  no se cambia. Toques: abrir, 1; cambiar el músculo, juntar un repetido o borrar, 3.
+- **Juntar dos ejercicios conserva la nota** del que desaparece, si el otro no tenía
+  (`POST /exercises/{id}/merge`).
 - **Series de fuerza desde el chat (MCP, #441).** «Press banca 60x10, 70x8, 80x6» ya no se queda
   en una nota: `log_sets` las apunta como series de la app (ejercicio, kilos y repeticiones), a
   una sesión que ya tenías o a una nueva, detrás de las que hubiera y sin tocarlas. Libras se
@@ -295,6 +422,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Reanudar`. `+1` en pausa registra y empieza un descanso nuevo.
 
 ### Fixed
+- **Sugerencias de merienda que son meriendas (#426).** «¿Qué meriendo con proteína?» ya no
+  propone pavo crudo ni bacalao: lo nuevo tiene que parecer una merienda, y lo que ya meriendas
+  pasa siempre. Un envase pequeño de más de 300 kcal (una tableta de turrón de 150 g) deja de
+  ofrecerse como «1 unidad», y pedir un mínimo de proteína por ración encuentra todos los
+  envases que lo cumplen, no sólo los primeros del catálogo.
+- **«2 huevos» y «leche de Lidl» se entienden a la primera (#415).** Contar piezas usa también la
+  ración que se llama como el alimento («huevo» = 55 g en «Huevo, crudo», igual la clara o el
+  plátano), en el chat y al dictar en la app, que ya no pregunta cuánto pesa uno. Y un súper dicho
+  como marca encuentra lo que lleva su nombre escrito, además de su marca blanca: «Lidl» sólo
+  buscaba «Milbona».
+  El huevo frito, duro, a la plancha, escalfado y pasado por agua pesan 50 g la pieza
+  (estimado: uno de 55 g menos el agua que pierde).
 - **APK 0.13.1: el fin del descanso vibra de verdad.** Con el móvil bloqueado, el aviso de
   fin del descanso llegaba más de un minuto tarde y entonces, a propósito, no vibraba. Ahora
   la alarma es exacta: al llegar a cero vibran los dos pulsos de la 0.10.8, en hora. No

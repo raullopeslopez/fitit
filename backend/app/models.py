@@ -144,6 +144,9 @@ class Workout(Base):
     # consta», que es lo que vale para todo el histórico: no se le inventa
     # un origen que nadie registró.
     source: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Lo que duró, dicho por ti (#519). Manda sobre lo que miden sus series; NULL
+    # es «no lo dijiste», y entonces se mide (`session_length.workout_seconds`).
+    stated_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     day: Mapped["Day"] = relationship(back_populates="workouts")
     sets: Mapped[list["SetEntry"]] = relationship(
@@ -283,10 +286,11 @@ class SetEntry(Base):
     # client that sends none — and NULLs never collide under the unique index,
     # so two such sets stay two sets. Spec: tests/features/log_set.feature
     client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    # Por dónde entró: 'chat' para lo que apuntó el MCP (#441). NULL es «no
-    # consta» —la app y todo el histórico—. Una serie del chat no tiene un
-    # momento que medir (se cuenta a toro pasado), así que no cronometra la
-    # sesión (`timing_moments`), y es lo único que `correct_sets` puede tocar.
+    # Por dónde entró: 'chat' para lo que apuntó el MCP (#441), 'typed' para lo
+    # que escribiste o dictaste en la app (#519). NULL es «no consta»: el marcador
+    # y todo el histórico. Las dos primeras se cuentan a toro pasado y no tienen
+    # un momento que medir, así que no cronometran la sesión (`timing_moments`).
+    # Las del chat son lo único que `correct_sets` puede tocar.
     source: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     __table_args__ = (
@@ -674,6 +678,15 @@ class LogEntry(Base):
     dish_id: Mapped[int | None] = mapped_column(
         ForeignKey("dishes.id", ondelete="SET NULL"), index=True, nullable=True
     )
+    # El plato al que pertenece en el diario (#503): las tomas de unas lentejas
+    # comparten `group_id` y cada una repite el nombre y las raciones que se
+    # apuntaron. Congelados como las macros: renombrar el plato no los toca, y
+    # el − / + de raciones reescala lo congelado de cada toma. Cambiar una toma
+    # de comida la saca del grupo. `NULL` en los tres: no es de ningún plato
+    # (o se apuntó antes de esto).
+    group_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    group_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    group_servings: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Apuntada con una medida casera: «2 cdas». `grams` ya lleva lo que pesan
     # según `nutrition.MEDIDAS`, y las macros salen de ahí como siempre; esto
     # sólo recuerda lo que hiciste, para enseñarlo y repetirlo. `NULL` en las
@@ -847,8 +860,12 @@ class Dish(Base):
     # su URL canónica, la misma para `youtu.be/X` y `watch?v=X`. Es lo que dice
     # que ya la tienes cuando el chat la vuelve a importar.
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
-    # Pasos resumidos o trucos, como los dejó el chat al importarla.
-    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Los pasos, uno por línea (#530).
+    notes: Mapped[str | None] = mapped_column(String(4000), nullable=True)
+    # Los ingredientes que no casaron con ningún alimento, con los gramos del
+    # plato entero (`app/pending.py`). No van en `dish_ingredients` porque ahí
+    # todo tiene alimento: con uno de éstos, el total del plato es desconocido.
+    pending_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     ingredients: Mapped[list["DishIngredient"]] = relationship(

@@ -7,6 +7,7 @@ never a 500.
 
 import jwt
 
+from app.auth import create_access_token
 from app.config import settings
 
 
@@ -54,3 +55,14 @@ def test_logging_in_as_a_user_who_does_not_exist_is_refused(unauthed_client):
         "/auth/login", json={"username": "nobody", "password": "s3cretpass"}
     )
     assert r.status_code == 401, r.text
+
+
+def test_a_session_without_an_account_cannot_be_renewed(unauthed_client):
+    """Firmado y sin caducar, pero de nadie: renovarlo lo mantendría vivo para siempre."""
+    token = create_access_token(999_999)
+    r = unauthed_client.post("/auth/renew", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 401, r.text
+
+
+def test_renewing_needs_a_session(unauthed_client):
+    assert unauthed_client.post("/auth/renew").status_code == 401

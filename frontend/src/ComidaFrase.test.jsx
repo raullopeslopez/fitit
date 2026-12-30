@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import EsperaIA from './EsperaIA.jsx'
+import { PASOS } from './Voz.jsx'
 import * as api from './api.js'
+import { CASILLA } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -55,14 +57,11 @@ const LEIDO = {
 }
 
 
-// Se entra a añadir por «Otra cosa…», al pie de cada comida (E4.2).
+// Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
+// elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  const grupo = await waitFor(() => {
-    const g = document.querySelector(`.toma-grupo[data-slot="${slot}"]`)
-    if (!g) throw new Error(`no está la comida ${slot}`)
-    return g
-  })
-  return within(grupo).getByRole('button', { name: 'Otra cosa…' })
+  await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
+  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 
 describe('Apuntar lo que has escrito', () => {
@@ -75,8 +74,6 @@ describe('Apuntar lo que has escrito', () => {
     api.usualAmounts.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])
     api.getTargetProfile.mockResolvedValue({})
-    api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: [] })
-    api.getCaredDays.mockResolvedValue({ days: [] })
     api.getPlan.mockResolvedValue(null)
     api.readText.mockResolvedValue(LEIDO)
     api.logVoice.mockResolvedValue([])
@@ -156,7 +153,11 @@ describe('la espera mientras piensa', () => {
     vi.useRealTimers()
   })
 
-  const PASOS = ['Separando en alimentos…', 'Buscando en tus platos…', 'Calculando gramos…']
+  // Los de verdad, no una copia: la espera dice lo que el servidor hace.
+  // `/food-log/voice` y `/text` casan alimentos, no platos (#505).
+  it('no promete buscar en tus platos, que no busca', () => {
+    expect(PASOS).toEqual(['Separando en alimentos…', 'Buscando en tus alimentos…', 'Calculando gramos…'])
+  })
 
   it('si contesta enseguida, no se enseña nada', () => {
     render(<EsperaIA pasos={PASOS} />)
@@ -169,7 +170,7 @@ describe('la espera mientras piensa', () => {
     act(() => vi.advanceTimersByTime(400))
     expect(screen.getByRole('status')).toHaveTextContent('Separando en alimentos…')
     act(() => vi.advanceTimersByTime(900))
-    expect(screen.getByRole('status')).toHaveTextContent('Buscando en tus platos…')
+    expect(screen.getByRole('status')).toHaveTextContent('Buscando en tus alimentos…')
     act(() => vi.advanceTimersByTime(5000))
     expect(screen.getByRole('status')).toHaveTextContent('Calculando gramos…')
   })

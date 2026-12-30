@@ -12,6 +12,7 @@ texto exacto, que sólo se lee con la clave de producción.
 
 import json
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import httpx
@@ -21,9 +22,18 @@ from pytest_bdd import given, scenarios, then, when
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app import recipe_import
+from app import gemini, recipe_import
 from app.config import settings
-from app.models import Dish, ExternalIdentity, McpFeedback, RecipeImportAttempt
+from app.models import (
+    Dish,
+    ExternalIdentity,
+    LlmUsage,
+    McpFeedback,
+    Plan,
+    PlanEntry,
+    RecipeImportAttempt,
+)
+from app.nutrition import food_log_date
 from app.recipe_page import PageUnreachable
 from test_mcp_food import (  # noqa: F401 — `chat` y `signing_key` son fixtures
     ISSUER,
@@ -61,13 +71,28 @@ class FakeWeb:
         self.quota_spent = False
         self.pages: dict[str, tuple[int, str]] = {}
         self.fetched: list[str] = []
+        # Lo que dura cada vídeo (`contentDetails`), el JSON que da el modelo
+        # que lo mira, qué modelos contestan 503 y qué se le ha pedido.
+        self.durations: dict[str, str] = {}
+        self.video_reading: dict = {"servings": None, "ingredients": [], "steps": []}
+        self.saturated: set[str] = set()
+        self.asked: list[str] = []
+
+    def gemini(self, request: httpx.Request) -> httpx.Response:
+        model = request.url.path.rsplit("/", 1)[-1].removesuffix(":generateContent")
+        if model in self.saturated:
+            return httpx.Response(503, json={"error": {"code": 503, "status": "UNAVAILABLE"}})
+        parts = json.loads(request.content)["contents"][0]["parts"]
+        self.asked.append(parts[0]["file_data"]["file_uri"])
+        text = json.dumps(self.video_reading)
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
 
     def youtube(self, request: httpx.Request) -> httpx.Response:
         params = request.url.params
         if request.url.path.endswith("/oembed"):
             video_id = params["url"].rsplit("=", 1)[-1]
             return httpx.Response(401 if video_id in self.private else 404, text="Unauthorized")
-        if params.get("key") == BAD_KEY:
+        if request.headers.get("x-goog-api-key") == BAD_KEY:
             return httpx.Response(
                 400,
                 json={
@@ -92,7 +117,12 @@ class FakeWeb:
             200,
             json={
                 "items": [
-                    {"id": video_id, "snippet": snippet, "status": {"privacyStatus": "public"}}
+                    {
+                        "id": video_id,
+                        "snippet": snippet,
+                        "status": {"privacyStatus": "public"},
+                        "contentDetails": {"duration": self.durations.get(video_id, "PT49S")},
+                    }
                 ]
             },
         )
@@ -114,6 +144,11 @@ def web():
         patch.object(recipe_import, "YOUTUBE_TRANSPORT", httpx.MockTransport(fake.youtube)),
         patch.object(recipe_import, "fetch_page", fake.fetch),
         patch.object(settings, "youtube_api_key", SecretStr(GOOD_KEY)),
+        patch.object(gemini, "TRANSPORT", httpx.MockTransport(fake.gemini)),
+        patch.object(settings, "gemini_api_key", SecretStr(GOOD_KEY)),
+        patch.object(settings, "gemini_video_model", "main-model"),
+        patch.object(settings, "gemini_video_fallback_model", "other-model"),
+        patch.object(settings, "llm_daily_limit", 60),
     ):
         yield fake
 
@@ -213,6 +248,11 @@ def _attempt(chat):
     return next(a for a in _attempts(chat) if a.id == chat.attempt_id)
 
 
+def _attempt_steps(chat):
+    """Los pasos del último intento abierto."""
+    return json.loads(max(_attempts(chat), key=lambda a: a.created_at).steps_json)
+
+
 def _recipe_page(fields):
     node = {
         "@type": ["Recipe", "NewsArticle"],
@@ -250,6 +290,48 @@ def given_video(web, video_id, docstring):
 @given(P('the video "{video_id:Q}" has a description listing its ingredients'))
 def given_video_ingredients(web, video_id):
     web.videos[video_id] = {"title": "Receta", "channelTitle": "Canal", "description": INGREDIENTS}
+
+
+@given(P('the video "{video_id:Q}" lasts "{duration:Q}" and has no description'))
+def given_video_silent(web, video_id, duration):
+    web.videos[video_id] = {"title": "Brochetas", "channelTitle": "Canal", "description": ""}
+    web.durations[video_id] = duration
+
+
+@given(P("the model reads in the video for {servings:d} servings:"))
+def given_video_reading(web, servings, datatable):
+    web.video_reading = {
+        "servings": servings,
+        "ingredients": [
+            {**row, "amount_given": row["amount_given"] == "yes"} for row in _rows(datatable)
+        ],
+        "steps": ["Mezcla la carne con las especias"],
+    }
+
+
+@given("the model finds no recipe in the video")
+def given_video_without_recipe(web):
+    web.video_reading = {"servings": None, "ingredients": [], "steps": []}
+
+
+@given("the Gemini key is not set")
+def given_no_gemini(web):
+    settings.gemini_api_key = SecretStr("")
+
+
+@given("today's model calls are spent")
+def given_llm_spent(web):
+    settings.llm_daily_limit = 0
+
+
+@given("the main video model is saturated")
+def given_main_saturated(web):
+    web.saturated = {"main-model"}
+
+
+@given("every video model is saturated")
+def given_all_saturated(web):
+    web.saturated = {"main-model", "other-model"}
 
 
 @given(P('the video "{video_id:Q}" is private'))
@@ -497,6 +579,59 @@ def then_warns(chat, code, url):
     ]
 
 
+def _from_video(chat, text):
+    return next(i for i in chat.content()["video_recipe"]["ingredients"] if i["text"] == text)
+
+
+@then(P('the recipe comes from the video, for {servings:d} servings, with "{text:Q}"'))
+def then_from_video(chat, servings, text):
+    recipe = chat.content()["video_recipe"]
+    assert recipe["servings"] == servings
+    assert recipe["steps"] == ["Mezcla la carne con las especias"]
+    assert _from_video(chat, text)["amount_given"] is True
+
+
+@then(P('"{text:Q}" comes from the video without an amount'))
+def then_without_amount(chat, text):
+    line = _from_video(chat, text)
+    assert line["amount_given"] is False
+    assert line["seen_in"] == "screen"
+
+
+@then("no recipe comes from the video")
+def then_no_video_recipe(chat):
+    assert chat.content()["video_recipe"] is None
+
+
+@then("the model was not asked")
+def then_not_asked(web):
+    assert web.asked == []
+
+
+@then(P('the model was asked once, for "{url:Q}"'))
+def then_asked_once(web, url):
+    assert web.asked == [url]
+
+
+@then(P("that import used {n:d} of today's model calls"))
+def then_llm_calls(chat, n):
+    async def read(session):
+        return list(await session.scalars(select(LlmUsage.calls)))
+
+    assert chat.db(read) == [n]
+
+
+@then(P('it warns "{code:Q}" about the video'))
+def then_warns_video(chat, code):
+    assert [w["code"] for w in chat.content()["warnings"]] == [code]
+    assert _attempt_steps(chat)[-1]["code"] == code
+
+
+@then(P("the summary counts {n:d} recipe read from the video"))
+def then_summary_video(chat, n):
+    assert chat.content()["summary"]["video_reads"] == {"ok": n}
+
+
 @then(P('the import fails with "{code:Q}" and a hint "{word:Q}"'))
 def then_fails(chat, code, word):
     out = chat.content()
@@ -547,16 +682,236 @@ def then_no_dish(chat):
     assert _dishes(chat) == []
 
 
+# --- Recetas (#530): guardar a la primera y corregir sobre la misma --------------------
+
+
+def _save_recipe(chat, name, servings, steps, ingredients, **extra):
+    _save(
+        chat, name, ingredients, servings=servings, notes=steps, user_confirmed=True, **extra
+    )
+    out = chat.content()
+    chat.dish_id = out["dish_id"]
+    return out
+
+
+@when(P('the chat saves a recipe "{name:Q}" for {servings:d} servings with the steps "{steps:Q}":'))
+def when_save_recipe(chat, name, servings, steps, datatable):
+    _save_recipe(chat, name, servings, steps, _ingredients(datatable))
+
+
+@given(P('the chat saved "{name:Q}" with {grams:g} g of "{food:Q}" and the steps "{steps:Q}"'))
+def given_recipe(chat, name, grams, food, steps):
+    _save_recipe(chat, name, 1, steps, [{"name": food, "grams": grams}])
+
+
+@given(P('the chat saved a recipe with "{name:Q}" unresolved'))
+def given_unresolved(chat, name):
+    _save_recipe(
+        chat,
+        "Pollo al yuzu",
+        1,
+        None,
+        [{"name": "Pechuga de pollo", "grams": 150}, {"name": name, "grams": 10, "estimated": True}],
+    )
+
+
+@when(P('the chat saves the dish "{name:Q}" with {count:g} "{measure:Q}" of "{food:Q}"'))
+def when_save_measure(chat, name, count, measure, food):
+    _save(chat, name, [{"name": food, "measure": measure, "count": count}], user_confirmed=True)
+
+
+@when(P('the chat saves "{name:Q}" with {grams:g} g of "{food:Q}" and steps of {n:d} characters'))
+def when_save_long(chat, name, grams, food, n):
+    _save_recipe(chat, name, 1, "x" * n, [{"name": food, "grams": grams}])
+
+
+@when(P('the chat corrects that recipe to {grams:g} g of "{food:Q}"'))
+def when_correct(chat, grams, food):
+    chat.call(
+        "save_dish",
+        request_id=uuid.uuid4().hex,
+        dish_id=chat.dish_id,
+        ingredients=[{"name": food, "grams": grams}],
+        user_confirmed=True,
+    )
+
+
+@when(P("the chat corrects that recipe's steps to \"{steps:Q}\""))
+def when_correct_steps(chat, steps):
+    chat.call(
+        "save_dish",
+        request_id=uuid.uuid4().hex,
+        dish_id=chat.dish_id,
+        notes=steps,
+        user_confirmed=True,
+    )
+    chat.content()
+
+
+@when(P('the chat reads the recipe "{name:Q}"'))
+def when_read(chat, name):
+    chat.call("get_dish", name=name)
+
+
+@given("I logged that recipe")
+def given_logged(chat):
+    resp = chat.web.post(f"/api/dishes/{chat.dish_id}/log", json={"servings": 1, "meal_slot": "cena"})
+    assert resp.status_code == 201, resp.text
+
+
+@given("that recipe is planned for today, not answered yet")
+def given_planned(chat):
+    today = food_log_date(datetime.now(UTC))
+
+    async def add(session):
+        plan = Plan(user_id=chat.user_id, week_start=today, seed=1)
+        session.add(plan)
+        await session.flush()
+        session.add(
+            PlanEntry(
+                plan_id=plan.id, log_date=today, slot="cena", dish_id=chat.dish_id, grams_json="[150]"
+            )
+        )
+
+    chat.db(add)
+
+
+@then("the chat is told it is planned")
+def then_planned(chat):
+    assert "is planned for" in chat.error()
+
+
+@when("the chat logs that recipe")
+def when_chat_logs(chat):
+    chat.call("log_food", request_id=uuid.uuid4().hex, items=[], dish={"dish_id": chat.dish_id})
+
+
+@when("I log that recipe in the app, delete the meal and undo it")
+def when_log_delete_undo(chat):
+    given_logged(chat)
+    day = chat.web.get("/api/food-log").json()
+    entries = day["entries"]
+    resp = chat.web.delete(f"/api/food-log/meals?date={day['date']}&meal_slot=cena")
+    assert resp.status_code == 204, resp.text
+    resp = chat.web.post("/api/food-log/restore", json={"entries": entries})
+    assert resp.status_code == 201, resp.text
+
+
+@when("the plan looks at which dishes it can use")
+def when_plan_looks(chat):
+    from app.routers.plans import _candidatos
+
+    async def read(session):
+        return await _candidatos(session, chat.user_id)
+
+    chat.candidates = chat.db(read)
+
+
+@then("that recipe is not one of them")
+def then_not_candidate(chat):
+    assert "Pollo al yuzu" not in repr(chat.candidates)
+
+
+@then(P('the recipe is saved with "{text:Q}" unresolved, "{candidate:Q}" among its candidates'))
+def then_saved_unresolved(chat, text, candidate):
+    out = chat.content()
+    assert out["saved"] is True
+    (left,) = out["unresolved"]
+    assert left["text"] == text
+    assert candidate in [c["name"] for c in left["candidates"]]
+
+
+@then("its kcal per serving are unknown")
+def then_kcal_unknown(chat):
+    assert chat.content()["per_serving"]["kcal"] is None
+
+
+def _in_app(chat, name):
+    (dish,) = [d for d in chat.web.get("/api/dishes").json() if d["name"] == name]
+    return dish
+
+
+@then(P('the app shows "{name:Q}" with "{food:Q}" at {grams:g} g without figures, estimated'))
+def then_app_pending(chat, name, food, grams):
+    assert _in_app(chat, name)["pending"] == [{"name": food, "grams": grams, "estimated": True}]
+
+
+@then(P('the app shows "{name:Q}" with unknown kcal per serving'))
+def then_app_unknown(chat, name):
+    assert _in_app(chat, name)["per_serving"]["kcal"] is None
+
+
+@then("the chat is told to send the grams")
+def then_needs_grams(chat):
+    assert "grams" in chat.error()
+
+
+@then(P("the saved recipe is for {servings:d} servings at {kcal:g} kcal each"))
+def then_servings(chat, servings, kcal):
+    out = chat.content()
+    assert (out["servings"], out["per_serving"]["kcal"]) == (servings, kcal)
+
+
+@then(P('the app shows the {n:d} characters of "{name:Q}"'))
+def then_long(chat, n, name):
+    assert len(_in_app(chat, name)["notes"]) == n
+
+
+@then(P('its steps are still "{steps:Q}"'))
+def then_steps_kept(chat, steps):
+    (dish,) = _dishes(chat)
+    assert dish.notes == steps
+
+
+@then(P("the diary still says {grams:g} g and {kcal:g} kcal"))
+def then_diary_still(chat, grams, kcal):
+    chat.content()
+    assert [(e.grams, e.kcal) for e in chat.entries()] == [(grams, kcal)]
+
+
+@then("the chat is told the dish_id to correct")
+def then_told_dish_id(chat):
+    assert f"dish_id {chat.dish_id}" in chat.error()
+
+
+@then(P('it gets "{name:Q}" with its ingredients and the steps "{steps:Q}"'))
+def then_reads(chat, name, steps):
+    recipe = chat.content()["recipe"]
+    assert (recipe["name"], recipe["notes"]) == (name, steps)
+    assert [(i["food"], i["grams"]) for i in recipe["ingredients"]] == [("Pechuga de pollo", 150)]
+
+
+@then(P("it gets {n:d} recipes to choose from"))
+def then_choose(chat, n):
+    out = chat.content()
+    assert out["recipe"] is None
+    assert len(out["candidates"]) == n
+
+
+@then(P('the chat is told "{name:Q}" is unresolved'))
+def then_told_unresolved(chat, name):
+    message = chat.error()
+    assert name in message and "save_dish" in message
+    assert chat.entries() == []
+
+
+@then(P('the diary has "{name:Q}" at {grams:g} g without figures, estimated'))
+def then_diary_pending(chat, name, grams):
+    (entry,) = [e for e in chat.entries() if e.food_name_snapshot == name]
+    assert (entry.food_id, entry.grams, entry.kcal) == (None, grams, None)
+    assert entry.quantity_estimated is True
+    assert entry.group_name == "Pollo al yuzu"
+
+
+@then(P('the diary has "{name:Q}" at {grams:g} g, not estimated'))
+def then_diary_exact(chat, name, grams):
+    (entry,) = [e for e in chat.entries() if e.food_name_snapshot == name]
+    assert (entry.grams, entry.entry_source) == (grams, "dish")
+
+
 @then("the chat is told it needs the user's yes")
 def then_needs_yes(chat):
     assert "user's yes" in chat.error()
-
-
-@then(P('the chat is told "{text:Q}" is ambiguous, with "{candidate:Q}" among the candidates'))
-def then_ambiguous(chat, text, candidate):
-    message = chat.error()
-    assert f'"{text}" is ambiguous' in message
-    assert candidate in message
 
 
 @then(P('the dish "{name:Q}" is saved from "{url:Q}"'))

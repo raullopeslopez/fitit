@@ -7,6 +7,8 @@
 // tinta negra elegido, en los dos temas.
 import { afterEach, onTestFinished } from 'vitest'
 
+import { page } from '@vitest/browser/context'
+
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -34,12 +36,12 @@ const tema = async (theme) => {
   await new Promise((r) => setTimeout(r, 250))
 }
 
-// Entreno → Récords → «Todos los ejercicios»: el detalle «Ejercicio» con el
+// Entreno → «Ejercicios»: el detalle «Ejercicio» con el
 // buscador y los músculos de Evolución.
 async function mountEjercicio(user) {
   await mountApp()
   await user.click(await screen.findByRole('button', { name: /^Entreno$/ }, { timeout: 5000 }))
-  await user.click(await screen.findByRole('button', { name: 'Todos los ejercicios' }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: 'Ejercicios' }, { timeout: 5000 }))
   await vi.waitFor(() => expect(document.getElementById('prog-ejercicio')).not.toBeNull(), { timeout: 5000 })
   await settle()
 }
@@ -48,22 +50,28 @@ async function mountEjercicio(user) {
 async function mountCuerpo(user) {
   await mountApp()
   await user.click(await screen.findByRole('button', { name: /^Resumen$/ }, { timeout: 5000 }))
-  await user.click(await screen.findByRole('button', { name: /Cuerpo/ }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: /98,9 kg/ }, { timeout: 5000 }))
   await vi.waitFor(() => expect(document.querySelector('.weight-card')).not.toBeNull(), { timeout: 5000 })
   await settle()
 }
 
 describe('las secciones de Progreso', () => {
   // Lo que empieza fuera de la pantalla espera escondido y entra al asomar. Se
-  // mide en Entreno, cuya lista de semanas es la que más baja.
+  // mide en Tú, alargada aquí: desde #537 cabe casi entera en un móvil.
   it('una sección de abajo entra al asomar', async () => {
     const user = userEvent.setup()
     // main.jsx lo instala para toda la app; aquí, para este caso.
     const quitar = instalarEntradaSecciones()
-    onTestFinished(quitar)
+    const alargada = document.createElement('style')
+    alargada.textContent = '.tu-cifra { margin-bottom: 600px !important }'
+    document.head.append(alargada)
+    onTestFinished(() => {
+      quitar()
+      alargada.remove()
+    })
     window.scrollTo(0, 0)
     await mountApp()
-    await user.click(await screen.findByRole('button', { name: /^Entreno$/ }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: /^Tú$/ }, { timeout: 5000 }))
     await vi.waitFor(() => expect(document.querySelectorAll('[data-seccion]').length).toBeGreaterThan(1), {
       timeout: 5000,
     })
@@ -79,13 +87,12 @@ describe('las secciones de Progreso', () => {
     expect(getComputedStyle(abajo).opacity).toBe('1')
   })
 
-  it('«Ejercicio» es titular de pantalla en la letra del sistema', async () => {
+  it('«Ejercicio» es titular de pantalla en Host Grotesk', async () => {
     await mountEjercicio(userEvent.setup())
     const titulo = document.querySelector('.prog-title')
     expect(titulo.textContent).toBe('Ejercicio')
     const familia = getComputedStyle(titulo).fontFamily
-    expect(familia).toContain('-apple-system')
-    expect(familia).not.toContain('Bricolage')
+    expect(familia).toContain('Host Grotesk')
   })
 
   it('ningún detalle se sale por el lado', async () => {
@@ -93,7 +100,7 @@ describe('las secciones de Progreso', () => {
     await mountEjercicio(user)
     expect(document.documentElement.scrollWidth, 'Ejercicio').toBeLessThanOrEqual(window.innerWidth)
     await user.click(screen.getByRole('button', { name: 'Volver a Entreno' }))
-    await user.click(await screen.findByRole('button', { name: 'Ver los 10' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: /^Por músculo/ }, { timeout: 5000 }))
     await settle()
     expect(document.documentElement.scrollWidth, 'Por músculo').toBeLessThanOrEqual(window.innerWidth)
   })
@@ -108,7 +115,7 @@ describe('las secciones de Progreso', () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
   })
 
-  it('un músculo es contorno de su color, y elegido, pastel con tinta negra', async () => {
+  it('un músculo es contorno de su color, y elegido, pastel con tinta', async () => {
     const user = userEvent.setup()
     await mountEjercicio(user)
     const hombro = await screen.findByRole('button', { name: 'Hombro' }, { timeout: 5000 })
@@ -122,9 +129,9 @@ describe('las secciones de Progreso', () => {
     await user.click(hombro)
     for (const theme of ['light', 'dark']) {
       await tema(theme)
-      // El pastel del lienzo en los dos temas: es relleno, y encima va negro.
+      // El pastel del lienzo en los dos temas: es relleno, y encima va la tinta.
       expect(rgb(bg(hombro)), theme).toEqual([255, 212, 92])
-      expect(rgb(ink(hombro)), theme).toEqual([16, 17, 19])
+      expect(rgb(ink(hombro)), theme).toEqual([16, 26, 63])
     }
   })
 })

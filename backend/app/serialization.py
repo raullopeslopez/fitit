@@ -115,4 +115,7 @@ def to_entry_out(entry: LogEntry) -> LogEntryOut:
         weight_basis=entry.weight_basis,
         volume_ml=entry.volume_ml,
         dish_id=entry.dish_id,
+        group_id=entry.group_id,
+        group_name=entry.group_name,
+        group_servings=entry.group_servings,
     )

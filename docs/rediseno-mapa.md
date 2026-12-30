@@ -24,7 +24,7 @@ Issue #472, épica #471. Red de seguridad de la migración (`docs/rediseno.md` �
 | **Semana** | `PlanPantalla` | `SemanaSimple` / `Plan` (con `Fuera`, `Dish`, `EsperaIA`), `TusPlatos`, `ListaCompra` (→ Taski), `ImportarPlan` (PDF / texto); «Esta semana no hay plan» |
 | **Historial** | `Days` | Lista ESTA SEMANA / ANTES, «Anotar otra fecha», acciones del día, `DiaDetalle` (comida del día + entrenos, «Toca un ejercicio para corregirlo»), pasos del día |
 | **Progreso** | `Progress` | Evolución, Marcas / Récords, Series por músculo, Sesiones, Ejercicio (fusionar con otro), periodo ←/→, `Rhythm`, `Weight`, `OchoSemanas`, `DiasCuidados` |
-| **Tú** | `Perfil` | Tu objetivo (`Objetivo`), Tus datos (sexo…), Tu comida (`TusSitios` → «Comer fuera»), Entreno (descanso, semana de descarga, pantalla activa), Apariencia (tema), cerrar sesión |
+| **Tú** | `Perfil` | Fase, objetivo y propuesta (`ObjetivoSheet` para la cuenta), Tus datos, Ajustes (descanso, descarga, tema), crédito de los alimentos, cerrar sesión (#537) |
 | (pantalla completa) | `Workout` | Series (sumar/restar rep, peso, km, minuto), descanso ±15 s, nota, «¿Cuántas te quedaban?», fuerza o cardio, ejercicios de hoy, nombres de otros días |
 | (sin pestaña) | `Login`, `Register`, `GoogleSignIn`, `ColdStart` | Entrar, registrarse, Google, espera del arranque en frío |
 
@@ -74,7 +74,7 @@ Issue #472, épica #471. Red de seguridad de la migración (`docs/rediseno.md` �
 | Revisión semanal (`weekly_review` 17) | Semana al planificar (y aviso en Hoy) | Por decidir 4 |
 | Comer fuera / tus sitios | Tú → `TusSitios`; `Plan` → `Fuera` | Tú (sitios); Comida → Semana (comida fuera del plan) |
 | **Resumen** | | |
-| Días que me cuidé (`cared_days` 4) | Progreso → `DiasCuidados` | Resumen → Conocerte |
+| Días que me cuidé (`cared_days` 4) | Progreso → `DiasCuidados` | Retirado de la pantalla (#532); la ruta sigue para los APK de antes |
 | Ocho semanas / evolución | Progreso → Evolución, `OchoSemanas` | Resumen → la fase en cifras |
 | Peso: pesarse, tendencia, último (`body_weight` 11) | Progreso → `Weight` | Resumen → puerta Cuerpo (ver *Por decidir* 1) |
 | Pasos del día (`daily_steps` 14) | Historial (por día); los sube la app nativa | Resumen → puerta Cuerpo (ver *Por decidir* 2) |

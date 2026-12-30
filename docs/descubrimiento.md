@@ -674,5 +674,24 @@ Repetida tras desplegarlo, dos hallazgos más, corregidos:
   ingrediente («gelatina neutra», «café molido»…; `INGREDIENT_WORDS`). Pedirlo por su
   nombre (`like`) lo sigue encontrando.
 
+Tercera prueba (2026-12-24), tres más, corregidos:
+
+- **El envase pequeño que son varias veces.** 150 g de turrón (835 kcal), de chía o de
+  beicon pesan lo que un skyr y salían como «1 unidad». El envase entero sólo es una vez
+  si además no pasa de `SINGLE_SERVE_MAX_KCAL` = 300 kcal; sin kcal no se sabe. La
+  unidad que declara la etiqueta no lleva este tope.
+- **Pavo crudo y bacalao para merendar.** `meal_slot` sólo filtraba el historial. Con
+  `snack`, lo nuevo tiene que parecer una merienda: por subgrupo de CIQUAL
+  (`SNACK_SUBGROUPS`) o por cómo empieza el nombre (`SNACK_STARTS`). Lo que ya has
+  merendado pasa siempre, y pedir por `like` o `family` se salta la regla. Los dulces no
+  están en la lista: hay que pedirlos. Las demás comidas no se limitan.
+- **Lo contable no llegaba a mirarse.** La consulta trae `SCAN` = 300 filas y ordenaba
+  por cifras completas y nombre corto: con límites por cantidad, «merienda con ≥ 10 g de
+  proteína» daba una sola opción y no el Skyr de 150 g, al que le falta la fibra. Con
+  `per_amount` o merienda, lo que puede tener cantidad va antes (`maybe_countable`).
+
+Queda abierto: una cena sin más filtros en `descubrimiento` sigue trayendo casi todo sin
+cantidad, y sin criterio de qué es una cena.
+
 Las cifras del café molido Hacendado (8,75 g de proteína / 50 kcal por 100 g) vienen así
 de Open Food Facts y parecen del café preparado; no se han tocado.

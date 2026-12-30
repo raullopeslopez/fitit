@@ -10,7 +10,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Lo que dicen el 4×2 y el 3×2 sin entreno en curso (DESIGN.md, «Sin entreno —
+ * Lo que dicen el 4×2 y el 3×2 (DESIGN.md, «Las
  * pestañas»), sin Android dentro. Los datos los publica la app (widgetSummary.js)
  * en piezas que {@link SessionStore#mergeSummary} junta:
  *
@@ -54,12 +54,12 @@ final class IdleSummary {
         }
     }
 
-    /** Las pestañas del widget sin entreno, en su orden: Pasos, Comida, Entreno. */
+    /** Las pestañas del widget, en su orden: Pasos, Comida, Entreno. */
     enum Page { STEPS, FOOD, START }
 
     /**
      * Pasos (si hay de hoy), Comida (si hay objetivo de proteína) y Entreno, que
-     * está siempre. DESIGN.md, «Sin entreno»: los pasos van primero.
+     * está siempre. DESIGN.md, «Las pestañas»: los pasos van primero.
      */
     static List<Page> pages(JSONObject summary, LocalDate today, LocalDate foodToday) {
         List<Page> pages = new ArrayList<>();

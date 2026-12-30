@@ -89,6 +89,12 @@ export function formatMacro(value, { decimals = 0 } = {}) {
   })
 }
 
+// Kcal enteras, con la convención de `formatMacro` (RAE, es-ES): cuatro cifras
+// sin separador —«2230 kcal»— y a partir de cinco con punto —«10.000»—.
+export function conMiles(n) {
+  return formatMacro(n == null ? null : Math.round(n))
+}
+
 // Gramos. Sin decimales cuando no los hay: "100 g" y no "100,0 g".
 export function formatAmount(grams) {
   if (grams == null) return '—'
@@ -154,6 +160,32 @@ export const MEAL_SLOTS = [
   { key: 'cena', label: 'Cena' },
   { key: 'snack', label: 'Snack' },
 ]
+
+// En el orden en que se comen, que no es el de `MEAL_SLOTS`.
+const ORDEN_DEL_DIA = ['desayuno', 'comida', 'snack', 'cena']
+// Lo que no tiene comida asignada va al final.
+export const enOrden = (slot) => (slot == null ? ORDEN_DEL_DIA.length : ORDEN_DEL_DIA.indexOf(slot))
+
+// La comida que Comida pone arriba (2026-12-24): la de la hora o, si ya está
+// apuntada, la siguiente del día sin apuntar; entonces `sigue` es cierto. El
+// snack no lo toma todo el mundo: sólo cuenta si sueles tomarlo.
+// `apuntadas` y `conHabitual` son conjuntos de claves de comida.
+export function comidaQueToca(apuntadas, conHabitual, moment = new Date()) {
+  const porHora = inferMealSlot(moment)
+  // De madrugada el día alimentario se acaba: después de la cena no hay nada.
+  const desde = moment.getHours() < DAY_STARTS_AT_HOUR ? 'cena' : porHora
+  let sigue = false
+  for (const slot of ORDEN_DEL_DIA.slice(ORDEN_DEL_DIA.indexOf(desde))) {
+    if (apuntadas.has(slot)) sigue = true
+    else if (slot !== 'snack' || conHabitual.has(slot)) return { slot, sigue }
+  }
+  return { slot: porHora, sigue: false }
+}
+
+// En un día pasado no hay hora que valga: la primera comida sin apuntar.
+export function primeraSinApuntar(apuntadas) {
+  return ORDEN_DEL_DIA.find((slot) => slot !== 'snack' && !apuntadas.has(slot)) ?? 'snack'
+}
 
 // Una entrada puede no llevar comida asignada — registrar algo no puede
 // obligarte a decidir cuándo lo comiste. Tiene grupo propio, al final.
@@ -303,15 +335,4 @@ export function kcalFromMacros(macros = {}) {
     (total, [key, factor]) => total + factor * (macros[key] ?? 0),
     0,
   )
-}
-
-// En qué queda un total del día si se le quita una entrada.
-//
-// `null` en cualquiera de los dos lados se propaga, y no por simetría: si el
-// total ya era desconocido, quitarle algo no lo averigua; y si lo que se quita
-// es desconocido, el resto tampoco se sabe. Un número aquí sería una promesa
-// —«tu día baja a 66 g»— que nadie ha podido calcular.
-export function withoutEntry(total, value) {
-  if (total == null || value == null) return null
-  return round2(total - value)
 }

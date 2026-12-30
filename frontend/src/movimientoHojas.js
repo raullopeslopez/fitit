@@ -96,7 +96,8 @@ function vigilarArrastre() {
   const empieza = (event) => {
     if (event.touches.length !== 1) return
     const hoja = event.target.closest?.('.sheet-scrim > .sheet')
-    if (!hoja) return
+    // En la rueda, bajar el dedo por el arco es girarla, no echar la hoja.
+    if (!hoja || event.target.closest('.rueda')) return
     const t = event.touches[0]
     gesto = { hoja, x: t.clientX, y: t.clientY, dy: 0, arrastrando: false, t: event.timeStamp, ultimo: event.timeStamp }
   }

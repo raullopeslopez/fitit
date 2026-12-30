@@ -28,33 +28,79 @@
   CTAs, no decorative blobs, no generic "health green" as identity.
 
 ## Marca
-El kit vive en `brand/` (SVG, PNG y su propio `README.md` con la regla, el aire y
-los tamaños mínimos). Es la fuente; lo que se sirve se genera desde ahí.
+> **La marca nueva, 2026-12-25** (epic #517, tarea #516). Sustituye a «la celda», al
+> mandarina y a Geist Mono. Donde algo de más abajo la contradiga, manda esto.
 
-- **El isotipo es "la celda".** Retícula de cuadrados que crecen hacia la esquina
-  superior derecha; la de arriba a la derecha llega al 100 % y es la única en
-  ámbar. Es la misma idea que la app ya dibuja en cada pantalla —progresión que
-  se lee de un vistazo— y no una mancuerna, que es lo que dibuja todo el sector.
-- **Tinta y ámbar, nunca más.** Sin degradados, sin sombras, sin segunda tinta.
-  Los valores del kit son exactamente los tokens de este documento (`--text` /
-  `--accent` en cada tema), así que la marca en pantalla se pinta con tokens y no
-  con hex: `currentColor` para la tinta, `var(--accent)` para la celda ámbar.
-- **Qué versión a qué tamaño.** 4×4 hasta 24 px; por debajo, 3×3; a 16 px, el
-  favicon 2×2. El lockup del header cae en la banda de 20 px, así que lleva la
-  3×3 — la 4×4 ahí es una mancha de puntos.
-- **El nombre va en una sola caja y una sola tinta:** `fitit`, Space Grotesk 700,
-  tracking −0.055em. Sin la I capital que llevaba antes: echoaba la mancuerna y
-  la mancuerna ya no está.
-- **Aire mínimo alrededor = una celda** (21 % del isotipo). El lockup horizontal
-  no baja de 96 px de ancho.
-- Los PNG servidos (`icon-*`, `favicon.png`, `badge-96.png`) los rasteriza
-  `frontend/tools/make_icons.py` leyendo los SVG del kit. No se editan a mano: si
-  cambia la marca, se vuelve a correr.
+### Color: cuatro, y un trabajo para cada uno
+| Color | Token | Trabajo |
+|---|---|---|
+| Cobalto `#1D3A9E` | `--cobalto` | **lo que se toca**: botones, enlaces, pestaña activa. Y la cabecera de Comida |
+| Limón `#F3DA4E` | `--limon` | **la comida** y sus cifras: lo comido, tu objetivo |
+| Tomate `#FF7F61` | `--tomate` | **el entreno**: descanso, serie que toca, ejercicio en pantalla, récords |
+| Loza `#F4F6FB` | `--loza` | **el fondo**, y la letra sobre cobalto |
+
+- Sobre limón y tomate se escribe en tinta `#101A3F` (12,0 y 6,8 a 1); sobre cobalto, en
+  loza (9,0) o en limón (6,9). El cobalto nunca va de letra sobre tomate.
+- El tomate y el limón son superficies, no texto. El récord escrito va en `--pr`.
+- **`--danger` no es tomate**: `#B3122A` de día, `#FF6680` de noche. Rojo es error o borrar.
+- De noche el cobalto no se ve sobre el fondo: lo que se toca pasa a loza con letra cobalto.
+  Los bloques de color no cambian con el tema.
+- **Bloques de color**: `.sobre-cobalto`, `.sobre-tomate` y el limón cambian los *tokens* de lo que
+  llevan dentro; un botón, un hueco de carga o el foco salen bien sin regla propia.
+- **Cabeceras** (`CabeceraColor.jsx`): Entreno abre en tomate y Comida en cobalto, a sangre
+  y por debajo de la hora; la barra de estado va con ellas (`ponTono`) mientras están arriba.
+  Resumen y Tú abren en loza: una cabecera de color dice en qué apartado estás.
+
+### Letra
+**Host Grotesk** para todo, cifras incluidas (`--font`). Va dentro de la app
+(`src/fonts/`, licencia OFL): carga sin red y no se pide a Google. Pesos 400, 500, 600 y
+700; no hay 800. Tracking −0.02em en titulares, no más apretado. Todas sus cifras miden lo
+mismo, así que las columnas cuadran.
+
+### Icono y logo
+- **Medio disco y medio plato**: a la izquierda un disco de pesas con dos agarres, a la derecha
+  un plato. Entreno y comida, en un círculo. **Un solo dibujo** a todos los tamaños.
+- App, favicon y PWA: limón sobre cobalto. Aviso de Android: la silueta en blanco.
+- **Logo**: el icono delante y «fitit» detrás. Sobre claro, todo cobalto; de noche o sobre
+  cobalto, el disco en limón y las letras en loza. Una sola excepción: la pantalla de
+  **Entrar**, con el disco en sus dos colores.
+- El dibujo sale de `frontend/src/marca.js`. `npm run icons` (en `frontend/`) genera desde
+  ahí `brand/`, `public/` y los de Android; no se editan a mano. Los iconos de dentro de la
+  app (`icons.jsx`) son otra cosa y no cambian.
+
+### Arranque
+`ColdStart.jsx` pinta, `arranque.js` hace la cuenta. Sobre cobalto, desde el primer instante.
+- **Abre pronto** (menos de 0,8 s): el disco quieto y un fundido corto. Es lo normal.
+- **Tarda**: salen las letras y el disco rueda por encima, de lado a lado, aplastando un
+  poco la que pisa y dejándola del otro color; al caer rebota apenas.
+- **Sigue tardando** (3,8 s de espera): el logo sube y debajo pasan las tarjetas. A los 12 s,
+  «Empezar a registrar ya».
+- **Listo**: el disco va al centro y la app se abre desde su agujero. No bloquea: mientras se
+  abre ya se puede tocar.
+- **Con «reducir movimiento»**: el logo quieto y un fundido.
+
+### Entrar
+`Login.jsx`, sobre `PantallaEntrar.jsx`. El logo del arranque sobre el fondo de la app, y debajo
+lo mínimo. Lienzo «Fitit: entrar».
+- **El disco, en dos colores**: la pesa en tomate y el plato en limón, también sobre claro. Es la
+  única pantalla que lo hace: sin él sería toda azul, y así dice lo que es la app sin una frase.
+  Las letras, en cobalto de día y en loza de noche. `LogoEntrada.jsx` lo coloca y lo mueve con
+  la cuenta de `arranque.js`.
+- **Google delante** (`Continuar con Google`) y `Entrar con contraseña` detrás, que abre con el
+  cursor ya en `Usuario`. En el APK el botón es nuestro; en la web lo pinta Google, blanco.
+- **Mientras contesta**: `Entrando…`, y el disco rueda por las letras pintándolas a su paso, de
+  tomate de día y de limón de noche. A los 4 s, `Puede tardar un minuto.`
+- **Al entrar**: el botón crece y se queda en la cabecera de Comida (`EntradaCapa.jsx`). La app ya
+  está montada debajo: no espera a la animación.
+- **Cuando no se puede, dice por qué**: `Usuario o contraseña incorrectos`, `Sin conexión. Inténtalo
+  otra vez`, `Fitit no responde. Inténtalo otra vez`, `Cuenta sin acceso`. Si te ha echado la sesión,
+  `Sesión caducada` / `Tus series siguen guardadas.`
+- **Con «reducir movimiento»**: el logo quieto y se entra sin transición.
 
 ## Typography
-> **Desde 2026-12-12 manda el sistema** (sección **El sistema: base común**): letra del
-> sistema para todo el texto, cifras en Geist Mono. Lo que sigue sobre Space Grotesk, y
-> Bricolage en **Marcador**, queda como historia.
+> **Desde 2026-12-25, Host Grotesk para todo** (**Marca → Letra**). Los tamaños de la tabla
+> siguen; las caras que nombra, y Bricolage en **Marcador**, quedan como historia. Donde
+> este documento diga «Geist», «Mono» o «letra del sistema», léase Host Grotesk.
 
 All three faces are free (Google Fonts) and share an engineered/technical feel.
 - **Display/Hero:** Space Grotesk — headings, workout names. Weights 600/700, tracking -0.01 to -0.03em.
@@ -106,10 +152,9 @@ All three faces are free (Google Fonts) and share an engineered/technical feel.
   (`.chart-point-label`, `.chart-tick`), where the test can see it.
 
 ## Color
-> **Desde 2026-12-12 los valores son los del sistema** (sección **El sistema: base
-> común**): fondos y grupos de iOS, un acento y los iconos con color por familia; récord en
-> oro y rojo de Marcador. El razonamiento de este apartado (una sola acción en ámbar,
-> tinta sobre el ámbar, ámbar-como-texto más hondo en claro) sigue.
+> **Desde 2026-12-25 mandan los cuatro colores de Marca** y los valores de **El sistema: base
+> común → Color**. De este apartado sigue el razonamiento (el color es escaso y significa
+> algo, contraste AA medido, rojo sólo para borrar); los hex y el ámbar son historia.
 
 - **Approach:** restrained — monochrome instrument palette + a single "effort" accent.
   Color is rare and meaningful. Dark-first (gyms, night, OLED); full light mode too.
@@ -157,8 +202,8 @@ All three faces are free (Google Fonts) and share an engineered/technical feel.
 - **Focus ring:** `color-mix(in srgb, <accent> 30%, transparent)`, 3px.
 - **Dark mode strategy:** dark is the primary surface (design here first); light is a
   warm-paper inversion, reduce accent saturation ~10% for contrast on light.
-  The theme follows the phone by default and can be pinned in **Perfil → Apariencia →
-  Tema** (`Sistema` / `Claro` / `Oscuro`). The stylesheet reads only
+  The theme follows the phone by default and can be pinned in **Tú → Ajustes →
+  Tema** (`Móvil` / `Claro` / `Oscuro`). The stylesheet reads only
   `<html data-theme>`, never `prefers-color-scheme`; `src/theme.js` sets it.
 - **Contrast:** text on bg and accent-on-surface must pass WCAG AA (4.5:1 body, 3:1 large).
 
@@ -302,6 +347,9 @@ músculos, vive dentro de una frontera, y aquí la frontera es más estrecha:
 - **Scale:** 2xs(2) xs(4) sm(8) md(12) lg(16) xl(24) 2xl(32) 3xl(48) 4xl(64).
 
 ## Layout
+> **Entrenando** (abajo, en «El sistema») manda sobre lo que aquí se dice de la pantalla de
+> apuntar: tarjetas que se pliegan, «hero», fichas y el editor de una serie son historia.
+
 - **Approach:** grid-disciplined, single-column, mobile-first (this is correct for the
   use case — do not add multi-column dashboards).
 - **Grid:** one column. Content max-width **480px**, centered.
@@ -463,268 +511,87 @@ músculos, vive dentro de una frontera, y aquí la frontera es más estrecha:
 - **Dates are data**, so the day list stamps them in Geist Mono, uppercase, no comma
   (`JUE 16 JUL`), and drops the year when it's the current one. Prose dates
   (`jue, 16 jul 2026`) stay inside a workout, where there's one of them.
-- **The session may reach outside the app, but only where it is already running.** The
-  session gets an Android notification carrying `+1 serie`, so a straight set costs one
-  tap on a locked phone instead of a wake, an unlock and two hunts. The rest countdown
-  *rides on* that notification when there is one — end time in the title, a buzz when it
-  runs out — but it is not what the notification is for, and the two are separate
-  settings. "I don't time my rests" and "I don't want to log from my pocket" are different
-  sentences; one control answering both meant choosing `Sin descanso` silently took the
-  lock screen away. Untimed, the same notification stands with the exercise as its title
-  and no clock anywhere. Rules it has to obey:
-  it is **never marked `silent`** — Android files silent notifications away from the lock
-  screen on several skins, and the shade is the one place this is useless; the quiet comes
-  from `renotify: false`, so a replacement under the same tag updates without re-alerting
-  and it sounds once a session; it **arrives again on the first hide after each set** —
-  because a locked screen draws what arrives while locked and redraws nothing already
-  sitting in the shade, and the page being hidden is the phone being pocketed — but
-  **once per set and no more**, since hidden also means "switched to WhatsApp" and an
-  arrival has to make a sound to count as one; it **names the set it would write**
-  (`Press banca ·
-  60 kg x 8`) because a button you press without unlocking has to say what it does; and it
-  **states an end time, never a countdown**, since notification text is written once and can
-  sit there for ten minutes. It survives the rest running out — that is the moment its
-  button is about to be used — and is closed only by a skip or by leaving the session.
-  Android allows **two actions and no more**, so they go to the two things that can only
-  happen there: `+1 serie` (the straight set) and a text field for a different one
-  (`32.5x12`). `Saltar` gave its slot up — a swipe already dismisses the notification and
-  the countdown runs out by itself, while a drop set had no way in at all. One field is
-  all the platform offers, so the parser takes every shape of the same sentence
-  (`32,5 x 12`, `30kg x 8`, `60 5`) — but never guesses: a lone number could be reps or
-  weight, and a set invented from a coin flip is worse than one not logged.
-- **A feature whose output lands outside the app has to report back inside it.** The
-  lock-screen notification is produced by another thread and displayed by the platform, so
-  the app can see none of it: a worker that never woke, a worker that threw, a permission
-  revoked behind our back, and Android silently dropping the notification all look
-  identical from the menu — like nothing happening. So the handover is a round trip, and
-  one muted line under the toggle says which of those it was, with the time of the last
-  successful one. It is not debug output; it is the only evidence the user can have.
 - **Border radius:** controls 6px · cards 8px · banners 8px · pill 9999px. (Sharper than
   the old 12–16px — instrument, not toy.)
 
-## Fuera de la app: widgets y notificación nativa (APK)
-Lo que se ve sin abrir Fitit en Android: los widgets de la pantalla de inicio y la
-notificación del entreno. La notificación **web** de la PWA sigue las reglas de «Layout»
-de arriba; esto es la app nativa. Especificación y fases: `docs/widgets-entreno.md`.
-Vistas previas aprobadas: `~/.gstack/projects/raullopeslopez-fitit/designs/widgets-20260926/`
-(`preview-v9` a `v17`).
+## Fuera de la app: widgets y avisos (APK)
+Lo que se ve sin abrir Fitit en Android: los widgets de la pantalla de inicio y dos avisos.
+Cómo funciona por dentro: `docs/widgets-entreno.md`.
 
-- **Tesis: una serie, un toque.** Cada superficie tiene **un solo relleno ámbar**, el toque
-  que registra (`+1`) o el que empieza (`Empezar entreno`). Lo raro —terminar, cambiar de
-  pantalla— va apagado. Es la misma regla del ámbar de la app, llevada a donde el usuario
-  mira de reojo entre series: un único color de acento se encuentra sin buscarlo; dos se
-  anulan (congestión visual, Rosenholtz). Máximo tres bloques de información a la vista.
-- **Tamaños.** 4×2 (358 dp de ancho) y 3×2 (≈253 dp medidos en el launcher del Xiaomi
-  del usuario; se había diseñado a ≈270), con el mismo diseño. **El alto de dos filas no
-  es 200 dp**: en ese launcher es ≈176, y a esa altura el diseño de abajo perdía la fila
-  de reps. Por eso hay dos medidas del mismo diseño, y la elige el alto que da el
-  launcher:
-  - **300 dp de ancho y 190 de alto, o más:** lo que se describe abajo, en tres partes
-    (nombre, tiempo, fila de ajuste de dos marcos). Es el 4×2.
-  - **Compacto (< 300 de ancho o < 190 de alto; APK 0.19.0):** ahí la fila de dos marcos
-    no cabe, y es un layout aparte (`widget_session_4x2_compact`) con el diseño anterior:
-    el tiempo en la línea del nombre, a la derecha, en Mono 24sp (a 30 no cabía ni
-    `Press banca` en 253 dp); el bloque apilado de dos filas de 44 dp —el mínimo de
-    toque— con 8 dp encima, y los márgenes de arriba y abajo a 10 dp. Estrecho además
-    (< 300 dp), mientras corre el tiempo se quita `· 4 series`: el nombre entero pesa más
-    que el número. Es siempre el caso del 3×2 (≈253 × 176 dp en el Xiaomi). Hasta la
-    0.18.0 el compacto era sólo por alto; un 3×2 de 270 × 200 llevaba el diseño entero.
-  El 4×1 tiene diseño propio (abajo, «El 4×1»). Toques de 44 dp como mínimo, siempre,
-  aunque el icono sea menor.
-- **Tipos y color.** Nombre del ejercicio en Geist 600 15sp; lo secundario en Geist 13sp
-  `--muted`; toda cifra en Geist Mono con tabulares, **también dentro de una frase**:
-  en `· 4 series` el `4` va en Mono (un texto de widget no mezcla fuentes propias, así
-  que son tres textos, `widget_series`). Colores de `widget_colors.xml`, que son los de
-  este documento; claro y oscuro los elige el sistema. Los grupos musculares tienen los
-  suyos (`widget_m_pecho` … `widget_m_core`, los `--m-*` claro y oscuro), **sólo para
-  marcar, nunca para texto**.
+- **Nada controla el entreno desde fuera** (#519, 2026-12-25). Se retiraron la notificación fija,
+  con su `+1` y su ajuste de peso, y los botones del entreno en los widgets. Un widget da para
+  cuatro acciones, el móvil bloqueado pone trabas en cada marca y el entreno no sigue un plan
+  fijo: registrar bien pide escribir, dictar o el marcador. Los widgets **informan y abren**.
+- **Un solo relleno** por superficie, `Empezar entreno`: lo que se busca de reojo.
+- **Tamaños.** 4×2 (358 dp de ancho) y 3×2 (≈253 × 176 dp medidos en el launcher del Xiaomi),
+  con el mismo diseño; el 4×1 tiene el suyo. Toques de 44 dp como mínimo.
+- **Tipos y color.** Aún con las letras y los colores de antes de la marca (`widget_colors.xml`):
+  pasarlos a Host Grotesk y cobalto es otra tarea de #517. Los grupos musculares tienen los
+  suyos, **sólo para marcar, nunca para texto**. Claro y oscuro los elige el sistema.
 - **Nada que se deslice a los lados.** El launcher se queda ese gesto para cambiar de página;
-  un widget no lo recibe. Lo que cambia de pantalla se **toca**.
+  lo que cambia de pantalla se **toca**.
 
-### Estados del 4×2 y el 3×2
-Un solo estado activo cada vez. Tocar cualquier zona sin botón (nombre, series) abre Fitit
-en ese entreno: **añadir o cambiar de ejercicio se hace dentro de la app**, no en el widget.
-
-- **Sin entreno — pestañas** (APK 0.19.0; antes, dos o tres pantallas con puntitos).
-  Arriba, `Pasos`, `Comida`, `Entreno` en Geist 600 13sp, 18 dp entre ellas; la fila
-  mide 40 dp a la vista y 44 de toque, que se mete en el margen de arriba (4 dp). La
-  elegida va en `--text` con un subrayado de 2 dp en `--text` del ancho de la palabra;
-  las otras, en `--muted`. Debajo, un filete de 1 dp `--border`. Tocar una pestaña la
-  elige y el widget **la recuerda por su nombre**, también al reiniciar: si mañana
-  desaparece `Pasos`, quien estaba en Entreno sigue en Entreno. Sin pasos de hoy no hay
-  `Pasos`; sin objetivo de proteína no hay `Comida`; `Entreno` está siempre. Márgenes
-  4 16 0. **El aire se reparte por igual** (space-evenly): el mismo hueco entre el
-  filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
-  - **Pasos:** `8.432` en Mono 44sp y, a su línea base y 10 dp detrás, `faltan 1.568`
-    (Geist 13sp `--muted`, la cifra en Mono `--text`); una barra de 6 dp, radio 3,
-    `--accent` sobre `--border`; y `Media semanal 7.910` en 12sp `--muted` (cifra en Mono).
-    Sin objetivo no hay `faltan` ni barra; cumplido, `faltan` desaparece y la barra se
-    queda llena. La barra dibuja un dato, no un tiempo: se repinta cuando cambian los
-    pasos, nunca cada segundo. Tocarla abre Fitit.
-  - **Comida** (anillos al estilo de los de actividad de un reloj): a la izquierda, dos
-    bloques a 14 dp: el sello `PROTEÍNA` (Mono 600 11sp, espaciado 0,1, `--muted`) y
-    `118` Mono 24sp + `/202` Mono 15sp + ` G` Mono 600 11sp, todo en `--accent-ink`; y el
-    sello `KCAL` con `1460/2569 KCAL` igual, en `--text`. A la derecha, los anillos
-    (`FoodRings`, un bitmap) de **136 dp**: fuera, 20 dp de `--accent` sobre un carril del
-    mismo ámbar al 22 %; 3 dp de hueco; dentro, 20 dp de `--text` sobre la tinta al 14 %.
-    Extremos redondos y **nada en el centro: cada cifra sale una vez** (antes, lo que
-    faltaba iba en el centro y las cifras otra vez a la derecha). Cerrada la proteína,
-    su anillo y su cifra pasan a `--pr`. Sin objetivo de kcal, ni anillo de dentro ni
-    bloque `KCAL`. Tocarla abre Comida.
-    - **En el 3×2** (≈253 dp) `1460/2569 KCAL` no deja sitio al anillo: se quitan ` G` y
-      ` KCAL` (la unidad ya la dice el sello) y el anillo mide lo que queda, unos 100 dp
-      (nunca menos de 88). Sólo se quitan si eso le da más anillo.
-    - Los datos los manda la app al abrirse y al volver a primer plano (`syncFood`), y
-      Comida al cargar hoy (`publishFood`); el widget no consulta el servidor, por
-      decisión del usuario (y porque despertaría a Render cada vez). Al instalar una APK
-      nueva y al encender el teléfono se repinta con lo guardado
-      (`WidgetRefreshReceiver`).
-    - El día de comida corta a las 04:00: a esa hora el widget se repinta solo y, si lo
-      guardado es de otro día, sale vacío con los mismos objetivos (`—/202 G`).
-  - **Entreno:** una franja vertical de 4 dp (radio 2) del color del grupo muscular del
-    último entreno y, 12 dp a su derecha, `2` en Mono 40sp + `días` en Geist 600 15sp;
-    6 dp debajo, `desde el último · Pierna` en 13sp `--muted` con el grupo en 600
-    `--text`. Con dos grupos, la franja va partida en dos mitades y dice
-    `Pierna · Core`; si no caben (en el 3×2 `Cuádriceps · Core` no cabe), se nombra
-    sólo el principal y la franja sigue con los dos colores. `1 día`; hoy, `Hoy` en Geist
-    600 en lugar del número, sin `días`, y debajo `último entreno · Pierna`. Cardio o un
-    grupo sin color: franja en `--border-strong`. Sin último entreno, sólo el botón.
-    Debajo, `Empezar entreno`, 44 dp a lo ancho, radio 12, `--accent`: el único relleno.
-- **Entrenando** (APK 0.19.0, «se lee como la serie»). Márgenes 14 16 16 y tres partes:
-  arriba `Press banca` (600, `--text`) `· 4 series` (`--muted`); en medio, una fila que
-  ocupa el alto que sobra, centrada en vertical, con el tiempo a la izquierda y, a la
-  derecha, el aro de pausa (margen derecho 4) y el de Terminar (margen derecho −5, para
-  que el aro de 34 quede en el borde); abajo, la **fila de ajuste** de 46 dp. Tocar el
-  nombre o el tiempo abre la app en ese entreno.
-- **Descansando.** El tiempo, `01:23` en Geist Mono 500 **40sp**, ocupa el ancho libre de
-  la fila de en medio. Sin descanso no hay tiempo, y Terminar se queda a la derecha.
-- **Pasado de tiempo.** Al llegar a cero, el mismo número pasa a `--accent-ink` y cuenta
-  hacia arriba con signo: `+00:12`, `+02:47`. No hay botón de saltar en ningún sitio:
-  registrar ya empieza la serie aunque quede descanso. **No se añade un amarillo**: no hay
-  tono de aviso en el sistema a propósito y el ámbar ya significa «ha pasado algo»; además
-  un amarillo sobre blanco no se lee. Contraste medido del ámbar como texto: 5,09 en claro
-  y 6,29 en oscuro.
-- **En pausa** (4×2 y 3×2; 2026-10-04). Descansando, a la izquierda de Terminar hay un
-  segundo aro, del mismo tamaño (34 dp, borde 1,5 dp, toque de 44) pero en
-  `--border-strong` y no en `--danger`, porque pausar se deshace; dentro, ❚❚ en
-  `--text`. Al tocarlo, el tiempo se queda quieto en `--muted` con lo que quedaba
-  (`01:23`) y el glifo pasa a ▶; tocarlo otra vez sigue desde ahí. Pasado de tiempo o
-  sin descanso, el aro no está. **También en el 3×2 estrecho y bajo** (el compacto del
-  Xiaomi, ≈253 × 176 dp), aunque ahí el nombre se corta con «…» mientras se descansa
-  (`Pre…`): en la 0.14.0 el botón era tocar el tiempo, sin icono, y el usuario no lo
-  encontró; sobre el render eligió el aro antes que un tiempo más pequeño (0.15.0).
-  **Y en la notificación**, cerrada y desplegada: el mismo aro a la derecha del tiempo. `+1` en pausa registra y empieza un descanso nuevo,
-  corriendo. El 4×1 no tiene botón, pero enseña el tiempo quieto igual; y Entreno, `En pausa` con `Reanudar` junto a `Saltar`. En pausa no vibra: la
-  alarma del fin se quita y vuelve al reanudar.
-- **Sin enviar.** La línea del ejercicio dice `5 series · 1 sin enviar`, con `1 sin enviar`
-  en `--accent-ink`. Se va sola al llegar las series al servidor.
-- **Sesión caducada.** `Sesión caducada` / `Abre Fitit para volver a entrar. Tus series
-  siguen guardadas.` y un botón con borde, **sin relleno**, `Abrir Fitit`: no registra nada,
-  así que no lleva ámbar.
-
-### El bloque de ajuste
-- **La fila de dos marcos** (4×2 y notificación desplegada; APK 0.19.0): 46 dp de alto,
-  `[marco peso]` 6 dp `[marco reps]` 6 dp `[+1]`. **Se lee como la serie**: `32,5 kg`
-  y `× 12`, juntos `32,5 kg × 12`, sin la palabra `reps`.
-  - **Cada marco**: 1 dp `--border-strong`, radio 14; `−` y `+` son zonas de toque de
-    44 dp en los extremos, y el valor va centrado sobre el marco entero. **Encima, no
-    entre ellas**: cada marco mide ≈129 dp y entre dos zonas de 44 no cabía `32,5 kg`; el
-    valor no se toca, así que un toque sobre él cae en la zona de debajo. Medido: hay al
-    menos 4 dp entre el valor y su glifo, también con `102,5 kg`.
-  - Peso: `32,5` Mono 16sp + 3 dp + `kg` Geist 11sp `--muted`, a la misma línea base.
-    Reps: `×` Mono 14sp `--muted` + 3 dp + `12` Mono 16sp.
-  - **`+1`**: 56 dp de ancho, todo el alto, radio 14, `--accent`, `+1` en Mono 600 18sp
-    `--on-accent`. Es el único relleno ámbar.
-  - **Sin peso** (dominadas): sólo el marco de reps, a lo ancho, y el `+1`.
-- **El bloque apilado** (el compacto: 3×2 y widgets bajos). Una sola pieza: las dos
-  filas de 44 dp apiladas (`− 32,5 kg +`, `− × 12 +`, con las mismas leyendas que la
-  fila, a la línea base de su cifra) y el `+1` como su extremo derecho, **56 dp**, a 6 dp
-  de las filas; marco común de 1 dp `--border-strong`, radio 14, y filete de 1 dp
-  `--border` entre filas.
-- **`−` y `+`**: glifos en `--text` (no ámbar: el ámbar es del `+1`). **Al pulsar**, su
-  zona se tiñe (`#FBE6DC` claro / `#3A2216` oscuro) y el glifo pasa a `--accent-ink`.
-  Suave y no sólido: sólido, el `+` de los kilos se fundía con el `+1` de al lado. Zonas
-  de 44 dp en los dos diseños (la 0.17.0 las había subido a 52 en el bloque apilado del
-  4×2; con la fila de marcos, el 4×2 ya no lo usa).
-- **Terminar**: un aro de 34 dp con borde 1,5 dp en `--danger` y un ■ de 14 dp dentro,
-  arriba a la derecha, zona de toque de 44 dp. Rojo porque terminar no se deshace. Riesgo
-  conocido: ■ es el símbolo universal de «parar» y está al lado de un cronómetro; si se lee
-  como «parar el descanso», la alternativa aprobada es una bandera de meta en el mismo aro.
+### Las pestañas (4×2 y 3×2)
+Arriba, `Pasos`, `Comida`, `Entreno` en Geist 600 13sp, 18 dp entre ellas; la fila
+mide 40 dp a la vista y 44 de toque, que se mete en el margen de arriba (4 dp). La
+elegida va en `--text` con un subrayado de 2 dp en `--text` del ancho de la palabra;
+las otras, en `--muted`. Debajo, un filete de 1 dp `--border`. Tocar una pestaña la
+elige y el widget **la recuerda por su nombre**, también al reiniciar: si mañana
+desaparece `Pasos`, quien estaba en Entreno sigue en Entreno. Sin pasos de hoy no hay
+`Pasos`; sin objetivo de proteína no hay `Comida`; `Entreno` está siempre. Márgenes
+4 16 0. **El aire se reparte por igual** (space-evenly): el mismo hueco entre el
+filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
+- **Pasos:** `8.432` en Mono 44sp y, a su línea base y 10 dp detrás, `faltan 1.568`
+  (Geist 13sp `--muted`, la cifra en Mono `--text`); una barra de 6 dp, radio 3,
+  `--accent` sobre `--border`; y `Media semanal 7.910` en 12sp `--muted` (cifra en Mono).
+  Sin objetivo no hay `faltan` ni barra; cumplido, `faltan` desaparece y la barra se
+  queda llena. La barra dibuja un dato, no un tiempo: se repinta cuando cambian los
+  pasos, nunca cada segundo. Tocarla abre Fitit.
+- **Comida** (anillos al estilo de los de actividad de un reloj): a la izquierda, dos
+  bloques a 14 dp: el sello `PROTEÍNA` (Mono 600 11sp, espaciado 0,1, `--muted`) y
+  `118` Mono 24sp + `/202` Mono 15sp + ` G` Mono 600 11sp, todo en `--accent-ink`; y el
+  sello `KCAL` con `1460/2569 KCAL` igual, en `--text`. A la derecha, los anillos
+  (`FoodRings`, un bitmap) de **136 dp**: fuera, 20 dp de `--accent` sobre un carril del
+  mismo ámbar al 22 %; 3 dp de hueco; dentro, 20 dp de `--text` sobre la tinta al 14 %.
+  Extremos redondos y **nada en el centro: cada cifra sale una vez** (antes, lo que
+  faltaba iba en el centro y las cifras otra vez a la derecha). Cerrada la proteína,
+  su anillo y su cifra pasan a `--pr`. Sin objetivo de kcal, ni anillo de dentro ni
+  bloque `KCAL`. Tocarla abre Comida.
+  - **En el 3×2** (≈253 dp) `1460/2569 KCAL` no deja sitio al anillo: se quitan ` G` y
+    ` KCAL` (la unidad ya la dice el sello) y el anillo mide lo que queda, unos 100 dp
+    (nunca menos de 88). Sólo se quitan si eso le da más anillo.
+  - Los datos los manda la app al abrirse y al volver a primer plano (`syncFood`), y
+    Comida al cargar hoy (`publishFood`); el widget no consulta el servidor, por
+    decisión del usuario (y porque despertaría a Render cada vez). Al instalar una APK
+    nueva y al encender el teléfono se repinta con lo guardado
+    (`WidgetRefreshReceiver`).
+  - El día de comida corta a las 04:00: a esa hora el widget se repinta solo y, si lo
+    guardado es de otro día, sale vacío con los mismos objetivos (`—/202 G`).
+- **Entreno:** una franja vertical de 4 dp (radio 2) del color del grupo muscular del
+  último entreno y, 12 dp a su derecha, `2` en Mono 40sp + `días` en Geist 600 15sp;
+  6 dp debajo, `desde el último · Pierna` en 13sp `--muted` con el grupo en 600
+  `--text`. Con dos grupos, la franja va partida en dos mitades y dice
+  `Pierna · Core`; si no caben (en el 3×2 `Cuádriceps · Core` no cabe), se nombra
+  sólo el principal y la franja sigue con los dos colores. `1 día`; hoy, `Hoy` en Geist
+  600 en lugar del número, sin `días`, y debajo `último entreno · Pierna`. Cardio o un
+  grupo sin color: franja en `--border-strong`. Sin último entreno, sólo el botón.
+  Debajo, `Empezar entreno`, 44 dp a lo ancho, radio 12, `--accent`: el único relleno.
 
 ### El 4×1
-`Sin entreno en curso` + `Empezar`; `Sesión caducada` + `Abrir`. Entrenando (358 × 84 dp,
-radio 22), márgenes 0 12 0 18 y una fila centrada: a la izquierda, `01:23` en Mono 500
-28sp + 10 dp + `Press banca` en Geist 600 15sp (con `…` si no cabe) y, 3 dp debajo,
-`32,5 kg × 12` en Mono 13sp `--text` + ` · 4 series` en 13sp `--muted` (el `4` en Mono);
-a la derecha, el `+1` de 60 × 56 dp, radio 14, `--accent`, Mono 600 20sp. El pasado de
-tiempo sigue la misma regla del ámbar.
+`Entreno` y el día (`jueves 25`), con `Empezar entreno` a la derecha: abre el de hoy, o lo
+empieza. 358 × 84 dp, radio 22.
 
-- **Descansando, el fondo es el descanso** (APK 0.17.0, «el descanso se vacía», opción 2a
-  de la maqueta). Una capa en `#FBE6DC` claro / `#3A2216` oscuro (la de la zona pulsada)
-  ocupa todo el alto y se retira de derecha a izquierda según lo que queda: llena al
-  registrar, vacía en el cero. A la izquierda sigue la esquina del widget; a la derecha,
-  corte recto. Encima, como antes: el tiempo en Mono **28sp** + `Press banca`, debajo
-  `32,5 kg × 12 · 4 series`, y el `+1` a la derecha.
-- **Pasado de tiempo o sin descanso, la barra no está.** En pausa se queda quieta con lo
-  que quedaba.
-- **Se mueve a saltos de 5 s.** Un widget sólo se actualiza solo con el cronómetro, así
-  que la barra se repinta cada 5 s mientras el descanso corre (5 % de un descanso de 90), con
-  una alarma inexacta que no despierta al teléfono. Acabado, en pausa, sin descanso o sin
-  4×1 puesto, no hay repintados.
+### Sesión caducada
+En los tres: `Sesión caducada` / `Abre Fitit para volver a entrar. Tus series siguen guardadas.`
+y un botón con borde, **sin relleno**, `Abrir Fitit` (en el 4×1, sin la frase y `Abrir`).
 
-### La notificación del entreno
-- **Diseño propio, no plantilla.** Cabecera y marco los pone Android (`Fitit · Entreno`);
-  lo de en medio es nuestro. Es una renuncia consciente: una notificación con diseño propio
-  **no puede ser «Live Update»**, así que no sube a la isla de HyperOS ni al chip de la
-  barra de estado. Se eligió tener el tiempo grande ya (HyperOS 3.0.3.0 aún no abre la isla
-  a terceros; llega con la 3.1). El tamaño de la tarjeta de YouTube Music no está al alcance:
-  es la plantilla multimedia, reservada a quien reproduce audio.
-- **Cerrada** (≈64 dp de contenido; APK 0.19.0): a la izquierda `Press banca` (Geist 600
-  15sp) / `32,5 kg × 12 · 4 series` (13sp; la serie en Mono `--text`, el resto `--muted`);
-  a la derecha, el tiempo en Mono 500 **30sp** y detrás el aro de pausa de 44 dp (▶ en
-  pausa; sin aro pasado de tiempo o sin descanso). Cabe en los 48 dp que da HyperOS.
-- **Desplegada**: la línea `Press banca · 4 series` y debajo **lo mismo que el 4×2**: el
-  tiempo en Mono 40sp con el aro de pausa, y la fila de ajuste de dos marcos y `+1`. **Sin
-  Terminar**: terminar no se deshace y se hace en el widget o en la app. La línea se
-  queda (el encargo decía «b + c») porque es lo único que dice qué ejercicio es y lo
-  único que abre la app.
-- **El cuerpo no abre la app** (APK 0.17.0). Lo único que abre Fitit es la línea del
-  ejercicio (cerrada: `Press banca` / `32,5 kg × 12 · 4 series`; desplegada: `Press banca ·
-  4 series`); un toque en cualquier otro sitio que no sea un botón no hace nada. Antes el
-  cuerpo abría la app, y con el móvil bloqueado un `−`/`+` que caía en él mientras la
-  tarjeta se repintaba pedía el código de desbloqueo.
-- **Toques seguidos en `−`/`+` se pintan una vez**: el peso y las reps cambian en cada
-  toque, pero la tarjeta y los widgets se repintan 300 ms después del último. El `+1` no
-  espera: registra con lo último y pinta al momento.
-- **Sin botones del sistema.** Desaparecen `+1 serie`, `Otra serie` y `Otro ejercicio`, y con
-  ellos **escribir desde fuera de la app** (`Remo 40x10`, `35x10`): Android sólo deja campos
-  de texto en sus propios botones, y el bloque ocupa ese sitio. Una serie distinta se ajusta
-  antes con `−`/`+`; otro ejercicio, dentro de la app.
-- El tiempo sigue la misma regla que en el widget: texto mientras baja, `--accent-ink` y
-  `+00:12` al pasarse.
-- **La tarjeta no suena; al acabar el descanso vibra ella misma, con cuenta atrás**
-  (APK 0.15.0; antes, dos pulsos en el cero). Antes del cero se publica en
-  el canal «Fin del descanso», todavía bajando, y **cuenta con toques cortos** (APK
-  0.18.0): `pi pi pi · pi pi · pi · piiiii`, tres toques de 80 ms en el 3, dos en el 2,
-  uno en el 1 (cada grupo al empezar su segundo) y uno de 500 ms que **acaba** en el cero.
-  Antes: en la 0.16.0, un toque por segundo que crecía (100, 250, 500 y 800 ms), y el
-  largo del 1 no llegaba entero en el Xiaomi; en la 0.15.0, toques iguales. Sin sonido y sin aviso aparte. Pasado el cero
-  se repinta en positivo en el canal mudo. Si la cuenta atrás llega más de medio segundo
-  tarde, no vibra; en pausa o saltado, tampoco.
-
-### El aviso de la revisión semanal
-- **Canal** `fitit_review`, «Revisión semanal», importancia normal (suena como una
-  notificación cualquiera: es el único aviso que Fitit da por iniciativa propia).
-- **Texto.** Título `Revisión semanal`; cuerpo `Tu semana está lista. ¿Ajustamos el
-  objetivo?`. Se cierra al tocarla, y tocarla abre Comida, donde está la tarjeta de la
-  revisión.
-- **Cuándo.** Una comprobación al día, a las 9:00 locales y con red. Avisa sólo si el
-  servidor dice que la revisión está pendiente **y** su día es hoy: pendiente sigue
-  siendo cierto el lunes, y un «tu semana está lista» tres días tarde es ruido, no
-  recordatorio. Sin sesión, o con un fallo de red, no hace nada y no reintenta.
-- **Por qué una sola vez.** Se apunta la fecha de la revisión avisada: ni un segundo
-  disparo el mismo día ni un reintento repiten el aviso. Si no la abres, la tarjeta
-  espera en Comida; insistir sería regañar.
+### El aviso del descanso
+- **`Descanso terminado`**, y nada más: sin botones, sin texto debajo y sin sonido. Vibra tres
+  veces, se asoma aunque estés en otra app o con el móvil bloqueado, y se quita solo al minuto.
+  Tocarlo abre Fitit.
+- **Sólo si no estás mirando.** Con la app delante vibra el marcador y no sale aviso. Mientras
+  descansas no hay nada en la bandeja. `Saltar` lo quita.
+- El permiso de notificaciones se pide una vez, al apuntar la primera serie.
 
 ## El sistema: base común (desde 2026-12-12)
 **Es el sistema de la app.** Lienzo «Sistema de diseño Fitit», elegido por el usuario el
@@ -742,7 +609,8 @@ Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 
 1. **Fitit decide; tú corriges.** Lo probable ya viene puesto —la medida, lo de siempre, la
    talla—. Es la regla de los mínimos toques de CLAUDE.md llevada a las decisiones: el caso
    normal cuesta un toque y corregir es la excepción.
-2. **Lo esencial primero; el detalle al tocar.** Una cifra a la vista por pantalla; el
+2. **Lo esencial primero; el detalle al tocar.** Una cifra a la vista por pantalla (en Comida, con
+   la proteína en la segunda línea); el
    desglose, detrás de ella («1646 kcal quedan» abre «Tu día en cifras»).
 3. **Hechos, sin juicio.** Colores neutros: nada rojo por pasarse, ni verde por cumplir, ni
    rachas, ni «vas bien». Nada recuerda lo que no se ha hecho. `--danger` es para errores y
@@ -759,12 +627,9 @@ Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 
    fundido o a nada. Las pestañas no se deslizan.
 
 ### Tipografía
-- **Texto: la letra del sistema**, `-apple-system, BlinkMacSystemFont, system-ui, Roboto,
-  sans-serif` (Roboto en el APK). Sin Bricolage ni Geist Sans; Geist Mono se queda para las cifras.
-- **Cifras: Geist Mono 500, siempre `tabular-nums`**: kcal, gramos, macros, cantidades,
-  pesos, series. La palabra que acompaña a la cifra va en la letra del sistema: «1635» en
-  Mono, «kcal quedan» no.
-- Escala: título de pantalla 34 px / 700, tracking −0.02em; la cifra de la pantalla, Mono
+- **Host Grotesk para todo** (Marca → Letra), cifras incluidas, siempre `tabular-nums`. La
+  cifra se distingue de su palabra por tamaño y tinta, no por otra letra.
+- Escala: título de pantalla 34 px / 700, tracking −0.02em; la cifra de la pantalla,
   54 px (44 si comparte la parte de arriba con otro bloque); nombre de fila 17 / 600;
   segunda línea 14 / 400; cabecera de grupo 13 / 500 en mayúsculas, tracking 0.02em, en
   `--muted`; nombre de pestaña 12,8 / 600 (no los 10 pt de iOS: es texto que se lee).
@@ -772,20 +637,21 @@ Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 
 ### Color
 | Token | Claro | Oscuro | Uso |
 |---|---|---|---|
-| `--bg` | `#F2F2F7` | `#000000` | fondo agrupado |
-| `--surface` | `#FFFFFF` | `#1C1C1E` | grupos y hojas |
-| `--text` | `#000000` | `#FFFFFF` | tinta y cifras |
-| `--muted` | `#6C6C70` | `#98989F` | cabeceras y segundas líneas, nunca cifras |
-| `--border` | `#E3E3E8` | `#38383A` | la raya entre filas |
-| `--accent` / `--accent-ink` | `#E4571B` / `#B83F0C` | `#FF6A2C` / `#FF6A2C` | sin cambios |
+| `--bg` | `#F4F6FB` | `#0E1430` | fondo |
+| `--surface` | `#FFFFFF` | `#172048` | grupos y hojas |
+| `--text` | `#101A3F` | `#F4F6FB` | tinta y cifras |
+| `--muted` | `#59648A` | `#A9B3D3` | cabeceras y segundas líneas, nunca cifras |
+| `--border` | `#DFE4F1` | `#2C386B` | la raya entre filas |
+| `--gris` | `#EDF0F9` | `#202B5C` | botones y huecos sin acento |
+| `--accent` / `--on-accent` | `#1D3A9E` / `#F4F6FB` | `#F4F6FB` / `#1D3A9E` | lo que se toca |
+| `--pr` | `#A8401C` | `#FF7F61` | récord, como texto |
+| `--danger` | `#B3122A` | `#FF6680` | error y borrar |
 
-`--pr` y `--danger` son los de Marcador y pasan AA sobre las superficies nuevas (peor caso:
-`--danger` claro sobre `--bg`, 5,04). `--muted` da 4,69 sobre `--bg` claro y 5,94 sobre
-`--surface` oscura.
+Toda la letra pasa AA sobre `--bg`, `--surface` y `--surface-raised` en los dos temas (peor
+caso: `--danger` de noche, 4,78). `src/marca.test.js` y `browser/marca.browser-test.jsx` lo miden.
 
-- **Un solo acento, el mandarina.** La pestaña activa lo lleva como tinte: `--accent` al
-  12 % detrás, icono y nombre en `--accent-ink` (4,83 en claro, 4,54 en oscuro; al 18 % el
-  oscuro baja a 4,13 y no pasa). En el contenido, como mucho un sitio por pantalla.
+- **El acento es lo que se toca para hacer lo previsto**, no un adorno. La pestaña activa lo
+  lleva como tinte. El tomate y el limón dicen de qué apartado es algo y no se pulsan solos.
 - **Iconos con color por familia**: tercera excepción deliberada a «un acento», tras los
   músculos (la de comidas sigue retirada). Círculo de 40 px con el fondo de la familia y el
   dibujo en trazo de 1,8 px del tono hondo:
@@ -821,25 +687,63 @@ Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 
   a la píldora maciza en la que sólo la activa tenía nombre.
 - Al cambiar de pestaña no hay animación lateral (rediseño §2b).
 
-### Comida (E4.2, desde 2026-12-12)
-Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
-Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempreB`,
-`ComidaFamilias`). La app abre en Comida.
+### Comida: el día (#524, desde 2026-12-25; segunda vuelta, #528, 2026-12-26)
+Una fila por comida, que dice qué comiste. Casi todo se apunta por el chat y aquí se **mira**: el día
+entero cabe sin bajar y se lee sin abrir nada. La app abre en Comida. Código: `Comida.jsx`,
+`ComidaNueva.jsx`, `comidaGuardada.js`, `movimientoComidas.js`, `usePulsacion.js` y `Menu.jsx` (los
+dos, también de Entreno); estilos `.comida-*`.
 
-- **Arriba (11C).** Título «Comida» y debajo la fase en `--muted` («Bajar» / «Mantener» /
-  «Subir»). Luego la cifra en Mono y su palabra: «1898 kcal quedan», «39 kcal por encima»
-  (hoy) o «kcal por debajo» (otro día); sin objetivo, «331 kcal hoy» / «kcal ese día».
-  Sin dato, «—» en tinta. Debajo, una raya gris de 6 px con lo comido en tinta; pasarse
-  no la tiñe. Tocar la cifra abre «Tu día en cifras».
-- **La semana (10C).** Siete columnas, cada día contra **su propio** objetivo (el que regía
-  ese día, sin congelar). Carril gris; lo comido en `--barra`; el día mirado en tinta;
-  tope visual en 120 %. Letra y número debajo. Sin juicio: ni rojo ni verde.
-- **Fila de toma (9A).** Dos líneas: icono de familia de 40 px, nombre corto en tinta y
-  medida debajo en Mono, también en tinta («1 vaso», «≈ 300 g» si es estimada). Cabecera
-  del grupo «DESAYUNO · 07:10», con la hora de la primera toma. Cierra cada grupo «Otra
-  cosa…» con lupa.
+- **Arriba, en la cabecera cobalto.** El título es el día: `Hoy`, `Ayer`, `Domingo 20`. A su derecha,
+  en 14 / 600, `Semana y compra`; con una semana pasada en la tira, `Ir a hoy`, o `Esta semana` si ya
+  miras hoy. Debajo la cifra y su palabra: «1898 kcal quedan», «39
+  kcal por encima» o, otro día, «kcal por debajo»; sin objetivo, «331 kcal hoy» / «kcal ese día».
+  La raya de 6 px con lo comido en limón; pasarse no la tiñe. Tocar la cifra abre «Tu día en cifras».
+  Si cambia estando delante, rueda hasta la nueva; de «quedan» a «por encima» sale puesta. Con la
+  letra grande, la palabra baja de línea.
+- **La proteína, en la segunda línea** (17 / 400): `y 66 g de proteína`, `Quedan 66 g de proteína` si
+  las kcal ya se han pasado, `21 g de proteína por encima`. Es la única cifra que acompaña a la de la
+  pantalla. Sin objetivo no hay línea; con algo sin medir, «—».
+- **La fase no sale aquí**: está en Resumen y en Tú.
+- **La semana (10C).** Siete columnas de 26 × 36 px, cada día contra **su propio** objetivo (el que
+  regía ese día, sin congelar). Lo comido en `--barra`; el día mirado, en limón, él y su inicial;
+  tope visual en 120 %. Debajo, sólo la inicial: la fecha la dice el título. Sin juicio: ni rojo ni verde.
+  A su izquierda, una flecha de 44 px a la semana anterior; también se desliza. La que hay se queda
+  hasta que llega la otra.
+- **Una comida, cerrada.** Una tarjeta para todo el día y una raya entre comidas; 68 px como poco.
+  Nombre a 17 / 600, sus kcal a la derecha (14 / 500; «—» si algo no se midió) y la flecha. Debajo, a
+  todo lo ancho en 14 `--muted`, **qué llevaba**: los nombres, de más a menos kcal, sin repetir y
+  **sin cortar nunca**. Un plato es su nombre, no sus ingredientes. Con algo sin medir empieza por qué
+  es, en tinta 600: `Judía verde sin medir.` Sin iconos: uno de cada tres alimentos es gris, y cinco
+  círculos no decían qué era. En el orden en que se comen; `Sin asignar`, al final.
+- **Una comida, abierta.** Sus alimentos, en su sitio, sobre `--bg` en un hueco de radio 12: filas de
+  48 px con su icono de 32, el nombre a 17 / 400 y la cantidad a la derecha («1 vaso», «≈ 300 g» si es
+  estimada). Un plato es una fila: la cazuela, sus raciones y debajo, en 14 `--muted`, lo que lleva.
+  Al final, `Repetir hoy` (sólo otro día) y `Borrar cena` en `--danger`. Lo abierto sube hasta quedar
+  por encima de la casilla. Se abren varias a la vez: cerrar una al abrir otra movería la que acabas
+  de tocar. Tocar un alimento abre su hoja; deslizarlo, «Borrar».
+- **Mantener pulsada una comida** la levanta y saca `Repetir hoy` (sólo otro día) y `Borrar`, como en
+  Entreno. Es el atajo: los dos están a la vista al abrirla. `Repetir hoy` la apunta hoy con sus
+  platos, medidas, «≈» y hueso, y te deja donde estabas: `Cena repetida hoy`.
+- **Borrar no pregunta** —un alimento, un plato o la comida— y se deshace durante 7 s, siempre en el
+  aviso de encima de la casilla: `Cena borrada`, `Borrado: Merluza`. «Deshacer» lo devuelve como
+  estaba y la pantalla va hasta ello.
+- **La que toca**, por la hora, en su sitio del día: `Lo de siempre: Evocasein 2.0` y `Apuntar`, que
+  la registra entera de un toque. Es lo que está en esa comida al menos el 40 % de los días que se
+  apunta, y al menos 3 días, sin lo ya apuntado hoy; lo de dentro de un plato no cuenta. Sin
+  costumbre no sale nada. Tocar la fila enseña cada alimento con su «+». Dice `Cena apuntada` con
+  `Deshacer`. Tras «Apuntar», el botón descansa 600 ms. El snack sólo cuenta si sueles tomarlo. En un
+  día pasado no hay propuesta.
+- **Al día.** Volver a la app trae lo nuevo sin tocar nada y sin cerrar lo abierto; si ha empezado
+  otro día y mirabas hoy, pasa al nuevo.
+- **La casilla, `Escribe o dicta`**, fija sobre la barra de pestañas y una sola en la pantalla. Abre
+  Añadir en la comida que toca; el micro, en cobalto, dicta. Otro día dice para cuál: `Escribe o dicta
+  para el domingo 20`, y va a la primera comida sin apuntar. Sin voz en el servidor, `Escribe qué has
+  comido`. Sin conexión se apaga y
+  dice `Apuntar necesita conexión`. El aviso de «Deshacer» sale encima de ella, no de la lista.
+  A su izquierda, `Recetas` (#530): 88 × 56, en letra 17 / 600 `--accent-ink` sobre `--surface`.
 - **Nombre corto.** El alias más corto que no comparte otro alimento; si no hay, el nombre
-  hasta la primera coma. Tus alimentos conservan su nombre.
+  hasta la primera coma. En español de aquí («Plátano», no «Guineo») y con las tildes del alimento.
+  Tus alimentos conservan su nombre.
 - **Familias.** Pan: cereales, tubérculos, bollería, galletas, cereales de desayuno.
   Proteína: carnes, huevos, pescados, legumbres, yogures y quesos. Grasa: aceites, frutos
   secos, natas, aceitunas. Bebida: aguas, bebidas, leches, bebidas deportivas. Verdura:
@@ -847,46 +751,151 @@ Fitit», tableros `ComidaTomaA`, `ComidaSemanaC`, `ComidaNumeroC`, `ComidaSiempr
   infantil), gris. Un alimento sin grupo (tuyo, OFF) **hereda por nombre** la familia de la
   clave del catálogo más larga contenida en él; un empate entre familias, gris. Se calcula
   al leer, no se guarda.
-- **Lo de siempre (12B).** Hoy y con la comida aún vacía: una fila «Lo de siempre» con los
-  iconos apilados en trazo discontinuo, los nombres separados por « · » y «Apuntar».
-  **Un toque** apunta todo con su cantidad habitual. Tocar la fila (fuera del botón)
-  despliega los alimentos, cada uno con «+» (dos toques para uno solo). Entra lo que está
-  en esa comida al menos el 40 % de los días que se apunta, y al menos 3 días; no sale lo
-  ya apuntado hoy.
-- **Sin «Entrenar».** Su sitio es la pestaña Entreno.
+- **Movimiento.** Al abrir, los alimentos bajan a su sitio y las demás se apartan; una comida nueva
+  entra desde abajo. Muelle en calma (`muelles.js`); con «reducir movimiento», nada se desplaza.
+- **Detrás de las comidas**, «Sin decir · 2», que se despliega dentro de su tarjeta. La nota
+  de lo sin medir («— no es cero…») vive en «Tu día en cifras»; tocar la nota deja las
+  comidas abiertas y sólo con lo incompleto.
+- **Vacío:** `Nada apuntado`. **Mientras carga**, el título desde el primer instante y el esqueleto con
+  las medidas de lo que viene (visible a los 250 ms). **Después se abre
+  con lo último guardado** (14 días en el móvil) y se pone al día encima. **Sin conexión:** la
+  línea `Sin conexión`. **Si falla el servidor:** `No se ha podido actualizar` y `Reintentar`. Sin
+  nada guardado, «No se ha podido cargar el día.» y «Reintentar»; nunca las cifras de otro día.
 
-### Entreno (E4.4, desde 2026-12-12)
-Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
-Fitit», tableros `EntrenoFilaC`, `EntrenoSeguirB`, `EntrenoListasC`; #476). Código:
-`EntrenoNuevo.jsx`, la fila en `Days.jsx`,
-estilos `.seguir*` y `.entreno-*`. La pantalla completa del entreno (`Workout`) no cambia.
+**Toques** (#528): ver cómo voy al volver del chat, 2 → 0; qué comí en todo el día, 4 → 0; qué lleva
+un plato, 2 → 1; borrar un alimento, 4 → 3; borrar una comida entera, 2; repetir la de otro día, 3; un
+día de hace más de una semana, 2, y volver, 1. Sube uno, aprobado: repetir justo la de ayer que toca,
+1 → 3.
 
-- **Arriba, sin subtítulo.** El h1 «Entreno» y nada repetido debajo (se fue la cabecera
-  «Entreno · series que faltan»).
-- **Seguir / Empezar (15B).** Una línea de hechos y un botón ancho de 56 px en
-  `--accent` con tinta `--on-accent`: **el único sitio del acento en la pantalla**. Sin
-  entreno hoy: «El último: Push · jue 10» y «Empezar →»; con el de hoy empezado: «Push ·
-  3 ejercicios · 8 series» y «Seguir →». **No dice lo que falta** (§2, hechos sin juicio):
-  eso lo cuenta la lista por músculo. Sin reloj en el botón: mientras entrenas no hay
-  cifra que crezca. Seguir o empezar: 1 toque.
-- **Por músculo (16C).** Grupo «POR MÚSCULO · ESTA SEMANA», una fila por músculo con su
-  punto de color en el círculo de 40 px: nombre y debajo «faltan 8 · hace 37 días» (cuánto,
-  como Series; cada cuánto, como Ritmo). Lo más olvidado arriba, lo nunca entrenado antes
-  que nada. «hecho» sólo con series: un músculo con mínimo 0 dice «0 series». Cinco
-  filas y «Ver los 10»; una fila abre «Por músculo» (las secciones de Progreso) con su
-  calendario ya desplegado.
-- **Récords (16C).** Los tres últimos récords (el último peldaño de la escalera de cada
-  ejercicio, el más nuevo primero), con la copa en oro: nombre y «62,5 kg × 8 · 10 dic» en
-  Mono. Cada uno abre «Ejercicio» en ese ejercicio (evolución, marcas y el editor que
-  renombra, fusiona o borra); «Todos los ejercicios» lo abre con el buscador.
-- **Fila de entreno (14C).** La fecha en columna a la izquierda («JUE» 13 en `--muted`,
-  «10» en Mono 17), el nombre y debajo hasta tres músculos con su punto de 8 px; a la
-  derecha, en Mono, la duración («13′», o «en curso») y «8 series». Cada semana es un grupo
-  con su cabecera y sus series a la derecha. Sin pasos ni kcal (Cuerpo y Comida) ni ⟳:
-  **repetir y borrar el día salen al mantener pulsada la fila** (2 toques para repetir,
-  antes 1; aceptado al elegir 14C). Tocar abre el entreno.
+### Entreno (#526, desde 2026-12-25)
+Tus entrenos a la vista y apuntar siempre a mano. Sustituye a la de E4.4 (Seguir/Empezar arriba,
+por músculo, récords y la lista debajo). Código: `Entreno.jsx`, `useEntrenos.js`, `daysHistory.js` (lo
+que dice cada fila), `entrenosGuardados.js`, `pasoEntreno.js`, `Menu.jsx`; estilos `.entreno-*` y
+`.menu`. La pantalla de apuntar es otra: **Entrenando**, abajo.
+
+- **Cabecera tomate.** `Entreno` y, a la derecha, `Ejercicios` (evolución, marcas, renombrar). Debajo,
+  un solo botón con tres cifras a 24: `Pull, hace` / `11 días`, `Push, hace`, `Pierna, hace`; `hoy`,
+  `ayer` o `—` si no consta. Abre «Por músculo». Un entreno cuenta para **los músculos que le dan
+  nombre**, no para la serie suelta del final: Pull es espalda y bíceps; Push, pecho, hombro y
+  tríceps; Pierna, cuádriceps, femoral, glúteo y gemelo. **Lo que el chat guardó en resumen no lleva
+  músculos y no cuenta**: no se adivinan de su texto. Es un hecho, no un aviso: sin color ni «toca».
+- **La lista.** Este mes y el anterior enteros (y el de tu último entreno, por viejo que sea):
+  `Diciembre · 9 entrenos`. Lo de antes, plegado bajo `Antes`: una fila por mes y una por año.
+- **Una fila**, 68 px: `MIÉ` / `23` (`HOY`); el nombre a 17; una línea a 14 con lo que hiciste,
+  precedida de `Récord ·` en `--pr` si aquel día levantaste más que nunca; a la derecha, `20 series`.
+  Sin series, lo que duró (`45 min`, `≈ 20–30 min`: un rango no se hace pasar por un número).
+- **El nombre**: el que le pusiste o, sin él, sus dos músculos con más series; en un empate, el que
+  hiciste antes. La lista de ejercicios que pone el chat («A + B») no es un nombre: ya está debajo.
+- **Fijo abajo**, sobre la barra: píldora de 56 en `--accent`, `Apuntar entreno` / `Seguir` (a medias) /
+  `Añadir algo más` (en `--gris`: lo de hoy ya está), y el micrófono, que abre Entrenando **ya
+  escuchando**. Sin conexión, el micrófono se apaga.
+- **`Apuntar otro día`**, junto al primer mes: `Ayer`, `Anteayer`, `Elegir fecha…`. Si ese día ya
+  tiene entreno, se abre ése.
+- **Mantener pulsada una fila** la levanta y saca `Repetir hoy` (sólo con series y si no es la de hoy;
+  apunta sus series en el entreno de hoy, menos los ejercicios que ya estén) y `Borrar`, que borra
+  **ese entreno**, no el día, sin preguntar y con `Deshacer` 7 s; hasta entonces no se ha borrado.
+- **El paso a Entrenando.** El botón baja y es la casilla, el nombre de la fila vuela al título y la
+  cabecera cambia de alto; 320 ms, y al volver, al revés y donde estabas. Con «reducir
+  movimiento», fundido.
+- **Sin conexión:** la línea `Sin conexión` y lo último guardado (tres meses). **Si falla:**
+  `No se ha podido actualizar` sobre lo guardado, o `No se han podido cargar tus entrenos`, con
+  `Reintentar`. **Vacío:** `Di lo que has hecho y queda apuntado.` y un ejemplo. **Mientras carga**,
+  el esqueleto a los 250 ms.
 - **Los detalles** («Por músculo», «Ejercicio») llevan «‹ Entreno» y su h1; el titular de
   la sección no se repite debajo.
+
+**Toques**: apuntar o seguir, 1 → 1; dictar un entreno, 3 → 2; el de ayer, bajar y 4 → 2; repetir, bajar
+y 2 → 2 (y queda apuntado, no sólo ofrecido); borrar, bajar y 3 → 2.
+
+### Entrenando (#519, desde 2026-12-25)
+Donde se apuntan las series. Sirve igual para **mirarla mientras entrenas** y para
+**apuntarlo después**. Sustituye a la pantalla de un ejercicio a la vez (tira, fichas y
+anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.jsx`,
+`HojaEntreno.jsx`, `HojaEjercicio.jsx`; estilos `.ent-*` y `.marc-*`, al final de `styles.css`.
+
+**La lista del día**
+- Cabecera tomate con el nombre del entreno y una línea: fecha, series y duración. Tocarla
+  abre `Este entreno`: `Fecha`, `Duración` (`Sin dato` si no se sabe), `Repetir hoy` si es
+  de otro día y tiene series (#526) y `Borrar entreno`.
+  `Hecho` y cerrarla de cualquier forma hacen lo mismo: guardar.
+- Un ejercicio por fila: nombre (17/600), lo de hoy en grande (`4 × 10 · 55 kg`, 24/500) y
+  `Última vez` debajo **sólo si es distinta**. `Récord` en `--pr`; `Nuevo` en `--muted`.
+- Debajo, `Lo que más haces` (`Otros que haces` si ya hay series), con lo de la última vez.
+  Tocar la fila abre el marcador; el `+` apunta **lo mismo que la última vez**, todas las
+  series de una.
+- Tocar una fila de hoy la abre ahí mismo: cada serie con su cifra, y dos pasos (kg y reps;
+  en cardio, minutos y km) para todas o para la elegida. Debajo, su nota si la tiene y tres
+  palabras: `Es otro` (mueve sólo las series de hoy), `Editar` (abre su hoja) y `Quitar`
+  (o `Quitar serie 2`), que lo saca de este entreno y nada más. Cerrarla no guarda nada: ya
+  está guardado.
+- **Lo contado al chat en resumen** va arriba, en su propia tarjeta (#526): qué fue, cuánto
+  (`45 min · 5 km`) y la nota, una cosa por línea. Se lee; no se corrige aquí.
+- **Abrir la pantalla sin apuntar no crea un entreno.** Se crea con la primera serie.
+
+**La casilla** (`Escribe o dicta`), fija abajo
+- Entiende `Remo T 4x10 55`, `dominadas 15 15 12 10`, `cinta 25 min 3 km` y `45 min`. Al
+  escribir se ve encima lo entendido y los ejercicios que encajan, el que más haces primero;
+  el de hoy dice `Hoy …` y no lleva `+`. Si el nombre no es de nadie, `Crear «Hip thrust»`.
+- **Lo que no se entiende no se apunta**: se queda en la casilla. Un nombre dudoso toma el
+  que más haces, la fila dice `Escribiste «…»` y al abrirla ofrece los otros y `Es otro`.
+- El micrófono está en su lado mientras no hay letra; con letra es la flecha de apuntar.
+- **Lo escrito o dictado no cronometra.** Cinco ejercicios apuntados en cuatro minutos no son
+  un entreno de cuatro minutos. La duración sale de las series hechas en el marcador, o de lo
+  que digas, que manda.
+
+**El marcador**, a pantalla entera
+- Un ejercicio para leerlo con el móvil lejos: las cifras a 76/500 (54 si son largas) y un
+  solo botón, `Apuntar serie 3`. La siguiente ya viene puesta. La pantalla no se apaga.
+- Es la excepción a «una cifra grande por pantalla»: kilos y repeticiones son la misma lectura.
+- **El descanso vive en su cabecera**: empieza solo al apuntar, es uno para todo el entreno,
+  la cabecera se va llenando y al llegar a cero vibra y se quita. **Nunca cuenta hacia
+  arriba.** `−15`, `+15` y `Saltar`; lo que ajustas se recuerda en ese ejercicio. Volver a la
+  lista no lo para: sigue en su cabecera.
+- **Una serie hecha se toca y se corrige ahí**: se guarda al tocar, y `Seguir con la serie 4`
+  te devuelve a la siguiente con lo que tenías puesto. También `Quitar serie 2`. El descanso
+  no se para.
+
+**La hoja del ejercicio** (#520)
+- Se abre tocando su nombre en el marcador, que lleva `⌄`, también descansando; y con `Editar`
+  en la lista, que es el único camino del cardio. Se pone encima de lo que hubiera: el
+  descanso sigue y lo puesto para la serie siguiente no se pierde.
+- **Casi sin rótulos.** El nombre es el título y se toca para cambiarlo; debajo, la nota
+  (`Nota` si está vacía) y las diez fichas de músculo, sin su color: aquí manda el cobalto.
+  Las fichas y no un desplegable, que en la APK parpadeaba (2026-09-27). Al final,
+  `Borrar ejercicio`. Lo largo se lee entero: los campos crecen.
+- **Cerrarla guarda**, por cualquier salida, y dice `Cambiado` con `Deshacer`.
+- **Juntar.** Si otro parece el mismo, sale `Juntar con Remo en T` con sus series; al escribir,
+  los que encajan. La pregunta es `Juntarlos en Remo T`, con las dos filas a la vista. Se
+  queda el que más series tiene; si lo has escrito tú, el que has dicho (`Ya tienes …`). La
+  nota del que se va se conserva si el otro no tenía. Cardio y fuerza no se juntan.
+- **Borrar.** `¿Borrar Remo T y sus 128 series?` · `De todos tus entrenos. No se puede
+  deshacer.` · `Borrar` / `Solo de este entreno` / `Cancelar`. La segunda se deshace.
+- Juntar y borrar esperan al servidor, porque no tienen vuelta. Si falla: `No se ha guardado`,
+  y la pregunta sigue ahí. Si falla cambiar, vuelve a estar como estaba, con `Reintentar`.
+- **Sin conexión** se lee y lo dice (`Sin conexión`), pero no se cambia.
+- Uno nuevo, sin series, admite músculo y nota antes de la primera, y no ofrece borrarse.
+
+**Todo se deshace**: cada cambio dice qué ha hecho (`Entreno cambiado`, `Entreno borrado`) con
+`Deshacer` al lado, sin diálogos. Menos juntar y borrar un ejercicio, que se preguntan. Sin conexión se guarda en el móvil y se envía después.
+
+**Letra**: 34/700, 24/500, 17/600, 17/400, 14/400, 14/600 y 13/500 en mayúsculas, y la cifra
+del marcador. Ninguna más; lo vigila `typeScale.test.js`.
+
+**Color**: tomate en la cabecera (es entreno), cobalto en lo que se toca, `--pr` en el récord.
+Nada más.
+
+**Movimiento** (`muelles.js`): dos muelles, uno que llega y se queda y otro con un poco de vida.
+El marcador sale de la fila tocada y vuelve a ella; la serie apuntada vuela a su sitio; lo que
+cambia de lugar en la lista va hasta él, y lo que se va se apaga donde estaba; las cifras suben
+o bajan según crezcan. La hoja del ejercicio crece o encoge al pasar a una pregunta; la ficha
+elegida se rellena en su sitio y nada más se mueve. **Al juntar**, la fila que se va se mete en
+la que se queda y las series suben hasta la suma: ver **Motion**. Todo se puede interrumpir. Con
+«reducir movimiento», fundido o nada.
+
+**Toques**: igual que la última vez, 4 series: 5 → 1. En directo, 4 series: 5 → 5. Un entreno
+entero dictado: no se podía → 2. Editar un ejercicio, abrirlo: salir a otra pantalla → 1;
+cambiarle el músculo, juntarlo con su repetido o borrarlo: 3. La nota desde la lista: 2 → 3
+(desde el marcador, 2; antes no se podía).
 
 ### Hoja de editar una toma (E4.3, desde 2026-12-12)
 Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). Código:
@@ -910,10 +919,64 @@ Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). 
   debajo un recuadro `--bg` de radio 12 con «1 cda: 13,7 g» en 600 y de dónde sale («Medida de
   cocina: 15 ml.», «Tu medida, la que guardaste.», «Lo dice el paquete.»).
 - **«Deshacer» (8A):** aviso oscuro (`#1C1C1E`; `#2C2C2E` en oscuro), radio 14, 16 px a los
-  lados, justo encima de la barra de pestañas; «Aceite de oliva virgen extra: 1 cda → 2 cdas»
-  en blanco (el nombre cede con «…») y «Deshacer» en `#FF6A2C` 600. Se va a los 5 s.
+  lados, justo encima de la casilla de Comida; «Aceite de oliva virgen extra: 1 cda → 2 cdas»
+  en blanco (el nombre cede con «…») y «Deshacer» en limón 600. Se va a los 5 s; el de un
+  borrado, a los 7.
 - Por debajo de la cantidad: «Cifras sin revisar» cuando toca, hueso cuando lo hay, comida y
   «Borrar toma» en `--danger` sobre `--bg`.
+
+### Recetas (#530, desde 2026-12-26)
+Encontrar una tuya, cocinar con ella y apuntarla. Nacen en el chat («guárdala»); aquí se leen. Código:
+`Recetas.jsx`, estilos `.recetas-*` y `.receta-*`. Una sola palabra en pantalla: **receta**, nunca «plato».
+- **Se abre** con el botón `Recetas` de junto a la casilla de Comida. No es una pestaña.
+- **La lista** tapa Comida y deja la barra de pestañas. `‹ Hoy` (o el día que mirabas), título 34 y
+  **una sola lista**, sin etiquetas ni filtros por comida (lo pidió el usuario), con la última guardada
+  o apuntada arriba. Fila de 68 px como poco: el nombre a 17 / 600, y debajo, en 14, `529 kcal · ` y lo
+  que lleva, cortado con «…». «+» la apunta sin abrirla. El buscador va abajo, donde la casilla, y
+  busca en el nombre y en los ingredientes.
+- **La receta** tapa también la barra. Título 1,6rem; `−` `2 raciones` `+` cambia sólo las cantidades,
+  para cocinar; `529 kcal por ración` no se mueve. `Ingredientes` (cantidad a la derecha, «≈» si es
+  estimada), `Pasos` numerados, y el enlace: `Ver el vídeo` o `Ver la receta original`, con su sitio.
+- **Cocinando** (desde 2026-12-29). Con la receta abierta la pantalla no se apaga. Tocar un paso lo
+  deja en tinta, con su número relleno en `--accent` y una luz de `--accent` al 14 %; los demás pasan
+  a `--muted`. Tocar otro lleva la luz hasta él; tocarlo otra vez la quita. Hasta el primer toque,
+  todos iguales. Sólo cambia al tocar, nunca al desplazarse. Cerrar la receta la olvida.
+- **`Apuntar 1 ración en Cena`**, fijo abajo: tu ración, cocines para cuantos cocines, en la comida que
+  toca. En otro día dice cuál: `Apuntar 1 ración en Cena, ayer`. Vuelve al día con `Apuntado: Pizza
+  casera` y «Deshacer».
+- **Lo que Fitit no reconoce** se ve con su cantidad, deja las kcal en «—», y la receta lo dice:
+  `Fitit no conoce Yuzu y no puede sumar las kcal. Pídele al chat que lo arregle.`
+- **Sin conexión** se leen las últimas que cargaron; apuntar se apaga y dice por qué.
+- **Vacía:** `Aún no tienes recetas.` y `Piénsala en el chat y, cuando te guste, dile «guárdala».`
+- Toques: abrir una, 2; apuntarla desde la lista, 2; con ella abierta, 1.
+
+### Un plato en el diario (#503, desde 2026-12-19)
+Propuesta «Platos en el diario», aprobada por el usuario. Código: `frontend/src/PlatoDiario.jsx`,
+estilos `.hoja-plato*` y `.hoja-toma-volver`.
+- **La fila.** Las tomas de un plato apuntado son **una** fila como las demás: la cazuela en el
+  gris de «sin familia», el nombre del plato con mayúscula y a su derecha las raciones, en
+  tinta («1 ración», «½ ración», «1½ raciones»; «—» si no se guardaron). Debajo, en 14 `--muted`, sus
+  ingredientes por su nombre (#528). Sin kcal y sin chevrón.
+- **Su hoja** es la de una toma: misma cabecera, − / + de media en media ración («Media ración
+  menos / más») con la cifra en Mono 54 y «ración» en 22 / 600 `--muted`, y las kcal debajo.
+  Luego «Ingredientes», un grupo en `--bg` dentro de la hoja, con cada ingrediente, su medida
+  («≈» en cada uno, no en la fila) y un chevrón en `--muted`: es la única lista de Comida que
+  lleva a otra vista sin dejar la hoja. Cerrar guarda, con «Deshacer» en el aviso de 8A.
+- **Un ingrediente** se abre en la misma hoja, nunca encima: arriba «‹ Lentejas con chorizo» en
+  `--accent-ink` 17 / 600 (44 px de alto), que vuelve guardando; la ✕ cierra las dos.
+- **Borrar el plato**: `Borrar plato`, al final de su hoja (#528: un gesto no puede ser la única
+  vía), o deslizar la fila y «Borrar». Sin diálogo: `Borrado: Lentejas con chorizo` y «Deshacer».
+- Toques: corregir la ración, 2 (antes 10+); borrar el plato, 1 (antes 5); corregir un
+  ingrediente, 2 (antes 1, aprobado a cambio).
+- **Renombrar** (#504, 2026-12-19): el título de la hoja es un botón, con un lápiz de 16 px en
+  `--muted` detrás del nombre («Cambiar nombre de Lentejas con chorizo» para el lector). Tocado,
+  se vuelve un campo en su sitio, al mismo tamaño (20 / 700, `--text`) y con el texto
+  seleccionado, subrayado por una raya `--accent` de 2 px pegada al texto, para que no pise
+  «Comida · 12:20». Sin «Guardar»: cerrar guarda, e Intro también cierra. Vacío o igual, no
+  cambia nada. Sale en el aviso de 8A («Lentejas con chorizo → Lentejas de la abuela», con
+  «Deshacer»). Lo de Tus platos de antes no tiene grupo: su título no se toca. Existe porque el
+  chat nombra él mismo el plato que le dictas sin nombre. Toques: renombrar, 2 más escribir
+  (la fila y el nombre; cerrar o Intro guarda).
 
 ### Resumen y la fase (E4.5, desde 2026-12-12)
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
@@ -921,27 +984,78 @@ Fitit», tableros `ResumenPuertasB`, `ResumenConocerteB`, `TuFaseC`).
 
 - **Las fases se llaman Bajar, Mantener y Volumen** en toda la app (Comida, Resumen, Tú y
   la hoja del objetivo). «Subir» y «Ganar» se retiran: un concepto, un nombre.
-- **Arriba (Resumen).** Título «Resumen» y debajo la fase en `--muted`: «Bajar · desde el
-  1 de diciembre». Sin fase, nada.
-- **Las puertas (17B).** Fila de lista de 64 px: icono de 40 px, nombre (17 / 600) y
-  segunda línea en `--muted`; la cifra a la derecha en Mono 17 / 500 en tinta, y el
-  chevrón. Entreno: «Esta semana» · sesiones con alguna serie desde el lunes. Comida:
-  «Quedan hoy» · «1635 kcal»; pasado el objetivo, «Por encima hoy» · «39 kcal» sin color;
-  sin objetivo, «Hoy» · lo comido. Cuerpo: «8.400 pasos hoy» (sin pasos, «Pesado el 10
-  dic») · «82,4 kg». Sin dato, «—». Entrar: 1 toque.
-- **Conocerte (18B), a la vista.** «TU FASE EN CIFRAS» con los días a la derecha en Mono;
-  filas de 48 px: Peso (cambio con signo, «−0,6 kg»), Kcal al día, Días apuntados («10 de
-  11»: los días cerrados, sin hoy; el primer día no sale), Sesiones. «COMIDA Y ENTRENO»:
-  Días que entrenas / Días que no, en kcal. «FASES ANTERIORES»: «Mantener · jul – nov» con
-  su cambio de peso; tocarla abre sus cifras en su sitio. Sin dos pesadas, sin nada
-  apuntado: «—», nunca 0. Ver la fase: 0 toques.
-- **La fase en Tú (19C).** Grupo «TU FASE» con una fila «Fase · Bajar · desde 1 dic» que
-  abre un menú anclado de iOS (250 px, radio 14): las tres fases con ✓ en la actual, una
-  separación y «Cambiar el inicio…», que abre la fila «Desde» con el selector de fecha
-  (cerrarlo guarda). Elegir otra fase la empieza hoy; elegir la actual sólo cierra.
-  Cambiar de fase: 2 toques. No pide confirmación: no reescribe ningún día.
+- **Resumen, desde 2026-12-26 (#532).** Elegido «A · La cifra» entre tres. Sustituye a las
+  puertas (17B) y a «Conocerte» (18B). Contesta cómo voy sin leer una tabla, y no repite lo
+  que ya dicen Comida («quedan hoy») y Entreno (la semana). **Cabe sin bajar en 390 × 844.**
+  - **El peso manda, y es tu media**, nunca una pesada: `98,9` a 54 / 600 y `kg` a 22;
+    `1,9 kg menos que el 2 de octubre` (`más`, `Igual que`) a 17; y en `--muted`, `Media de 3
+    pesadas · la última, 97,8 el 22 dic`. Se compara con la media que traías al empezar la
+    fase o, si no era reciente, con la primera de dentro. Tocarlo abre Cuerpo.
+  - **Sin inventar.** Una pesada sola: `—`, `Con otra pesada tendrás tu media`. Ninguna: `Aún
+    no te has pesado`. El primer día de una fase: `Con esto empiezas la fase`.
+  - **El dibujo.** Un círculo en contorno por pesada; la línea en tinta es la media y **se
+    corta** tras más de 30 días sin pesarse, con `sin pesadas` en el hueco. El tiempo va a
+    escala. Con una sola pesada no hay dibujo.
+  - **El dedo por la curva** (desde 2026-12-29, `useDedo.js`). De lado, la cifra es la media de ese
+    día: `Tu media el 2 de octubre` y `Ese día pesaste 100,6`; sin media, `—` y `Sin media el…`. Una
+    raya en el día y lo posterior al 25 %; nada se mueve de sitio. Al soltar vuelve la de hoy.
+    Tocar sigue abriendo Cuerpo. **Igual en la gráfica de un ejercicio**: la serie de esa sesión y
+    `El 20 oct`, o `Récord del…` si lo fue. Sin vibración: leer no es confirmar.
+  - **`Últimas 4 semanas`**, siempre hasta ayer: Comida (`12 días enteros` · `2567 kcal al
+    día`), Entreno (`Antes, 11` · `10 entrenos`) y Pasos (`Antes, 6.690` · `7.089 al día`),
+    con una barra por semana en `--muted`. Fase más corta: `Desde el 14 de diciembre`, sin
+    «Antes» (sólo se compara con cuatro semanas de la misma fase). El primer día: `Desde hoy`,
+    `Cuenta desde mañana`. Cada fila lleva a lo suyo. Sin selector de periodo.
+  - **Un día entero** tiene tres comidas o más —o todo su plan dicho— y todo medido
+    (`dias_enteros`, la regla del gasto medido). Los demás no entran en ninguna media.
+  - **Un entreno** cuenta con series o con lo contado al chat sin ellas.
+  - **`Fases anteriores`**, si hay: `Mantener · feb – jul` y lo que cambió la media; tocarla
+    abre sus cifras en su sitio.
+  - **Sin conexión**, lo último guardado y `Sin conexión` junto al título. Si falla el
+    servidor, `No se ha podido actualizar` y `Reintentar`.
+  - Toques: ver la tendencia, 0 (antes 1); ver comida, entreno y pasos de 4 semanas, 0 (antes
+    no se podía).
+- **Cuerpo pierde «Días cuidados»** (2026-12-26): se parecía a una nota. Sus pasos son los de
+  los siete días cerrados: hoy no cuenta, un día sin dato no es un cero, y cumplir la meta no
+  cambia el color.
+- **El menú de fase (19C).** Anclado, de iOS (250 px, radio 14, `--surface-raised`): las tres fases
+  con ✓ en la actual, una separación y «Cambiar el inicio…», que abre la fila «Desde» con el
+  selector de fecha (cerrarlo guarda). Elegir otra fase la empieza hoy; elegir la actual sólo cierra.
+  Cambiar de fase: 2 toques. No pide confirmación: no reescribe ningún día. En Tú cuelga de la
+  línea de fase; es una sola pieza (`FaseTu`) para donde haga falta.
 - **La raya entre filas** va en un `::before` desde donde empieza el texto (68 px con
   icono, 16 sin él), no en una sombra interior: la sombra tapaba la raya.
+
+### Tú (#537, desde 2026-12-26)
+Elegido por el usuario: «A · El objetivo», entre tres. Sustituye a la banda amarilla y a sus filas.
+Código: `Perfil.jsx`, `useTu.js`, `FaseTu.jsx`, estilos `.tu-*`.
+- **Sin color de la comida.** Sobre loza, y el cobalto sólo en lo que se toca.
+- **La fase**, una línea de 17 / 600 en `--accent-ink`: `Bajar · desde el 27 de julio` (`desde hoy`,
+  `Elegir fase`). Abre el menú 19C.
+- **El objetivo**: la cifra a 54 / 600, `kcal al día` a 22 y `Proteína 202 g · Hidratos 280 g · Grasa
+  71 g` a 17. Sin poner: `—` y `Aún sin objetivo`.
+- **`Tus datos` y `Ajustes`**: filas de 52 px. Lo de pocas opciones se elige **en su fila** (44 px de
+  alto sobre `--gris`, la elegida en `--elegida`); el objetivo diario, la altura y la meta de pasos, con la rueda; el año,
+  con el teclado y ya seleccionado.
+- **Al pie**, `De dónde salen los alimentos` (el crédito que piden las licencias) y `Salir`.
+- **Sin conexión**: lo último guardado y `Sin conexión` junto al título. Lo que necesita al servidor
+  se lee y pierde su chevrón; los ajustes son del móvil y siguen valiendo.
+- **Sin propuestas** (2026-12-29): el objetivo lo pone el usuario y nada más lo cambia. Al ponerlo, el
+  servidor reparte sus macros.
+- Toques: cambiar el objetivo, 2 y girar; el sexo, 1
+  (antes 2); la altura, 2 y girar (antes 2, borrar y teclear).
+
+### La rueda (#537, desde 2026-12-26)
+La única forma de poner una cifra girando, en toda la app (`Rueda.jsx`). Pedida por el usuario:
+circular, menos de media circunferencia, y que vibre en cada punto.
+- **El arco** de una rueda de radio 260 asoma por abajo, de borde a borde de la hoja; la hoja es loza y
+  la rueda `--surface`, que sigue por detrás del botón hasta abajo.
+- **Una raya cada 2,25°**: larga (26) cada diez, media (18) y corta (11). Los números, a 14 en
+  `--muted`, no giran con ella. Fuera de los extremos no hay rayas.
+- **La aguja**, fija arriba, en `--accent`. La cifra a 54 / 600 debajo (46 si lleva miles) y su unidad.
+- **Se gira con el pulgar**: a la izquierda sube, a la derecha baja. Vibra una vez por raya (`tap`) y
+  no contra el tope. Con teclado, las flechas.
+- **Un solo botón**, que dice lo que pone: `Poner 190 cm`. Cerrar sin tocarlo no cambia nada.
 
 ## Marcador (2026-10-18 – 2026-12-12)
 > **Queda como historia desde 2026-12-12**, igual que Space Grotesk: lo sustituye **El
@@ -1040,7 +1154,7 @@ interruptor viejo/nuevo, y durante unas semanas convivirán las dos pieles.
 | Comida (v4, 2026-10-18) | Con plan y mientras cumples, sin anillos ni subtotales: la tira del día arriba (kcal por comida, P/H/G dentro, lo comido apagado). Fuera del plan, vuelven los anillos y la comida dice cuánto descuadra |
 | Plan (2026-10-10) | Pestaña nueva: «Esta semana / La que viene» en control segmentado, la semana en tarjetas por día, la revisión y generar en la que viene |
 | Plan v2 (2026-10-13) | «Esta semana» sólo para seguir: tira de siete días fija arriba (letra, número y «3/4» en mono; un día sin plan es «—»; la letra de hoy en `--accent-ink`) que salta a cada día, la semana entera debajo, «· Lo siguiente» en tinta en la próxima comida de hoy, y de cómo va sólo «Donde se cae es …» en tarjeta tonal. «La que viene» es el domingo: «¿Ya compraste? · Subir ticket» en tarjeta tonal arriba mientras la lista mandada a Taski espera su ticket, luego revisión, generar, lista de la compra, tus platos y, al pie, subir o pegar una pauta. Diseño y decisiones en `docs/designs/plan-tab.md` |
-| Entreno (en curso, desde 2026-10-11) | Un ejercicio a la vez. **Los de hoy, en una tira de chips bajo la cabecera (2026-10-16):** punto del músculo, nombre y `1/3` (o `3 ✓` llegado a las de la última vez), el de pantalla con borde ámbar y velo tonal, un toque para ir a cualquiera; sólo con dos o más. El pie, pegado encima de la barra, guarda `Siguiente ›` (el siguiente sin empezar después del de pantalla), lo que sueles hacer, `Terminar entreno` y el buscador para añadir. La serie que toca: «N.ª serie» con la marca de la última vez y «A batir · … · una rep más». Peso y reps en fichas grandes rellenas con lo previsto. El descanso es un anillo en el centro con −15 s · Saltar · +15 s, y mientras corre las fichas se compactan. **Excepción a «una cifra Display por pantalla»:** sin descanso, las dos fichas llevan la cifra a tamaño Display (son lo que vas a registrar); descansando, sólo el anillo. Pack de diseño y decisiones en el lienzo «Fitit · Editar ejercicio». **Corregir una serie (2026-10-15):** tocar la fila la abre en su sitio con dos steppers en el orden de las fichas (kg \| reps), «+ Nota» y «Borrar serie»; sin «Guardar»: cerrar la fila (o abrir otra) guarda, y cerrarla sin cambios no manda nada. Lienzo «Fitit · Entreno: saltar entre ejercicios». **Terminar y nombrar (2026-10-15, alternativa C):** sin nombre puesto, el entreno se llama por sus dos músculos con más series («Pecho · Tríceps») con un sello `AUTO`, también en Días; tocar el título (o ⋯ › «Cambiar nombre») abre una hoja de un campo con tus nombres de otros días en chips, y cerrarla guarda (vacío = el automático). Empezar ya no pregunta el nombre. Con todo lo de hoy hecho, «Terminar entreno ✓» es el atajo principal del pie y lleva a Días. Lienzo «Terminar y nombrar entreno» |
+| Entreno (en curso, desde 2026-10-11) | **Historia desde 2026-12-25: la sustituye «Entrenando», en «El sistema».** Un ejercicio a la vez. **Los de hoy, en una tira de chips bajo la cabecera (2026-10-16):** punto del músculo, nombre y `1/3` (o `3 ✓` llegado a las de la última vez), el de pantalla con borde ámbar y velo tonal, un toque para ir a cualquiera; sólo con dos o más. El pie, pegado encima de la barra, guarda `Siguiente ›` (el siguiente sin empezar después del de pantalla), lo que sueles hacer, `Terminar entreno` y el buscador para añadir. La serie que toca: «N.ª serie» con la marca de la última vez y «A batir · … · una rep más». Peso y reps en fichas grandes rellenas con lo previsto. El descanso es un anillo en el centro con −15 s · Saltar · +15 s, y mientras corre las fichas se compactan. **Excepción a «una cifra Display por pantalla»:** sin descanso, las dos fichas llevan la cifra a tamaño Display (son lo que vas a registrar); descansando, sólo el anillo. Pack de diseño y decisiones en el lienzo «Fitit · Editar ejercicio». **Corregir una serie (2026-10-15):** tocar la fila la abre en su sitio con dos steppers en el orden de las fichas (kg \| reps), «+ Nota» y «Borrar serie»; sin «Guardar»: cerrar la fila (o abrir otra) guarda, y cerrarla sin cambios no manda nada. Lienzo «Fitit · Entreno: saltar entre ejercicios». **Terminar y nombrar (2026-10-15, alternativa C):** sin nombre puesto, el entreno se llama por sus dos músculos con más series («Pecho · Tríceps») con un sello `AUTO`, también en Días; tocar el título (o ⋯ › «Cambiar nombre») abre una hoja de un campo con tus nombres de otros días en chips, y cerrarla guarda (vacío = el automático). Empezar ya no pregunta el nombre. Con todo lo de hoy hecho, «Terminar entreno ✓» es el atajo principal del pie y lleva a Días. Lienzo «Terminar y nombrar entreno» |
 | Días (historial, 2026-10-12) | La lista se pliega con la edad: esta semana, la anterior y la de tu último entreno enteras; el resto del mes y del anterior, una fila por semana (siete casillas lunes–domingo con el color del músculo principal del día) bajo el nombre del mes, que se queda fijo arriba al bajar; antes, una fila por mes y otra por año. Cada fila se abre en su sitio. Los músculos de una sesión son **diez celdas fijas** en orden canónico, encendidas según sus series (sustituyen a la raya y al «Pecho +2»); una semana cerrada lleva una vez, bajo su regla, las diez celdas con nombre y cifra — no la que está en curso. Cabecera, tira de la semana y botón flotante, pendientes |
 | Progreso | fuera de esta tanda |
 
@@ -1090,6 +1204,7 @@ lo usan **dos** pantallas; antes vive en la suya.
 | `ListRow` | fila de ajuste | Etiqueta (+ pista opcional) a la izquierda, valor en mono a la derecha, `›`. Es un `button` de 56px. |
 
 ## Motion
+> El arranque es la excepción grande (2026-12-25): **Marca → Arranque**.
 - **Approach:** minimal-functional. One expressive moment only: the PR.
 - **Easing:** enter `ease-out` · exit `ease-in` · move `ease-in-out`.
 - **Duration:** micro 80ms · short 150ms · medium 250ms · long 400ms.
@@ -1120,9 +1235,10 @@ lo usan **dos** pantallas; antes vive en la suya.
   platos, Tus sitios, Tus reglas, Comer fuera, Ideas, Nuevo plato, Nuevo alimento…) suben
   24 px fundiéndose al abrir (320 ms, frena) y bajan al cerrar (200 ms, acelera), como copia
   muda en `movimientoHojas.js`. «Abrir un día» conserva la suya.
-- **Cambiar de ejercicio en Entreno (2026-10-23):** la tira es una fila; el ejercicio nuevo
-  entra 16 px desde el lado del chip tocado (200 ms) y el de antes sale hacia el otro
-  (100 ms). La mitad que la barra principal, porque es un nivel por debajo.
+- **Fourth exception, juntar dos ejercicios (2026-12-25, #520):** the row that goes slides under
+  the one that stays (380 ms) and its sets count up to the sum; the sheet lowers itself a second
+  later, or at a tap. It cannot be undone, and the movement is what shows which one stays. Off
+  under `prefers-reduced-motion`.
 - **Second exception, Series por músculo (2026-10-11):** opening its ten rows grows each
   bar from zero (400 ms `ease-out`, 30 ms between rows). The growth is the reading — which
   bars stop short of their rule — not decoration. Off under `prefers-reduced-motion`.
@@ -1139,6 +1255,17 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-26 | Tú: el objetivo arriba, todo en una pantalla, y la rueda para poner cifras | Usuario: *«quiero abrirla, cambiar una cosa y salir, sin buscar»*. Tres filas abrían la misma hoja, y la cifra propuesta no decía de dónde salía sin abrirla. Entre tres dibujos eligió el del objetivo. La rueda sale de su *«menos de media circunferencia»* y *«que vibre cada punto que se mueva»*; se quitó «Escribirlo» |
+| 2026-12-26 | Recetas: un botón con su nombre junto a la casilla, una sola lista y la receta a pantalla entera | #530, propuesta 1 de tres. Los platos existían sin sitio donde leerlos: abrir una receta era imposible, no difícil. El usuario quitó las etiquetas por comida (*"no hay que etiquetarlo por toma"*). El botón va en letras porque ningún icono dice «recetas» solo, y no es una quinta pestaña porque se llega ya desde Comida, a cenar. Se crean en el chat, que es donde las piensa. Toques: abrir, 2 (antes no se podía); apuntar, 2 desde la lista (los de antes) o 1 con ella abierta. |
+| 2026-12-26 | Comida, segunda vuelta: los nombres vuelven a la fila, los iconos sólo al abrirla; se va «Como ayer»; borrar no pregunta | #528, dibujo «A» elegido entre cuatro. Con los datos del usuario: 199 de sus últimos 204 alimentos entraron por el chat, uno de cada tres salía con el icono gris, y «Como ayer» no acertó entera ninguna de 21 comidas y cenas. La queja del 25-12 («mucho texto») era de nombres al mismo tamaño que el título; ahora son una línea en gris bajo él. Cambian cuatro reglas: la fila cerrada nombra lo que lleva; el nombre de la comida baja de 20 a 17 y sus kcal de 17 a 14, porque ya no compiten con nada; el diálogo de borrar se va, porque «Deshacer» devuelve todo; y la pantalla se abre con lo guardado. Repetir justo la comida de ayer sube de 1 a 3 toques, aprobado. |
+| 2026-12-25 | Comida: el día es una línea por comida, con iconos en vez de nombres; la que toca propone «Como ayer» y una casilla fija para apuntar | #524. En los 9 últimos días con comida, 106 de 111 alimentos habían entrado por el chat: la pantalla se mira más que se usa para apuntar, y era una fila por alimento. La primera versión listaba los nombres bajo cada comida; el usuario: *"veo mucho texto y las tomas y alimentos no se diferencian"*. Quedaron el título, las kcal y los iconos, y los nombres al tocar. Cambian tres reglas: la proteína acompaña a la cifra de la pantalla, las comidas llevan sus kcal, y los nombres de lo que «Apuntar» registra se leen al tocar la fila (el 2026-12-24 se pedían siempre enteros). Pérdida asumida: cerrada, tres carnes son tres iconos iguales. Corregir un alimento sube de 1 a 2 toques, aprobado; repetir la comida de ayer baja a 1. |
+| 2026-12-25 | Entreno: la lista de entrenos manda, el botón baja a la mano y arriba sólo queda cuánto hace de Pull, Push y Pierna | #526. Seguir/Empezar, por músculo y récords ocupaban la primera pantalla, y los entrenos, que es a lo que se viene, empezaban debajo del todo; los contados al chat salían vacíos. De tres propuestas, el usuario eligió ésta viéndola animada. Los récords pasan a la fila del día en que pasaron, y «Por músculo» y «Ejercicios» quedan a un toque. Lo que duró lo contado al chat se lee de sus tramos, sin copiarlo al entreno. Toques: dictar, 3 → 2; el de ayer, 4 → 2; borrar, 3 → 2; el resto, igual y sin bajar. |
+| 2026-12-25 | Un ejercicio se edita, se junta y se borra sin salir de Entrenando | #520. Cambiarle el nombre, el músculo o la nota obligaba a salir a Entreno → Récords → Todos los ejercicios, y desde Entrenando sólo se podía añadir. Una hoja sobre el marcador, abierta por el nombre. Dibujada, animada y recortada antes de construirla: «hay mucho texto, ¿no?», y se quedó casi sin rótulos. Juntar ya no exige saber que hay que teclear el otro nombre: el repetido se ofrece solo. Borrar vuelve a estar en el entreno, que se había quitado el 2026-09-27 porque ahí «Eliminar» sólo sacaba de la sesión: ahora las dos cosas están en la misma pregunta, con la que se deshace al lado de la que no. El servidor conserva la nota del que se va. Toques: abrir, 1; músculo, juntar o borrar, 3; la nota desde la lista, 2 → 3 (aprobado). |
+| 2026-12-25 | La pantalla de entrar es el arranque sobre fondo claro, con el disco en tomate y limón | El usuario descartó la primera (toda en cobalto: *"demasiado azul y no usas toda la paleta"*) y la segunda (un disco gigante con cifras), y eligió el logo grande de la primera con el fondo de la segunda y el disco rodando. El disco en dos colores es una excepción a la regla del logo, sólo aquí. La contraseña pasa detrás de un toque, y lo ahorra abriendo con el cursor puesto. Toques: Google 1 más elegir cuenta, contraseña 3, los de antes. La sesión se renueva sola: usando la app no se vuelve a ver. |
+| 2026-12-25 | Entrenando: la lista del día, una casilla que entiende lo que escribes o dictas, y el marcador; fuera la notificación fija y los controles de los widgets | #519. El usuario apunta muchas veces al acabar, sin plan fijo, y la pantalla de antes sólo servía para ir serie a serie; además nombre, anillo y fichas competían. Registrar desde fuera de la app se probó muchas versiones y no fue fiable: cada móvil trata a su manera el bloqueo y los avisos. Ahora se escribe o se dicta todo de una, o se usa el marcador, que se lee de lejos y lleva el descanso dentro. Fuera de la app queda un aviso: `Descanso terminado`. Toques: igual que la última vez, 5 → 1; en directo, 5 → 5; dictado entero, 2. |
+| 2026-12-25 | La marca nueva: Host Grotesk, cobalto, limón, tomate y loza, medio disco y medio plato, y el arranque con el disco rodando | #516, primera tarea del rediseño (#517). El usuario la fue eligiendo pieza a pieza: pocos colores y aire, como Apple, pero con algo vivo que anime a actuar. Un trabajo por color para que el color diga dónde estás y qué se toca. El icono junta entreno y comida, que es lo que hace la app. El movimiento sólo sale si hay que esperar. Los toques no cambian. Reordenar las pantallas va aparte, una a una. |
+| 2026-12-19 | El nombre de un plato del diario se toca para cambiarlo | #504: el chat nombra él mismo el plato que le dictas sólo con ingredientes, y el usuario pidió poder renombrarlo. Se cambia en su sitio, en la cabecera de la hoja del plato, y no en una hoja aparte, porque esa hoja no abre otra encima. El lápiz en `--muted` es lo único que dice que el título se toca. Toques: 2 más escribir. |
+| 2026-12-19 | Un plato apuntado es una fila que abre su hoja | #503, propuesta «Platos en el diario» aprobada. Las cinco tomas de unas lentejas pasan a ser una fila con sus raciones, y su hoja reutiliza la de una toma: − / + de raciones arriba e «Ingredientes» debajo; un ingrediente se abre en la misma hoja con «‹ Plato», sin hoja sobre hoja. Se eligió hoja y no desplegar porque toda fila apuntada abre su hoja (desplegar es de «Lo de siempre», que es una sugerencia). Toques: ración 10+ → 2, borrar 5 → 1, ingrediente 1 → 2 (aprobado). |
 | 2026-12-12 | El sistema nuevo es el único: fuera el ajuste «Diseño nuevo» y el diseño de antes | E4.6 (#478). Probado por el usuario con sus datos detrás del ajuste por dispositivo de Tú → Apariencia, y dado por bueno. La base común y lo de cada apartado (E4.2–E4.5) pasan a ser el sistema; Marcador queda como historia, como Space Grotesk. Se borran la barra de cinco pestañas (Hoy · Semana · Historial · Progreso · Tú), la entrada lateral al cambiar de pestaña, el marcador de Hoy y su tira, la banda «Entrenar», los siete puntos, «Ahora», la ficha del día de Historial y la línea «Calcula tu objetivo» de Hoy, con sus estilos. Lo guardado del ajuste se borra al abrir. Los siete principios de docs/rediseno.md §2 y §2b entran en «El sistema → Principios». Toques: los mismos que con el ajuste encendido. |
 | 2026-12-12 | Base común del diseño nuevo: sistema + Geist Mono, un acento con iconos por familia, listas agrupadas, barra flotante iOS | E4.1 (#473). Elegida en el lienzo «Sistema de diseño Fitit» entre 2–3 opciones por pieza (tipografía C; color, superficies y barra A). Se lee con la letra del teléfono y las cifras se quedan en Mono, la firma del instrumento; sale Bricolage. El mandarina sigue siendo el único acento; el color por familia del icono es la tercera excepción, y la de comidas sigue retirada. Listas agrupadas en vez de «sin tarjetas», y con ellas el fondo gris de iOS y el negro en oscuro. Barra flotante con las cuatro pestañas nombradas. El tinte de la pestaña activa baja al 12 % para pasar AA en oscuro. Todo bajo el interruptor «Diseño nuevo»: apagado, Marcador. Toques: los mismos. |
 | 2026-12-11 | Hoy: el marcador arriba, siempre; deshace «sin cifras mientras cumples» | Usuario: «la app es poco usable en la pantalla de registro, sobre todo no se ven las macros». Con plan, Hoy no enseñaba ni una cifra del día y saber cuánta proteína faltaba no se podía; sin plan, costaba abrir «Macros del día». Aprobó la maqueta del lienzo «Hoy: las macros, a la vista» («me gusta, impleméntalo»): el marcador va entre los siete puntos y lo que toca, con plan y sin él; al bajar se pega como tira, y el desglose por comida va en una hoja al tocarlo («total o partes, no los dos»). Contradice a propósito la decisión del 2026-10-18 (Comida v4) y la del pliegue de PR F. La fibra sale de la cabecera: no tiene objetivo. Toques: ver macros, 0; desglose, 1; apuntar lo previsto, 1 (igual). |

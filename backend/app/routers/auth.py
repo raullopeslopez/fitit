@@ -121,6 +121,27 @@ async def google_sign_in(
     return TokenOut(access_token=create_access_token(user.id))
 
 
+@router.post("/renew", response_model=TokenOut)
+async def renew(
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> TokenOut:
+    """Cambia una sesión que aún vale por otra recién estrenada.
+
+    La sesión caduca a los siete días. Sin esto contaban desde que entraste, así
+    que usar la app a diario te echaba igual, una vez por semana; ahora cuentan
+    desde la última vez que la abriste. Una ya caducada no se renueva: para eso
+    está la pantalla de entrar.
+    """
+    if await session.get(User, user_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return TokenOut(access_token=create_access_token(user_id))
+
+
 @router.get("/me", response_model=UserOut)
 async def get_me(
     user_id: int = Depends(get_current_user),

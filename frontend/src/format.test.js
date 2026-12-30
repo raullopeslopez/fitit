@@ -17,6 +17,7 @@ import {
   formatTime,
   parseDuration,
   sessionLength,
+  sigueEnCurso,
 } from './format.js'
 
 describe('formatSet', () => {
@@ -157,6 +158,25 @@ describe('sessionMinutes', () => {
     expect(sessionMinutes(live)).toBe('')
     expect(sessionMinutes(done(40))).toBe('')
     expect(sessionMinutes({ duration_seconds: null, sets: [] })).toBe('')
+  })
+})
+
+// Lo escrito o dictado se apunta cuando ya ha terminado: la hora de sus series
+// es la de contarlo.
+describe('sigueEnCurso', () => {
+  const AHORA = Date.parse('2026-12-25T18:00:00Z')
+  const serie = (min, timed = true) => ({ created_at: new Date(AHORA - min * 60_000).toISOString(), timed })
+
+  it('mientras se apunta serie a serie, y hasta 90 min después', () => {
+    expect(sigueEnCurso({ sets: [serie(5)] }, AHORA)).toBe(true)
+    expect(sigueEnCurso({ sets: [serie(91)] }, AHORA)).toBe(false)
+    expect(sigueEnCurso({ sets: [] }, AHORA)).toBe(true)
+  })
+
+  it('uno escrito de una vez ya había terminado, y dice su duración', () => {
+    const escrito = { duration_seconds: 2700, duration_stated: true, sets: [serie(1, false)] }
+    expect(sigueEnCurso(escrito, AHORA)).toBe(false)
+    expect(sessionMinutes(escrito, AHORA)).toBe('45′')
   })
 })
 

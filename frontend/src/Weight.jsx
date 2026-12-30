@@ -114,7 +114,7 @@ export default function Weight({ today = new Date(), onSaved }) {
       saveWeightToHealth(kg)
       cerrar()
       await refrescar()
-      // Lo que depende de tu peso (la propuesta de Objetivo) se entera aquí.
+      // Lo que depende de tu peso se entera aquí.
       onSaved?.()
     } catch {
       setError('No se ha podido guardar. Inténtalo otra vez.')

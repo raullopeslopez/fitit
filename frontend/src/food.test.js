@@ -18,7 +18,6 @@ import {
   shiftDay,
   slotLabel,
   unknownNote,
-  withoutEntry,
 } from './food.js'
 
 describe('el día alimentario', () => {
@@ -284,14 +283,6 @@ describe('las previsualizaciones', () => {
     // Igual que `atwater_kcal`: esto no se guarda, se compara. La regla de que
     // `null` no es cero protege lo que se escribe, y esto no escribe nada.
     expect(kcalFromMacros({ protein: 160, fat: null, carbs: null })).toBe(640)
-  })
-
-  it('quitar una entrada del total propaga lo desconocido', () => {
-    expect(withoutEntry(94, 28)).toBe(66)
-    // Si el total del día ya era desconocido, quitarle algo no lo averigua.
-    expect(withoutEntry(null, 28)).toBeNull()
-    // Y si lo que se quita es desconocido, el resultado tampoco se sabe.
-    expect(withoutEntry(94, null)).toBeNull()
   })
 })
 

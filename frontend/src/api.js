@@ -2,46 +2,34 @@ import { foodDayIso, foodMomentIso } from './food.js'
 import { clearToken, getToken, notifyUnauthorized, notifyUpdateRequired } from './auth.js'
 import { apiUrl, clientHeaders } from './platform/http.js'
 
-export async function login(username, password) {
-  const res = await fetch(apiUrl('/auth/login'), {
+// Las puertas de entrar: mandan lo que sea y reciben un token nuestro. Sin
+// sesión todavía, así que no pasan por `apiFetch`: ahí un 401 es «te has quedado
+// fuera», y aquí es la respuesta. El `status` viaja en el error; sin él, fue la
+// red (la pantalla no puede decir «contraseña mal» en los dos casos).
+async function pideToken(path, body) {
+  const res = await fetch(apiUrl(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...clientHeaders() },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify(body),
   })
   if (!res.ok) {
-    throw new Error('invalid credentials')
+    if (res.status === 426) notifyUpdateRequired()
+    throw Object.assign(new Error(`${path} rejected`), { status: res.status })
   }
-  const data = await res.json()
-  return data.access_token
+  return (await res.json()).access_token
 }
 
-export async function register(username, password) {
-  const res = await fetch(apiUrl('/auth/register'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...clientHeaders() },
-    body: JSON.stringify({ username, password }),
-  })
-  if (!res.ok) {
-    const body = await res.json().catch(() => null)
-    throw Object.assign(new Error(body?.detail || 'registration failed'), { status: res.status })
-  }
-  const data = await res.json()
-  return data.access_token
-}
+export const login = (username, password) => pideToken('/auth/login', { username, password })
+
+export const register = (username, password) => pideToken('/auth/register', { username, password })
 
 // Trades the ID token Google handed the page for one of ours. Same shape of
 // answer as login/register, so the caller cannot tell which door was used.
-export async function googleLogin(credential) {
-  const res = await fetch(apiUrl('/auth/google'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...clientHeaders() },
-    body: JSON.stringify({ credential }),
-  })
-  if (!res.ok) {
-    throw Object.assign(new Error('google sign-in rejected'), { status: res.status })
-  }
-  const data = await res.json()
-  return data.access_token
+export const googleLogin = (credential) => pideToken('/auth/google', { credential })
+
+// Cambia la sesión de ahora por otra que vuelve a durar siete días (sesion.js).
+export async function renewSession() {
+  return (await apiFetch('/auth/renew', { method: 'POST' })).access_token
 }
 
 // Authenticated request against the backend. Attaches the stored JWT and the
@@ -124,12 +112,27 @@ export function getWorkout(id) {
   return apiFetch(`/workouts/${id}`)
 }
 
-export function renameWorkout(id, name) {
-  return apiFetch(`/workouts/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) })
+// Sólo cambia lo que recibe: `name`, `date` o `duration_seconds` (null vuelve a
+// lo que midan las series).
+export function patchWorkout(id, fields) {
+  return apiFetch(`/workouts/${id}`, { method: 'PATCH', body: JSON.stringify(fields) })
 }
 
 export function deleteWorkout(id) {
   return apiFetch(`/workouts/${id}`, { method: 'DELETE' })
+}
+
+// Al salir de Entrenando sin nada apuntado: se va sólo si no tiene ni series ni
+// bloques del chat. El servidor lo comprueba; aquí no se decide.
+export function deleteEmptyWorkout(id) {
+  return apiFetch(`/workouts/${id}?only_empty=true`, { method: 'DELETE' })
+}
+
+// Un entreno dictado → su texto. No guarda nada: lo lee `leerEntreno.js`.
+export function hearWorkout(audio) {
+  const form = new FormData()
+  form.append('audio', audio, 'entreno.webm')
+  return apiFetch('/workouts/voice', { method: 'POST', body: form })
 }
 
 export function listDays() {
@@ -140,33 +143,13 @@ export function deleteDay(id) {
   return apiFetch(`/days/${id}`, { method: 'DELETE' })
 }
 
-// Muscle groups trained today or yesterday, most recent first — what is still
-// recovering when you open a session. Its own endpoint rather than a read over
-// `/days`: that one carries the whole log, which is hundreds of sets and
-// growing, to draw a single line.
-export function recentlyTrained(excludeWorkoutId = null) {
-  const params = new URLSearchParams()
-  if (excludeWorkoutId != null) params.set('exclude_workout_id', String(excludeWorkoutId))
-  const query = params.toString()
-  return apiFetch(`/exercises/recently-trained${query ? `?${query}` : ''}`)
-}
-
-// Lo que sueles hacer después de un ejercicio, lo más repetido primero (como
-// mucho 3). `excludeWorkoutId` es la sesión en curso, que aún no es costumbre.
-// Spec: backend/tests/features/next_exercise.feature
-export function nextExercises(after, excludeWorkoutId = null) {
-  const params = new URLSearchParams({ after })
-  if (excludeWorkoutId != null) params.set('exclude_workout_id', String(excludeWorkoutId))
-  return apiFetch(`/exercises/next?${params}`)
-}
-
-// The marks to beat for one exercise. `excludeWorkoutId` is the session you're
-// standing in: without it, a card rebuilt from an open workout is handed its
-// own sets as the thing to beat.
-export function getPreviousMarks(name, excludeWorkoutId = null) {
-  const params = new URLSearchParams({ name })
-  if (excludeWorkoutId != null) params.set('exclude_workout_id', String(excludeWorkoutId))
-  return apiFetch(`/exercises/previous?${params}`)
+// Tus ejercicios con lo que necesita su fila en Entrenando —la última vez y las
+// marcas por repeticiones—, el que más haces primero. `excludeWorkoutId` es el
+// entreno abierto, que no es su propia «última vez».
+// Spec: backend/tests/features/usual_exercises.feature
+export function usualExercises(excludeWorkoutId = null) {
+  const query = excludeWorkoutId != null ? `?exclude_workout_id=${excludeWorkoutId}` : ''
+  return apiFetch(`/exercises/usual${query}`)
 }
 
 export function listExercises() {
@@ -191,6 +174,17 @@ export function setExerciseNote(exerciseId, note) {
   })
 }
 
+// Name, muscle and note in one request: the server changes only what is sent, and
+// all of it or none — a refused name leaves the note alone too.
+export function updateExercise(exerciseId, fields) {
+  return apiFetch(`/exercises/${exerciseId}`, { method: 'PATCH', body: JSON.stringify(fields) })
+}
+
+// One with no sets yet, so it can carry a muscle and a note before the first.
+export function createExercise(fields) {
+  return apiFetch('/exercises', { method: 'POST', body: JSON.stringify(fields) })
+}
+
 // Rename an exercise in place; every past set follows (they reference it by id).
 export function renameExercise(exerciseId, name) {
   return apiFetch(`/exercises/${exerciseId}`, {
@@ -203,13 +197,6 @@ export function renameExercise(exerciseId, name) {
 // version: the sets reference it by id, so they go with it.
 export function deleteExercise(exerciseId) {
   return apiFetch(`/exercises/${exerciseId}`, { method: 'DELETE' })
-}
-
-// Take an exercise out of one workout: that workout's sets for it go, the
-// exercise and its history stay. A different address from `deleteExercise` on
-// purpose, so a dropped parameter can never turn one into the other.
-export function removeExerciseFromWorkout(workoutId, exerciseId) {
-  return apiFetch(`/workouts/${workoutId}/exercises/${exerciseId}`, { method: 'DELETE' })
 }
 
 // Fold a duplicate into the real exercise — its sets move over, then it's gone.
@@ -434,13 +421,6 @@ export function getFoodWeek(endIso) {
   return apiFetch(`/food-log/week?end=${endIso}`)
 }
 
-export async function getDayEnergy(dayIso, { previewKcal, signal } = {}) {
-  const query = new URLSearchParams({ from: dayIso, to: dayIso })
-  if (previewKcal != null) query.set('preview_kcal', previewKcal)
-  const days = await apiFetch(`/energy?${query}`, { signal })
-  return days?.find((day) => day.date === dayIso)?.energy ?? null
-}
-
 // Repesar o recolocar una entrada. Los nutrientes se reescalan desde lo
 // congelado, nunca se releen del alimento.
 export function correctFoodEntry(entryId, fields) {
@@ -449,6 +429,56 @@ export function correctFoodEntry(entryId, fields) {
 
 export function deleteFoodEntry(entryId) {
   return apiFetch(`/food-log/${entryId}`, { method: 'DELETE' })
+}
+
+// Un plato en el diario (#503): sus tomas comparten `group_id`. Cambiar las
+// raciones reescala lo congelado de cada una; el nombre se cambia en todas
+// (#504); borrarlo borra todas. `changes` es `{ servings, name }`, uno o los dos.
+export function updateFoodGroup(groupId, changes) {
+  return apiFetch(`/food-log/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify(changes) })
+}
+
+export function deleteFoodGroup(groupId) {
+  return apiFetch(`/food-log/groups/${groupId}`, { method: 'DELETE' })
+}
+
+// Una comida entera (#528). Sin `mealSlot`, lo que no se asignó a ninguna.
+export function deleteMeal({ date, mealSlot = null }) {
+  const de = mealSlot ? `&meal_slot=${mealSlot}` : ''
+  return apiFetch(`/food-log/meals?date=${date}${de}`, { method: 'DELETE' })
+}
+
+// Deshacer un borrado: las tomas tal como se leyeron, todas o ninguna.
+//
+// El sello vuelve a salir con el reloj de pared del móvil. El servidor devuelve
+// el instante en UTC, y mandárselo tal cual lo fechaba por un reloj que no era
+// el tuyo: entre las 04:00 y las 04:00 más tu offset, deshacer un borrado movía
+// la entrada al día anterior.
+const DE_TOMA = [
+  'food_id', 'grams', 'edible_grams', 'meal_slot', 'entry_source', 'measure', 'measure_count', 'measure_size',
+  'quantity_source', 'quantity_estimated', 'weight_basis', 'volume_ml', 'dish_id', 'group_id', 'group_name',
+  'group_servings',
+]
+export function restoreFood(entries) {
+  return apiFetch('/food-log/restore', {
+    method: 'POST',
+    body: JSON.stringify({
+      entries: entries.map((e) => ({
+        ...Object.fromEntries(DE_TOMA.filter((k) => e[k] != null).map((k) => [k, e[k]])),
+        // Lo que una receta llevaba y Fitit no reconoce sólo tiene nombre (#530).
+        ...(e.food_id == null ? { food_name: e.food_name } : {}),
+        logged_at: foodMomentIso(new Date(e.logged_at)),
+      })),
+    }),
+  })
+}
+
+// «Repetir hoy» (#524, #528): la comida entera de otro día, otra vez ahora. Toda o nada.
+export function repeatMeal({ fromDate, mealSlot }) {
+  return apiFetch('/food-log/repeat', {
+    method: 'POST',
+    body: JSON.stringify({ from_date: fromDate, meal_slot: mealSlot, logged_at: foodMomentIso() }),
+  })
 }
 
 // --- Peso corporal -----------------------------------------------------------
@@ -513,10 +543,11 @@ export function correctDish(dishId, fields) {
 // Registra N raciones: el servidor congela **una entrada por ingrediente**, no
 // una suma, así que esto devuelve una lista. El diario sigue siendo filas de
 // alimento; el plato es de dónde salieron.
-export function logDish(dishId, { servings = 1, meal_slot = null } = {}) {
+// `logged_at` sólo cuando se apunta en otro día: sin él, el servidor pone ahora.
+export function logDish(dishId, { servings = 1, meal_slot = null, logged_at = undefined } = {}) {
   return apiFetch(`/dishes/${dishId}/log`, {
     method: 'POST',
-    body: JSON.stringify({ servings, meal_slot }),
+    body: JSON.stringify({ servings, meal_slot, logged_at }),
   })
 }
 
@@ -534,10 +565,10 @@ export function generateDishes({ methods = [], minutes = null, n = 6, slot = nul
   })
 }
 
-// Los días cuidados entre dos fechas (épica de cuatro comidas, fase 7): los que
-// cuentan, y nada más. Contarlos sobre una ventana es de la pantalla.
-export function getCaredDays(from, to) {
-  return apiFetch(`/cared-days?from=${from}&to=${to}`)
+// El Resumen en un pedido (#532): la media del peso, las cuatro semanas hasta
+// ayer y las fases de antes. Lo que no se sabe viene a `null`, no a cero.
+export function getSummary() {
+  return apiFetch('/summary')
 }
 
 // --- Fases (#477) ------------------------------------------------------------
@@ -572,25 +603,9 @@ export function saveTargetProfile(fields) {
   return apiFetch('/targets', { method: 'PATCH', body: JSON.stringify(fields) })
 }
 
-// Lo que la app propone. **No lo fija**: un número que cambia sin avisar no se
-// obedece, se desconfía. `source` dice si salió de la fórmula o de tus datos.
-export function getTargetProposal() {
-  return apiFetch('/targets/proposal')
-}
-
+// Fija tu objetivo diario; el servidor reparte sus macros.
 export function acceptTarget(kcal) {
   return apiFetch('/targets/accept', { method: 'POST', body: JSON.stringify({ kcal }) })
-}
-
-// ¿Toca preguntar «¿apuntaste todo?»? Sólo lee: `due` dice si hay pregunta.
-export function getReview() {
-  return apiFetch('/targets/review')
-}
-
-// Contesta ('all' | 'most' | 'none') y devuelve la propuesta que sale con esa
-// respuesta. **No toca el objetivo**: aceptarla es `acceptTarget`.
-export function answerReview(answer) {
-  return apiFetch('/targets/review', { method: 'POST', body: JSON.stringify({ answer }) })
 }
 
 // --- el plan de la semana ----------------------------------------------------
@@ -733,7 +748,7 @@ export async function getAdherence(weekStart) {
   }
 }
 
-// Quién eres: el nombre de usuario, para las iniciales de Tú.
+// Quién eres, con tu objetivo aceptado y sus macros.
 export function getMe() {
   return apiFetch('/auth/me')
 }

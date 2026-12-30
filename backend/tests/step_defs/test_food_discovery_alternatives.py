@@ -100,6 +100,25 @@ def given_many(chat, n, protein):
         _catalogue(chat, f"Proteico {i:02d}", kcal=150, protein=protein, package=100)
 
 
+@given(parsers.parse("the shared catalogue has {n:d} more foods with every figure and no package"))
+def given_many_complete(chat, n):
+    async def add(session):
+        for i in range(n):
+            session.add(
+                Food(
+                    name=f"P{i:03d}",
+                    name_folded=f"p{i:03d}",
+                    kcal_100g=100,
+                    protein_100g=20,
+                    fat_100g=1,
+                    carbs_100g=1,
+                    fiber_100g=1,
+                )
+            )
+
+    chat.db(add)
+
+
 @given(P('"{name:Q}" comes in units of {grams:g} g'))
 def given_unit(chat, name, grams):
     food_id = _food_id(chat, name)
@@ -117,7 +136,7 @@ def _food_id(chat, name):
     return chat.db(get)
 
 
-def _log(chat, name, grams, days_ago, measure=None, count=None):
+def _log(chat, name, grams, days_ago, measure=None, count=None, slot=None):
     food_id = _food_id(chat, name)
 
     async def add(session):
@@ -132,6 +151,7 @@ def _log(chat, name, grams, days_ago, measure=None, count=None):
                     grams=grams,
                     measure=measure,
                     measure_count=count,
+                    meal_slot=slot,
                 )
             )
 
@@ -147,6 +167,11 @@ def given_usual(chat, a, name, n, b):
 @given(P('I have logged {count:g} "{measure:Q}" of "{name:Q}" weighing {grams:g} g on {n:d} days'))
 def given_measure(chat, count, measure, name, grams, n):
     _log(chat, name, grams, [4 + i for i in range(n)], measure=measure, count=count)
+
+
+@given(P('I have had {grams:g} g of "{name:Q}" as a snack on {n:d} days'))
+def given_snack(chat, grams, name, n):
+    _log(chat, name, grams, [4 + i for i in range(n)], slot="snack")
 
 
 @given("nothing outside Fitit can be reached")
@@ -181,6 +206,21 @@ def when_protein(chat):
 @when("the chat asks for alternatives without filters", target_fixture="answer")
 def when_unfiltered(chat):
     return _ask(chat, {})
+
+
+@when(
+    parsers.re(
+        r"the chat asks for a (?P<meal>snack|dinner) with at least 10 g of protein per 100 g$"
+    ),
+    target_fixture="answer",
+)
+def when_meal(chat, meal):
+    return _ask(chat, {**PROTEIN_10, "meal_slot": {"snack": "snack", "dinner": "cena"}[meal]})
+
+
+@when("the chat asks for a snack of the meat family", target_fixture="answer")
+def when_snack_family(chat):
+    return _ask(chat, {"family": "carne", "meal_slot": "snack"})
 
 
 @when(

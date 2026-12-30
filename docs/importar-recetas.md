@@ -5,11 +5,11 @@ Para: el agente que trabaja en el repo de Fitit (MCP en Render, servicio `fitit`
 
 ## Objetivo
 
-Raul comparte un enlace (sobre todo YouTube Shorts) con Claude diciendo "guárdala" y acaba con un plato suyo en Fitit, con cantidades por ración, listo para usar en los huecos de cocina del plan. Lo más automático posible, sin un LLM en el servidor: el servidor **trae texto**, Claude **interpreta y estima**, el servidor **empareja y guarda**.
+Raul comparte un enlace (sobre todo YouTube Shorts) con Claude diciendo "guárdala" y acaba con un plato suyo en Fitit, con cantidades por ración, listo para usar en los huecos de cocina del plan. Lo más automático posible, sin un LLM en el servidor (salvo para leer un vídeo, al final): el servidor **trae texto**, Claude **interpreta y estima**, el servidor **empareja y guarda**.
 
 ## Fuera de alcance en v1
 
-Transcripciones, Gemini/vídeo, proxies, inbox por lista de reproducción, valoraciones 👍/👎, despensa, ticket. Se añaden solo si el diagnóstico demuestra que hacen falta.
+Transcripciones, Gemini/vídeo, proxies, inbox por lista de reproducción, valoraciones 👍/👎, despensa, ticket. Se añaden solo si el diagnóstico demuestra que hacen falta. (Gemini/vídeo: hecho el 30-dic-2026, al final.)
 
 ## Hallazgo que condiciona el diseño
 
@@ -190,3 +190,110 @@ Dónde vive: `app/recipe_import.py` (traer texto, sin base), `app/mcp_recipe.py`
 - **Intentos por usuario**: `recipe_import_attempts.user_id` existe para que cada uno vea
   sólo los suyos; no guarda nada más del usuario. Se purgan a los 90 días al abrir uno
   nuevo.
+
+## Lo que cambia con #530 (26-dic-2026)
+
+Las recetas se piensan en el chat y se guardan cuando gustan. Manda sobre lo de arriba:
+
+- **«Guárdala» es el sí.** No hace falta enseñar la tabla ni pedir otro «vale»: una llamada a
+  `save_dish` con `user_confirmed=true`.
+- **`servings`** (en `preview_dish` y `save_dish`): los ingredientes son de la receta entera y Fitit
+  divide. Sin él, son de una ración.
+- **`notes`** hasta 4.000 letras, un paso por línea. La app los numera.
+- **Un ingrediente sin reconocer no impide guardar.** Queda en `dishes.pending_json` con su nombre y
+  sus gramos; los totales son «—». Al apuntar la receta, entra en el diario con nombre y gramos, sin
+  cifras. Sin gramos, se rechaza y se dice cuál. Una receta con pendientes no va en el plan.
+- **`dish_id`** corrige en su sitio; lo que no se manda se queda. Cambiar las raciones pide también los
+  ingredientes. Si la receta está en una comida del plan sin contestar, se pueden cambiar sus
+  cantidades pero no cuáles son sus ingredientes: el plan guarda los gramos por orden.
+- **`get_dish(name | dish_id)`**, sólo lectura: la receta entera con sus líneas y su `dish_id`.
+
+---
+
+## Leer el vídeo cuando no hay descripción (30-dic-2026)
+
+Manda sobre lo de arriba donde se contradigan: hay un modelo en el servidor, pero sólo
+**trae texto**. Interpretar y estimar sigue siendo del chat.
+
+### El caso
+
+`OJIuSDgylfs` («BROCHETAS KEBAB», Miguelnaarfit, 49 s): descripción de 0 caracteres y ningún
+enlace. La receta sólo se dice en el vídeo, así que `import_recipe` acababa en
+`NO_RECIPE_TEXT` y pedía capturas.
+
+**No cumplía el criterio de la v1** (unas 15 importaciones antes de ampliar; había 2). Se
+adelantó porque lo que se guarda son sobre todo Shorts. Es una decisión, no una conclusión
+de los datos.
+
+### Qué cambia para el usuario
+
+Nada en el gesto: pega el enlace en el chat y pide guardarla. **0 toques de más**, y se ahorra
+las capturas. Lo único visible: el chat dice que la receta está **sacada del vídeo**.
+
+### Cómo
+
+Es el último paso de `import_recipe`; no hay herramienta nueva.
+
+1. Descripción y enlaces, igual que antes. **Si traen receta, no se llama a Gemini**, aunque la
+   descripción liste ingredientes sin cantidades: ya hay de dónde estimar.
+2. Donde se lanzaba `NO_RECIPE_TEXT`, si el vídeo dura **hasta 3 minutos**, se le pasa a Gemini
+   `canonical_url`. El servidor no descarga el vídeo: lo lee Google.
+3. Gemini **transcribe, no completa** (`VIDEO_RECIPE_PROMPT`). `recipe_video.py` recorta y tira
+   lo que no encaja: es contenido ajeno.
+4. Si falla, `NO_RECIPE_TEXT` como siempre, con un aviso que dice por qué.
+
+`ImportOut.video_recipe`, `null` si no se leyó el vídeo:
+
+```json
+{
+  "servings": 8,
+  "ingredients": [
+    {"text": "1 kg de costilla adobada", "amount_given": true, "seen_in": "speech"},
+    {"text": "piparras", "amount_given": false, "seen_in": "speech"}
+  ],
+  "steps": ["Cortar la costilla en trozos"]
+}
+```
+
+`text` va tal cual a `source_text` en `save_dish`; con `amount_given: false` la cantidad la
+estima el chat y la marca `estimated`.
+
+### Qué modelo, y por qué no el de siempre
+
+La prueba previa (30-dic-2026, 5 Shorts sin descripción) mandó cambiar la propuesta:
+
+| Modelo | Resultado |
+|---|---|
+| `gemini-3.8-flash` (el principal) | 0 de 5: 503 o más de 180 s |
+| `gemini-3.5-flash` (su respaldo) | 4 de 5, entre 23 y 103 s |
+| `gemini-3.1-flash-lite` | entre 1,7 y 4,4 s; una de 9 pasó de 60 s |
+| `gemini-3.5-flash-lite` | entre 2 y 6 s; 503 en 2 de 8, que contesta en 2 s |
+
+Va con el 3.1 Lite y el 3.5 Lite de respaldo (`GEMINI_VIDEO_MODEL`,
+`GEMINI_VIDEO_FALLBACK_MODEL`), 15 s cada uno: con el código final, 5 de 5 en 3 s o menos. De paso no gasta de la cuota de las fotos y la voz.
+
+**¿Inventa?** Contra los subtítulos de dos de ellos (`z-Bhyiv7XzE` y `88MOJSn-TJc`), ningún
+ingrediente ni cantidad inventados. En los otros tres no había subtítulos: los modelos
+coinciden entre sí, y falta contrastarlos viéndolos. Donde sí falla es **por defecto**: el Lite
+se dejó la cebolla de la salsa en `OJIuSDgylfs` y la gelatina opcional de `88MOJSn-TJc`, y
+puede repetir un ingrediente que sale en dos momentos.
+
+### Límites
+
+- **Uso:** cuenta en `llm_daily_limit`, el mismo contador que lo demás (`count_llm_call`).
+- **Repetidos:** la misma `request_id` no vuelve a llamar. `diagnose_import` con `rerun` sí, y gasta.
+- **Sólo vídeos públicos de YouTube.** Pasar su enlace a Gemini está en vista previa y sin
+  coste, según su documentación; ambas cosas pueden cambiar.
+
+### Avisos y diagnóstico
+
+- Paso `video_read` en la traza: duración y número de ingredientes, nunca cuáles. Si contestó
+  el respaldo, lo dice el log (`gemini fallback`).
+- Avisos: `VIDEO_TOO_LONG` (también si no se sabe la duración), `VIDEO_READ_OFF` (sin
+  `GEMINI_API_KEY`), `VIDEO_READ_QUOTA`, `VIDEO_READ_FAILED`, `VIDEO_NO_RECIPE`.
+- `summary.video_reads` cuenta las recetas leídas del vídeo y por qué fallaron las demás.
+
+### Fuera de alcance
+
+Vídeos largos, TikTok e Instagram, subir vídeos propios, guardar la transcripción y cualquier
+botón en la app.

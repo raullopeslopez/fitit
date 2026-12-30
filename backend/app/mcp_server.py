@@ -23,6 +23,7 @@ herramientas están en `mcp_food.py`; aquí sólo se decide quién llama.
 
 import asyncio
 from datetime import date, datetime
+from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -63,6 +64,7 @@ from .mcp_food import (
     UndoResult,
     WeightOut,
 )
+from .mcp_dish import DishIn
 from .models import ExternalIdentity, McpGrant
 from .nutrition import food_log_date
 from .schemas import MealSlot, PackageChange
@@ -77,6 +79,25 @@ DIARY_TIMEZONE = ZoneInfo("Europe/Madrid")
 def is_mcp_path(path: str) -> bool:
     """Las rutas que atiende el servidor MCP. Todo lo demás es la app."""
     return path == "/mcp" or path.startswith(("/mcp/", "/.well-known/oauth-protected-resource"))
+
+
+# La tarjeta que el chat enseña con lo apuntado (MCP Apps): `log_food` dice qué
+# página pinta su resultado y el chat la pide como recurso. Un chat que no las
+# conoce ignora el aviso y contesta con texto. La tarjeta llama a las mismas
+# herramientas que el modelo, con el mismo permiso; no lleva datos dentro.
+CARD_URI = "ui://fitit/apuntado.html"
+CARD_HTML = Path(__file__).with_name("mcp_card.html").read_text(encoding="utf-8")
+
+
+def _register_card(server: FastMCP) -> None:
+    @server.resource(
+        CARD_URI,
+        name="Lo apuntado",
+        mime_type="text/html;profile=mcp-app",
+        meta={"ui": {"prefersBorder": False}},
+    )
+    def card() -> str:
+        return CARD_HTML
 
 
 READS = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
@@ -99,7 +120,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 1. Put everything they mention into one call. Keep the brand or supermarket out of the name and in `brand` ("queso batido de Mercadona": name "queso batido", brand "Mercadona"), also when you search with search_foods. Use `day` and `meal_slot` for "this morning", "yesterday's dinner".
 2. Always announce before you log: call preview_food and tell the user what you are going to log with Fitit's numbers, naming the brand of each product. If the user asked to log what they ate, use log_food with each previewed line's food_id and the rest of the item as previewed. For a hypothetical meal, stop at preview_food.
 3. Do not wait for the user's OK, except when there is something to decide: an ambiguous food, a food Fitit does not have yet (rule 7) or undoing entries. Then ask first.
-4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same, and it stays an estimate until the user confirms the measure: whenever a line comes back `estimated`, say it with "≈" ("un plato de lentejas ≈300 g"). Once kept, the kept weight wins over measure_grams; a line that ignored yours says so in `ignored_measure_grams`. When the user says their usual measure is different ("mi cuenco es de 350 g"), fix it with correct_measure; a one-off ("hoy el cuenco iba más lleno, unos 300 g") is not a correction: log that time in grams and leave the measure alone. A package ("medio bote", "una lata", "el paquete") is not a house measure: log it with `measure` set to the package word and `count` (0.5 for half), and Fitit weighs it from the product's package, never from an estimate. When the line comes back `pending_package`, do not guess: if it lists packages that weigh differently, ask which one and log again with its `package_id`; otherwise log it in grams, with `estimated: true` if you estimate them.
+4. Never ask the user to weigh their food or to take a photo of it (a photo of a label is rule 7). They say amounts as things they can count: units ("dos huevos", "un yogur", "una lata"), kitchen measures ("dos cucharadas de aceite", "un vaso de leche") or house measures ("un plato de lentejas", "medio plato", "un cuenco"). "Un plato de X" is a serving when X is a dish of theirs, dictated before or saved (rule 25); otherwise it is a house measure. Log measures with `measure` and `count`, not grams. The first time a house measure appears for a food Fitit has no weight for it: estimate the grams of one and pass them as `measure_grams`; Fitit keeps that as the user's measure, so the next one weighs the same, and it stays an estimate until the user confirms the measure: whenever a line comes back `estimated`, say it with "≈" ("un plato de lentejas ≈300 g"). Once kept, the kept weight wins over measure_grams; a line that ignored yours says so in `ignored_measure_grams`. When the user says their usual measure is different ("mi cuenco es de 350 g"), fix it with correct_measure; a one-off ("hoy el cuenco iba más lleno, unos 300 g") is not a correction: log that time in grams and leave the measure alone. A package ("medio bote", "una lata", "el paquete") is not a house measure: log it with `measure` set to the package word and `count` (0.5 for half), and Fitit weighs it from the product's package, never from an estimate. When the line comes back `pending_package`, do not guess: if it lists packages that weigh differently, ask which one and log again with its `package_id`; otherwise log it in grams, with `estimated: true` if you estimate them.
 5. Never invent foods or nutrition figures. If the user did not say how much and Fitit has no usual amount for it, do not ask: estimate a usual portion in grams or pieces, pass `estimated: true` on that item, and say it with "≈" ("lentejas ≈300 g"). Eating out, estimate a restaurant portion, cooking oil included, without asking (rule 15). The diary keeps it marked as an estimate.
 6. When the user corrects something already logged ("it was 200 g", "that was yesterday's dinner"), correct that entry with edit_entry (its id is in get_day) instead of undoing and logging again. An entry logged in a measure is corrected in it ("eran dos cucharadas": measure_count 2; "colmada": measure_size large), so it stays that measure. It works on any entry of the last week, also ones logged in the app. Tell the user what changed.
 7. When a food is missing from Fitit, take its figures from the product itself, in this order. First the barcode: if the user gives it or you can find it, call find_barcode; with Open Food Facts' figures, create it with create_food and that barcode only, without asking (the barcode identifies it, and Fitit takes the figures). If the barcode does not resolve or there is none, the label: you may ask for a photo of the label and read it. Last, the brand's or the supermarket's own website. Never take figures from calorie-counting sites (FatSecret, MyFitnessPal and the like) or from memory: without one of these sources, ask the user for the label. Before creating it from the label or a website, show the user the name, brand, kcal, protein, fat and carbs per 100 g, the weight of one unit if it has one, and where you read them, and wait for their OK or their correction. Then create it with create_food, giving that source, its kind in `source_kind` (label, brand or supermarket), the barcode if it has one and `user_confirmed: true`, and log it with its food_id.
@@ -115,12 +136,12 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 17. When a package line comes back `pending_package` because the user's own food has no package ("un tercio de bolsa" of a food with `packages: []`), find the package where rule 7 finds figures: the barcode first (find_barcode), then the label (you may ask for its photo), then the brand's or the supermarket's page. Show the user the packages before → after (net weight, drained weight if any, how many units and the weight of one unit only if the label declares it) and where you read them, wait for their OK, then save it with correct_food `packages` on that same food, with its `source`, its `reference` and `confirmed: true`; never create another food for it. Its figures do not change. `units` is what the package says it holds, never a count from a photo; if you do not know the package, do not invent one: log the line in grams, with `estimated: true` if you estimate them. Formats you leave out stay; remove one only by its id and only if the user says so.
 18. When the user tells you about exercise they did ("ayer 15 min de pierna y 30 andando"), log it with log_activity as one session with a block per part, with only what they said: no sets, reps, loads, speeds or distances they did not say, and never kcal (sets they did say, with load and reps, go with log_sets: rule 20). When Fitit says the day already has a workout, ask whether it is the same session or another before logging again. When they correct it or say it did not happen, use correct_activity. To answer what they did, read get_activity: a day with nothing recorded is unknown, not a rest day.
 19. Energy (`energy` in get_day/get_days): what is left of the target is not a deficit, and being over the target is not a surplus. Speak of a real surplus or deficit only from `balance_kcal`, as the range it is, and when it is null say why (`warnings`) instead of working one out. Exercise never adds kcal to the target and is never something to eat back; the target only changes when the user accepts a new one in the app. `scenario` answers "if the day ended now and I spent what I usually spend": what was eaten so far minus the usual expenditure. It is not a forecast of today and not the real balance: say it as a condition ("if the day ended now…"), never add today's activity to it (the usual expenditure already contains the usual activity) and never suggest eating the activity kcal back. Say where the usual expenditure comes from (`reference_source`: measured from the user's own data, or a formula) and, when there is `reference_weight`, which weight it used and from what date. When `scenario.kcal` is null, say why from `unknown_reasons` (no entries yet is not "0 eaten"; an entry with unknown kcal makes it unknown, not a floor) instead of working one out. "Te quedan X" comes only from `target_remaining_kcal`. A past day closes for `balance_kcal` only when the intake is declared or inferred complete (`intake_completeness`: the plan with every meal said, or three meals without a plan); when it does not, `warnings` says why.
-    `energy.projection` (or `day.projection` in preview_food) estimates a full civil day. Give projected expenditure and balance as ranges conditional on only the recorded activity and the scenario's food, including the previewed meal when applicable. State the reading time (`window.as_of`) and applicable assumptions, gaps and reasons. Say when meals may still be missing from the diary. A null means unknown, while zero steps can be measured. Accumulated expenditure is unknown while the food day is open because daily totals do not establish intraday coverage.
 20. When the user tells you sets with their load and reps ("press banca 60x10, 70x8"), log them with log_sets: one entry per exercise with its sets in order, each with the reps and, if said, the load and its unit (never assume kg; with no load said, send none: it is not 0). They join a session by its workout_id (get_activity lists them) or open a new one; when Fitit says the day already has a workout, ask which, as in rule 18. When Fitit says an exercise is unclear, ask the user which of the listed ones it is and send its exercise_id, or new_exercise: true if it is a different one; never pick for them. To fix or take back sets the chat logged, use correct_sets; sets logged in the app are fixed in the app. To read the sets of a session, call get_activity with with_sets: true.
 21. When the user asks what they could eat ("¿qué meriendo con proteína?", "algo para cenar rápido", "cámbiame el yogur por otra cosa"), it is a suggestion, not a log and not a plan. Read get_day first when the answer depends on what is left of today (rule 19: "te quedan" only from `target_remaining_kcal`), then call discover_foods once, with every question in it: the user's limits per 100 g or per amount, their exclusions in `exclude` (a hard filter, never relaxed), and a `mode` only when they ask for what they always eat ("habitual") or for something new ("descubrimiento") this time: omit it and Fitit uses the one they chose (rule 23). Offer at most three alternatives, each as an amount they can count (its `amount`, or rule 5 when it is null) with Fitit's kcal and protein for it, its brand, and its reason in a few words; say "probably at home" only for `availability` known or probable, never that it is in stock. To show the exact numbers of one or a combination, call preview_food with their `preview_item`s; that is all the reading the normal case needs (get_day, discover_foods, preview_food). Log only when the user says they ate it (rule 2). When nothing comes back, say why from `reasons` and `excluded_unknown` instead of loosening their limits; outside Fitit's catalogue, rule 7 still applies. Looking outside is rule 22.
 22. Looking outside Fitit for something to eat is the exception. Do it only when discover_foods says `external_search.allowed` for that question (never in habitual mode, never when the user said not to), and stay within its budget: at most `max_searches` web searches and `max_products` products looked into for the whole recommendation. Before searching, try search_foods with the name and brand: the product may already be in Fitit. For each product found outside, identify it by its barcode first (find_barcode), then by name, brand and variant on the manufacturer's or the supermarket's own page or its label; never from calorie-counting sites. Count units only when the package declares them, and say "≈" for anything you estimate. Respect the user's exclusions outside too. Show what you found with its source; add it to Fitit only as rule 7 says (with the barcode, or with the user's OK on the figures), never as a guess, and never twice (search_foods first; if it exists with poorer data, rule 14 or 17 corrects it). If the evidence is not enough, say so and add nothing. A product found outside is a suggestion like any other: log it only when the user says they ate it.
 23. The user's suggestion preferences live in your notes (save_notes), as two lines Fitit reads: "Sugerencias: habitual", "Sugerencias: híbrido" or "Sugerencias: descubrimiento" for the mode, and "No sugerir: sardinas, kéfir" for what never to suggest. Write them only with what the user said about suggestions ("prefiero cosas nuevas", "no me sugieras sardinas"), keep the rest of the notes as they were, and tell them what you noted; to change one, rewrite that line. Never write one you deduced: not choosing an alternative is not rejecting it, "hoy no" is not "nunca", and not eating something says nothing about allergies or health. Accepting a suggestion is not eating it: only a log says they ate it (rule 21). discover_foods says which mode it used and where it came from (`mode`, `mode_from`) and what the notes left out (`excluded_by_notes`); say it when it explains the answer. What the user asks for now wins over the notes for that question, and their exclusions only add up, never loosen.
-24. When the user shares a recipe link (a YouTube Short, a blog) to keep it ("guárdala"), call import_recipe, propose the dish for one serving from its text with estimated amounts marked, show it with preview_dish and save it with save_dish once they say yes. If the import fails or looks wrong, diagnose_import with its attempt_id says where.
+24. Recipes: the user thinks them up with you and changes them in the chat until they like one. Meanwhile Fitit saves nothing: iterate freely, with preview_dish when they care about the figures. "Guárdala" (or any yes to saving) is the OK: call save_dish at once, in one call, without another preview or question. Send the whole recipe as you would cook it, with its `servings`, every ingredient in grams (`estimated: true` on what you worked out) and the steps in `notes`, one per line. An ingredient Fitit does not recognise does not stop it: it comes back in `unresolved` and you fix it on the same recipe. When they change a saved recipe ("ponle menos aceite"), correct it with its `dish_id` (get_dish finds it by name and brings it whole), never a second recipe; what they already ate does not change. A recipe link (a YouTube video, a blog) is read with import_recipe, which may read it from the video itself (`video_recipe`: say so, and add no ingredient it does not list); if it cannot be read or brings no recipe, build it from what the user tells you and save it with the link in `source_url`. Reply in one line: its name, servings and kcal per serving. When they eat it, log it with `dish: {dish_id, servings}`.
+25. A home-cooked dish told with its ingredients ("he comido lentejas con chorizo: lentejas, chorizo, patata y un chorro de aceite") goes in one call: `dish: {name}` and its ingredients in `items`, with estimated grams marked as in rule 5 and no new questions. Fitit logs it as one dish with that name. When the user lists the ingredients of one cooked dish without naming it ("lentejas, chorizo, patata y aceite"), name it yourself, short and in Spanish as a menu would ("Lentejas con chorizo"), and say the name when you announce it, without asking: the user can rename it in the app. Foods eaten side by side are not a dish ("un yogur y una manzana", "pan y queso"): log them as items, with no dish. When the user names a dish without its ingredients ("lentejas con chorizo", "un plato de lentejas con chorizo"), preview `dish: {name}` with no items first: Fitit brings back their last time with that name (or their saved dish of that name), and you say it: "Como el martes: …" (`dish.from_day`), then log it the same way. A change ("hoy sin chorizo", "con más aceite") is that last time edited: log `dish: {name}` with the previewed items, changed. Half a dish or two servings go in `dish.servings`. When `dish_unresolved` is "ambiguous", ask which of its candidates; when "not_found", log the food as usual. A dish is logged whole or not at all: settle every unresolved line before logging it.
 """
 
 Day = Annotated[
@@ -228,6 +249,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
     _register_plan_tools(server, sessionmaker, caller)
     _register_shopping_tools(server, sessionmaker, caller)
     _register_recipe_tools(server, sessionmaker, caller)
+    _register_card(server)
     return server
 
 
@@ -318,7 +340,9 @@ def _register_discovery(server: FastMCP, sessionmaker: async_sessionmaker, calle
         "hibrido" (known and new) or "descubrimiento" (new to them). Without
         one, the mode the user chose in your notes, else "hibrido"; what the
         notes say not to suggest is excluded too (rule 23).
-        `meal_slot` reads the history of that meal only.
+        `meal_slot` reads the history of that meal only; with "snack", what
+        is new to them must look like one (dairy, fruit, nuts, ham...), unless
+        you ask by `like` or `family`.
 
         Each alternative comes ranked, with an `amount` to count ("unidad",
         "cda", their usual grams; null when unknown: then estimate it as in
@@ -370,9 +394,6 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
         `intake_completeness` says whether the day's food is declared complete,
         inferred from its meals or unknown; `reference_weight` is the weight (and
         its date) behind the usual expenditure.
-
-        `energy.projection` is a conditional full-day estimate using recorded activity
-        and the scenario's intake, with ranges, a reading time and reasons (rule 19).
         """
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
@@ -418,16 +439,34 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             user_id, _ = await caller.reader(session)
             return await mcp_food.find_foods(session, user_id, text, brand)
 
-    Items = Annotated[list[ItemIn], Field(min_length=1, max_length=mcp_food.MAX_ITEMS)]
+    Items = Annotated[
+        list[ItemIn],
+        Field(
+            max_length=mcp_food.MAX_ITEMS,
+            description="What was eaten. With a dish: its ingredients; leave it empty to "
+            "repeat the dish by its name or to log a saved dish.",
+        ),
+    ]
+    DishArg = Annotated[
+        DishIn | None,
+        Field(
+            description="A home-cooked dish (rule 25): `name` with its ingredients in items "
+            "logs them together under that name; `name` alone repeats the user's last time "
+            "with that name; `dish_id` logs a saved dish. Omit it for anything else."
+        ),
+    ]
 
     @server.tool(annotations=READS)
-    async def preview_food(items: Items, meal_slot: Slot = None, day: Day = None) -> Preview:
+    async def preview_food(
+        items: Items = [],
+        meal_slot: Slot = None,
+        day: Day = None,
+        dish: DishArg = None,  # noqa: B006
+    ) -> Preview:
         """See what log_food would log, with Fitit's numbers, without logging anything.
 
         Same matching and weighing as log_food: each line has the food_id, brand,
         grams and nutrients it would log, and `day` says how the day would stand.
-        `day.projection` gives the conditional full-day estimate with this extra food
-        (rule 19). Its ranges are unknown when a line is unresolved or lacks kcal.
         Share the preview with the user. Call log_food (food_id + grams) only when
         the user asked to record what they ate.
         """
@@ -436,16 +475,21 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             now = now_in_diary()
             moment = mcp_food.moment_for(day, now)
             return await mcp_food.preview_items(
-                session, user_id, items, meal_slot, moment, as_of=now
+                session, user_id, items, meal_slot, moment, dish=dish
             )
 
     @server.tool(
         annotations=ToolAnnotations(
             readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
-        )
+        ),
+        meta={"ui": {"resourceUri": CARD_URI}},
     )
     async def log_food(
-        request_id: RequestId, items: Items, meal_slot: Slot = None, day: Day = None
+        request_id: RequestId,
+        items: Items = [],  # noqa: B006
+        meal_slot: Slot = None,
+        day: Day = None,
+        dish: DishArg = None,
     ) -> LogResult:
         """Log what was eaten, each item by name or food_id, with grams or pieces.
 
@@ -460,7 +504,7 @@ def _register_tools(server: FastMCP, sessionmaker: async_sessionmaker, caller: C
             user_id, client_id = await caller.writer(session)
             moment = mcp_food.moment_for(day, now_in_diary())
             return await mcp_food.log_items(
-                session, user_id, client_id, request_id, items, meal_slot, moment, day
+                session, user_id, client_id, request_id, items, meal_slot, moment, day, dish
             )
 
     @server.tool(
@@ -852,7 +896,8 @@ def _register_activity_tools(
         sets, how long each took, and the steps the phone synced. Up to 31 days.
 
         Each session's time is counted once: by its blocks when it has them
-        (`timed_by: blocks`), else inferred from its sets. A day with no sessions is
+        (`timed_by: blocks`), else what the user said in the app (`stated`), else
+        inferred from its sets. A day with no sessions is
         `none_recorded`: unknown, never a confirmed rest day. Steps null are unknown,
         never zero; today's steps are still `counting`. There are no kcal here.
         """
@@ -1072,7 +1117,7 @@ def _register_days_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
         Up to 31 days per call, ending today at the latest. Each day has its
         entries, its totals and its kcal target; a total that is null is unknown,
         never zero. Use it for "this week" or "this month" instead of one get_day per day.
-        Each day carries its `energy` as in get_day, with `scenario` and `projection` (rule 19):
+        Each day carries its `energy` as in get_day, with `scenario` (rule 19):
         never add the scenarios of several days up into a balance.
         """
         now = now_in_diary()
@@ -1498,15 +1543,16 @@ def _register_recipe_tools(
 
         For a YouTube video it brings the title and the description, and any recipe a
         link in the description publishes; for a web page, the recipe it publishes.
-        Then propose the dish for ONE serving and show it with preview_dish:
+        When a Short has the recipe only in the video, it comes in `video_recipe`:
+        tell the user it was read from the video. It can take up to a minute.
+        Then write the recipe:
         - never add an ingredient the text does not mention;
-        - an amount the text does not give, estimate it for one serving and mark that
-          ingredient `estimated` (most videos list ingredients without amounts);
-        - if the source gives servings or a yield, divide by them; if it does not and
-          you cannot tell, ask the user how many it serves;
+        - an amount the text does not give, estimate it and mark that ingredient
+          `estimated` (most videos list ingredients without amounts);
+        - keep the source's servings; if it gives none, use 1 and its amounts for one;
         - keep each ingredient's own line from the text as `source_text`.
-        Show the user the preview with Fitit's numbers and wait for their OK before
-        save_dish, with this `attempt_id`. `already_saved` means the user already has a
+        If the user already said to save it («guárdala»), save it with save_dish and
+        this `attempt_id`; otherwise show it and wait. `already_saved` means the user already has a
         dish from this recipe. With an `error`, do what its `hint` says; if something
         looks wrong, diagnose_import with the attempt_id explains where it failed.
         Saves no dish.
@@ -1521,9 +1567,14 @@ def _register_recipe_tools(
         Field(
             min_length=1,
             max_length=30,
-            description="The recipe for ONE serving, matched like log_food. Mark what you "
-            "estimated with `estimated` and keep the recipe's line in `source_text`.",
+            description="The whole recipe, for `servings`, matched like log_food; best in "
+            "grams. Mark what you estimated with `estimated` and keep the recipe's line in "
+            "`source_text`.",
         ),
+    ]
+    Servings = Annotated[
+        float,
+        Field(gt=0, le=50, description="How many servings `ingredients` make. Fitit divides."),
     ]
     Fixed = Annotated[
         bool,
@@ -1541,30 +1592,34 @@ def _register_recipe_tools(
     ]
     Notes = Annotated[
         str | None,
-        Field(max_length=500, description="The steps in short, or the tricks that matter."),
+        Field(
+            max_length=mcp_recipe.MAX_STEPS,
+            description="The steps to cook it, complete, one per line, without numbering.",
+        ),
     ]
 
     @server.tool(annotations=READS)
     async def preview_dish(
         name: DishName,
         ingredients: Ingredients,
+        servings: Servings = 1,
         fixed: Fixed = False,
         source_url: SourceUrl = None,
         import_attempt_id: AttemptId = None,
         notes: Notes = None,
     ) -> mcp_recipe.DishPreview:
-        """Show a dish as Fitit would save it, without saving it or planning it.
+        """Show a recipe with Fitit's figures, without saving it or planning it.
 
         Each ingredient comes back with its food_id, grams, figures and whether it is
         estimated, and the dish adds up per serving (null when a figure is unknown,
         never zero). An ambiguous or missing ingredient comes back in `unresolved`
-        with its candidates: resolve it before save_dish. Show the user a table with
-        each ingredient's grams, which are estimated (≈) and the kcal and protein per
-        serving, then wait for their OK.
+        with its candidates. Use it while the user is still deciding and wants the
+        figures; it is not a step you need before save_dish.
         """
         spec = mcp_recipe.DishSpec(
             name=name,
             ingredients=ingredients,
+            servings=servings,
             fixed=fixed,
             source_url=source_url,
             import_attempt_id=import_attempt_id,
@@ -1574,6 +1629,22 @@ def _register_recipe_tools(
             user_id, _ = await caller.reader(session)
             return await mcp_recipe.preview_dish(session, user_id, spec)
 
+    @server.tool(annotations=READS)
+    async def get_dish(
+        name: Annotated[
+            str | None, Field(max_length=160, description="Its name, or words of it.")
+        ] = None,
+        dish_id: Annotated[int | None, Field(description="Its id, if you have it.")] = None,
+    ) -> mcp_recipe.RecipeRead:
+        """Read one of the user's recipes whole: ingredients, servings, steps and link.
+
+        For cooking it ("¿cómo era la pizza?") or before changing it with save_dish.
+        A name that fits several gives them in `candidates`: ask which one.
+        """
+        async with sessionmaker() as session:
+            user_id, _ = await caller.reader(session)
+            return await mcp_recipe.get_dish(session, user_id, dish_id, name)
+
     @server.tool(
         annotations=ToolAnnotations(
             readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
@@ -1581,48 +1652,63 @@ def _register_recipe_tools(
     )
     async def save_dish(
         request_id: RequestId,
-        name: DishName,
-        ingredients: Ingredients,
-        fixed: Fixed = False,
-        source_url: SourceUrl = None,
-        import_attempt_id: AttemptId = None,
+        name: DishName | None = None,
+        ingredients: Ingredients | None = None,
+        servings: Servings | None = None,
         notes: Notes = None,
+        source_url: SourceUrl = None,
+        dish_id: Annotated[
+            int | None,
+            Field(
+                description="The saved recipe to correct. What you do not send stays as it "
+                "was; `ingredients`, if sent, are all of them. Omit it for a new recipe."
+            ),
+        ] = None,
+        fixed: Annotated[
+            bool | None,
+            Field(
+                description="A dish the user cooks for pleasure and eats as it is: its grams "
+                "are never scaled in the plan (same as plan_dish)."
+            ),
+        ] = None,
+        import_attempt_id: AttemptId = None,
         user_confirmed: Annotated[
             bool,
             Field(
-                description="True only when the user saw the preview with Fitit's amounts and "
-                "said yes. Without it nothing is saved."
+                description="True when the user said to save it («guárdala», «sí»). Without it "
+                "nothing is saved."
             ),
         ] = False,
         replace: Annotated[
             bool,
             Field(
-                description="The user already has a dish from this recipe and wants it "
-                "corrected with these ingredients. Without it, that dish is returned as is."
+                description="Correct the recipe already saved from this same link. With its "
+                "`dish_id` it is not needed."
             ),
         ] = False,
     ) -> mcp_recipe.DishSaved:
-        """Save a dish the user accepted as one of their dishes, without planning it.
+        """Save a recipe of the user, or correct one, without planning or logging it.
 
-        Send what the preview showed, each ingredient by its food_id. It keeps which
-        amounts were estimated, each ingredient's line from the recipe and the
-        recipe's link. A recipe already saved gives that dish back unless `replace`.
-        With an ingredient Fitit cannot pin down nothing is saved and you are told its
-        candidates. The dish is in get_profile from then on and plan_dish can put it in
-        a meal by its dish_id. Tell the user it is saved.
+        One call is enough: a new one needs its name and ingredients. An ingredient
+        Fitit does not recognise is saved without figures and comes back in
+        `unresolved`; the recipe's total is unknown until you resolve it with this
+        same tool and its `dish_id`. Correcting never changes what was already eaten.
+        A recipe already saved from the same link is given back as it is.
         """
-        spec = mcp_recipe.DishSpec(
-            name=name,
-            ingredients=ingredients,
-            fixed=fixed,
-            source_url=source_url,
-            import_attempt_id=import_attempt_id,
-            notes=notes,
-        )
+        said = {
+            "name": name,
+            "ingredients": ingredients and [i.model_dump(mode="json") for i in ingredients],
+            "servings": servings,
+            "notes": notes,
+            "source_url": source_url,
+            "fixed": fixed,
+            "import_attempt_id": import_attempt_id,
+        }
+        given = {k: v for k, v in said.items() if v is not None}
         async with sessionmaker() as session:
             user_id, client_id = await caller.writer(session)
             return await mcp_recipe.save_dish(
-                session, user_id, client_id, request_id, spec, user_confirmed, replace
+                session, user_id, client_id, request_id, given, user_confirmed, replace, dish_id
             )
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))

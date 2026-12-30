@@ -1,6 +1,6 @@
-import { apiFetch, deleteExercise, logFood, mergeExercise, register } from './api.js'
+import { apiFetch, deleteExercise, deleteMeal, googleLogin, logFood, login, mergeExercise, register, restoreFood } from './api.js'
 import { foodDayIso } from './food.js'
-import { getToken, setToken, setUnauthorizedHandler } from './auth.js'
+import { getToken, setToken, setUnauthorizedHandler, setUpdateRequiredHandler } from './auth.js'
 import { CLIENT_VERSION } from './platform/http.js'
 
 describe('apiFetch', () => {
@@ -220,6 +220,38 @@ describe('register', () => {
   })
 })
 
+// Las tres puertas de entrar. La pantalla distingue «contraseña mal» de «sin red»
+// por el `status`, así que tiene que llegar entero por las tres.
+describe.each([
+  ['login', () => login('raul', 's3cret')],
+  ['googleLogin', () => googleLogin('id-token')],
+  ['register', () => register('raul', 's3cretpass')],
+])('%s', (_, entrar) => {
+  const responde = (status) =>
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => ({}) }))
+
+  it('lleva el estado del rechazo', async () => {
+    responde(401)
+    await expect(entrar()).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('sin red, el error no trae estado', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const error = await entrar().catch((e) => e)
+    expect(error.status).toBeUndefined()
+  })
+
+  // Con un APK que el servidor ya no acepta, esto era «contraseña incorrecta».
+  it('una versión que ya no vale lleva a «Actualizar»', async () => {
+    const avisa = vi.fn()
+    setUpdateRequiredHandler(avisa)
+    responde(426)
+    await entrar().catch(() => {})
+    expect(avisa).toHaveBeenCalled()
+    setUpdateRequiredHandler(null)
+  })
+})
+
 // El sello que viaja con una entrada del diario decide en qué día alimentario
 // cae, y el servidor no tiene otro reloj con el que fecharla. `toISOString()`
 // no sirve: siempre sale en UTC, y con el offset perdido un desayuno a las
@@ -272,4 +304,39 @@ describe('logFood y el día alimentario', () => {
 
     expect((await bodyOf(fetchMock)).logged_at).toBe('2026-08-31T14:00:00+02:00')
   })
+})
+
+// Deshacer un borrado (#528): la hora original, contada por el reloj del móvil y
+// no en UTC. Mandar el instante tal cual movía la entrada al día anterior entre
+// las 04:00 y las 04:00 más tu offset.
+it('deshacer vuelve a mandar cada toma como se leyó, con el reloj del móvil', async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => [] })
+  vi.stubGlobal('fetch', fetchMock)
+  await restoreFood([
+    { id: 9, food_id: 1, grams: 80, kcal: 200, measure: null, quantity_estimated: false, group_id: 'g', logged_at: '2026-08-31T07:00:00Z' },
+  ])
+  const { entries } = JSON.parse(fetchMock.mock.calls[0][1].body)
+  const { logged_at: sello, ...toma } = entries[0]
+  expect(toma).toEqual({ food_id: 1, grams: 80, quantity_estimated: false, group_id: 'g' })
+  expect(sello).toMatch(/[+-]\d{2}:\d{2}$/)
+  expect(new Date(sello).toISOString()).toBe('2026-08-31T07:00:00.000Z')
+  expect(foodDayIso(new Date(sello))).toBe('2026-08-31')
+})
+
+// Lo que una receta llevaba y Fitit no reconoce (#530): no hay alimento, vuelve
+// por su nombre.
+it('deshacer devuelve por su nombre lo que no tiene alimento', async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => [] })
+  vi.stubGlobal('fetch', fetchMock)
+  await restoreFood([{ id: 9, food_id: null, food_name: 'Yuzu', grams: 10, logged_at: '2026-08-31T07:00:00Z' }])
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).entries[0]).toMatchObject({ food_name: 'Yuzu', grams: 10 })
+})
+
+it('borrar una comida entera dice su día y cuál', async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204, json: async () => null })
+  vi.stubGlobal('fetch', fetchMock)
+  await deleteMeal({ date: '2026-08-31', mealSlot: 'cena' })
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/food-log/meals?date=2026-08-31&meal_slot=cena')
+  await deleteMeal({ date: '2026-08-31' })
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/food-log/meals?date=2026-08-31')
 })

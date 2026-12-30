@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Tinta de brand/README.md: el fondo del icono de app. -->
-    <color name="ic_launcher_background">#16181B</color>
-    <!-- Fondo claro de la app, lo que se ve mientras arranca. -->
-    <color name="fitit_background">#F4F2EE</color>
+    <!-- Cobalto de la marca (brand/README.md): el fondo del icono de app. -->
+    <color name="ic_launcher_background">#1D3A9E</color>
+    <!-- Lo que se ve mientras arranca: el mismo cobalto con el que abre la app
+         (.arranque en styles.css), para que no haya salto entre las dos. -->
+    <color name="fitit_background">#1D3A9E</color>
 </resources>

@@ -15,9 +15,8 @@ import org.json.JSONObject;
 /**
  * La cola de series del APK, y lo que el nativo necesita para enviarla solo.
  *
- * <p>En el APK ésta es la única cola: la página encola aquí, y lo que se registre
- * desde la notificación o el widget (fases 2–4) también, así que el orden es uno
- * y lo guarda el disco. Cada entrada es la misma que la de {@code fitit_outbox}
+ * <p>En el APK ésta es la única cola: la página encola aquí, y el orden lo guarda
+ * el disco. Cada entrada es la misma que la de {@code fitit_outbox}
  * en la página: {@code {tmpId, workoutId, payload}}.
  *
  * <p>Todo va en un {@code SharedPreferences} privado, reescrito entero en cada
@@ -31,7 +30,8 @@ public final class SessionStore {
     private static final String API_BASE = "api_base";
     private static final String CLIENT_VERSION = "client_version";
     private static final String REJECTED = "rejected";
-    private static final String CONTROL = "control";
+    /** El control del entreno de antes de la 0.54.0: sólo queda borrarlo. */
+    private static final String OLD_CONTROL = "control";
     private static final String EXPIRED = "expired";
     private static final String SUMMARY = "summary";
     private static final String IDLE_TAB = "idle_tab";
@@ -103,21 +103,13 @@ public final class SessionStore {
         write(left);
     }
 
-    /**
-     * Un entreno borrado: sus series sin enviar sólo ganarían un 404, y si el
-     * control era suyo, se va con él. Devuelve si el control era suyo, para que
-     * quien llama quite también la notificación y repinte los widgets.
-     */
-    public synchronized boolean forgetWorkout(int workoutId) {
+    /** Un entreno borrado: sus series sin enviar sólo ganarían un 404. */
+    public synchronized void forgetWorkout(int workoutId) {
         List<JSONObject> left = new ArrayList<>();
         for (JSONObject e : queue()) {
             if (e.optInt("workoutId", -1) != workoutId) left.add(e);
         }
         write(left);
-        JSONObject control = control();
-        if (control == null || control.optInt("workoutId", -1) != workoutId) return false;
-        clearControl();
-        return true;
     }
 
     /** Un ejercicio renombrado: la cola lo nombra por su texto, y el servidor también. */
@@ -147,6 +139,7 @@ public final class SessionStore {
         // Una sesión que llega de la app es nueva: lo de «caducada» se olvida.
         SharedPreferences.Editor edit = prefs.edit()
                 .remove(EXPIRED)
+                .remove(OLD_CONTROL)
                 .putString(API_BASE, apiBase)
                 .putString(CLIENT_VERSION, clientVersion);
         try {
@@ -182,19 +175,17 @@ public final class SessionStore {
     }
 
     /**
-     * Cerrar sesión: el token se va, y el control con él (no puede quedar una
-     * notificación de alguien que ya no está). Las series no, igual que en la web.
+     * Cerrar sesión: el token se va. Las series no, igual que en la web.
      */
     public synchronized void clearToken() {
         // El resumen del widget (pasos, último entreno) es de quien estaba dentro.
-        prefs.edit().remove(TOKEN).remove(CONTROL).remove(SUMMARY).apply();
+        prefs.edit().remove(TOKEN).remove(OLD_CONTROL).remove(SUMMARY).apply();
     }
 
     /**
      * El servidor rechazó el token (401) al vaciar la cola. Queda apuntado hasta
      * que la app dé una sesión nueva, y los widgets dicen «Sesión caducada»
-     * mientras tanto: si no, el +1 seguiría encolando series que no salen, sin
-     * que nada lo diga.
+     * mientras tanto: si no, habría series sin salir sin que nada lo diga.
      */
     public synchronized void markExpired() {
         prefs.edit().putBoolean(EXPIRED, true).apply();
@@ -204,29 +195,7 @@ public final class SessionStore {
         return prefs.getBoolean(EXPIRED, false);
     }
 
-    // --- El control del entreno (fase 2) -----------------------------------
-
-    /** El control tal como lo dejó la última serie; ver {@link SessionControl}. */
-    public synchronized void saveControl(JSONObject control) {
-        prefs.edit().putString(CONTROL, control.toString()).apply();
-    }
-
-    /** El control en curso, o null si no hay entreno que controlar. */
-    public synchronized JSONObject control() {
-        String stored = prefs.getString(CONTROL, null);
-        if (stored == null) return null;
-        try {
-            return new JSONObject(stored);
-        } catch (JSONException e) {
-            return null;
-        }
-    }
-
-    public synchronized void clearControl() {
-        prefs.edit().remove(CONTROL).apply();
-    }
-
-    // --- Sin entreno: lo que enseña el widget (IdleSummary) -----------------
+    // --- Lo que enseña el widget (IdleSummary) ------------------------------
 
     /**
      * Una o más piezas del resumen ({@code lastWorkout}, {@code steps},
@@ -256,7 +225,7 @@ public final class SessionStore {
     }
 
     /**
-     * La pestaña del widget sin entreno que eligió el usuario, por su nombre
+     * La pestaña del widget que eligió el usuario, por su nombre
      * ({@link IdleSummary.Page}), o null si no eligió ninguna. Se recuerda, también
      * al reiniciar; si esa pestaña no está hoy, se ve la primera
      * ({@link IdleSummary#tab}). Clave nueva: la de la 0.18, una posición entre

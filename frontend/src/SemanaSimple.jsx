@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { generatePlan, getShoppingList, getTargetProfile } from './api.js'
 import EsperaIA from './EsperaIA.jsx'
-import { conMiles } from './Objetivo.jsx'
+import { conMiles } from './food.js'
 import { CambiarPlato, DIAS, Fila, delDia, diasDe, motivo } from './Plan.jsx'
 import { slotLabel } from './food.js'
 

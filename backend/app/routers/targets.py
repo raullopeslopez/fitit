@@ -1,10 +1,10 @@
-"""El objetivo diario: de lo que quieres que pase a cuántas kcal tocan.
+"""El objetivo diario, y el gasto medio que lee el chat.
 
 La aritmética vive en `app/targets.py`. Aquí se leen los datos que necesita
 —tu perfil, tus pesadas, lo que has comido— y se traduce.
 
-Decisión 18: la app **propone** y tú aceptas. Un número que cambia solo no se
-obedece, se desconfía. Por eso `GET /targets/proposal` no escribe nada.
+El objetivo lo pones tú (`POST /targets/accept`) y nada más lo cambia: la app ya
+no propone cifras ni pregunta por la semana.
 """
 
 from dataclasses import dataclass, replace
@@ -33,15 +33,11 @@ from ..models import (
 from ..activity import ACTIVITY_TIMEZONE, WEIGHT_MAX_AGE, activity_date
 from ..nutrition import food_log_date, reparto_macros
 from ..schemas import (
-    GoalPlanOut,
     TargetAcceptIn,
     TargetProfileIn,
     TargetProfileOut,
-    TargetProposalOut,
-    WeeklyReviewIn,
-    WeeklyReviewOut,
 )
-from ..session_length import UNTIMED_SOURCE, session_length
+from ..session_length import UNTIMED_SOURCES, session_length
 from ..targets import (
     Gasto,
     gasto_medido,
@@ -49,8 +45,6 @@ from ..targets import (
     gasto_por_formula,
     kcal_entreno,
     periodo_revisado,
-    plan,
-    proponer,
 )
 from ..weight import tendencia
 
@@ -59,13 +53,6 @@ router = APIRouter(prefix="/targets", tags=["targets"])
 # La ventana sobre la que se mide el gasto real. Cuatro semanas: bastante para
 # que el agua se promedie, poco para que siga hablando del cuerpo de ahora.
 VENTANA = 28
-
-# Cada cuánto se pregunta «¿apuntaste todo?». La revisión no tiene día de la
-# semana: va con planificar la semana siguiente, y eso cae el día que compras,
-# que no es siempre el mismo. Lo fijo es el intervalo — una semana desde la
-# última respuesta, que es lo que cubre cada una.
-CADA = timedelta(days=7)
-
 
 def hoy_comida() -> date:
     """El día alimentario de hoy: Madrid, con su corte de las 04:00 (#447, D4).
@@ -131,21 +118,28 @@ async def _entreno_kcal_dia(session: AsyncSession, user_id: int, kg: float | Non
     desde = hoy_civil() - timedelta(days=VENTANA)
     filas = (
         await session.execute(
-            select(Workout.id, Day.date, SetEntry.created_at, SetEntry.source)
+            select(
+                Workout.id,
+                Day.date,
+                Workout.stated_seconds,
+                SetEntry.created_at,
+                SetEntry.source,
+            )
             .join(Day, Workout.day_id == Day.id)
             .join(SetEntry, SetEntry.workout_id == Workout.id)
             .where(Day.user_id == user_id, Day.date >= desde, Day.date < hoy_civil())
         )
     ).all()
-    sesiones: dict[int, tuple[date, list]] = {}
-    for workout_id, dia, momento, origen in filas:
-        momentos = sesiones.setdefault(workout_id, (dia, []))[1]
-        # Una serie del chat no cronometra (#441): la sesión cuenta, su hora no.
-        if origen != UNTIMED_SOURCE:
+    sesiones: dict[int, tuple[date, int | None, list]] = {}
+    for workout_id, dia, dicho, momento, origen in filas:
+        momentos = sesiones.setdefault(workout_id, (dia, dicho, []))[2]
+        # Una serie contada después no cronometra (#441, #519): la sesión cuenta,
+        # su hora no.
+        if origen not in UNTIMED_SOURCES:
             momentos.append(momento)
     segundos = sum(
-        session_length(momentos, dia) or SESION_SIN_DURACION_S
-        for dia, momentos in sesiones.values()
+        dicho or session_length(momentos, dia) or SESION_SIN_DURACION_S
+        for dia, dicho, momentos in sesiones.values()
     )
     return kcal_entreno(kg=kg, horas=segundos / 3600) / VENTANA
 
@@ -199,7 +193,8 @@ async def _peso(session: AsyncSession, user_id: int) -> float | None:
 
 async def _dias_sin_apuntar(session: AsyncSession, user_id: int, desde: date) -> set[date]:
     """Los días de la ventana que caen en una semana que contestaste «No» a
-    «¿apuntaste todo?». Comer apuntado a medias hunde la media, y con ella el
+    «¿apuntaste todo?». La pregunta ya no existe; las respuestas que diste sí, y
+    sin ellas cambiarían las medias de esas semanas. Comer apuntado a medias hunde la media, y con ella el
     gasto medido: esa semana no mide nada. «Casi todo» y la que no contestaste
     sí cuentan — sólo un «No» la saca."""
     revisiones = (
@@ -239,9 +234,13 @@ async def _plan_dicho(session: AsyncSession, user_id: int, desde: date, hasta: d
     return {dia: (planificadas, dichas, no_se) for dia, planificadas, dichas, no_se in filas}
 
 
-async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
-    """Las kcal de cada día de la ventana que cuenta, y cuántos días a medias se
-    quedaron fuera.
+async def dias_enteros(
+    session: AsyncSession, user_id: int, desde: date
+) -> tuple[dict[date, float], int]:
+    """Las kcal de cada día entero desde `desde`, y cuántos a medias quedaron fuera.
+
+    La única definición de «día entero»: la usan el gasto medido, las fases y el
+    Resumen (#532), para que ninguna media mezcle un día con otro a medio apuntar.
 
     Fuera, tres clases de día: los de una semana que contestaste «No» en la
     revisión, los que tienen menos de tres comidas apuntadas (`dia_completo`) y
@@ -285,7 +284,7 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
             .group_by(LogEntry.log_date)
         )
     ).all()
-    kcal = []
+    kcal: dict[date, float] = {}
     a_medias = 0
     for dia, total, comidas, desconocidas in filas:
         if dia in excluidos:
@@ -300,8 +299,14 @@ async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
         if no_se or (not dia_completo(comidas) and not todo_dicho):
             a_medias += 1
             continue
-        kcal.append(float(total))
+        kcal[dia] = float(total)
     return kcal, a_medias
+
+
+async def _dias_medibles(session: AsyncSession, user_id: int, desde: date):
+    """Las kcal de los días que miden el gasto, y cuántos no."""
+    kcal, a_medias = await dias_enteros(session, user_id, desde)
+    return list(kcal.values()), a_medias
 
 
 async def _medido(session: AsyncSession, user_id: int):
@@ -354,16 +359,6 @@ async def update_profile(
     """Guarda el perfil. **No toca el objetivo**: cambiarlo es un acto aparte."""
     user = await _user(session, user_id)
     cambios = payload.model_dump(exclude_unset=True)
-    # `review_weekday` no admite «borrar»: es NOT NULL con valor por defecto.
-    if cambios.get("review_weekday") is None:
-        cambios.pop("review_weekday", None)
-    # Otra meta u otro objetivo es otro plan: dónde arrancó el anterior ya no
-    # cuenta. Sólo si **cambia** — un cliente que reenvía el perfil entero al
-    # guardar no puede reiniciar el plan con los mismos valores. Altura, ritmo o
-    # pasos no lo tocan: ajustar el ritmo a mitad de camino sigue siendo el mismo plan.
-    if any(k in cambios and cambios[k] != getattr(user, k) for k in ("goal", "goal_weight_kg")):
-        user.plan_started_on = None
-        user.plan_start_kg = None
     # Otro objetivo es otra fase, que empieza hoy (#477). El mismo, reenviado,
     # no empieza nada. `empezar` escribe además `goal`.
     if cambios.get("goal") is not None and cambios["goal"] != user.goal:
@@ -378,8 +373,7 @@ async def update_profile(
 async def gasto_medio(session: AsyncSession, user: User, kg: float | None) -> Gasto:
     """Tu gasto medio de hoy: medido si hay con qué, si no por fórmula.
 
-    Es el de la propuesta, y también el que usa el balance del día (#432) como
-    punto de partida: los dos tienen que decir el mismo número.
+    Es el punto de partida del balance que lee el chat (#432).
 
     Lleva además el peso que lo acompaña, cómo salió y de cuándo es (D5).
     """
@@ -406,62 +400,13 @@ async def gasto_medio(session: AsyncSession, user: User, kg: float | None) -> Ga
     )
 
 
-async def _proponer(session: AsyncSession, user_id: int) -> TargetProposalOut:
-    """Lo que tocaría comer y de dónde sale. No escribe nada; lo comparten
-    `GET /proposal` y la revisión semanal, para que digan siempre lo mismo."""
-    user = await _user(session, user_id)
-
-    kg = await _peso(session, user_id)
-    gasto = await gasto_medio(session, user, kg)
-
-    hoy = hoy_civil()
-    el_plan = plan(
-        goal=user.goal,
-        rate_kg_week=user.goal_rate,
-        goal_weight_kg=user.goal_weight_kg,
-        start_kg=user.plan_start_kg,
-        started_on=user.plan_started_on,
-        current_kg=kg,
-        today=hoy,
-    )
-    # Llegar al peso meta propone mantener. Sólo propone: seguir restando hasta
-    # que alguien acepte el mantenimiento sería un objetivo que cambia solo, y
-    # la decisión 18 lo prohíbe en las dos direcciones.
-    meta = "maintain" if el_plan and el_plan.reached else user.goal or "maintain"
-    propuesta = proponer(gasto, goal=meta, rate_kg_week=user.goal_rate)
-    macros = reparto_macros(kcal=propuesta.kcal, kg=kg) or {}
-    _, a_medias = await _dias_medibles(session, user_id, hoy_comida() - timedelta(days=VENTANA))
-    return TargetProposalOut(
-        partial_days=a_medias,
-        kcal=propuesta.kcal,
-        source=propuesta.source,
-        days=propuesta.days,
-        missing=propuesta.missing,
-        floored=propuesta.floored,
-        steps_per_day=propuesta.steps_per_day,
-        training_kcal_per_day=propuesta.training_kcal_per_day,
-        expenditure=propuesta.expenditure,
-        plan=GoalPlanOut(**vars(el_plan)) if el_plan else None,
-        **macros,
-    )
-
-
-@router.get("/proposal", response_model=TargetProposalOut)
-async def proposal(
-    user_id: int = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> TargetProposalOut:
-    """Lo que tocaría comer, y de dónde sale el número. No escribe nada."""
-    return await _proponer(session, user_id)
-
-
 @router.post("/accept", response_model=TargetProfileOut)
 async def accept(
     payload: TargetAcceptIn,
     user_id: int = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> TargetProfileOut:
-    """Acepta un objetivo. Es lo único que lo cambia.
+    """Pone tu objetivo. Es lo único que lo cambia.
 
     **No reescribe los días ya congelados**: lo de hoy en adelante toma el
     número nuevo, y lo que dijo el diario de ayer sigue diciéndolo.
@@ -470,116 +415,16 @@ async def accept(
     user.objetivo_kcal = payload.kcal
     # Las kcal dicen cuánto y los macros cómo: se aceptan juntos, o el reparto
     # que compara Comida seguiría siendo el de otro objetivo. Sin peso no hay
-    # reparto que proponer y se deja el que hubiera.
+    # reparto que hacer y se deja el que hubiera.
     kg = await _peso(session, user_id)
     macros = reparto_macros(kcal=payload.kcal, kg=kg)
     if macros:
         user.objetivo_proteina = macros["protein"]
         user.objetivo_grasa = macros["fat"]
         user.objetivo_hidratos = macros["carbs"]
-    # Aceptar es lo que arranca el plan: hasta entonces era una propuesta. Y si
-    # ya arrancó se deja como está, o el reajuste semanal de kcal lo reiniciaría
-    # cada semana. Sin peso de partida tampoco hay plan que empezar.
-    if user.goal == "maintain":
-        user.plan_started_on = None
-        user.plan_start_kg = None
-    elif (
-        user.goal in ("cut", "gain")
-        and (user.goal_rate or 0) > 0
-        and user.goal_weight_kg is not None
-        and user.plan_started_on is None
-        and kg is not None
-    ):
-        user.plan_started_on = date.today()
-        user.plan_start_kg = kg
-    # Si lo que se acepta es lo que proponía la revisión de esta semana, queda
-    # dicho. Sólo lo dice: el objetivo ya lo ha cambiado `accept` de arriba.
-    revision = await _revision_actual(session, user)
-    if revision is not None and revision.proposed_kcal == payload.kcal:
-        revision.accepted = True
     await session.commit()
     await session.refresh(user)
     return TargetProfileOut.model_validate(user)
-
-
-async def _revision_actual(session: AsyncSession, user: User) -> WeeklyReview | None:
-    """La revisión contestada hace menos de una semana, si hay. Mientras exista
-    no se vuelve a preguntar, y contestar otra vez la sobrescribe."""
-    return (
-        await session.execute(
-            select(WeeklyReview)
-            .where(
-                WeeklyReview.user_id == user.id,
-                WeeklyReview.review_date > date.today() - CADA,
-            )
-            .order_by(WeeklyReview.review_date.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-
-
-@router.get("/review", response_model=WeeklyReviewOut)
-async def read_review(
-    user_id: int = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> WeeklyReviewOut:
-    """¿Toca preguntar «¿apuntaste todo lo que comiste?». No escribe nada.
-
-    Sólo toca si esa semana tiene algo apuntado: una cuenta nueva no tiene una
-    semana que revisar, y preguntarle por una que no registró sería ruido.
-    """
-    user = await _user(session, user_id)
-    revision = await _revision_actual(session, user)
-    dia = revision.review_date if revision else date.today()
-    desde, hasta = periodo_revisado(dia)
-    apuntado = (
-        await session.execute(
-            select(func.count(LogEntry.id)).where(
-                LogEntry.user_id == user_id,
-                LogEntry.log_date >= desde,
-                LogEntry.log_date <= hasta,
-            )
-        )
-    ).scalar_one()
-    plan = await _plan_dicho(session, user_id, desde, hasta)
-    return WeeklyReviewOut(
-        review_date=dia,
-        period_from=desde,
-        period_to=hasta,
-        due=revision is None and apuntado > 0,
-        answer=revision.answer if revision else None,
-        plan_meals=sum(p for p, _, _ in plan.values()),
-        plan_meals_said=sum(d for _, d, _ in plan.values()),
-    )
-
-
-@router.post("/review", response_model=TargetProposalOut)
-async def answer_review(
-    payload: WeeklyReviewIn,
-    user_id: int = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> TargetProposalOut:
-    """Contesta la revisión y devuelve la propuesta que sale con esa respuesta.
-
-    Contestar otra vez la sobrescribe: cambiar de opinión es normal. **No toca
-    el objetivo** — lo que propone se acepta aparte, con `POST /accept`
-    (decisión 18).
-    """
-    user = await _user(session, user_id)
-    revision = await _revision_actual(session, user)
-    if revision is None:
-        revision = WeeklyReview(user_id=user_id, review_date=date.today(), answer=payload.answer)
-        session.add(revision)
-    revision.answer = payload.answer
-    # La respuesta tiene que estar en la base antes de proponer: `_medido` la lee
-    # de ahí para saber si esa semana cuenta.
-    await session.flush()
-    propuesta = await _proponer(session, user_id)
-    revision.proposed_kcal = propuesta.kcal
-    # Una respuesta nueva es otra propuesta: la aceptación de la anterior no vale.
-    revision.accepted = False
-    await session.commit()
-    return propuesta
 
 
 async def _frozen_row(session: AsyncSession, user_id: int, day: date) -> DailyTarget | None:

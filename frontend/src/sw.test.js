@@ -115,7 +115,7 @@ const SHELL = (build = 'a') =>
 describe('opening the app on a sleeping backend', () => {
   it('shows our own screen instead of the hosting page while the container wakes', async () => {
     const worker = bootWorker({ fetch: vi.fn(async () => new FakeResponse(RENDER_WAITING_PAGE)) })
-    await (await worker.caches.open('fitit-v5')).put('/', new FakeResponse(SHELL()))
+    await (await worker.caches.open('fitit-v6')).put('/', new FakeResponse(SHELL()))
 
     const res = await worker.navigate()
 
@@ -124,11 +124,11 @@ describe('opening the app on a sleeping backend', () => {
 
   it('never lets the hosting page take the place of the cached app', async () => {
     const worker = bootWorker({ fetch: vi.fn(async () => new FakeResponse(RENDER_WAITING_PAGE)) })
-    await (await worker.caches.open('fitit-v5')).put('/', new FakeResponse(SHELL()))
+    await (await worker.caches.open('fitit-v6')).put('/', new FakeResponse(SHELL()))
 
     await worker.navigate()
 
-    const kept = await (await worker.caches.open('fitit-v5')).match('/')
+    const kept = await (await worker.caches.open('fitit-v6')).match('/')
     expect(await kept.text()).toContain('id="root"')
   })
 
@@ -142,18 +142,18 @@ describe('opening the app on a sleeping backend', () => {
 
   it('still picks up a fresh deploy when the server answers with the app', async () => {
     const worker = bootWorker({ fetch: vi.fn(async () => new FakeResponse(SHELL('new'))) })
-    await (await worker.caches.open('fitit-v5')).put('/', new FakeResponse(SHELL('old')))
+    await (await worker.caches.open('fitit-v6')).put('/', new FakeResponse(SHELL('old')))
 
     const res = await worker.navigate()
 
     expect(await res.text()).toContain('index-new.js')
-    const stored = await (await worker.caches.open('fitit-v5')).match('/')
+    const stored = await (await worker.caches.open('fitit-v6')).match('/')
     expect(await stored.text()).toContain('index-new.js')
   })
 
   it('falls back to the cached app with no network at all', async () => {
     const worker = bootWorker({ fetch: vi.fn(async () => { throw new Error('offline') }) })
-    await (await worker.caches.open('fitit-v5')).put('/', new FakeResponse(SHELL()))
+    await (await worker.caches.open('fitit-v6')).put('/', new FakeResponse(SHELL()))
 
     const res = await worker.navigate()
 
@@ -175,7 +175,7 @@ describe('pages the server owns', () => {
     '/privacidad/',
   ])('leaves %s to the network, untouched', async (path) => {
     const worker = bootWorker({ fetch: vi.fn(async () => new FakeResponse('<html>no es la app</html>')) })
-    await (await worker.caches.open('fitit-v5')).put('/', new FakeResponse(SHELL()))
+    await (await worker.caches.open('fitit-v6')).put('/', new FakeResponse(SHELL()))
 
     const res = await worker.navigate(`https://fitit.test${path}`)
 
@@ -185,7 +185,7 @@ describe('pages the server owns', () => {
 
   it("still guards the app's own routes against the hosting page", async () => {
     const worker = bootWorker({ fetch: vi.fn(async () => new FakeResponse(RENDER_WAITING_PAGE)) })
-    await (await worker.caches.open('fitit-v5')).put('/', new FakeResponse(SHELL()))
+    await (await worker.caches.open('fitit-v6')).put('/', new FakeResponse(SHELL()))
 
     const res = await worker.navigate('https://fitit.test/loginx')
 
@@ -198,10 +198,10 @@ describe('the shell cache', () => {
     const worker = bootWorker()
     await worker.caches.open('fitit-v2')
     await worker.caches.open('fitit-state')
-    await worker.caches.open('fitit-v5')
+    await worker.caches.open('fitit-v6')
 
     await worker.dispatch('activate')
 
-    expect([...worker.caches.stores.keys()].sort()).toEqual(['fitit-state', 'fitit-v5'])
+    expect([...worker.caches.stores.keys()].sort()).toEqual(['fitit-state', 'fitit-v6'])
   })
 })

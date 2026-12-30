@@ -81,9 +81,12 @@ for _brand, _chain in WHITE_LABELS.items():
 
 
 def brand_terms(brand: str) -> tuple[str, ...]:
-    """Lo que hay que buscar en `brand_folded` para una marca o cadena dicha."""
+    """Lo que hay que buscar en `brand_folded` para una marca o cadena dicha.
+
+    Lo dicho va siempre, y una cadena añade sus marcas blancas: «Lidl» es Milbona,
+    pero también la leche que diste de alta con «Lidl» escrito en la marca."""
     folded = fold_exercise_name(brand)
-    return CHAIN_BRANDS.get(folded, (folded,))
+    return tuple(dict.fromkeys((folded, *CHAIN_BRANDS.get(folded, ()))))
 
 
 def retailer_of(food) -> tuple[str | None, str | None]:

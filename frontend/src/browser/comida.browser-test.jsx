@@ -9,16 +9,17 @@
 // `getBoundingClientRect()` devuelve ceros.
 //
 // Lo demás es geometría de teléfono: la semana en siete columnas en 430 px sin
-// desbordar, y cada «Otra cosa…» por delante de la barra de pestañas flotante en
+// desbordar, y la casilla por delante de la barra de pestañas flotante en
 // vez de debajo de ella — que es el defecto que esta suite se creó para cazar en
 // el editor.
 import { afterEach } from 'vitest'
 
 import { page } from '@vitest/browser/context'
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { FOOD_DAY, mountComida } from './screen.jsx'
+import { foodDayIso } from '../food.js'
+import { FOOD_DAY, abreComidas, mountComida } from './screen.jsx'
 import {
   backdropOf,
   clearForcedTheme,
@@ -48,9 +49,17 @@ const token = (name) => {
   return value
 }
 const rgb = ([r, g, b]) => [r, g, b].map((n) => Math.round(n))
-// Cuánto color tiene un color: la distancia entre su canal más alto y su más
-// bajo. Un gris da 0. Es la forma de medir «desaturado» sin salir de sRGB.
-const chroma = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b)
+// Un token tal como lo ve un elemento: dentro de una cabecera de color no vale lo
+// mismo que en la raíz.
+const tokenEn = (el, name) => {
+  const probe = document.createElement('span')
+  probe.style.color = `var(${name})`
+  el.appendChild(probe)
+  const value = parseColor(getComputedStyle(probe).color)
+  probe.remove()
+  return value
+}
+const cabecera = () => document.querySelector('.cabecera-comida')
 const bg = (el) => parseColor(getComputedStyle(el).backgroundColor)
 
 // Los grupos de tomas, uno por comida (DESIGN.md → «Comida», 9A).
@@ -76,14 +85,11 @@ const HUEVOS = Array.from({ length: 30 }, (_, i) => ({
 }))
 
 
-// Se entra a añadir por «Otra cosa…», al pie de cada comida (E4.2).
+// Se entra a añadir por la casilla, una sola en la pantalla, y la comida se
+// elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  const grupo = await waitFor(() => {
-    const g = document.querySelector(`.toma-grupo[data-slot="${slot}"]`)
-    if (!g) throw new Error(`no está la comida ${slot}`)
-    return g
-  })
-  return within(grupo).getByRole('button', { name: 'Otra cosa…' })
+  await userEvent.click(await screen.findByRole('button', { name: /^Escribe / }))
+  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 
 describe('Comida', () => {
@@ -91,8 +97,10 @@ describe('Comida', () => {
     await mountComida()
     expect(document.querySelector('.comida-cabecera')).not.toBeNull()
     expect(document.querySelector('.comida-cifra').textContent).toBe('1575')
-    // Las cuatro comidas y el montón sin asignar, que en el fixture tiene algo.
-    expect(grupos()).toHaveLength(5)
+    // Sólo lo comido: ninguna comida vacía ocupa sitio.
+    expect(grupos().length).toBeGreaterThan(0)
+    for (const g of grupos()) expect(g.querySelector('.comida-que')).not.toBeEmptyDOMElement()
+    expect(screen.getAllByRole('button', { name: /^Escribe / })).toHaveLength(1)
   })
 
   it('la semana son siete columnas en una fila, y cada día es un objetivo de dedo', async () => {
@@ -126,13 +134,15 @@ describe('Comida', () => {
     for (const theme of ['light', 'dark']) {
       forceTheme(theme)
       await settle()
-      expect(rgb(parseColor(getComputedStyle(cifra).color)), theme).toEqual(rgb(token('--text')))
-      expect(rgb(parseColor(getComputedStyle(cifra).color)), theme).not.toEqual(rgb(token('--muted')))
+      expect(rgb(parseColor(getComputedStyle(cifra).color)), theme).toEqual(rgb(tokenEn(cabecera(), '--text')))
+      expect(rgb(parseColor(getComputedStyle(cifra).color)), theme).not.toEqual(rgb(tokenEn(cabecera(), '--muted')))
     }
   })
 
   it('el pie explica la raya, se lee y ahora se toca', async () => {
     await mountComida()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Ver las cifras del día' }))
+    await settle()
     const note = document.querySelector('.food-unknown-chip')
     expect(note.textContent).toBe('— no es cero: 1 entrada sin proteína, 1 sin fibra.')
     expect(note.tagName).toBe('BUTTON')
@@ -164,6 +174,7 @@ describe('Comida', () => {
 
   it('un nombre largo no se sale de su fila', async () => {
     await mountComida()
+    await abreComidas()
     const row = [...document.querySelectorAll('.toma')].find((el) => el.textContent.includes('Pan de centeno'))
     const rowBox = paintedRect(row)
     expect(paintedRect(row.querySelector('.toma-nombre')).right).toBeLessThanOrEqual(rowBox.right + 0.5)
@@ -173,8 +184,6 @@ describe('Comida', () => {
   it('abrir la CTA trae el buscador a la pantalla', async () => {
     await mountComida()
     const user = userEvent.setup()
-    // Por el `+` del último raíl, que es el caso peor: el panel se abre lo más
-    // abajo que puede abrirse.
     await user.click(await botonAnadir('snack'))
     await settle()
 
@@ -222,42 +231,56 @@ describe('Comida', () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
   })
 
-  it('la puerta de cada comida es un objetivo de dedo y no queda bajo la barra', async () => {
+  it('la puerta para añadir es un objetivo de dedo y no queda bajo la barra', async () => {
     await mountComida()
     const nav = document.querySelector('nav.bottom-nav')
-    // Una por comida, tenga algo o no. El montón sin asignar no lleva, a
-    // propósito: no es una comida que se elija.
-    const adds = screen.getAllByRole('button', { name: 'Otra cosa…' })
-    expect(adds).toHaveLength(4)
+    const adds = screen.getAllByRole('button', { name: /^Escribe / })
+    expect(adds).toHaveLength(1)
     for (const add of adds) {
       add.scrollIntoView({ block: 'center' })
       await settle()
       const rect = paintedRect(add)
       expect(rect.height).toBeGreaterThanOrEqual(44)
       expect(rect.width).toBeGreaterThanOrEqual(44)
-      expect(overlap(paintedRect(nav), rect), 'la barra flotante tapa un «Otra cosa…»').toBeNull()
+      expect(overlap(paintedRect(nav), rect), 'la barra flotante tapa la casilla').toBeNull()
     }
   })
 
-  it('una comida vacía no lleva cifra: su cabecera es el nombre y nada más', async () => {
+  it('una comida vacía no ocupa sitio', async () => {
     await mountComida()
-    // Snack es la única comida sin entradas en el fixture. Un hueco no suma: ni
-    // cifra ni raya ni hora, sólo la puerta para apuntar.
-    const snack = grupo('snack')
-    expect(snack.querySelector('.toma-cabecera').textContent).toBe('Snack')
-    expect(snack.querySelectorAll('.toma-lista > li')).toHaveLength(1)
+    // Snack es la única comida sin entradas en el fixture.
+    expect(grupo('snack')).toBeNull()
+  })
+
+  it('las cinco comidas a elegir caben en una fila, también en 360 px', async () => {
+    await page.viewport(360, 800)
+    try {
+      await mountComida()
+      await botonAnadir('cena')
+      await settle()
+      const botones = [...document.querySelectorAll('.add-comida')]
+      expect(botones).toHaveLength(5)
+      for (const b of botones) {
+        expect(b.scrollWidth, b.textContent).toBeLessThanOrEqual(b.clientWidth)
+        expect(paintedRect(b).right).toBeLessThanOrEqual(360)
+      }
+    } finally {
+      await page.viewport(430, 932)
+    }
   })
 
   it('dentro de un grupo, el texto de cada fila empieza en la misma columna', async () => {
     await mountComida()
-    // Con icono o con lupa, el nombre empieza en la misma columna: es la que se
-    // barre, y la raya entre filas empieza ahí (DESIGN.md → Superficies).
+    await abreComidas()
+    // El nombre empieza siempre en la misma columna: es la que se barre.
     const desayuno = grupo('desayuno')
     desayuno.scrollIntoView({ block: 'center' })
     await settle()
     const nombres = [...desayuno.querySelectorAll('.toma-nombre')]
-    expect(nombres.length).toBeGreaterThanOrEqual(3)
+    expect(nombres.length).toBeGreaterThanOrEqual(2)
     const izquierda = paintedRect(nombres[0]).left
+    // Y más adentro que el de su comida: es suyo.
+    expect(izquierda).toBeGreaterThan(paintedRect(desayuno.querySelector('.comida-nombre')).left + 20)
     for (const nombre of nombres) expect(paintedRect(nombre).left, nombre.textContent).toBeCloseTo(izquierda, 0)
     // Y cada fila llega a los dos cantos de la tarjeta.
     const lista = paintedRect(desayuno.querySelector('.toma-lista'))
@@ -594,9 +617,9 @@ describe('Comida', () => {
   // color que sale por el píxel, en los dos esquemas.
   describe('el contrato de color', () => {
 
-    // La raya del día: lo comido en tinta y el carril en gris; pasarse no la
-    // tiñe (DESIGN.md → «Comida», 11C).
-    it('lo comido se pinta en tinta y lo que falta es el carril gris', async () => {
+    // La raya del día: lo comido en limón, el color de la comida, y el carril un
+    // paso por encima del cobalto; pasarse no la tiñe (DESIGN.md → Marca).
+    it('lo comido se pinta en limón sobre la cabecera cobalto, de día y de noche', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
@@ -605,16 +628,12 @@ describe('Comida', () => {
         expect(paintedRect(raya).height, theme).toBeCloseTo(6, 0)
         const lleno = raya.querySelector('.comida-raya-lleno')
         expect(lleno.getBoundingClientRect().width, theme).toBeGreaterThan(0)
-        expect(chroma(rgb(bg(lleno))), theme).toBeLessThanOrEqual(chroma(rgb(token('--text'))) + 2)
-        // `--pista` es de la pantalla de Comida, no de la raíz.
-        const pista = getComputedStyle(document.querySelector('.comida-nueva')).getPropertyValue('--pista').trim()
-        const probe = document.createElement('span')
-        probe.style.color = pista
-        document.body.appendChild(probe)
-        const carril = rgb(parseColor(getComputedStyle(probe).color))
-        probe.remove()
-        expect(rgb(bg(raya)), theme).toEqual(carril)
-        expect(chroma(carril), theme).toBeLessThanOrEqual(6)
+        expect(rgb(bg(lleno)), theme).toEqual([243, 218, 78])
+        expect(rgb(bg(cabecera())), theme).toEqual([29, 58, 158])
+        // Un gráfico necesita 3:1 contra lo que tiene detrás.
+        expect(contrastRatio(bg(lleno), backdropOf(raya)), theme).toBeGreaterThanOrEqual(3)
+        const hoy = document.querySelector('.comida-dia.is-actual .comida-dia-barra')
+        expect(rgb(bg(hoy)), theme).toEqual([243, 218, 78])
       }
     })
 
@@ -640,62 +659,63 @@ describe('Comida', () => {
     //
     // El nombre y la hora ya las distinguen; con color, Desayuno se confundía
     // con Hombro. El color es de los músculos y de las familias de alimento.
-    it('ninguna comida tiñe su cabecera ni lleva punto de color', async () => {
+    it('ninguna comida tiñe su nombre, y sus kcal van en tinta', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
         await settle()
         for (const g of grupos()) {
-          const cabecera = g.querySelector('.toma-cabecera')
-          expect(bg(cabecera)[3], `${cabecera.textContent} · ${theme}`).toBe(0)
-          expect(rgb(parseColor(getComputedStyle(cabecera).color)), theme).toEqual(rgb(token('--muted')))
-          const punto = getComputedStyle(cabecera, '::before')
-          expect(['none', 'normal', ''], `${cabecera.textContent} · ${theme}`).toContain(punto.content)
+          for (const parte of ['.comida-nombre', '.comida-kcal']) {
+            const el = g.querySelector(parte)
+            expect(bg(el)[3], `${el.textContent} · ${theme}`).toBe(0)
+            expect(rgb(parseColor(getComputedStyle(el).color)), theme).toEqual(rgb(token('--text')))
+          }
         }
       }
     })
 
-    it('«Comida» es titular de pantalla: 34 / 700 en la letra del sistema, y la fase debajo', async () => {
+    it('el día es titular de pantalla: 34 / 700 en Host Grotesk', async () => {
       await mountComida()
       const titulo = document.querySelector('.comida-titulo')
       const estilo = getComputedStyle(titulo)
       expect(estilo.fontSize).toBe('34px')
       expect(estilo.fontWeight).toBe('700')
-      expect(estilo.fontFamily).toContain('-apple-system')
-      const fase = document.querySelector('.comida-fase')
-      expect(fase.textContent).toBe('Bajar')
-      expect(fase.getBoundingClientRect().top).toBeGreaterThanOrEqual(titulo.getBoundingClientRect().bottom - 0.5)
-      expect(rgb(parseColor(getComputedStyle(fase).color))).toEqual(rgb(token('--muted')))
+      expect(estilo.fontFamily).toContain('Host Grotesk')
     })
 
-    it('cada toma: el nombre es nombre de fila y la medida va en Mono, en tinta', async () => {
+    it('la comida manda sobre sus alimentos: 600 contra 400, con el mismo cuerpo, y la medida en tinta', async () => {
       await mountComida()
-      const tomas = [...document.querySelectorAll('.toma-grupo .toma:not(.toma-otra)')]
+      await abreComidas()
+      for (const comida of document.querySelectorAll('.comida-nombre')) {
+        expect(getComputedStyle(comida).fontSize).toBe('17px')
+        expect(getComputedStyle(comida).fontWeight).toBe('600')
+      }
+      const tomas = [...document.querySelectorAll('.toma-grupo .toma')]
       expect(tomas.length).toBeGreaterThanOrEqual(5)
       for (const toma of tomas) {
         const nombre = getComputedStyle(toma.querySelector('.toma-nombre'))
-        expect(nombre.fontWeight, toma.textContent).toBe('600')
+        expect(nombre.fontWeight, toma.textContent).toBe('400')
         expect(nombre.fontSize, toma.textContent).toBe('17px')
         const medida = getComputedStyle(toma.querySelector('.toma-medida'))
-        expect(medida.fontFamily, toma.textContent).toContain('Geist Mono')
+        expect(medida.fontFamily, toma.textContent).toContain('Host Grotesk')
         expect(rgb(parseColor(medida.color)), toma.textContent).toEqual(rgb(token('--text')))
       }
     })
 
-    // Un solo acento: en Comida no hay ningún relleno mandarina. «Entrenar» se
-    // fue a su pestaña, y lo de siempre se apunta con un botón sin relleno.
-    it('ningún botón de Comida va relleno de mandarina', async () => {
+    // El acento es lo que se toca para apuntar: «Apuntar» y el micro. Ningún otro
+    // botón de Comida se lo queda.
+    it('sin «Apuntar», sólo el micro va relleno del acento', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
         await settle()
         // El fondo de un botón tarda 150 ms en cambiar de tema.
         await new Promise((r) => setTimeout(r, 250))
-        const ambar = rgb(token('--accent'))
+        const acento = rgb(token('--accent'))
         const botones = [...document.querySelectorAll('.comida button')].filter((b) => b.getClientRects().length > 0)
         expect(botones.length).toBeGreaterThan(5)
-        const rellenos = botones.filter((b) => String(rgb(bg(b))) === String(ambar))
-        expect(rellenos.map((b) => b.textContent.trim()), theme).toEqual([])
+        const rellenos = botones.filter((b) => String(rgb(bg(b))) === String(acento))
+        expect(rellenos.map((b) => b.getAttribute('aria-label')), theme).toEqual(['Dictar'])
       }
     })
 
@@ -708,8 +728,8 @@ describe('Comida', () => {
         await settle()
         const ratio = contrastRatio(parseColor(getComputedStyle(hero).color), backdropOf(hero))
         expect(ratio, `${theme}: ${ratio.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
-        // Una cifra va en `--text`: el ámbar es de la acción, no del dato.
-        expect(rgb(parseColor(getComputedStyle(hero).color)), theme).toEqual(rgb(token('--text')))
+        // Una cifra va en `--text`: el acento es de la acción, no del dato.
+        expect(rgb(parseColor(getComputedStyle(hero).color)), theme).toEqual(rgb(tokenEn(cabecera(), '--text')))
       }
     })
   })
@@ -720,10 +740,10 @@ describe('Comida', () => {
     const scroller = document.scrollingElement
     scroller.scrollTop = scroller.scrollHeight
     await settle()
-    // «Semana y compra» cierra la pantalla: si ella se ve, todo lo de encima se ve.
-    const pie = screen.getByRole('button', { name: /Semana y compra/ })
-    expect(paintedRect(pie), 'el pie no se está pintando').not.toBeNull()
-    expect(overlap(nav, paintedRect(pie)), 'la barra tapa el pie de Comida').toBeNull()
+    const ultima = [...document.querySelectorAll('.comidas > .toma-grupo')].at(-1)
+    const casilla = paintedRect(document.querySelector('.comida-casilla-dentro'))
+    expect(overlap(nav, casilla), 'la barra tapa la casilla').toBeNull()
+    expect(overlap(casilla, paintedRect(ultima)), 'la casilla tapa la última comida').toBeNull()
   })
 
 
@@ -800,5 +820,137 @@ describe('Comida', () => {
     const last = paintedRect(rows[rows.length - 1])
     expect(last.bottom).toBeLessThanOrEqual(window.innerHeight + 0.5)
     expect(last.top).toBeGreaterThanOrEqual(0)
+  })
+
+  // Un día de cuatro comidas, y la que toca con lo de siempre (#524).
+  const HABITUAL = ['Pechuga de pollo a la plancha', 'Arroz blanco cocido', 'Manzana'].map((name, i) => ({
+    food_id: 600 + i,
+    name,
+    grams: 150,
+    meal_slot: 'snack',
+  }))
+  const CUATRO = { ...FOOD_DAY, entries: FOOD_DAY.entries.filter((e) => e.meal_slot) }
+  async function cuatroComidas() {
+    vi.setSystemTime(new Date(`${foodDayIso()}T18:00:00`))
+    await mountComida({ routes: [[/\/food-log$/, CUATRO], [/\/foods\/habitual$/, HABITUAL]] })
+    await waitFor(() => expect(document.querySelector('.comida-prevista')).not.toBeNull())
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+    await settle()
+  }
+  afterEach(() => vi.useRealTimers())
+
+  it('un día de cuatro comidas cabe sin bajar en un móvil de 390 × 844', async () => {
+    await page.viewport(390, 844)
+    try {
+      await cuatroComidas()
+      expect(document.querySelectorAll('.comidas > .toma-grupo')).toHaveLength(4)
+      expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(window.innerHeight)
+    } finally {
+      await page.viewport(430, 932)
+    }
+  })
+
+  it('lo que «Apuntar» va a registrar se lee entero al tocar la fila', async () => {
+    await cuatroComidas()
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Snack, lo de siempre/ }))
+    await settle()
+    const nombres = [...document.querySelectorAll('.comida-dentro .toma-nombre')]
+    expect(nombres.map((n) => n.textContent)).toEqual(HABITUAL.map((h) => h.name))
+    for (const n of nombres) expect(n.scrollWidth, n.textContent).toBeLessThanOrEqual(n.clientWidth)
+  })
+
+  it('en 360 px y con la letra al 130 %, abierto todo, nada se sale ni se pisa', async () => {
+    await page.viewport(360, 740)
+    try {
+      await cuatroComidas()
+      await abreComidas()
+      const raiz = document.querySelector('.comida-nueva')
+      const con = [...raiz.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
+      // Primero medir, luego agrandar: si no, lo heredado crecería dos veces.
+      const letras = con.map((el) => parseFloat(getComputedStyle(el).fontSize))
+      con.forEach((el, i) => el.style.setProperty('font-size', `${letras[i] * 1.3}px`, 'important'))
+      await settle()
+      const fuera = con.filter((el) => el.getBoundingClientRect().right > window.innerWidth - 8 || el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline')
+      expect(fuera.map((el) => el.textContent)).toEqual([])
+      for (const t of document.querySelectorAll('.comida-dentro .toma-texto')) {
+        const [nombre, medida] = t.children
+        expect(overlap(paintedRect(nombre) ?? new DOMRect(), paintedRect(medida) ?? new DOMRect()), t.textContent).toBeNull()
+      }
+    } finally {
+      await page.viewport(430, 932)
+    }
+  })
+
+  it('todo el texto del día pasa AA, de día y de noche, y cada control es de dedo', async () => {
+    await cuatroComidas()
+    await abreComidas()
+    for (const theme of ['light', 'dark']) {
+      forceTheme(theme)
+      await new Promise((r) => setTimeout(r, 300))
+      for (const el of document.querySelectorAll('.comida-nombre, .comida-kcal, .comida-que, .comida-plan, .comida-acciones button, .comida-proteina, .comida-dia-letra, .toma-nombre, .toma-medida, .comida-casilla-texto')) {
+        const ratio = contrastRatio(parseColor(getComputedStyle(el).color), backdropOf(el))
+        expect(ratio, `${theme}: ${el.className} ${el.textContent}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    for (const b of document.querySelectorAll('.comida-nueva button')) {
+      const r = b.getBoundingClientRect()
+      expect(Math.min(r.width, r.height), b.getAttribute('aria-label') ?? b.textContent).toBeGreaterThanOrEqual(43.5)
+    }
+  })
+
+  it('lo abierto queda a la vista, por encima de la casilla', async () => {
+    await page.viewport(390, 700)
+    try {
+      await mountComida()
+      const ultima = [...document.querySelectorAll('.comidas > .toma-grupo')].at(-1)
+      ultima.querySelector('.comida-abre').click()
+      await vi.waitFor(() => expect(ultima.querySelector('.comida-dentro')).not.toBeNull())
+      await vi.waitFor(
+        () => {
+          const r = ultima.getBoundingClientRect()
+          const casilla = document.querySelector('.comida-casilla-dentro').getBoundingClientRect()
+          expect(r.bottom).toBeLessThanOrEqual(casilla.top)
+          expect(r.top).toBeGreaterThanOrEqual(0)
+        },
+        { timeout: 3000 },
+      )
+    } finally {
+      await page.viewport(430, 932)
+    }
+  })
+
+  it('la fila dice qué llevaba sin cortar ningún nombre, en 320 px y con la letra al doble', async () => {
+    await page.viewport(320, 740)
+    try {
+      await cuatroComidas()
+      for (const el of document.querySelectorAll('.comida-que, .comida-nombre, .comida-kcal, .comida-cifra, .comida-palabra')) {
+        el.style.setProperty('font-size', `${parseFloat(getComputedStyle(el).fontSize) * 2}px`, 'important')
+      }
+      await settle()
+      expect(document.querySelectorAll('.comida-que').length).toBeGreaterThan(0)
+      for (const el of document.querySelectorAll('.comida-que, .comida-cifra, .comida-palabra')) {
+        expect(getComputedStyle(el).textOverflow).toBe('clip')
+        expect(el.scrollWidth, el.textContent).toBeLessThanOrEqual(el.clientWidth + 1)
+        expect(el.getBoundingClientRect().right).toBeLessThanOrEqual(320)
+      }
+    } finally {
+      await page.viewport(430, 932)
+    }
+  })
+
+  it('mantener pulsada levanta la fila donde estaba, con el menú pegado y sin salirse', async () => {
+    await mountComida()
+    const fila = grupo('comida').querySelector('.comida-abre')
+    const antes = fila.getBoundingClientRect()
+    fila.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    const menu = await screen.findByRole('menu')
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+    const alzada = document.querySelector('.comida-alzada').getBoundingClientRect()
+    expect(alzada.top).toBeCloseTo(antes.top, 0)
+    expect(alzada.height).toBeCloseTo(antes.height, 0)
+    const m = menu.getBoundingClientRect()
+    expect(m.top - alzada.bottom).toBeGreaterThan(0)
+    expect(m.top - alzada.bottom).toBeLessThan(20)
+    expect(m.bottom).toBeLessThanOrEqual(window.innerHeight)
   })
 })

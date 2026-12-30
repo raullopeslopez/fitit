@@ -2,7 +2,9 @@
 
 Cada endpoint que llama a Gemini o a Groq lleva `Depends(spend_llm_call)` en su
 decorador. La dependencia cuenta la llamada **antes** de que el handler llegue
-al modelo y, pasado `settings.llm_daily_limit`, contesta 429 sin llamarlo.
+al modelo y, pasado `settings.llm_daily_limit`, contesta 429 sin llamarlo. El
+MCP no pasa por las dependencias de FastAPI: `import_recipe` cuenta con
+`count_llm_call`, contra el mismo contador.
 
 El cuerpo del 429 tiene la misma forma que la cuota del día de Gemini
 (`refusal: 'quota'`, `quota_scope: 'day'`), y el cliente lo trata igual: cada
@@ -53,15 +55,20 @@ async def _bump(session: AsyncSession, user_id: int, day: date) -> int:
     return calls
 
 
+async def count_llm_call(session: AsyncSession, user_id: int) -> bool:
+    """Cuenta una llamada y dice si cabe en el límite de hoy. **Confirma la
+    sesión**: quien esté a mitad de una transacción le pasa otra."""
+    # Contar primero y mirar después: comprobar y luego sumar deja pasar a dos
+    # llamadas simultáneas con la última plaza. Las rechazadas también suman,
+    # y da igual: pasado el límite el número exacto ya no decide nada.
+    return await _bump(session, user_id, quota_day()) <= settings.llm_daily_limit
+
+
 async def spend_llm_call(
     user_id: int = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> None:
-    # Contar primero y mirar después: comprobar y luego sumar deja pasar a dos
-    # llamadas simultáneas con la última plaza. Las rechazadas también suman,
-    # y da igual: pasado el límite el número exacto ya no decide nada.
-    calls = await _bump(session, user_id, quota_day())
-    if calls > settings.llm_daily_limit:
+    if not await count_llm_call(session, user_id):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail={"refusal": "quota", "quota_scope": "day", "message": LIMIT_MESSAGE},

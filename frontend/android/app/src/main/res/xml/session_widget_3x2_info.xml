@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 3×2: el mismo widget que el 4×2 (ajusta, registra, termina; sin entreno, dos
-     pantallas), en tres columnas. Igual que los otros, sin actualización periódica:
-     lo repinta la app, cada toque y la alarma de medianoche. -->
+<!-- 3×2: el mismo widget que el 4×2, en tres columnas. Sin actualización periódica:
+     lo repinta la app, cada pestaña y la alarma de medianoche. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="180dp"
     android:minHeight="110dp"

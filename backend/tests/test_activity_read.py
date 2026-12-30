@@ -6,7 +6,7 @@ mes no cuesta una consulta por sesión, y que el día civil manda en el borde.
 """
 
 import asyncio
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import event
 
@@ -16,7 +16,10 @@ from app.activity_read import read_activity
 from app.auth import hash_password
 from app.models import DailySteps, User
 
-TODAY = activity_date(datetime.now(UTC))
+# El calendario, como `_mediodia` en `conftest.py`, y no el día de Madrid de ahora:
+# esto se calcula al cargar el archivo, con el reloj de verdad, y entre las 23:00 y
+# las 00:00 UTC en Madrid ya era mañana.
+TODAY = date.today()
 
 
 def test_the_app_reads_the_same_activity(client):

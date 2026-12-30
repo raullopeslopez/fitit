@@ -69,7 +69,8 @@ def test_every_stored_form_of_the_code_is_looked_up():
 
 
 def test_a_chain_stands_for_its_white_label():
-    assert brand_terms("Mercadona") == ("hacendado",)
+    assert set(brand_terms("Mercadona")) == {"mercadona", "hacendado"}
+    assert set(brand_terms("Lidl")) == {"lidl", "milbona"}
     assert set(brand_terms("Alcampo")) == {"auchan", "alcampo"}
     assert brand_terms("Danone") == ("danone",)
 

@@ -97,7 +97,8 @@ que la épica prohíbe, y obligaría a conciliar dos listas de sesiones del mism
 - `get_activity(from_day, to_day?)` — lectura (#430), y `GET /api/activity?from=&to=`
   para la app: el mismo servicio, `app/activity_read.py`. Hasta 31 días, nunca el
   futuro, más antiguo primero. Por día: sesiones (bloques, número de series y sus
-  ejercicios, minutos y `timed_by`: `blocks` si los tiene, `sets` si sólo se infiere de
+  ejercicios, minutos y `timed_by`: `blocks` si los tiene, `stated` si
+  dijiste el total en la app (#519), `sets` si sólo se infiere de
   las series, null si no se sabe), minutos del día sumando sólo lo conocido y cuántas
   sesiones no tienen duración, pasos con `steps_status` (`synced`, `counting` hoy,
   `missing` sin fila = desconocido) y `activity_status` (`none_recorded` no es
@@ -196,8 +197,8 @@ cambiaría objetivos propuestos y es una decisión aparte.
 
 ## 8. Balance del día (#432)
 
-`get_day`/`get_days` (MCP) llevan un campo nuevo `energy` en cada día, y
-`GET /api/energy?from=&to=` lo da a la app; el mismo cálculo, `app/energy_balance.py`.
+`get_day`/`get_days` (MCP) llevan un campo `energy` en cada día (`app/energy_balance.py`). Sólo
+lo lee el chat: la app dejó de enseñarlo y `GET /api/energy` se quitó el 2026-12-29.
 Sólo lee: no congela ni cambia el objetivo. Una lectura de actividad por llamada, sea
 un día o 31.
 
@@ -206,7 +207,7 @@ un día o 31.
 | `intake_kcal` | lo comido ese día alimentario | sin entradas |
 | `target_difference_kcal` | comido − objetivo aceptado. **No es superávit**: el objetivo ya lleva el ritmo | sin objetivo o con kcal desconocidas |
 | `active_kcal`, `active_coverage` | gasto activo neto (§7) y su cobertura | sin peso a fecha |
-| `mean_expenditure_kcal`, `…_source` | el gasto medio de la propuesta (`targets.gasto_medio`, el de hoy) | sin datos ni perfil |
+| `mean_expenditure_kcal`, `…_source` | el gasto medio (`targets.gasto_medio`, el de hoy) | sin datos ni perfil |
 | `expenditure_kcal`, `expenditure_method` | gasto total de ese día (`daily_expenditure`) | día de actividad incompleto, o sin medio comparable ni basal |
 | `balance_kcal` | comido − gasto del día. **Positivo: comiste más de lo que gastaste** | día no cerrado para el balance (abajo) o gasto desconocido |
 | `intake_completeness` | ¿lo apuntado es todo? `declared` (plan con todo dicho) · `inferred_from_meals` (sin plan, ≥ 3 comidas) · `unknown` | nunca (siempre una de las tres) |
@@ -225,8 +226,7 @@ va a `warnings`: `food_day_not_finished`, `intake_has_unknown_kcal`, `no_entries
 
 Las estimaciones van en rango y redondeadas a 10 kcal (`energy_scenario.round10`, una
 sola implementación). El gasto medio de referencia es
-el de hoy, también para días pasados: es una aproximación, la misma ventana de 28 días
-que usa la propuesta. Día alimentario D con día civil D (§4).
+el de hoy, también para días pasados: es una aproximación, la misma ventana de 28 días. Día alimentario D con día civil D (§4).
 
 El chat (regla 19 de sus instrucciones) no llama superávit a pasarse del objetivo, no
 suma el entreno al objetivo ni propone «comérselo», y cuando el balance es `null` dice

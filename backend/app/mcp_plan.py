@@ -466,6 +466,11 @@ async def _my_dishes(session: AsyncSession, user_id: int, ids: set[int]) -> dict
             f"there is no such dish among the user's dishes: {missing}; read get_profile for "
             "their ids"
         )
+    if unknown := [d for d in mine.values() if d.pending_json]:
+        raise McpRefused(
+            f'"{unknown[0].name}" has an ingredient Fitit does not recognise, so its figures '
+            "are unknown: resolve it first (get_dish, then save_dish with its dish_id)"
+        )
     return mine
 
 

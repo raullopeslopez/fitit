@@ -216,9 +216,20 @@ def _estimate_if(amount: dict, quantity: Quantity) -> dict:
 
 
 def _unit_portion(food: Food, user_id: int):
-    """La ración «unidad» que vale para ti: la tuya antes que la del alimento."""
-    units = [p for p in visible_portions(food, user_id) if p.label.strip().lower() == UNIDAD]
-    units.sort(key=lambda p: p.user_id is None)
+    """La ración que pesa una pieza y vale para ti: la tuya antes que la del
+    alimento y, a igualdad, la que se llama «unidad».
+
+    También es una pieza la que se llama como el alimento: el catálogo guarda
+    «huevo» = 55 g en «Huevo, crudo». «Rebanada» en «Pan integral» no lo es: dos
+    panes no son dos rebanadas."""
+    named = set(food_words(food.name))
+
+    def is_piece(label: str) -> bool:
+        words = food_words(label)
+        return label.strip().lower() == UNIDAD or (bool(words) and named.issuperset(words))
+
+    units = [p for p in visible_portions(food, user_id) if is_piece(p.label)]
+    units.sort(key=lambda p: (p.user_id is None, p.label.strip().lower() != UNIDAD))
     return units[0] if units else None
 
 

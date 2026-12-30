@@ -29,8 +29,10 @@ cambiar `VERSION`.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from datetime import date
+from heapq import heapify, heappop, heappush
 
 VERSION = "ranking/1"
 
@@ -168,6 +170,53 @@ def _base(c: Scored, mode: str, goals: Goals, most: int, today: date) -> tuple[f
     return score, _reasons(c, goals, f, fam, q, recent)
 
 
+def _with_variety(candidates: list[Scored], *, mixed: bool) -> list[Scored]:
+    """En cada plaza, la mejor de las que quedan, restando por cada una ya puesta
+    de su grupo y, en híbrido, empujando la clase (conocida o nueva) que falta.
+
+    Sin mirar todas en cada plaza, que con 300 eran ~45.000 comparaciones (#426):
+    la resta y el empujón son iguales para todo un grupo y clase, así que ahí
+    dentro el orden no cambia y sólo compite la primera de cada cola. En el
+    montículo una puntuación sólo puede quedarse vieja por alta (cada plaza resta),
+    y se recalcula al salir; lo único que sube es el empujón, cuando cambian las
+    clases ya puestas, y entonces se rehace entero (dos veces como mucho).
+    """
+    queues: dict[tuple[str, bool], deque[Scored]] = {}
+    for c in sorted(candidates, key=lambda c: (-c.score, c.food_id)):
+        queues.setdefault((c.group, c.novelty == "known"), deque()).append(c)
+    groups: dict[str, int] = {}
+    kinds: set[bool] = set()
+
+    def entry(queue: tuple[str, bool]):
+        group, known = queue
+        head = queues[queue][0]
+        s = head.score - SAME_FAMILY_PENALTY * groups.get(group, 0)
+        if mixed and kinds and known not in kinds:
+            s += MIX_BONUS
+        return (-round(s, 6), head.food_id, queue)
+
+    heap = [entry(queue) for queue in queues]
+    heapify(heap)
+    chosen: list[Scored] = []
+    while heap:
+        top = heappop(heap)
+        queue = top[2]
+        fresh = entry(queue)
+        if fresh != top:
+            heappush(heap, fresh)
+            continue
+        chosen.append(queues[queue].popleft())
+        group, known = queue
+        groups[group] = groups.get(group, 0) + 1
+        if known not in kinds:
+            kinds.add(known)
+            heap = [entry(q) for q, left in queues.items() if left]
+            heapify(heap)
+        elif queues[queue]:
+            heappush(heap, entry(queue))
+    return chosen
+
+
 def rank(candidates: list[Scored], *, mode: str, goals: Goals, today: date) -> list[Scored]:
     """Los candidatos en orden. Determinista: a igual puntuación, `food_id`."""
     most = max((c.times_eaten for c in candidates), default=0)
@@ -175,23 +224,7 @@ def rank(candidates: list[Scored], *, mode: str, goals: Goals, today: date) -> l
         score, reasons = _base(c, mode, goals, most, today)
         c.score, c.reasons = round(score, 6), tuple(reasons)
 
-    pending = sorted(candidates, key=lambda c: (-c.score, c.food_id))
-    chosen: list[Scored] = []
-    groups: dict[str, int] = {}
-    kinds: set[bool] = set()
-    while pending:
-
-        def adjusted(c: Scored) -> tuple[float, int]:
-            s = c.score - SAME_FAMILY_PENALTY * groups.get(c.group, 0)
-            if mode == "hibrido" and (c.novelty == "known") not in kinds and kinds:
-                s += MIX_BONUS
-            return (-round(s, 6), c.food_id)
-
-        best = min(pending, key=adjusted)
-        pending.remove(best)
-        chosen.append(best)
-        groups[best.group] = groups.get(best.group, 0) + 1
-        kinds.add(best.novelty == "known")
+    chosen = _with_variety(candidates, mixed=mode == "hibrido")
     return mix_top(chosen, lambda c: c.novelty == "known") if mode == "hibrido" else chosen
 
 

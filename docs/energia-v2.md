@@ -6,6 +6,8 @@ está lo que cambia o se añade. Este documento es la **Fase 0**, aprobada el 20
 Auditoría sobre `main` en `d198d0b` (incluye #441, ya cerrada). No se ha tocado código
 ni datos reales.
 
+> **2026-12-29:** `GET /api/energy` y la proyección se quitaron. `energy` sólo lo lee el chat.
+
 ## 1. Qué hay hoy
 
 `energy` en `get_day`/`get_days` y `GET /api/energy` (`app/energy_balance.py`, método

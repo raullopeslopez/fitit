@@ -44,14 +44,6 @@ export function IconoComida() {
   )
 }
 
-export function IconoCuerpo() {
-  return (
-    <Trazo>
-      <path d="M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.9c0 5.4-7.5 10-7.5 10Z" />
-    </Trazo>
-  )
-}
-
 export function IconoSemana() {
   return (
     <Trazo>
@@ -66,6 +58,14 @@ export function IconoTu() {
     <Trazo>
       <circle cx="12" cy="8.5" r="3.8" />
       <path d="M4.5 20c1.2-3.6 4-5.2 7.5-5.2s6.3 1.6 7.5 5.2" />
+    </Trazo>
+  )
+}
+
+export function IconoPasos() {
+  return (
+    <Trazo>
+      <path d="M4 16.5V8l4 2.2 3-1.7 3.2 4.3 4.3 1.2c1 .3 1.5 1 1.5 2v.5zM4 19.5h16" />
     </Trazo>
   )
 }

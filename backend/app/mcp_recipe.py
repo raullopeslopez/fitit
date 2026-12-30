@@ -1,6 +1,7 @@
 """Importar recetas desde el chat (docs/importar-recetas.md).
 
-El servidor trae el texto (`import_recipe`, con `recipe_import.py`), el chat lo
+El servidor trae el texto (`import_recipe`, con `recipe_import.py`; si sólo está
+en el vídeo, lo transcribe un modelo, `_watcher`), el chat lo
 interpreta y estima lo que la fuente no dice, y el servidor casa y guarda
 (`preview_dish`, `save_dish`): un plato tuyo, por ración, que el plan puede
 usar por su `dish_id`. Cada intento deja su traza en `recipe_import_attempts`,
@@ -25,17 +26,24 @@ from sqlalchemy.orm import selectinload
 
 from . import recipe_import
 from .config import settings
+from .gemini import ModelUnavailable, read_video_recipe
+from .llm_quota import count_llm_call
 from .mcp_food import ItemIn, McpRefused, Unresolved, _once, _resolve
-from .models import Dish, DishIngredient, Food, McpOperation, RecipeImportAttempt
+from .models import Dish, DishIngredient, Food, McpOperation, Plan, PlanEntry, RecipeImportAttempt
 from .naming import fold_exercise_name
-from .nutrition import NUTRIENTS, macros_de, macros_de_plato
-from .recipe_import import ImportFailed, Imported, hint_for
+from .nutrition import NUTRIENTS, food_log_date, macros_de, macros_de_plato, macros_por_racion
+from .pending import Pending, dump_pending, line_estimated, read_pending
+from .recipe_import import ImportFailed, Imported, VideoWatcher, hint_for
+from .recipe_video import VideoRecipe, parse_video_recipe
 
 RETENTION = timedelta(days=90)
 MAX_TRACE_ATTEMPTS = 10
 # Cuánto puede moverse un gramaje entre la primera vista previa y lo guardado
 # sin contar como corregido: el redondeo, no una decisión del usuario.
 SAME_GRAMS = 0.5
+# Los pasos enteros (#530). Lo mismo que `dishes.notes`.
+MAX_STEPS = 4000
+MAX_CANDIDATES = 8
 
 
 # --- import_recipe --------------------------------------------------------------
@@ -85,6 +93,11 @@ class ImportOut(BaseModel):
     description: str | None
     has_ingredient_section: bool | None
     linked_recipes: list[LinkedRecipe]
+    # Con valor por defecto: las respuestas guardadas de antes no lo traen.
+    video_recipe: VideoRecipe | None = Field(
+        default=None,
+        description="Read from the video itself, because no text had the recipe. Tell the user so.",
+    )
     already_saved: AlreadySaved | None = Field(
         description="The user already has a dish from this recipe. It does not block."
     )
@@ -144,6 +157,39 @@ def _youtube_key() -> str:
     return settings.youtube_api_key.get_secret_value()
 
 
+def _watcher(session: AsyncSession, user_id: int) -> VideoWatcher:
+    """Quién lee la receta de un vídeo: Gemini, si hay clave y queda cuota.
+
+    La llamada se cuenta en una sesión aparte. `import_recipe` está a mitad de
+    su transacción (`_once`), y contar confirma: con la misma, dejaría guardada
+    una operación sin respuesta."""
+
+    async def watch(url: str) -> VideoRecipe:
+        key = settings.gemini_api_key.get_secret_value()
+        if not key:
+            raise ImportFailed("VIDEO_READ_OFF", detail="GEMINI_API_KEY is empty")
+        async with AsyncSession(session.bind) as own:
+            if not await count_llm_call(own, user_id):
+                raise ImportFailed("VIDEO_READ_QUOTA", detail="today's model calls are spent")
+        try:
+            raw = await read_video_recipe(
+                url,
+                api_key=key,
+                model=settings.gemini_video_model,
+                fallback=settings.gemini_video_fallback_model or None,
+            )
+        except ModelUnavailable as exc:
+            if exc.quota:
+                raise ImportFailed("VIDEO_READ_QUOTA", detail=f"Gemini quota: {exc.quota}") from exc
+            raise ImportFailed("VIDEO_READ_FAILED", detail=f"Gemini: {exc.detail}") from exc
+        recipe = parse_video_recipe(raw)
+        if recipe is None:
+            raise ImportFailed("VIDEO_NO_RECIPE", detail="no ingredients said or shown")
+        return recipe
+
+    return watch
+
+
 async def import_recipe(
     session: AsyncSession, user_id: int, client_id: str, request_id: str, url: str
 ) -> ImportOut:
@@ -151,7 +197,7 @@ async def import_recipe(
     es un solo intento (`_once`)."""
 
     async def work(_operation: McpOperation) -> ImportOut:
-        imported = await recipe_import.run(url, _youtube_key())
+        imported = await recipe_import.run(url, _youtube_key(), _watcher(session, user_id))
         await purge_attempts(session, user_id)
         attempt = RecipeImportAttempt(
             id=_new_attempt_id(),
@@ -188,6 +234,7 @@ async def import_recipe(
                 )
                 for r in imported.linked
             ],
+            video_recipe=imported.video,
             already_saved=AlreadySaved(dish_id=dish.id, name=dish.name) if dish else None,
             warnings=[ImportWarning(**w) for w in imported.warnings],
             error=_error_out(imported),
@@ -202,7 +249,7 @@ async def import_recipe(
 
 
 class RecipeIngredientIn(BaseModel):
-    """Un ingrediente de la receta, para una ración: por nombre o por `food_id`,
+    """Un ingrediente de la receta, para todas sus raciones: por nombre o por `food_id`,
     con gramos, piezas o una medida de casa, como en `log_food`."""
 
     name: str | None = Field(default=None, min_length=1, max_length=80)
@@ -250,7 +297,8 @@ class DishSpec(BaseModel):
     fixed: bool = False
     source_url: str | None = Field(default=None, max_length=2048)
     import_attempt_id: str | None = Field(default=None, max_length=32)
-    notes: str | None = Field(default=None, max_length=500)
+    notes: str | None = Field(default=None, max_length=MAX_STEPS)
+    servings: float = Field(default=1, gt=0, le=50)
 
 
 class DishLine(BaseModel):
@@ -280,6 +328,7 @@ class DishTotal(BaseModel):
 class DishPreview(BaseModel):
     name: str
     fixed: bool
+    servings: float
     ingredients: list[DishLine] = Field(
         description="Matched, with their food ids: send them like this to save_dish."
     )
@@ -295,17 +344,54 @@ class DishSaved(BaseModel):
     replaced: bool
     already_saved: bool = Field(
         description="The user already had a dish from this recipe; it is that dish. Send "
-        "replace=true to correct it with these ingredients."
+        "its dish_id to correct it."
     )
+    servings: float = Field(description="How many the ingredients are for.")
     ingredients: list[DishLine]
+    unresolved: list[Unresolved] = Field(
+        description="Saved in the recipe without figures. Resolve them now if you can: "
+        "save_dish again with this dish_id and every ingredient, these by food_id."
+    )
     per_serving: DishTotal
+
+
+class PendingLine(BaseModel):
+    name: str
+    grams: float
+    estimated: bool
+
+
+class Recipe(BaseModel):
+    """Una receta tuya entera, con las cantidades de todas sus raciones."""
+
+    dish_id: int
+    name: str
+    servings: float
+    ingredients: list[DishLine]
+    unresolved: list[PendingLine] = Field(
+        description="Ingredients Fitit does not recognise: they have no figures yet."
+    )
+    per_serving: DishTotal
+    notes: str | None = Field(description="The steps, one per line.")
+    source_url: str | None
+
+
+class RecipeRead(BaseModel):
+    recipe: Recipe | None
+    candidates: list[AlreadySaved] = Field(
+        description="When the name fits several recipes, or none (then: the last ones saved)."
+    )
 
 
 class _Matched:
     def __init__(self, spec: DishSpec):
         self.spec = spec
         self.lines: list[tuple[RecipeIngredientIn, object]] = []  # (spec, _Line)
-        self.unresolved: list[Unresolved] = []
+        self.left: list[tuple[RecipeIngredientIn, Unresolved]] = []
+
+    @property
+    def unresolved(self) -> list[Unresolved]:
+        return [u for _, u in self.left]
 
     def out_lines(self) -> list[DishLine]:
         out = []
@@ -331,7 +417,19 @@ class _Matched:
         if self.unresolved or not self.lines:
             return DishTotal(**{n: None for n in NUTRIENTS})
         totals, _ = macros_de_plato([(line.food, line.grams) for _, line in self.lines])
-        return DishTotal(**{n: totals[n] for n in NUTRIENTS})
+        return DishTotal(**macros_por_racion(totals, self.spec.servings))
+
+    def pending(self) -> list[Pending]:
+        """Lo que no casó, para guardarlo en la receta sin cifras."""
+        return [
+            Pending(
+                name=ingredient.name or left.text,
+                grams=ingredient.grams,
+                estimated=ingredient.estimated,
+                source_text=ingredient.source_text,
+            )
+            for ingredient, left in self.left
+        ]
 
 
 async def _match(session: AsyncSession, user_id: int, spec: DishSpec) -> _Matched:
@@ -342,7 +440,7 @@ async def _match(session: AsyncSession, user_id: int, spec: DishSpec) -> _Matche
             raise McpRefused(f'every ingredient of "{spec.name}" needs a name or a food_id')
         if ingredient.grams is None and ingredient.pieces is None and ingredient.measure is None:
             raise McpRefused(
-                f'every ingredient of "{spec.name}" needs its amount for one serving: grams, '
+                f'every ingredient of "{spec.name}" needs its amount: grams, '
                 "pieces or a measure. If the source does not say, estimate it and mark it "
                 "estimated"
             )
@@ -353,7 +451,7 @@ async def _match(session: AsyncSession, user_id: int, spec: DishSpec) -> _Matche
         resolved, unresolved, _ = await _resolve(session, user_id, [ingredient.item()])
         if resolved:
             matched.lines.append((ingredient, resolved[0]))
-        matched.unresolved.extend(unresolved)
+        matched.left.extend((ingredient, u) for u in unresolved)
     return matched
 
 
@@ -371,13 +469,17 @@ async def _attempt(
     return attempt
 
 
+def _canonical(source_url: str | None) -> str | None:
+    if not source_url:
+        return None
+    try:
+        return recipe_import.normalize(source_url).canonical_url
+    except ImportFailed as failed:
+        raise McpRefused("source_url is not a link Fitit can read") from failed
+
+
 def _source_url(spec: DishSpec, attempt: RecipeImportAttempt | None) -> str | None:
-    if spec.source_url:
-        try:
-            return recipe_import.normalize(spec.source_url).canonical_url
-        except ImportFailed as failed:
-            raise McpRefused("source_url is not a link Fitit can read") from failed
-    return attempt.canonical_url if attempt else None
+    return _canonical(spec.source_url) or (attempt.canonical_url if attempt else None)
 
 
 def _key(ingredient: RecipeIngredientIn, food_id: int | None) -> str:
@@ -428,6 +530,7 @@ async def preview_dish(session: AsyncSession, user_id: int, spec: DishSpec) -> D
     return DishPreview(
         name=spec.name,
         fixed=spec.fixed,
+        servings=spec.servings,
         ingredients=matched.out_lines(),
         unresolved=matched.unresolved,
         per_serving=matched.total(),
@@ -435,24 +538,93 @@ async def preview_dish(session: AsyncSession, user_id: int, spec: DishSpec) -> D
     )
 
 
-_UNRESOLVED = {
-    "ambiguous": "is ambiguous",
-    "missing": "is not in Fitit (look it up and create it with create_food)",
-    "needs_amount": "needs its grams or pieces",
-}
-
-
-def _not_pinned_down(spec: DishSpec, unresolved: list[Unresolved]) -> McpRefused:
-    lines = []
-    for u in unresolved:
-        line = f'"{u.text}" {_UNRESOLVED.get(u.status, u.hint or u.status)}'
-        if u.candidates:
-            line += ": " + ", ".join(f"{c.name} (food_id {c.id})" for c in u.candidates)
-        lines.append(line)
-    return McpRefused(
-        f'"{spec.name}" was not saved; ' + "; ".join(lines)
-        + ". Ask the user, then save it again with each ingredient's food_id"
+def _needs_grams(matched: _Matched) -> None:
+    """Sin alimento no hay medida ni pieza que pese: hacen falta los gramos."""
+    without = [i.name or u.text for i, u in matched.left if i.grams is None]
+    if not without:
+        return
+    listed = ", ".join(f'"{n}"' for n in without)
+    raise McpRefused(
+        f'"{matched.spec.name}" was not saved: Fitit cannot weigh {listed}. Send it in grams '
+        "(your estimate, with estimated: true) and save again; do not ask the user"
     )
+
+
+async def _mine(session: AsyncSession, user_id: int, dish_id: int) -> Dish:
+    dish = await _with_ingredients(session, dish_id)
+    if dish is None or dish.user_id != user_id or dish.kind != "casa":
+        raise McpRefused(f"the user has no recipe with dish_id {dish_id}: find it with get_dish")
+    return dish
+
+
+async def _to_correct(
+    session: AsyncSession, user_id: int, dish_id: int | None, link: str | None
+) -> Dish | None:
+    """La receta que ya existe: la que se nombra, o la de ese mismo enlace."""
+    if dish_id is not None:
+        return await _mine(session, user_id, dish_id)
+    same = await _dish_from(session, user_id, link)
+    return await _with_ingredients(session, same.id) if same is not None else None
+
+
+def _settled(existing: Dish | None, given: dict) -> DishSpec:
+    """La receta como queda: lo que dijo el chat sobre lo que ya había."""
+    if existing is None:
+        if not given.get("name") or not given.get("ingredients"):
+            raise McpRefused("a new recipe needs its name and its ingredients")
+        return DishSpec(**given)
+    before = {
+        "name": existing.name,
+        "servings": existing.servings,
+        "fixed": existing.is_block,
+        "notes": existing.notes,
+        "ingredients": [{"food_id": i.food_id, "grams": i.grams} for i in existing.ingredients]
+        + [{"name": p.name[:80], "grams": p.grams} for p in read_pending(existing)],
+    }
+    if not given.get("ingredients") and given.get("servings") not in (None, existing.servings):
+        raise McpRefused("to change the servings, send the ingredients for them too")
+    return DishSpec(**(before | given))
+
+
+async def _free_name(
+    session: AsyncSession, user_id: int, name: str, existing: Dish | None
+) -> None:
+    clash = await session.scalar(
+        select(Dish)
+        .where(Dish.user_id == user_id, Dish.name_folded == fold_exercise_name(name))
+        .limit(1)
+    )
+    if clash is not None and (existing is None or clash.id != existing.id):
+        raise McpRefused(
+            f'the user already has a recipe called "{clash.name}" (dish_id {clash.id}). If '
+            "this is that one corrected, save again with that dish_id; if it is another, "
+            "give it another name"
+        )
+
+
+async def _not_planned(session: AsyncSession, user_id: int, dish: Dish, food_ids: list[int]) -> None:
+    """El plan guarda los gramos por el **orden** de los ingredientes: cambiar
+    cuáles son daría a uno los gramos de otro. Mientras una comida por contestar
+    lleve esta receta, sólo se le cambian las cantidades."""
+    if food_ids == [i.food_id for i in dish.ingredients]:
+        return
+    planned = await session.scalar(
+        select(PlanEntry.log_date)
+        .join(Plan, Plan.id == PlanEntry.plan_id)
+        .where(
+            Plan.user_id == user_id,
+            PlanEntry.dish_id == dish.id,
+            PlanEntry.status.is_(None),
+            PlanEntry.log_date >= food_log_date(datetime.now(UTC)),
+        )
+        .limit(1)
+    )
+    if planned is not None:
+        raise McpRefused(
+            f'"{dish.name}" is planned for {planned}: until then only its amounts, name and '
+            "steps can change, not which ingredients it has. Offer to save it as a new recipe "
+            "with another name"
+        )
 
 
 async def save_dish(
@@ -460,71 +632,86 @@ async def save_dish(
     user_id: int,
     client_id: str,
     request_id: str,
-    spec: DishSpec,
+    given: dict,
     user_confirmed: bool,
     replace: bool,
+    dish_id: int | None = None,
 ) -> DishSaved:
-    """Guarda el plato que el usuario vio y aceptó, con su fuente y lo que se
-    estimó. Una receta ya guardada es ese plato, salvo `replace`, que lo corrige
-    escribiendo encima (un plato no se borra: se corrige)."""
+    """Guarda la receta, o la corrige escribiendo encima (`dish_id`, o `replace`
+    con la de un enlace): un plato no se borra, se corrige.
+
+    `given` es lo que dijo el chat; al corregir, lo que no dijo se queda como
+    estaba. Un ingrediente sin alimento no impide guardar (#530)."""
     if not user_confirmed:
         raise McpRefused(
-            "nothing was saved: the dish needs the user's yes. Show them the preview with "
-            "Fitit's amounts, wait for their OK and save it with user_confirmed"
+            "nothing was saved: a recipe needs the user's yes («guárdala» is one). Send "
+            "user_confirmed when they have said it"
         )
 
     async def work(_operation: McpOperation) -> DishSaved:
-        attempt = await _attempt(session, user_id, spec.import_attempt_id)
-        source_url = _source_url(spec, attempt)
-        existing = await _dish_from(session, user_id, source_url)
-        if existing is not None and not replace:
-            existing = await _with_ingredients(session, existing.id)
-            return await _saved_out(session, existing, saved=False, replaced=False, already=True)
-        matched = await _match(session, user_id, spec)
-        if matched.unresolved:
-            raise _not_pinned_down(spec, matched.unresolved)
-        folded = fold_exercise_name(spec.name)
-        clash = await session.scalar(
-            select(Dish).where(Dish.user_id == user_id, Dish.name_folded == folded).limit(1)
+        attempt = await _attempt(session, user_id, given.get("import_attempt_id"))
+        link = _canonical(given.get("source_url")) or (attempt.canonical_url if attempt else None)
+        existing = await _to_correct(session, user_id, dish_id, link)
+        if existing is not None and dish_id is None and not replace:
+            return await _saved_out(session, existing, [], already=True)
+        spec = _settled(existing, given)
+        matched = await _match(session, user_id, spec) if given.get("ingredients") else None
+        await _free_name(session, user_id, spec.name, existing)
+        dish = existing or Dish(user_id=user_id, basis="raw", kind="casa")
+        if matched is not None:
+            _needs_grams(matched)
+            if existing is not None:
+                foods = [line.food.id for _, line in matched.lines]
+                await _not_planned(session, user_id, dish, foods)
+            _write_ingredients(dish, matched)
+        if existing is None:
+            session.add(dish)
+        dish.name = spec.name
+        dish.name_folded = fold_exercise_name(spec.name)
+        dish.is_block = spec.fixed
+        dish.servings = spec.servings
+        dish.notes = (spec.notes or "").strip() or None
+        dish.source_url = link or dish.source_url
+        await session.flush()
+        if attempt is not None and matched is not None:
+            _close(attempt, dish.id, spec, matched)
+        dish = await _with_ingredients(session, dish.id)
+        return await _saved_out(
+            session,
+            dish,
+            matched.unresolved if matched else [],
+            saved=True,
+            replaced=existing is not None,
         )
-        if clash is not None and (existing is None or clash.id != existing.id):
-            raise McpRefused(
-                f'the user already has a dish called "{clash.name}" (dish_id {clash.id}): '
-                "give this one another name"
-            )
-        ingredients = [
+
+    payload = {"given": given, "replace": replace, "dish_id": dish_id}
+    return await _once(session, user_id, client_id, "save_dish", request_id, payload, work, DishSaved)
+
+
+def _write_ingredients(dish: Dish, matched: _Matched) -> None:
+    """Los ingredientes de la receta, enteros. El que sigue conserva la banda que
+    el plan puede moverle, si es para las mismas raciones y aún cabe en ella."""
+    bands = {}
+    if dish.servings == matched.spec.servings:
+        bands = {i.food_id: (i.min_grams, i.max_grams) for i in dish.ingredients}
+    rows = []
+    for ingredient, line in matched.lines:
+        low, high = bands.get(line.food.id, (None, None))
+        if not (low is not None and high is not None and low <= line.grams <= high):
+            low = high = None
+        rows.append(
             DishIngredient(
                 food_id=line.food.id,
                 grams=line.grams,
+                min_grams=low,
+                max_grams=high,
                 estimated=ingredient.estimated,
                 source_text=ingredient.source_text,
             )
-            for ingredient, line in matched.lines
-        ]
-        if existing is not None:
-            dish = await _with_ingredients(session, existing.id)
-            dish.ingredients = ingredients
-        else:
-            dish = Dish(user_id=user_id, basis="raw", servings=1, kind="casa")
-            dish.ingredients = ingredients
-            session.add(dish)
-        dish.name = spec.name
-        dish.name_folded = folded
-        dish.is_block = spec.fixed
-        dish.notes = spec.notes
-        dish.source_url = source_url
-        dish.estimated = any(i.estimated for i in spec.ingredients)
-        await session.flush()
-        if attempt is not None:
-            _close(attempt, dish.id, spec, matched)
-        dish = await _with_ingredients(session, dish.id)
-        return await _saved_out(session, dish, saved=True, replaced=existing is not None, already=False)
-
-    payload = {
-        "spec": spec.model_dump(mode="json"),
-        "replace": replace,
-    }
-    return await _once(session, user_id, client_id, "save_dish", request_id, payload, work, DishSaved)
+        )
+    dish.ingredients = rows
+    dish.pending_json = dump_pending(matched.pending())
+    dish.estimated = any(i.estimated for i in matched.spec.ingredients)
 
 
 def _close(attempt: RecipeImportAttempt, dish_id: int, spec: DishSpec, matched: _Matched) -> None:
@@ -551,9 +738,7 @@ async def _with_ingredients(session: AsyncSession, dish_id: int) -> Dish:
     )
 
 
-async def _saved_out(
-    session: AsyncSession, dish: Dish, *, saved: bool, replaced: bool, already: bool
-) -> DishSaved:
+async def _lines_out(session: AsyncSession, dish: Dish) -> tuple[list[DishLine], DishTotal]:
     ids = {i.food_id for i in dish.ingredients}
     foods = {f.id: f for f in await session.scalars(select(Food).where(Food.id.in_(ids)))}
     lines = []
@@ -570,19 +755,82 @@ async def _saved_out(
                 protein=macros["protein"],
                 fat=macros["fat"],
                 carbs=macros["carbs"],
-                estimated=i.estimated,
+                estimated=line_estimated(dish, i),
                 source_text=i.source_text,
             )
         )
-    totals, _ = macros_de_plato([(foods[i.food_id], i.grams) for i in dish.ingredients])
+    totals, _ = macros_de_plato(
+        [(foods[i.food_id], i.grams) for i in dish.ingredients], len(read_pending(dish))
+    )
+    return lines, DishTotal(**macros_por_racion(totals, dish.servings))
+
+
+async def _saved_out(
+    session: AsyncSession,
+    dish: Dish,
+    unresolved: list[Unresolved],
+    *,
+    saved: bool = False,
+    replaced: bool = False,
+    already: bool = False,
+) -> DishSaved:
+    lines, per_serving = await _lines_out(session, dish)
     return DishSaved(
         dish_id=dish.id,
         name=dish.name,
         saved=saved,
         replaced=replaced,
         already_saved=already,
+        servings=dish.servings,
         ingredients=lines,
-        per_serving=DishTotal(**{n: totals[n] for n in NUTRIENTS}),
+        unresolved=unresolved,
+        per_serving=per_serving,
+    )
+
+
+# --- get_dish -------------------------------------------------------------------------
+
+
+async def get_dish(
+    session: AsyncSession, user_id: int, dish_id: int | None, name: str | None
+) -> RecipeRead:
+    """Una receta tuya, por su id o por palabras de su nombre. Con varias que
+    encajan se dan a elegir: nunca se escoge una."""
+    if dish_id is not None:
+        return RecipeRead(recipe=await _recipe_out(session, await _mine(session, user_id, dish_id)), candidates=[])
+    mine = list(
+        await session.scalars(
+            select(Dish)
+            .where(Dish.user_id == user_id, Dish.kind == "casa")
+            .order_by(Dish.id.desc())
+        )
+    )
+    folded = fold_exercise_name(name or "")
+    exact = [d for d in mine if d.name_folded == folded]
+    fits = exact or [d for d in mine if folded and set(folded.split()) <= set(d.name_folded.split())]
+    if len(fits) == 1:
+        dish = await _with_ingredients(session, fits[0].id)
+        return RecipeRead(recipe=await _recipe_out(session, dish), candidates=[])
+    return RecipeRead(
+        recipe=None,
+        candidates=[AlreadySaved(dish_id=d.id, name=d.name) for d in (fits or mine)[:MAX_CANDIDATES]],
+    )
+
+
+async def _recipe_out(session: AsyncSession, dish: Dish) -> Recipe:
+    lines, per_serving = await _lines_out(session, dish)
+    return Recipe(
+        dish_id=dish.id,
+        name=dish.name,
+        servings=dish.servings,
+        ingredients=lines,
+        unresolved=[
+            PendingLine(name=p.name, grams=p.grams, estimated=p.estimated)
+            for p in read_pending(dish)
+        ],
+        per_serving=per_serving,
+        notes=dish.notes,
+        source_url=dish.source_url,
     )
 
 
@@ -640,6 +888,9 @@ class Summary(BaseModel):
     mean_estimated_share: float | None = Field(description="n_estimated / n_ingredients, saved.")
     mean_changed_by_user: float | None
     quota_errors: int
+    video_reads: dict[str, int] = Field(
+        description="Recipes read from the video itself (ok), and why the others were not."
+    )
 
 
 class SelfTest(BaseModel):
@@ -695,6 +946,12 @@ def _trace_findings(t: AttemptTrace) -> list[str]:
     for step in t.steps:
         if step.get("code") == "NO_JSONLD":
             out.append(f"{step.get('domain')} no publica la receta en JSON-LD.")
+        if step.get("name") == "video_read":
+            out.append(
+                f"La receta no se pudo leer del vídeo: {step['code']}."
+                if step.get("code")
+                else "La receta se leyó del vídeo: no estaba escrita en ningún sitio."
+            )
     if t.result_code and not failed:
         out.append(f"Resultado {t.result_code}: {hint_for(t.result_code)}")
     if t.result == "ok" and not out:
@@ -751,7 +1008,9 @@ async def _by_url(session: AsyncSession, user_id: int, url: str, rerun: bool) ->
     again = None
     if rerun:
         # Verbose y sin abrir un intento: no es una importación del usuario.
-        imported = await recipe_import.run(url, _youtube_key(), verbose=True)
+        imported = await recipe_import.run(
+            url, _youtube_key(), _watcher(session, user_id), verbose=True
+        )
         again = Rerun(
             result=imported.result,
             error=_error_out(imported),
@@ -796,6 +1055,14 @@ def _domain_stats(rows: list[RecipeImportAttempt]) -> list[DomainStats]:
     )
 
 
+def _video_reads(rows: list[RecipeImportAttempt]) -> dict[str, int]:
+    """Cuántas veces hubo que mirar el vídeo y cómo acabó: `ok` o su código."""
+    steps = [step for a in rows for step in json.loads(a.steps_json or "[]")]
+    return dict(
+        Counter(s.get("code") or "ok" for s in steps if s.get("name") == "video_read")
+    )
+
+
 def _summary_findings(out: Summary, errors: Counter) -> list[str]:
     findings = []
     if not out.attempts:
@@ -809,6 +1076,12 @@ def _summary_findings(out: Summary, errors: Counter) -> list[str]:
             )
         if d.attempts and d.with_jsonld_pct == 0 and not d.http_errors:
             findings.append(f"{d.domain} nunca publica JSON-LD: candidato a un lector propio.")
+    for code, n in out.video_reads.items():
+        findings.append(
+            f"{n} de {out.attempts} recetas se leyeron del vídeo."
+            if code == "ok"
+            else f"{n} de {out.attempts} vídeos no se pudieron leer: {code}."
+        )
     if out.mean_estimated_share is not None:
         findings.append(
             f"{round(out.mean_estimated_share * 100)} % de los ingredientes guardados son estimados."
@@ -849,6 +1122,7 @@ async def _summary(session: AsyncSession, user_id: int, days: int) -> Diagnosis:
         mean_estimated_share=round(sum(shares) / len(shares), 2) if shares else None,
         mean_changed_by_user=round(sum(changes) / len(changes), 1) if changes else None,
         quota_errors=errors.get("QUOTA_EXCEEDED", 0),
+        video_reads=_video_reads(rows),
     )
     return Diagnosis(summary=out, findings=_summary_findings(out, errors))
 
@@ -859,7 +1133,7 @@ async def _check_key(key: str) -> tuple[bool | None, str | None, bool | None]:
         return None, "API_KEY_MISSING", None
     trace = recipe_import.Trace()
     try:
-        await recipe_import.youtube_snippet(recipe_import.SELFTEST_VIDEO_ID, key, trace)
+        await recipe_import.youtube_video(recipe_import.SELFTEST_VIDEO_ID, key, trace)
     except ImportFailed as failed:
         reached = failed.code != "UPSTREAM_TIMEOUT" and trace.steps[0].http_status is not None
         valid = {"API_KEY_INVALID": False, "VIDEO_NOT_FOUND": True, "VIDEO_PRIVATE": True,

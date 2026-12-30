@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import Progress from './Progress.jsx'
@@ -78,20 +78,6 @@ describe('Progress', () => {
       expect(container.querySelector('.rhythm-card')).not.toBeNull()
       expect(ejercicio.compareDocumentPosition(series) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(series.compareDocumentPosition(peso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    })
-
-    // La cifra norte, arriba: se ve al abrir Cuerpo. Un solo pedido sirve a la
-    // línea y a la tarjeta.
-    it('dice los días cuidados de este mes arriba, antes que el peso', async () => {
-      const hoy = new Date()
-      const mes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`
-      api.getCaredDays.mockResolvedValue({ days: [`${mes}-01`, `${mes}-02`] })
-      render(<Progress partes={TODAS} />)
-      const linea = await screen.findByText('días cuidados este mes')
-      await waitFor(() => expect(linea.closest('p')).toHaveTextContent(/^\s*\d+\s*días cuidados este mes$/))
-      const peso = document.querySelector('.weight-card')
-      expect(linea.compareDocumentPosition(peso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      expect(api.getCaredDays).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -248,6 +234,30 @@ describe('Progress', () => {
     // El primero no lleva etiqueta: es el punto de partida, y la lista ya lo
     // dice estando al final.
     expect(rows).toEqual(['20 jul85 × 5+2.5 kg', '10 jul82.5 × 5+2.5 kg', '1 jul80 × 5'])
+  })
+
+  // El dedo por la gráfica: arriba, lo de esa sesión. Al soltar, el récord.
+  it('reads out the session under the finger, and goes back on release', async () => {
+    api.listExercises.mockResolvedValue([{ id: 1, name: 'Press banca', muscle_group: 'Pecho' }])
+    api.listDays.mockResolvedValue([
+      { id: 4, date: '2026-07-25', workouts: [{ id: 4, sets: [bench(7, 82.5, 6)] }] },
+      ...BENCH_DAYS,
+    ])
+    const { container } = render(<Progress partes={TODAS} />)
+    await charted('Press banca')
+    const chart = container.querySelector('svg.chart')
+    chart.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 170 })
+    const lee = () => ['.evo-big-n', '.evo-big-unit', '.evo-note'].map((c) => container.querySelector(c).textContent)
+    const antes = lee()
+    expect(antes).toEqual(['85', 'kg × 5', 'Récord del 20 jul'])
+
+    fireEvent.pointerDown(chart, { clientX: 200, clientY: 50, pointerId: 1 })
+    fireEvent.pointerMove(chart, { clientX: 355, clientY: 50, pointerId: 1 })
+    expect(lee()).toEqual(['82.5', 'kg × 6', 'El 25 jul'])
+    fireEvent.pointerMove(chart, { clientX: 2, clientY: 50, pointerId: 1 })
+    expect(lee()).toEqual(['80', 'kg × 5', 'Récord del 1 jul'])
+    fireEvent.pointerUp(chart, { clientX: 2, clientY: 50, pointerId: 1 })
+    expect(lee()).toEqual(antes)
   })
 
   // Sin guías ni línea de base: la línea flota sola.

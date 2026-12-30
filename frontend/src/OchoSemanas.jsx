@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { getTargetProfile } from './api.js'
 import { isoWeekStart } from './format.js'
 import { MUSCLE_GROUPS, muscleFill } from './muscles.js'
-import { stepsByDate } from './steps.js'
+import { miles, stepsByDate } from './steps.js'
 
 const iso = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -12,8 +12,6 @@ function sumarDias(isoDia, n) {
   const [y, m, d] = isoDia.split('-').map(Number)
   return iso(new Date(y, m - 1, d + n))
 }
-
-const miles = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 
 // Las series directas de cada músculo en las últimas ocho semanas (lunes a
 // domingo), la más antigua primero. La media es de las ocho; «↓» si la
@@ -85,15 +83,16 @@ export function MusculosOchoSemanas({ days }) {
   )
 }
 
-// Progreso → Cuerpo: los pasos de los últimos siete días, en barras, contra tu
-// meta; la barra que la cumple, en verde.
+// Cuerpo: los pasos de los últimos siete días cerrados, en barras. Hoy no cuenta
+// (no ha acabado), un día sin dato no es un día de cero pasos, y cumplir la meta
+// no cambia el color (#532).
 export function PasosSieteDias({ hoy = iso(new Date()) }) {
   const [pasos, setPasos] = useState(null)
   const [meta, setMeta] = useState(null)
   useEffect(() => {
     let vivo = true
     Promise.resolve()
-      .then(() => stepsByDate(sumarDias(hoy, -6), hoy))
+      .then(() => stepsByDate(sumarDias(hoy, -7), sumarDias(hoy, -1)))
       .then((p) => vivo && setPasos(p ?? {}))
       .catch(() => vivo && setPasos(null))
     Promise.resolve()
@@ -105,10 +104,12 @@ export function PasosSieteDias({ hoy = iso(new Date()) }) {
     }
   }, [hoy])
   if (!pasos || Object.keys(pasos).length === 0) return null
-  const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy, i - 6))
-  const valores = dias.map((d) => pasos[d] ?? 0)
-  const media = Math.round(valores.reduce((a, b) => a + b, 0) / 7)
-  const tope = Math.max(meta ?? 0, ...valores, 1)
+  const dias = Array.from({ length: 7 }, (_, i) => sumarDias(hoy, i - 7))
+  const valores = dias.map((d) => pasos[d] ?? null)
+  const medidos = valores.filter((v) => v != null)
+  if (medidos.length === 0) return null
+  const media = medidos.reduce((a, b) => a + b, 0) / medidos.length
+  const tope = Math.max(meta ?? 0, ...medidos, 1)
   return (
     <section className="pasos7" aria-label="Pasos de los últimos siete días" data-seccion>
       <div className="pasos7-head">
@@ -122,8 +123,8 @@ export function PasosSieteDias({ hoy = iso(new Date()) }) {
         {valores.map((v, i) => (
           <span
             key={dias[i]}
-            className={`pasos7-barra${meta && v >= meta ? ' is-meta' : ''}`}
-            style={{ height: `${Math.max(2, Math.round((v / tope) * 48))}px` }}
+            className="pasos7-barra"
+            style={{ height: `${Math.max(2, Math.round(((v ?? 0) / tope) * 48))}px` }}
           />
         ))}
       </div>

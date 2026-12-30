@@ -129,10 +129,10 @@ export default function SinDecir({
   if (lista.length === 0) return null
 
   return (
-    <section className="sin-decir" aria-label="Sin decir">
+    <section className="toma-lista comida-pie sin-decir" aria-label="Sin decir">
       {/* Debajo de hoy (17 oct) hace falta decir dónde acaba hoy: sin el sello,
           «Ayer · Desayuno» se leía como otra tarjeta del snack. */}
-      <h2 className="card-eyebrow sin-decir-titulo">
+      <h2 className="sin-decir-titulo">
         <button
           type="button"
           className="sin-decir-pliegue"

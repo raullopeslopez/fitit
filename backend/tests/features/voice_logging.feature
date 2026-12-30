@@ -91,6 +91,21 @@ Feature: Logging food by voice
     When I send a voice note
     Then the line "dos huevos" weighs 110 g, not estimated
 
+  # El catálogo llama «huevo» a la ración del huevo: es una pieza, con otro nombre.
+  Scenario: Units use a portion named after the food itself
+    Given a food "Huevo, crudo" I have logged at 60 g three times
+    And I have a portion "huevo" of 55 g on "Huevo, crudo"
+    And the model hears "dos huevos" as 2 "unidad" of "huevo"
+    When I send a voice note
+    Then the line "dos huevos" weighs 110 g, not estimated
+
+  Scenario: A portion that is not the whole food is not a unit of it
+    Given a food "Pan integral" I have logged at 60 g three times
+    And I have a portion "rebanada" of 30 g on "Pan integral"
+    And the model hears "dos panes" as 2 "unidad" of "pan" weighing 80 g each
+    When I send a voice note
+    Then the line "dos panes" asks how much one weighs, suggesting 80 g
+
   Scenario: Units without a portion ask for one, with the model's weight ready
     Given a food "Huevo" I have logged at 60 g three times
     And the model hears "dos huevos" as 2 "unidad" of "huevo" weighing 60 g each

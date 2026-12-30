@@ -91,6 +91,31 @@ export const EXERCISES = [
   { id: 11, name: 'Remo con barra', muscle_group: 'Espalda', kind: 'strength', note: null, set_count: 12 },
 ]
 
+// Lo que Entrenando enseña de cada uno: su última vez y su marca.
+const LAST_KG = { [MAIN_ID]: 52.5, 8: 12, 9: 20, 10: 90, 11: 60 }
+export const USUAL = [
+  ...EXERCISES.map(({ id, name, muscle_group, kind, note }) => ({
+    id,
+    name,
+    muscle_group,
+    kind,
+    note,
+    last_date: iso(daysAgo(7)),
+    last_sets: [0, 1, 2, 3].map(() => ({ reps: 8, weight: LAST_KG[id], duration_seconds: null, distance: null })),
+    best_by_reps: [{ reps: 8, weight: LAST_KG[id] }],
+  })),
+  {
+    id: 12,
+    name: 'Cinta',
+    muscle_group: null,
+    kind: 'cardio',
+    note: null,
+    last_date: iso(daysAgo(3)),
+    last_sets: [{ reps: null, weight: null, duration_seconds: 1200, distance: 2.5 }],
+    best_by_reps: [],
+  },
+]
+
 // La sesión abierta: tres ejercicios, el último con tres series ya registradas
 // para que la lista del log exista y sea barrible.
 export const OPEN_WORKOUT = {
@@ -257,6 +282,26 @@ export const FREQUENT = [
 // respuesta *es* lo que se mide en la prueba de la hoja: un alimento cabe en
 // cualquier pantalla, y con los treinta que devuelve una búsqueda de verdad la
 // hoja pasa a medir más que el teléfono.
+// El Resumen con la forma de tres meses de verdad: siete pesadas, ocho semanas
+// sin pesarse en medio y una semana sin apuntar comida.
+const pesada = (n, kg, average_kg) => ({ measured_on: iso(daysAgo(n)), kg, average_kg })
+export const FASE = {
+  kind: 'cut', started_on: iso(daysAgo(152)), ended_on: null, days: 153, start_kg: 101, end_kg: 97.8, change_kg: -1.9,
+  logged_days: 43, full_days: 20, kcal_per_day: 2357, sessions: 81, kcal_training_days: 2400, kcal_rest_days: 2300,
+}
+export const SUMMARY = {
+  phase: FASE,
+  weight: {
+    kg: 98.9, averaged: 3, change_kg: -1.9, since: iso(daysAgo(85)), last: pesada(4, 97.8, 98.9),
+    weigh_ins: [pesada(90, 101, null), pesada(85, 100.5, 100.8), pesada(76, 100, 100.5), pesada(72, 99.8, 100.3), pesada(16, 99.9, null), pesada(10, 99, 99.5), pesada(4, 97.8, 98.9)],
+  },
+  period: {
+    start: iso(daysAgo(28)), days: 28, kcal_per_day: 2567, full_days: 12, sessions: 10, previous_sessions: 11, steps_per_day: 7089, previous_steps_per_day: 6690,
+    weeks: [[null, 2, 7935], [2364, 3, 7865], [2535, 3, 7670], [2760, 2, 4887]].map(([kcal_per_day, sessions, steps_per_day], i) => ({ start: iso(daysAgo(28 - 7 * i)), kcal_per_day, sessions, steps_per_day })),
+  },
+  previous: [],
+}
+
 function stubNetwork(catalogue = FOODS, extra = []) {
   const routes = [
     // Las de la prueba, primero: pisan a las de siempre.
@@ -275,15 +320,14 @@ function stubNetwork(catalogue = FOODS, extra = []) {
         { id: 1, measured_on: '2026-09-04', kg: 80.1 },
       ],
     ],
-    // Lo demás que Perfil pide al abrirse: los datos del objetivo y su
-    // propuesta. Objetos, no la lista vacía por defecto.
-    // Sin revisión pendiente: la tarjeta no se pinta y no mueve la geometría.
-    [/\/targets\/review$/, { due: false }],
-    [/\/targets\/proposal$/, { kcal: 2450, source: 'formula', days: 0, missing: [] }],
+    // Lo demás que Tú pide al abrirse. Objetos, no la lista vacía por defecto.
+    [/\/summary$/, SUMMARY],
+    [/\/auth\/me$/, { id: 1, username: 'prueba', objetivo_kcal: 2230, objetivo_proteina: 202, objetivo_hidratos: 195, objetivo_grasa: 71 }],
+    [/\/phases$/, { current: FASE, previous: [] }],
     [/\/targets$/, { goal: 'cut', goal_rate: 0.5, height_cm: 190, birth_year: 1996, sex: 'male', steps_goal: 10000, objetivo_kcal: 2230 }],
     [/\/workouts\/1$/, OPEN_WORKOUT],
     [/\/days$/, DAYS],
-    [/\/exercises\/recently-trained/, []],
+    [/\/exercises\/usual/, USUAL],
     [/\/exercises\/records$/, []],
     [/\/exercises\/history/, []],
     [
@@ -407,8 +451,11 @@ function stubNetwork(catalogue = FOODS, extra = []) {
 export async function mountApp({ openWorkout = null, catalogue = FOODS, restSeconds = 0, routes = [] } = {}) {
   localStorage.clear()
   localStorage.setItem('fitit_token', 'browser-geometry')
-  // Un descanso en marcha al abrir: Entreno lo recoge de aquí al montar.
-  if (restSeconds > 0) localStorage.setItem('fitit_rest_until', String(Date.now() + restSeconds * 1000))
+  // Un descanso en marcha al abrir: Entrenando lo recoge de aquí al montar.
+  if (restSeconds > 0) {
+    const fin = Date.now() + restSeconds * 1000
+    localStorage.setItem('fitit_rest', JSON.stringify({ fin, total: 90, ejercicio: MAIN, workoutId: 1 }))
+  }
   // Por la misma puerta que la app: la marca lleva un sello de tiempo y sólo
   // vale cuatro horas, así que escribir el id a pelo deja a `App` en Días.
   if (openWorkout != null) setOpenWorkout(openWorkout)
@@ -418,23 +465,24 @@ export async function mountApp({ openWorkout = null, catalogue = FOODS, restSeco
   return { ...view, restore }
 }
 
-/** Entreno con la sesión abierta y la tarjeta de `Press militar` desplegada. */
-export async function mountEntreno({ restSeconds = 0 } = {}) {
-  const view = await mountApp({ openWorkout: 1, restSeconds })
-  await screen.findByRole('button', { name: `Editar ejercicio ${MAIN}` }, { timeout: 5000 })
+/** Entrenando con la sesión abierta y sus ejercicios ya con su última vez. */
+export async function mountEntreno({ restSeconds = 0, routes = [], workout = OPEN_WORKOUT } = {}) {
+  const view = await mountApp({ openWorkout: 1, restSeconds, routes: [[/\/workouts\/1$/, workout], ...routes] })
+  await screen.findByLabelText('Escribe o dicta tu entreno', {}, { timeout: 5000 })
+  await screen.findAllByText('Última vez', {}, { timeout: 5000 })
   await settle()
   return view
 }
 
 /**
  * La ficha de un ejercicio con `Press militar` elegido, que es lo que dibuja la
- * gráfica. Desde E4.6 se llega por Entreno → Récords → «Todos los ejercicios».
+ * gráfica. Desde E4.6 se llega por Entreno → «Ejercicios».
  */
 export async function mountProgreso() {
   const view = await mountApp()
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: /^Entreno$/ }, { timeout: 5000 }))
-  await user.click(await screen.findByRole('button', { name: 'Todos los ejercicios' }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: 'Ejercicios' }, { timeout: 5000 }))
   const field = await screen.findByLabelText('Ejercicio')
   // Escribir el nombre exacto ya lo grafica: «una sola vía por trabajo»
   // (DESIGN.md), sin botón de confirmación. Nada que pulsar después.
@@ -444,16 +492,11 @@ export async function mountProgreso() {
   return view
 }
 
-/** Perfil, con la cabecera de peso y las filas del objetivo ya cargadas. */
-export async function mountPerfil() {
-  const view = await mountApp()
-  const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: /^Tú$/ }, { timeout: 5000 }))
-  // «Propuesta» con su cifra: la última fila que se rellena al abrir.
-  await screen.findByRole('button', { name: /^Propuesta.*2\.450 kcal/ }, { timeout: 5000 })
-  await vi.waitFor(() => expect(document.querySelector('.weight-kg')?.textContent).toBe('78,9'), {
-    timeout: 5000,
-  })
+/** Tú, con el objetivo ya cargado. */
+export async function mountTu({ routes = [] } = {}) {
+  const view = await mountApp({ routes })
+  await userEvent.click(await screen.findByRole('button', { name: /^Tú$/ }, { timeout: 5000 }))
+  await screen.findByRole('button', { name: /^Objetivo diario/ }, { timeout: 5000 })
   await settle()
   return view
 }
@@ -463,13 +506,21 @@ export async function mountComida({ catalogue = FOODS, routes = [] } = {}) {
   const view = await mountApp({ catalogue, routes })
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: /^Comida$/ }, { timeout: 5000 }))
-  // Por el primer grupo de tomas: es lo primero que se dibuja con el día ya
-  // cargado, así que esperar a uno basta. Desde E4.2 no hay nada plegado.
+  // Por la primera comida: es lo primero que se dibuja con el día ya cargado, así
+  // que esperar a una basta. Llegan cerradas (#524): `abreComidas`.
   await vi.waitFor(() => expect(document.querySelector('.toma-grupo')).not.toBeNull(), {
     timeout: 5000,
   })
   await settle()
   return view
+}
+
+/** Abre todas las comidas del día, y espera a que se asienten. */
+export async function abreComidas() {
+  for (const b of document.querySelectorAll('.comida-nombre-linea .comida-abre[aria-expanded="false"]')) b.click()
+  await vi.waitFor(() => expect(document.querySelector('.comida-dentro .toma')).not.toBeNull())
+  await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+  await settle()
 }
 
 /** Semana, en «Esta semana», con los días ya dibujados: Comida → «Semana y compra». */

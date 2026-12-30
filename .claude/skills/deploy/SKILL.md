@@ -36,7 +36,7 @@ If ff-only fails, main moved — rebase the branch first, never force main.
 
 ## 3. Verify LIVE (all must pass — this is the point of the skill)
 Let `BASE=https://<service>.onrender.com`.
-1. **Health:** `GET $BASE/health` → 200.
+1. **Health:** `GET $BASE/api/health` → 200 (`/health` a secas da 404).
 2. **Frontend bundle matches:** the served `index.html` must reference the same hashed JS/CSS
    as your freshly built local `frontend/dist`. Rebuild locally (`cd frontend && npm run build`)
    if unsure, then compare the asset filenames. Stale `dist` = false mismatch — rebuild before crying wolf.

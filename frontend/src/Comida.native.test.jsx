@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
+import { CASILLA } from './pruebaComida.js'
 import * as camera from './platform/camera.js'
 import * as scanner from './platform/scanner.js'
 
@@ -64,14 +65,11 @@ async function abrirCamara() {
 }
 
 
-// Se entra a añadir por «Otra cosa…», al pie de cada comida (E4.2).
+// Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
+// elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  const grupo = await waitFor(() => {
-    const g = document.querySelector(`.toma-grupo[data-slot="${slot}"]`)
-    if (!g) throw new Error(`no está la comida ${slot}`)
-    return g
-  })
-  return within(grupo).getByRole('button', { name: 'Otra cosa…' })
+  await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
+  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 
 describe('Comida dentro del APK', () => {
@@ -87,7 +85,6 @@ describe('Comida dentro del APK', () => {
     api.getTargetProfile.mockResolvedValue({})
     api.getPlan.mockResolvedValue(null)
     api.getAdherence.mockResolvedValue(null)
-    api.getTargetProposal.mockResolvedValue({ kcal: null, source: null, days: 0, missing: [] })
   })
 
   afterEach(() => {

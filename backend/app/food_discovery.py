@@ -37,6 +37,7 @@ from sqlalchemy.orm import defer, noload
 from . import discovery_metrics as metrics
 from . import discovery_ranking as ranking
 from .despensa import alimentos_en_casa
+from .discovery_amounts import maybe_countable
 from .food_groups import FAMILIAS, familia
 from .food_search import _sin_repetidos, _word_matches, query_words
 from .models import Food, FoodPackage, LogEntry, visible_foods
@@ -87,6 +88,72 @@ INGREDIENT_WORDS: tuple[str, ...] = (
     "pastilla de caldo",
     "caldo concentrado",
 )
+
+# Qué parece una merienda (#426). «¿Qué meriendo con proteína?» devolvía filete de
+# pavo crudo y bacalao: la comida pedida sólo filtraba el historial, y a lo nuevo
+# no se le preguntaba nada. Ahora lo nuevo tiene que parecerlo: por su subgrupo de
+# CIQUAL (fruta, frutos secos, yogures, quesos, barritas) o, sin él, por cómo
+# **empieza** el nombre, que en español es lo que la cosa es: «queso fresco» lo es
+# y «pizza cuatro quesos» no. Es una lista corta a propósito: dejarse una merienda
+# cuesta menos que proponer merluza. Los dulces no están: no se proponen solos.
+# Lo que ya meriendas pasa siempre, y también lo que se pide por su nombre o su
+# familia.
+SNACK_SUBGROUPS: tuple[str, ...] = ("0204", "0205", "0502", "0503", "0708")
+SNACK_STARTS: tuple[str, ...] = (
+    "yogur",
+    "skyr",
+    "kefir",
+    "bifidus",
+    "queso",
+    "quesito",
+    "cuajada",
+    "requeson",
+    "natillas",
+    "flan",
+    "gelatina",
+    "batido",
+    "smoothie",
+    "petit",
+    "postre lacteo",
+    "pudding",
+    "barrita",
+    "tortitas de",
+    "muesli",
+    "granola",
+    "frutos secos",
+    "nuez",
+    "nueces",
+    "almendra",
+    "avellana",
+    "cacahuete",
+    "pistacho",
+    "anacardo",
+    "manzana",
+    "platano",
+    "mandarina",
+    "naranja",
+    "pera",
+    "fresa",
+    "uva",
+    "kiwi",
+    "melocoton",
+    "pina",
+    "melon",
+    "arandano",
+    "macedonia de fruta",
+    "compota",
+    "jamon",
+    "fiambre",
+    "lomo embuchado",
+    "cecina",
+    "hummus",
+    "sandwich",
+    "bocadillo",
+    "huevo, duro",
+    "huevos cocidos",
+)
+# Empieza como una merienda y es para cocinar o para beber.
+NOT_SNACK_WORDS: tuple[str, ...] = ("rallad", "en polvo", "para fundir", "con gas", "helado")
 
 Mode = Literal["habitual", "hibrido", "descubrimiento"]
 Nutrient = Literal["kcal", "protein", "fat", "carbs", "fiber"]
@@ -341,6 +408,18 @@ def _not_ingredient():
     )
 
 
+def _snack(had: list[int]):
+    """Lo que has merendado alguna vez, o lo que parece una merienda."""
+    looks = and_(
+        or_(
+            func.trim(Food.subgroup_code).in_(SNACK_SUBGROUPS),
+            *(Food.name_folded.startswith(w) for w in SNACK_STARTS),
+        ),
+        not_(_name_has(NOT_SNACK_WORDS)),
+    )
+    return or_(Food.id.in_(had), looks)
+
+
 def _base_filters(user_id: int, q: DiscoverIn, excl: _Exclusion) -> list:
     """Los filtros que no son de cifras: quién lo ve, qué es y qué se excluye."""
     where = [visible_foods(user_id)]
@@ -506,7 +585,14 @@ class _Pool:
     reasons: list[str]
 
 
-async def _pool(session: AsyncSession, user_id: int, q: DiscoverIn, today: date) -> _Pool:
+async def _pool(
+    session: AsyncSession,
+    user_id: int,
+    q: DiscoverIn,
+    today: date,
+    *,
+    countable_first: bool = False,
+) -> _Pool:
     history = await _history(session, user_id, q, today)
     known = sorted(fid for fid, h in history.items() if h.times)
     reasons: list[str] = []
@@ -516,6 +602,8 @@ async def _pool(session: AsyncSession, user_id: int, q: DiscoverIn, today: date)
 
     excl = _exclusion(q.exclude)
     base = _base_filters(user_id, q, excl)
+    if q.meal_slot == "snack" and not q.like and not q.family:
+        base.append(_snack(sorted(history)))
     if q.mode == "habitual":
         base.append(Food.id.in_(known))
     elif q.mode == "descubrimiento" and known:
@@ -528,6 +616,10 @@ async def _pool(session: AsyncSession, user_id: int, q: DiscoverIn, today: date)
     order = []
     if known and q.mode == "hibrido":
         order.append(case((Food.id.in_(known), 0), else_=1))
+    if countable_first:
+        # Con el catálogo entero pasan más de `SCAN`, y lo que no se puede contar
+        # llenaba el cupo: el Skyr de 150 g no llegaba a mirarse (#426).
+        order.append(case((maybe_countable(user_id), 0), else_=1))
     completeness = sum(case((_COLUMN[n].is_(None), 0), else_=1) for n in NUTRIENTS)
     order += [
         Food.user_id.is_(None),

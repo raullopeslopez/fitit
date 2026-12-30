@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 
 import {
   deleteExercise,
-  getCaredDays,
   listDays,
   listExercises,
   mergeExercise,
@@ -13,12 +12,11 @@ import {
 import { downloadCsv } from './csv.js'
 import { deloadWeeks } from './deload.js'
 import { DeleteConfirm, damageFromDays } from './DeleteExercise.jsx'
+import { pareceElMismo } from './parecidos.js'
 import { ExerciseEditor, MusclePicker } from './ExerciseEditor.jsx'
 import { EditTrouble, NoteUndo, clashTrouble, focusEditorTrigger } from './EditTrouble.jsx'
 import { fold, formatIsoDayMonth, formatMonth, formatRange } from './format.js'
 import Rhythm from './Rhythm.jsx'
-import { CuidadosEsteMes, DiasCuidados, useDiasCuidados } from './DiasCuidados.jsx'
-import { foodDayIso } from './food.js'
 import { RhythmSkeleton, SummarySkeleton, useWaitFlag } from './Skeleton.jsx'
 import { MUSCLE_GROUPS, muscleColor, muscleFill, UNGROUPED } from './muscles.js'
 import { RetagUndo } from './MuscleRetag.jsx'
@@ -34,6 +32,7 @@ import {
   typicalWeekSets,
 } from './stats.js'
 import { showKg } from './units.js'
+import { useDedo } from './useDedo.js'
 import { bandState, effectiveBand, shortOf } from './volume.js'
 
 const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -45,8 +44,10 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 // through days you were only maintaining. Here every point is a day you did
 // it, a dip is a day you lifted less, and the rings are the record ladder.
 // A bodyweight lift is 0 kg every time, so there the line follows the reps.
-// No grid, no baseline: the line floats on its own.
-function SessionChart({ sessions, byReps = false }) {
+// No grid, no baseline: the line floats on its own. Con el dedo encima (`dia`), una
+// raya en esa sesión y lo que vino después, apagado; la cifra la dice la tarjeta.
+function SessionChart({ sessions, byReps = false, dia, gestos }) {
+  const recorte = useId()
   const W = 360
   const H = 170
   const padX = 6
@@ -68,6 +69,7 @@ function SessionChart({ sessions, byReps = false }) {
   // A lift that never moved sits on the middle line, not the floor.
   const y = (w) => (max === min ? (padT + bottom) / 2 : padT + (1 - (w - min) / (max - min)) * (bottom - padT))
   const line = sessions.map((s) => `${x(s)},${y(value(s))}`).join(' ')
+  const leida = dia == null ? null : sessions[dia]
   // A month tick only where the month changes, and only with room for its
   // three letters: a session on 31 jul and one on 2 ago drew `JUL AGO` on top
   // of each other. The one at the right edge hangs inwards, or `OCT` is `O`.
@@ -87,20 +89,39 @@ function SessionChart({ sessions, byReps = false }) {
     // de este `svg`, y lo que no le quepa entre la gráfica y la barra de
     // pestañas se desplaza por dentro.
     <svg
+      {...gestos(sessions.map(x), W)}
       viewBox={`0 0 ${W} ${H}`}
       className="chart"
       data-editor-protect
       role="img"
       aria-label="La serie más pesada de cada sesión"
     >
-      {sessions.length > 1 && <polyline className="chart-line" points={line} />}
+      {leida && (
+        <>
+          <clipPath id={recorte}>
+            <rect x="-4" y="0" width={x(leida) + 4} height={H} />
+          </clipPath>
+          <line className="curva-dedo" x1={x(leida)} x2={x(leida)} y1="0" y2={bottom + 6} />
+          <polyline className="chart-line es-luego" points={line} />
+        </>
+      )}
+      {sessions.length > 1 && (
+        <polyline className="chart-line" points={line} clipPath={leida ? `url(#${recorte})` : undefined} />
+      )}
       {/* The record is an amber ring, "outline, not a fill" — the same
           treatment as the PR badge on a logged set. */}
-      {sessions.map((s) =>
+      {sessions.map((s, i) =>
         s.record ? (
-          <circle key={s.date} cx={x(s)} cy={y(value(s))} r="4.5" className="chart-record" />
+          <circle
+            key={s.date}
+            cx={x(s)}
+            cy={y(value(s))}
+            r="4.5"
+            className={`chart-record${leida && i > dia ? ' es-luego' : ''}`}
+          />
         ) : null,
       )}
+      {leida && <circle cx={x(leida)} cy={y(value(leida))} r="6" className="curva-ahora" />}
       {ticks.map((s) => (
         <text
           key={`t${s.date}`}
@@ -861,27 +882,6 @@ function isoDaysAgo(n, now = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-// Dos ejercicios que parecen el mismo: las mismas palabras una vez quitadas
-// las de relleno («de», «con», «en»…), sin tildes ni mayúsculas, y sin el
-// nombre exacto (ese es el choque de renombrar, que ya tiene su aviso).
-const RELLENO = new Set(['de', 'del', 'la', 'el', 'las', 'los', 'con', 'en', 'a', 'al', 'y'])
-const huella = (name) =>
-  fold(name)
-    .split(/[^a-z0-9ñ]+/)
-    .filter((w) => w && !RELLENO.has(w))
-    .sort()
-    .join(' ')
-
-export function pareceElMismo(current, exercises) {
-  const suya = huella(current.name)
-  if (!suya) return null
-  return (
-    exercises.find(
-      (e) => e.id !== current.id && e.name !== current.name && (e.kind ?? 'strength') === (current.kind ?? 'strength') && huella(e.name) === suya,
-    ) ?? null
-  )
-}
-
 // Las tres secciones que fueron la pestaña Progreso, repartidas ahora entre
 // Entreno (Ejercicio y Músculos) y la puerta Cuerpo del Resumen. `partes`: las
 // que monta (cada detalle, una). `titulo` es el h1 de arriba; `null`, sin
@@ -897,6 +897,7 @@ export default function Progress({
   ritmoAbierto = null,
 }) {
   const [periodo, setPeriodo] = useState('Todo')
+  const dedo = useDedo()
   const [exercises, setExercises] = useState([]) // [{ name, muscle_group }]
   const [days, setDays] = useState([]) // the whole log; everything here is derived from it
   // An empty log and a log that hasn't arrived are the same `[]`, and the
@@ -1383,6 +1384,9 @@ export default function Progress({
   // Never carried weight: its climb is reps, and 0 kg said nothing.
   const byReps = rungs.length > 0 && rungs.every((r) => r.weight === 0)
   const repGain = byReps ? rungs.at(-1).reps - rungs[0].reps : 0
+  // Con el dedo en la gráfica, la cifra grande es la de esa sesión.
+  const leida = dedo.dia == null ? null : (sessions[dedo.dia] ?? null)
+  const dicha = leida ?? rungs.at(-1)
   const sinceLast = rungs.length ? lastTime(days, name)?.daysAgo : null
   // What you typed, matched by substring. The native <datalist> this replaces
   // was a suggestion the browser showed when it felt like it, and never on a
@@ -1405,18 +1409,12 @@ export default function Progress({
   // entraba con Evolución sola y las otras dos caían encima al llegar el dato.
   const waiting = useWaitFlag(!daysLoaded)
 
-  // Días cuidados: un pedido para la línea de la cabecera y la tarjeta de Cuerpo.
-  const hoyCuidados = foodDayIso()
-  const cuidados = useDiasCuidados(getCaredDays, hoyCuidados)
-
   const conEjercicio = partes.includes('ejercicio')
   const conCuerpo = partes.includes('cuerpo')
 
   return (
     <section>
       {titulo && <h1 className="prog-title">{titulo}</h1>}
-      {/* La cifra norte, a la vista nada más abrir. */}
-      {conCuerpo && <CuidadosEsteMes dias={cuidados} hoy={hoyCuidados} />}
 
       {conEjercicio && (
       <section id="prog-ejercicio" className="seccion-indice prog-seccion">
@@ -1551,20 +1549,22 @@ export default function Progress({
                 nobody walks to the rack thinking "96.3 theoretical single". */}
             <p className="evo-big">
               <span className="evo-big-n">
-                {byReps ? rungs.at(-1).reps : showKg(rungs.at(-1).weight)}
+                {byReps ? dicha.reps : showKg(dicha.weight)}
               </span>
               {/* Marcador: al lado de la cifra, su sello y lo que ha subido. */}
               <span className="evo-big-side">
-                <span className="evo-big-unit">{byReps ? 'reps' : `kg × ${rungs.at(-1).reps}`}</span>
+                <span className="evo-big-unit">{byReps ? 'reps' : `kg × ${dicha.reps}`}</span>
                 {(byReps ? repGain : gain) > 0 && (
-                  <span className="evo-gain">
+                  <span className="evo-gain" style={leida ? { visibility: 'hidden' } : undefined}>
                     <span>{byReps ? `+${repGain} reps` : `+${showKg(gain)} kg`}</span> desde{' '}
                     {formatMonth(rungs[0].date)}
                   </span>
                 )}
               </span>
             </p>
-            <p className="evo-note">Récord del {formatIsoDayMonth(rungs.at(-1).date)}</p>
+            <p className="evo-note">
+              {!leida || leida.record ? 'Récord del' : 'El'} {formatIsoDayMonth(dicha.date)}
+            </p>
             <div className="evo-periodos" role="group" aria-label="Periodo">
               {PERIODOS.map(([id]) => (
                 <button
@@ -1579,7 +1579,7 @@ export default function Progress({
               ))}
             </div>
             {sessions.length > 0 ? (
-              <SessionChart key={`${name}-${periodo}`} sessions={sessions} byReps={byReps} />
+              <SessionChart key={`${name}-${periodo}`} sessions={sessions} byReps={byReps} dia={dedo.dia} gestos={dedo.gestos} />
             ) : (
               <p className="hint">Sin sesiones en este periodo.</p>
             )}
@@ -1839,10 +1839,8 @@ export default function Progress({
             Cuerpo
           </h2>
         )}
-          {/* El peso, y la constancia de todo: días en los que te cuidaste. */}
           <Weight />
           <PasosSieteDias />
-          <DiasCuidados dias={cuidados} hoy={hoyCuidados} />
       </section>
       )}
 

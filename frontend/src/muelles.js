@@ -1,0 +1,53 @@
+// El movimiento de Entrenando (DESIGN.md → «Entrenando» → Movimiento): muelles,
+// no curvas. Dos y ninguno más: el que llega y se queda, y el que llega con un
+// poco de vida, para lo que celebra.
+//
+// Cada animación parte de donde la cosa **está**, no de donde estaba: se puede
+// interrumpir. Con «reducir movimiento» nada se desplaza; lo que aparece o se va
+// se funde. Sin motor de animaciones (jsdom), no hace nada.
+
+function muelle(rebote) {
+  const amortigua = 1 - rebote
+  const w = 2 * Math.PI
+  const puntos = []
+  for (let i = 0; i <= 28; i += 1) {
+    const t = (i / 28) * (rebote ? 1.5 : 1.15)
+    let x
+    if (amortigua >= 1) x = 1 - (1 + w * t) * Math.exp(-w * t)
+    else {
+      const d = w * Math.sqrt(1 - amortigua ** 2)
+      x = 1 - Math.exp(-amortigua * w * t) * (Math.cos(d * t) + ((amortigua * w) / d) * Math.sin(d * t))
+    }
+    puntos.push(i === 28 ? 1 : Number(x.toFixed(4)))
+  }
+  return `linear(${puntos.join(', ')})`
+}
+
+export const CALMA = muelle(0)
+export const VIVO = muelle(0.2)
+
+export const quieto = () =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export function animar(el, cuadros, { ms = 320, curva = CALMA, espera = 0, sale = false } = {}) {
+  if (typeof el?.animate !== 'function') return null
+  let opciones = { duration: ms, easing: curva, delay: espera, fill: sale ? 'forwards' : 'backwards' }
+  let pasos = cuadros
+  if (quieto()) {
+    if (!sale && cuadros[0].opacity === undefined) return null
+    pasos = sale ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }]
+    opciones = { ...opciones, duration: 140, easing: 'linear', delay: 0 }
+  }
+  try {
+    return el.animate(pasos, opciones)
+  } catch {
+    // Un WebView que no conoce `linear()`.
+    return el.animate(pasos, { ...opciones, easing: 'ease-out' })
+  }
+}
+
+// Lo que un elemento está desplazado ahora mismo por una animación en marcha.
+export function desplazado(el) {
+  const t = getComputedStyle(el).transform
+  return t && t !== 'none' && typeof DOMMatrix === 'function' ? new DOMMatrix(t).m42 : 0
+}

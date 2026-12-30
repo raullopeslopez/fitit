@@ -46,6 +46,8 @@ POSTERIORES = (
     # `dishes.source_url` / `notes`, `estimated` / `source_text` por
     # ingrediente y el registro de intentos de importar recetas.
     "b8e1f3a6c920_recipe_import.py",
+    # `dishes.notes` a 4.000 y `pending_json` (#530).
+    "e3a7c1d95b48_recipes_in_full.py",
 )
 TABLES = ("dishes", "dish_ingredients", "batches", "recipe_import_attempts")
 
@@ -116,6 +118,12 @@ def test_an_entry_survives_losing_its_dish():
     columns = Base.metadata.tables["log_entries"].columns
     (fk,) = columns["dish_id"].foreign_keys
     assert fk.ondelete == "SET NULL"
+
+
+def test_a_recipe_keeps_whole_steps_and_what_did_not_match():
+    """#530. Nula en lo que ya hay: ningún plato viejo tiene nada sin casar."""
+    assert _migrated()["dishes"]["pending_json"] is True
+    assert Base.metadata.tables["dishes"].columns["notes"].type.length == 4000
 
 
 def test_one_name_per_user():

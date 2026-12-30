@@ -1,17 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import ColdStart from './ColdStart.jsx'
+import EntradaCapa from './EntradaCapa.jsx'
 import Perfil from './Perfil.jsx'
 import Login from './Login.jsx'
 import Register from './Register.jsx'
-import Workout from './Workout.jsx'
+import Entrenando from './Entrenando.jsx'
 import { clearToken, getToken, setToken, setUnauthorizedHandler, setUpdateRequiredHandler } from './auth.js'
 import { CLIENT_VERSION } from './platform/http.js'
+import { olvidarConocidos } from './cambios.js'
 import { useColdStart } from './coldstart.js'
-import { entrenoDeHoy } from './entrenoDeHoy.js'
+import { quitarDescanso } from './descanso.js'
+import { entrenoDe, entrenoDeHoy } from './entrenoDeHoy.js'
+import { olvidarComida } from './comidaGuardada.js'
+import { olvidarEntrenos } from './entrenosGuardados.js'
+import { olvidarResumen } from './resumenGuardado.js'
+import { olvidarTu } from './tuGuardado.js'
 import { startNativeQueue, stopNativeQueue } from './offline.js'
 import { session } from './platform/session.js'
-import { getOpenWorkout, olvidarDisenoViejo, setOpenWorkout } from './prefs.js'
+import { renuevaSesion } from './sesion.js'
+import { getOpenWorkout, olvidarDisenoViejo, setOpenWorkout, setRepeatTemplate } from './prefs.js'
 import {
   BarraNueva,
   PESTANAS,
@@ -50,22 +58,33 @@ export default function App() {
   // Deliberately not persisted — a resume goes through the fetch, because a
   // seed from a previous launch would be an unknown number of sets out of date.
   const [openWorkoutSeed, setOpenWorkoutSeed] = useState(null)
+  // Cómo se abre: escuchando (`dictar`) o con las series de otro día (`repetir`).
+  const [aperturaEntreno, setAperturaEntreno] = useState({})
   // Se abre en Comida: abrir en Resumen pondría un toque más delante de «lo
   // de siempre».
   const [view, setViewState] = useState('comida')
   const [showRegister, setShowRegister] = useState(false)
   // Con qué semana se abre Plan. El aviso de la revisión la abre en la que
   // viene; entrar por la pestaña, en la que estás viviendo.
-  const [planInicial, setPlanInicial] = useState('esta')
   // El músculo o el ejercicio que abre un detalle de Entreno (E4.4).
   const [detalle, setDetalle] = useState(null)
   // Is the backend awake? Only asked once per launch, and only ever seen on the
   // launch that has to wake it.
   const boot = useColdStart({ enabled: Boolean(token) })
+  // La pantalla de arranque sólo es de quien abre con la sesión puesta: después
+  // de entrar no hay nada que arrancar.
+  const [arrancando, setArrancando] = useState(() => Boolean(token))
+  // La pantalla de entrar no la has abierto tú: el servidor ha dado la sesión
+  // por caducada.
+  const [caducada, setCaducada] = useState(false)
+  // Entrando: `desde` es el botón del que crece la app y `tapada`, que ya cubre
+  // la pantalla de entrar.
+  const [entrada, setEntrada] = useState(null)
 
-  function openWorkout(id, seed = null) {
+  function openWorkout(id, seed = null, apertura = {}) {
     setOpenWorkoutId(id)
     setOpenWorkoutSeed(seed)
+    setAperturaEntreno(apertura)
   }
 
   // Entreno es un modo y se nota (lienzo «Movimiento → entrar en Entreno»): al
@@ -81,6 +100,13 @@ export default function App() {
 
   function salirDelEntreno() {
     if (!animable()) return openWorkout(null)
+    // A su lista se vuelve por el camino de entrada, al revés (pasoEntreno.js).
+    if (view === 'entreno') {
+      openWorkout(null)
+      setNavSube(true)
+      setTimeout(() => setNavSube(false), 320)
+      return undefined
+    }
     if (saliendoEntreno) return undefined
     setSaliendoEntreno(true)
     setTimeout(() => {
@@ -123,13 +149,27 @@ export default function App() {
 
   useEffect(() => {
     // A 401 from any API call drops us back to the login screen.
-    setUnauthorizedHandler(() => setTokenState(null))
+    setUnauthorizedHandler(() => {
+      setCaducada(true)
+      setEntrada(null)
+      setTokenState(null)
+    })
     setUpdateRequiredHandler(() => setUpdateRequired(true))
     return () => {
       setUnauthorizedHandler(null)
       setUpdateRequiredHandler(null)
     }
   }, [])
+
+  // Cada día que abres la app, la sesión vuelve a durar siete días (sesion.js).
+  // Con el servidor ya despierto: preguntar antes es una petición perdida.
+  const servidorDespierto = boot.phase === 'ready'
+  useEffect(() => {
+    if (!token || !servidorDespierto) return undefined
+    const renueva = () => renuevaSesion().then((nuevo) => nuevo && setTokenState(nuevo))
+    renueva()
+    return onResume(renueva)
+  }, [token, servidorDespierto])
 
   // Los pasos del teléfono y la comida de hoy para el widget, al entrar y cada
   // vez que la app vuelve a primer plano. Fuera del APK no hacen nada.
@@ -151,28 +191,18 @@ export default function App() {
     if (token) startNativeQueue(token)
   }, [token])
 
-  // Abierta desde el widget o la notificación (docs/widgets-entreno.md, fase 3):
-  // «abre este entreno», o «empieza el de hoy» con la regla de siempre, la de
-  // «Empezar» en Entreno (entrenoDeHoy.js). Sólo con sesión: sin ella la orden
+  // Abierta desde un widget (docs/widgets-entreno.md): «empieza el de
+  // hoy» con la regla de siempre, la de «Empezar» en Entreno (entrenoDeHoy.js). Sólo con sesión: sin ella la orden
   // espera en el nativo a que entres. En la web no llega nunca.
   useEffect(() => {
     if (!token) return undefined
-    return session.onLaunch(({ action, workoutId } = {}) => {
-      if (action === 'open' && workoutId) {
-        openWorkout(workoutId)
-      } else if (action === 'start') {
+    return session.onLaunch(({ action } = {}) => {
+      if (action === 'start') {
         // Al salir del entreno se vuelve a Entreno, como si se hubiera entrado
         // por «Empezar». Si no se puede abrir, te quedas allí con su botón.
         openWorkout(null)
         setView('entreno')
         train().catch(() => {})
-      } else if (action === 'review') {
-        // El aviso de la revisión semanal: la revisión es el primer paso de
-        // planificar la semana que viene, y eso vive en Comida → Semana y
-        // compra.
-        openWorkout(null)
-        setPlanInicial('viene')
-        setView('semana')
       } else if (action === 'food') {
         // La pantalla Comida del widget. Si había un entreno abierto se
         // cierra, o taparía la vista.
@@ -195,34 +225,57 @@ export default function App() {
   }, [openWorkoutId])
 
   function handleAuthenticated(newToken) {
+    const boton = animable() && document.querySelector('[data-entrar]')?.getBoundingClientRect()
+    if (boton?.width) setEntrada({ desde: boton, tapada: false })
+    else salDeEntrar()
+    setArrancando(false)
     setToken(newToken)
     setTokenState(newToken)
+  }
+
+  // La pantalla de entrar ya no se ve: la próxima vez abre como nueva.
+  function salDeEntrar() {
+    setCaducada(false)
+    setShowRegister(false)
   }
 
   function handleLogout() {
     clearToken()
     stopNativeQueue()
+    quitarDescanso()
+    olvidarConocidos()
+    olvidarEntrenos()
+    olvidarComida()
+    olvidarResumen()
+    olvidarTu()
     setTokenState(null)
     openWorkout(null)
     setView('comida')
   }
 
-  // «Empezar» / «Seguir» en Entreno, y «Empezar entreno» del widget: la única
-  // puerta al entreno de hoy. La pestaña sigue siendo la de antes, así que al
+  // «Apuntar entreno» en Entreno, y «Empezar entreno» del widget: la única
+  // puerta al entreno de hoy, y al de otro día (`fecha`). La pestaña sigue siendo la de antes, así que al
   // salir del entreno vuelves a ella. Si falla, lo dice quien llamó.
-  async function train() {
+  async function train(fecha, apertura) {
+    const workout = await (fecha ? entrenoDe(fecha) : entrenoDeHoy())
+    openWorkout(workout.id, workout, apertura)
+  }
+
+  // «Repetir hoy»: lo de otro día, apuntado en el de hoy. Sus ejercicios quedan
+  // también de plantilla, por si se deshace.
+  async function repetir({ sets }) {
     const workout = await entrenoDeHoy()
-    openWorkout(workout.id, workout)
+    setRepeatTemplate(workout.id, [...new Set(sets.map((s) => s.exercise_name))])
+    openWorkout(workout.id, workout, { repetir: sets })
   }
 
   function go(target, que = null) {
     openWorkout(null)
     setDetalle(que)
-    if (target === 'plan' || target === 'semana') setPlanInicial('esta')
     setView(target)
   }
 
-  // Estados (Marcador): la única pantalla entera en mandarina. Una versión que
+  // La única pantalla entera en cobalto además del arranque. Una versión que
   // el servidor ya no acepta no puede hacer nada útil, así que no se finge.
   if (updateRequired) {
     return (
@@ -237,57 +290,51 @@ export default function App() {
     )
   }
 
-  if (!token) {
-    return showRegister ? (
-      <Register
-        onAuthenticated={handleAuthenticated}
-        onSwitchToLogin={() => setShowRegister(false)}
-      />
+  // Sin sesión, la pantalla de entrar; y un instante más con ella, mientras la app
+  // crece desde el botón. Va siempre en el mismo sitio del árbol para que ese
+  // instante sea la misma pantalla y no una nueva.
+  const puerta = (!token || (entrada && !entrada.tapada)) &&
+    (showRegister ? (
+      <Register onAuthenticated={handleAuthenticated} onSwitchToLogin={() => setShowRegister(false)} saliendo={Boolean(token)} />
     ) : (
       <Login
         onAuthenticated={handleAuthenticated}
         onSwitchToRegister={() => setShowRegister(true)}
+        caducada={caducada}
+        saliendo={Boolean(token)}
       />
-    )
-  }
+    ))
 
-  // The launch gate. `probing` is the first 800 ms — nothing is drawn, because a
-  // screen that flashes for the length of a normal request is worse than none.
-  // Past that the wait is real and gets said out loud; `local` and `ready` both
-  // hand over to the app, one with a backend behind it and one without.
-  if (boot.phase === 'probing') {
-    return <div className="container cold-blank" aria-hidden="true" />
-  }
-  if (boot.phase === 'waiting' || boot.phase === 'failed') {
-    return (
-      <ColdStart
-        phase={boot.phase}
-        attempt={boot.attempt}
-        onRetry={boot.retry}
-        onLocal={boot.goLocal}
-      />
-    )
-  }
-
+  // The launch gate. The app isn't mounted until there is something behind it:
+  // `ready` has a backend, `local` works without one. The start screen covers it
+  // from the first frame and stays on top while it opens (ColdStart.jsx).
+  const dentro = token && (boot.phase === 'ready' || boot.phase === 'local')
   const v = PESTANAS.includes(pestanaDe(view)) ? view : 'comida'
-  return (
+  const app = dentro && (
     // Con un entreno abierto, Entreno ocupa la pantalla: sin barra.
     <div className={`container${openWorkoutId ? ' is-workout' : ''}${saliendoEntreno ? ' is-saliendo-entreno' : ''}`}>
       <main className="app-main">
         {openWorkoutId ? (
-          <Workout workoutId={openWorkoutId} initialWorkout={openWorkoutSeed} onExit={salirDelEntreno} />
+          <Entrenando
+            key={openWorkoutId}
+            workoutId={openWorkoutId}
+            initialWorkout={openWorkoutSeed}
+            onExit={salirDelEntreno}
+            onRepetir={repetir}
+            {...aperturaEntreno}
+          />
         ) : v === 'resumen' ? (
           <RepResumen onIr={go} />
         ) : v === 'cuerpo' ? (
           <RepCuerpo onVolver={() => go('resumen')} />
         ) : v === 'entreno' ? (
-          <RepEntreno onTrain={train} onOpenWorkout={openWorkout} onIr={go} />
+          <RepEntreno onAbrir={openWorkout} onApuntar={train} onRepetir={repetir} onIr={go} />
         ) : v === 'musculos' ? (
           <RepMusculos grupo={detalle} onVolver={() => go('entreno')} />
         ) : v === 'ejercicio' ? (
           <RepEjercicio nombre={detalle} onVolver={() => go('entreno')} />
         ) : v === 'semana' ? (
-          <RepSemana inicial={planInicial} onVolver={() => go('comida')} />
+          <RepSemana onVolver={() => go('comida')} />
         ) : v === 'tu' ? (
           <Perfil onLogout={handleLogout} />
         ) : (
@@ -296,5 +343,31 @@ export default function App() {
       </main>
       <BarraNueva navRef={navRef} vista={v} enEntreno={Boolean(openWorkoutId)} sube={navSube} onIr={go} />
     </div>
+  )
+  return (
+    <>
+      {app}
+      {puerta}
+      {entrada && (
+        <EntradaCapa
+          desde={entrada.desde}
+          onTapada={() => {
+            setEntrada((e) => e && { ...e, tapada: true })
+            salDeEntrar()
+          }}
+          onFin={() => setEntrada(null)}
+        />
+      )}
+      {token && arrancando && (
+        <ColdStart
+          key="arranque"
+          phase={boot.phase}
+          attempt={boot.attempt}
+          onRetry={boot.retry}
+          onLocal={boot.goLocal}
+          onFin={() => setArrancando(false)}
+        />
+      )}
+    </>
   )
 }

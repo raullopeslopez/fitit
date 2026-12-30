@@ -11,7 +11,6 @@ que corra la suite.
 
 from datetime import datetime, timedelta
 
-import time_machine
 from pytest_bdd import given, scenarios, then, when
 
 from app.activity import activity_date
@@ -337,21 +336,6 @@ def then_no_balance(chat, reason, value):
     assert e["expenditure_kcal"] is not None
     assert reason in e["warnings"]
     assert e["intake_completeness"] == value
-
-
-# --- Paridad REST / MCP ----------------------------------------------------------------
-
-
-@then(P("the app reads the same energy for {word}"))
-def then_app_same(chat, word):
-    day = food_day(word).isoformat()
-    as_of = datetime.fromisoformat(chat.single["energy"]["projection"]["window"]["as_of"])
-    with time_machine.travel(as_of, tick=False):
-        resp = chat.web.get("/api/energy", params={"from": day, "to": day})
-    assert resp.status_code == 200, resp.text
-    (read,) = resp.json()
-    assert read["date"] == day
-    assert read["energy"] == chat.single["energy"]
 
 
 # --- Instrucciones -------------------------------------------------------------------

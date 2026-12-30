@@ -29,12 +29,32 @@ Feature: Comida in the new design
     And "Tortilla" is usual at dinner
     And "Evocasein" is offered at 60 g
 
+  Scenario: What goes inside a dish is not a habit of its own
+    Given I had dinner on 4 days, always the dish "Fajitas de carne" with "Tomate frito"
+    When I ask for what I usually have at each meal
+    Then "Tomate frito" is not usual
+
   Scenario: A catalogue food goes by its shortest alias that no other food shares
     Given the catalogue has "Pollo, contramuslo, carne, crudo" in subgroup "0402" also called "contramuslo de pollo" and "pollo"
     And the catalogue has "Pollo, pechuga, cruda" in subgroup "0402" also called "pollo"
     When I log 290 g of "Pollo, contramuslo, carne, crudo" and read the day
     Then the entry reads "Contramuslo de pollo"
     And the entry is in the family "proteina"
+
+  Scenario: A catalogue food goes by the name it has in Spain
+    Given the catalogue has "Plátano, pulpa, crudo" in subgroup "0202" also called "guineo" and "platano"
+    When I log 120 g of "Plátano, pulpa, crudo" and read the day
+    Then the entry reads "Plátano"
+
+  Scenario: With no Spanish alias, what comes before the first comma
+    Given the catalogue has "Pomelo, pulpa, crudo" in subgroup "0202" also called "toronja"
+    When I log 120 g of "Pomelo, pulpa, crudo" and read the day
+    Then the entry reads "Pomelo"
+
+  Scenario: The short name keeps the accents of the food
+    Given the catalogue has "Judía verde, cocida" in subgroup "0201" also called "judias verdes"
+    When I log 200 g of "Judía verde, cocida" and read the day
+    Then the entry reads "Judías verdes"
 
   Scenario: Without an alias of its own, what comes before the first comma
     Given the catalogue has "Patata nueva, cruda" in subgroup "0202"

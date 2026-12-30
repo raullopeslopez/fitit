@@ -23,7 +23,8 @@ class Settings(BaseSettings):
     # cualquiera que lo lea firma tokens. En producción no arranca (ver abajo).
     jwt_secret: str = DEFAULT_JWT_SECRET
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 60 * 24 * 7  # 7 days — it's a personal app
+    # Siete días desde la última vez que usas la app (`POST /auth/renew`).
+    jwt_expire_minutes: int = 60 * 24 * 7
     # Only read once, by the add_users_table migration, to seed the first
     # account (the user this app originally ran as) from the credentials that
     # used to be the whole auth system. Unused at runtime after that.
@@ -62,6 +63,13 @@ class Settings(BaseSettings):
     # seguidas sin respaldo. Cuando la apaguen contestará 404: no rompe nada,
     # sólo se pierde el segundo intento, y hay que cambiarla.
     gemini_fallback_model: str = ""
+    # Quién mira el vídeo de una receta que no viene escrita (`import_recipe`).
+    # Un Flash-Lite y no el principal: el 2026-12-30, con los mismos Shorts, la
+    # 3.8 no contestó ninguna (503 o más de 180 s) y la 3.5 tardó de 23 a 103 s;
+    # los Lite, de 2 a 6 s y sin inventar ingredientes. De paso, no gasta de la
+    # cuota de las fotos y la voz, que es por modelo.
+    gemini_video_model: str = "gemini-3.1-flash-lite"
+    gemini_video_fallback_model: str = "gemini-3.5-flash-lite"
     # Whisper en Groq (app/groq.py): oye la voz y Gemini sólo lee el texto.
     # Vacía, el audio va entero a Gemini, como antes del 2026-10-16.
     groq_api_key: SecretStr = SecretStr("")

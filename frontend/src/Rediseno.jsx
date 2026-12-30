@@ -1,13 +1,8 @@
-import { useEffect, useState } from 'react'
-
-import { listDays } from './api.js'
 import Comida from './Comida.jsx'
-import Days from './Days.jsx'
-import { PorMusculo, Records, SeguirEntreno } from './EntrenoNuevo.jsx'
-import { foodDayIso } from './food.js'
+import Entreno from './Entreno.jsx'
 import PlanPantalla from './PlanPantalla.jsx'
 import Progress from './Progress.jsx'
-import { IconoComida, IconoEntreno, IconoResumen, IconoSemana, IconoTu } from './iconosNuevos.jsx'
+import { IconoComida, IconoEntreno, IconoResumen, IconoTu } from './iconosNuevos.jsx'
 import { RepResumen } from './Resumen.jsx'
 
 export { RepResumen }
@@ -27,7 +22,7 @@ export function pestanaDe(vista) {
 }
 
 // El detalle de la puerta Cuerpo (mapa, «Por decidir» 1 y 2): la sección
-// Cuerpo de Progreso tal cual —peso, pasos de siete días, días cuidados—.
+// Cuerpo de Progreso tal cual —peso y pasos de siete días—.
 export function RepCuerpo({ onVolver }) {
   return (
     <section className="rep">
@@ -37,42 +32,10 @@ export function RepCuerpo({ onVolver }) {
   )
 }
 
-// Entreno (E4.4, #476; DESIGN.md → «El sistema» → «Entreno»): «Seguir» o
-// «Empezar» arriba (15B), una lista por músculo y los récords (16C) y todos tus
-// entrenos (14C). Los detalles —un músculo, un ejercicio— cuelgan de la pestaña
-// como Cuerpo del Resumen: `onIr('musculos', grupo)`, `onIr('ejercicio', nombre)`.
-export function RepEntreno({ onTrain, onOpenWorkout, onIr }) {
-  const [days, setDays] = useState(null)
-  useEffect(() => {
-    let vivo = true
-    Promise.resolve()
-      .then(() => listDays())
-      .then((d) => vivo && setDays(d ?? []))
-      .catch(() => vivo && setDays([]))
-    return () => {
-      vivo = false
-    }
-  }, [])
-  const hoy = foodDayIso()
-  return (
-    <section className="rep entreno-nuevo">
-      <h1 className="rep-titulo">Entreno</h1>
-      <SeguirEntreno days={days} hoy={hoy} onTrain={onTrain} />
-      {days && days.length > 0 && (
-        <>
-          <PorMusculo
-            days={days}
-            hoy={hoy}
-            onAbrir={(g) => onIr('musculos', g)}
-            onVerTodos={() => onIr('musculos')}
-          />
-          <Records days={days} onAbrir={(n) => onIr('ejercicio', n)} onVerTodos={() => onIr('ejercicio')} />
-        </>
-      )}
-      <Days onOpenWorkout={onOpenWorkout} />
-    </section>
-  )
-}
+// Entreno (#526; DESIGN.md → «Entreno»): cuánto hace de cada cosa, tus entrenos
+// y apuntar. Los detalles —un músculo, un ejercicio— cuelgan de la pestaña como
+// Cuerpo del Resumen: `onIr('musculos')`, `onIr('ejercicio')`.
+export const RepEntreno = Entreno
 
 // Los detalles de Entreno: las secciones de Progreso tal cual, con su vuelta.
 // «Por músculo» abre en la fila tocada (su calendario y su última sesión);
@@ -95,32 +58,10 @@ export function RepEjercicio({ nombre, onVolver }) {
   )
 }
 
-// Comida: el día con el diseño nuevo (E4.2, #474; rediseño §4) y, al pie, la
-// puerta a «Semana y compra». Sin «Entrenar»: su sitio es la pestaña Entreno.
-// «Semana y compra» se ve siempre: el ajuste que enciende el plan aún no
-// existe (E4.3).
+// Comida: el día. La puerta a «Semana y compra» es el calendario de su cabecera
+// (#524) y se ve siempre: el ajuste que enciende el plan aún no existe.
 export function RepComida({ onSemana }) {
-  return (
-    <>
-      <Comida />
-      <ul className="rep-grupo rep-grupo-pie" aria-label="Más de Comida">
-        <li>
-          <button type="button" className="puerta" onClick={onSemana}>
-            <span className="puerta-icono puerta-icono-semana" aria-hidden="true">
-              <IconoSemana />
-            </span>
-            <span className="puerta-texto">
-              <span className="puerta-nombre">Semana y compra</span>
-              <span className="puerta-detalle">El plan de la semana, tus platos y la lista de la compra</span>
-            </span>
-            <span className="puerta-chevron" aria-hidden="true">
-              ›
-            </span>
-          </button>
-        </li>
-      </ul>
-    </>
-  )
+  return <Comida onSemana={onSemana} />
 }
 
 export function RepSemana({ inicial, onVolver }) {

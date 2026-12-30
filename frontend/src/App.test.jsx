@@ -1,15 +1,17 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import App from './App.jsx'
 import * as api from './api.js'
-import { notifyUpdateRequired, setToken } from './auth.js'
+import { getToken, notifyUnauthorized, notifyUpdateRequired, setToken } from './auth.js'
+import { conocer, conocido } from './cambios.js'
+import { leerDescanso } from './descanso.js'
 import * as offline from './offline.js'
 import { foodDayIso } from './food.js'
 
 vi.mock('./api.js')
-// El puente con el APK. `onLaunch` es la orden con la que el widget o la
-// notificación abrieron la app; el resto no hace nada, como en la web.
+// El puente con el APK. `onLaunch` es la orden con la que el widget o un
+// aviso abrieron la app; el resto no hace nada, como en la web.
 const launch = vi.hoisted(() => ({ listener: null }))
 vi.mock('./platform/session.js', async (original) => {
   const real = await original()
@@ -42,17 +44,13 @@ const DIA_VACIO = {
 function stubPerfil() {
   api.weightTrend.mockResolvedValue({ kg: null, weigh_ins: 0, up_to: null })
   api.getTargetProfile.mockResolvedValue({})
-  api.getTargetProposal.mockResolvedValue(null)
 }
 
 describe('App', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.resetAllMocks()
-    // Entreno asks what is still recovering as soon as it mounts. These specs
-    // are about navigation, so the quiet answer is the right one — but it has
-    // to be a promise, or the auto-mock hands the effect an undefined.
-    api.recentlyTrained.mockResolvedValue([])
+    api.usualExercises.mockResolvedValue([])
     // La app abre en Comida: lo que pide, con respuestas tranquilas.
     api.getFoodDay.mockResolvedValue(DIA_VACIO)
     api.frequentFoods.mockResolvedValue([])
@@ -92,11 +90,28 @@ describe('App', () => {
 
       expect(offline.stopNativeQueue).toHaveBeenCalled()
     })
+
+    it('al salir no queda un descanso contando ni el entreno de quien estaba', async () => {
+      setToken('tok')
+      stubPerfil()
+      localStorage.setItem(
+        'fitit_rest',
+        JSON.stringify({ fin: Date.now() + 60_000, total: 90, ejercicio: 'Remo T', workoutId: 1 }),
+      )
+      conocer({ id: 1, sets: [] })
+      render(<App />)
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
+      await userEvent.click(await screen.findByRole('button', { name: /^salir$/i }))
+
+      expect(leerDescanso()).toBeNull()
+      expect(conocido(1)).toBeNull()
+    })
   })
 
-  // Fase 3: tocar el widget o la notificación abre la app con una orden.
-  // Spec: docs/widgets-entreno.md, «2 · Widget».
-  describe('abrir desde el widget o la notificación', () => {
+  // Tocar el widget o un aviso abre la app con una orden.
+  // Spec: docs/widgets-entreno.md.
+  describe('abrir desde el widget o un aviso', () => {
     // El «hoy» de la app: corta a las 04:00 locales. Con la fecha local a
     // secas esta prueba fallaba cada noche entre las 00:00 y las 04:00.
     const todayISO = () => foodDayIso()
@@ -104,19 +119,6 @@ describe('App', () => {
     beforeEach(() => {
       launch.listener = null
       api.listExercises.mockResolvedValue([])
-    })
-
-    it('«abre este entreno» abre ese entreno', async () => {
-      setToken('tok')
-      api.listDays.mockResolvedValue([])
-      api.getWorkout.mockResolvedValue({ id: 4, date: '2026-07-15', name: 'Legs', sets: [] })
-      render(<App />)
-      await vi.waitFor(() => expect(launch.listener).toBeTypeOf('function'))
-
-      act(() => launch.listener({ action: 'open', workoutId: 4 }))
-
-      expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
-      expect(api.getWorkout).toHaveBeenCalledWith(4)
     })
 
     it('«Empezar entreno» continúa el de hoy si ya lo hay', async () => {
@@ -130,7 +132,7 @@ describe('App', () => {
 
       act(() => launch.listener({ action: 'start' }))
 
-      expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+      expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
       expect(api.getWorkout).toHaveBeenCalledWith(9)
       expect(api.createWorkout).not.toHaveBeenCalled()
     })
@@ -145,7 +147,7 @@ describe('App', () => {
 
       act(() => launch.listener({ action: 'start' }))
 
-      expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+      expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
       expect(api.createWorkout).toHaveBeenCalledTimes(1)
     })
 
@@ -171,25 +173,7 @@ describe('App', () => {
 
       act(() => launch.listener({ action }))
 
-      expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
-    })
-
-    // «review», el aviso de la revisión semanal: la revisión vive al planificar
-    // la semana que viene, en Comida → Semana y compra.
-    it('«review» abre Semana y compra, en la semana que viene', async () => {
-      setToken('tok')
-      api.listDays.mockResolvedValue([])
-      api.getPlan.mockResolvedValue(null)
-      api.listDishes.mockResolvedValue([])
-      api.getReview.mockResolvedValue({ due: false })
-      api.getTargetProfile.mockResolvedValue({})
-      render(<App />)
-      await vi.waitFor(() => expect(launch.listener).toBeTypeOf('function'))
-
-      act(() => launch.listener({ action: 'review' }))
-
-      expect(await screen.findByRole('button', { name: 'La que viene' })).toHaveAttribute('aria-current', 'true')
+      expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
     })
 
@@ -204,7 +188,7 @@ describe('App', () => {
       await vi.waitFor(() => expect(launch.listener).toBeTypeOf('function'))
 
       act(() => launch.listener({ action: 'start' }))
-      expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+      expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
       await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
 
       expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
@@ -233,8 +217,39 @@ describe('App', () => {
 
   it('shows the login screen when there is no token', () => {
     render(<App />)
-    expect(screen.getByLabelText(/usuario/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /entrar/i })).toBeInTheDocument()
+    expect(screen.getByLabelText('Usuario')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument()
+    expect(screen.queryByText('Sesión caducada')).toBeNull()
+  })
+
+  it('al entrar abre la app', async () => {
+    api.login.mockResolvedValue('tok')
+    render(<App />)
+    await userEvent.type(screen.getByLabelText('Usuario'), 'raul')
+    await userEvent.type(screen.getByLabelText('Contraseña'), 's3cret')
+    await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(await screen.findByRole('navigation', { name: 'Navegación principal' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Usuario')).toBeNull()
+    expect(getToken()).toBe('tok')
+  })
+
+  it('cuando el servidor da la sesión por caducada, la pantalla de entrar lo dice', async () => {
+    setToken('tok')
+    render(<App />)
+    await screen.findByRole('navigation', { name: 'Navegación principal' })
+    act(() => notifyUnauthorized())
+    expect(screen.getByText('Sesión caducada')).toBeInTheDocument()
+    expect(screen.getByLabelText('Usuario')).toBeInTheDocument()
+  })
+
+  // Un día después de la última vez, abrir la app estrena sesión, y el nativo
+  // —que envía las series con la app cerrada— se queda con la nueva.
+  it('al abrir renueva la sesión y se la da al nativo', async () => {
+    localStorage.setItem('fitit_token', 'tok-viejo')
+    api.renewSession.mockResolvedValue('tok-nuevo')
+    render(<App />)
+    await vi.waitFor(() => expect(offline.startNativeQueue).toHaveBeenLastCalledWith('tok-nuevo'))
+    expect(getToken()).toBe('tok-nuevo')
   })
 
   it('switches to the register screen and back', async () => {
@@ -258,7 +273,7 @@ describe('App', () => {
     api.listExercises.mockResolvedValue([])
     render(<App />)
 
-    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
     expect(api.getWorkout).toHaveBeenCalledWith(4)
   })
 
@@ -270,7 +285,7 @@ describe('App', () => {
     api.listExercises.mockResolvedValue([])
     render(<App />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     expect(api.getWorkout).not.toHaveBeenCalled()
   })
 
@@ -283,11 +298,19 @@ describe('App', () => {
     api.listExercises.mockResolvedValue([])
     render(<App />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
+    // Ni el logo de arranque: con la app puesta, la capa cobalto ya no está.
+    expect(document.querySelector('.arranque')).toBeNull()
   })
 
-  it('puts the waiting screen up once the first request has been out 800 ms', async () => {
+  // Quien acaba de entrar ya esperó lo suyo: no hay nada que arrancar.
+  it('no enseña el arranque sin sesión', () => {
+    render(<App />)
+    expect(document.querySelector('.arranque')).toBeNull()
+  })
+
+  it('waits on the logo, and adds something to read only if the wait goes on', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     setToken('tok')
     let wake
@@ -303,10 +326,15 @@ describe('App', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(700)
     })
+    // Desde el primer instante hay algo: el disco sobre cobalto, sin una palabra.
+    expect(document.querySelector('.arranque')).not.toBeNull()
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000)
     })
     expect(screen.getByText('Tu primera sesión')).toBeInTheDocument()
 
@@ -316,7 +344,7 @@ describe('App', () => {
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     vi.useRealTimers()
   })
 
@@ -339,7 +367,7 @@ describe('App', () => {
       screen.getByRole('button', { name: /empezar a registrar ya/i }).click()
       await vi.advanceTimersByTimeAsync(10)
     })
-    expect(screen.getByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     vi.useRealTimers()
   })
 
@@ -359,14 +387,14 @@ describe('App', () => {
     const { unmount } = render(<App />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }))
-    await userEvent.click(await screen.findByRole('button', { name: /^Legs/ }))
-    await screen.findByLabelText('Ejercicio')
+    await userEvent.click(await screen.findByRole('button', { name: /Legs/ }))
+    await screen.findByLabelText('Escribe o dicta tu entreno')
     await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
     await screen.findByRole('heading', { level: 1, name: 'Entreno' })
     unmount()
 
     render(<App />)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
   })
 })
 
@@ -374,7 +402,7 @@ describe('las cuatro pestañas', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.resetAllMocks()
-    api.recentlyTrained.mockResolvedValue([])
+    api.usualExercises.mockResolvedValue([])
     api.getFoodDay.mockResolvedValue(DIA_VACIO)
     api.frequentFoods.mockResolvedValue([])
     api.habitualFoods.mockResolvedValue([])
@@ -385,9 +413,7 @@ describe('las cuatro pestañas', () => {
     api.listExercises.mockResolvedValue([])
     api.weightTrend.mockResolvedValue({ kg: null, weigh_ins: 0, up_to: null })
     api.getTargetProfile.mockResolvedValue({})
-    api.getTargetProposal.mockResolvedValue(null)
     api.getPlan.mockResolvedValue(null)
-    api.getReview.mockResolvedValue({ due: false })
     setToken('tok')
   })
 
@@ -399,46 +425,49 @@ describe('las cuatro pestañas', () => {
     render(<App />)
 
     expect(await screen.findByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Entrenar$/ })).not.toBeInTheDocument()
 
-    // Desde la pestaña, empezar (o seguir) cuesta un toque (E4.4: «Empezar»).
+    // Desde la pestaña, apuntar (o seguir) cuesta un toque (#526).
     await userEvent.click(screen.getByRole('button', { name: 'Entreno' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Empezar' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Apuntar entreno' }))
 
-    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
     // Entreno ocupa la pantalla, como siempre: sin barra.
     expect(document.querySelector('.container')).toHaveClass('is-workout')
   })
 
-  it('Resumen: una puerta por dominio', async () => {
+  const RESUMEN = {
+    phase: null,
+    weight: { kg: 80, averaged: 2, change_kg: null, since: null, last: { measured_on: '2026-07-10', kg: 80, average_kg: 80 }, weigh_ins: [] },
+    period: { start: '2026-06-18', days: 28, kcal_per_day: null, full_days: 0, sessions: 0, previous_sessions: 0, steps_per_day: null, previous_steps_per_day: null, weeks: [] },
+    previous: [],
+  }
+
+  it('Resumen: cada fila lleva a lo suyo', async () => {
+    api.getSummary.mockResolvedValue(RESUMEN)
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Resumen' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Resumen' })).toBeInTheDocument()
-    const puertas = screen.getByRole('list', { name: 'Tus apartados' })
-    expect(within(puertas).getAllByRole('button').map((b) => b.querySelector('.puerta-nombre').textContent)).toEqual([
-      'Entreno',
-      'Comida',
-      'Cuerpo',
-    ])
-
-    await userEvent.click(within(puertas).getByRole('button', { name: /^Entreno/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Entreno.*entrenos/ }))
     expect(screen.getByRole('button', { name: 'Entreno' })).toHaveAttribute('aria-current', 'page')
 
     await userEvent.click(screen.getByRole('button', { name: 'Resumen' }))
-    await userEvent.click(within(screen.getByRole('list', { name: 'Tus apartados' })).getByRole('button', { name: /^Comida/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Comida.*kcal/ }))
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('la puerta Cuerpo abre el peso, los pasos y los días cuidados, y vuelve', async () => {
+  it('el peso abre Cuerpo, sin días cuidados, y vuelve', async () => {
+    api.getSummary.mockResolvedValue(RESUMEN)
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Resumen' }))
-    await userEvent.click(within(screen.getByRole('list', { name: 'Tus apartados' })).getByRole('button', { name: /^Cuerpo/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /80,0 kg/ }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Cuerpo' })).toBeInTheDocument()
     expect(document.getElementById('prog-cuerpo')).toBeInTheDocument()
     expect(document.getElementById('prog-ejercicio')).not.toBeInTheDocument()
+    expect(screen.queryByText(/días cuidados/i)).not.toBeInTheDocument()
     // Sigue siendo Resumen: es su detalle.
     expect(screen.getByRole('button', { name: 'Resumen' })).toHaveAttribute('aria-current', 'page')
 
@@ -446,7 +475,7 @@ describe('las cuatro pestañas', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Resumen' })).toBeInTheDocument()
   })
 
-  it('Entreno (E4.4): seguir o empezar, por músculo, récords y todos tus entrenos', async () => {
+  it('Entreno (#526): los días, los ejercicios, tus entrenos y volver', async () => {
     const legs = (id, date, weight) => ({
       id,
       date,
@@ -465,37 +494,48 @@ describe('las cuatro pestañas', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
-    // El «Entreno» de debajo del título (la cabecera de la cuadrícula) ya no está.
-    expect(screen.getAllByRole('heading', { name: 'Entreno' })).toHaveLength(1)
-    expect(await screen.findByRole('button', { name: 'Empezar' })).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'Por músculo' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Apuntar entreno' })).toBeInTheDocument()
     expect(document.getElementById('prog-ejercicio')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Todos tus entrenos' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Anotar otra fecha' })).toBeInTheDocument()
 
-    // Un músculo abre su detalle (series, ritmo con su calendario) y se vuelve.
-    await userEvent.click(screen.getByRole('button', { name: 'Ver los 10' }))
+    // Los días sin entrenar abren «Por músculo», y se vuelve.
+    await userEvent.click(screen.getByRole('button', { name: /^Por músculo/ }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Por músculo' })).toBeInTheDocument()
     expect(document.getElementById('prog-musculos')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Entreno' })).toHaveAttribute('aria-current', 'page')
     await userEvent.click(screen.getByRole('button', { name: 'Volver a Entreno' }))
 
-    // El récord abre su ejercicio: evolución, marcas y su editor.
-    await userEvent.click(await screen.findByRole('button', { name: /^Sentadilla/ }))
+    // «Ejercicios» abre el detalle de un ejercicio, y se vuelve.
+    await userEvent.click(screen.getByRole('button', { name: 'Ejercicios' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Ejercicio' })).toBeInTheDocument()
-    expect(document.getElementById('prog-ejercicio')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Volver a Entreno' }))
 
     // Un entreno de la lista se abre y, al salir, vuelves a Entreno.
-    await userEvent.click(await screen.findByRole('button', { name: /^Legs, mié 15/ }))
-    expect(await screen.findByLabelText('Ejercicio')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: /^MIÉ 15 ?Legs/ }))
+    expect(await screen.findByLabelText('Escribe o dicta tu entreno')).toBeInTheDocument()
     await userEvent.click(screen.getAllByRole('button', { name: 'Volver' })[0])
     expect(await screen.findByRole('heading', { level: 1, name: 'Entreno' })).toBeInTheDocument()
   })
 
+  it('«Repetir hoy» deja apuntadas en el de hoy las series de otro día', async () => {
+    const serie = { id: 1, exercise_name: 'Sentadilla', muscle_group: 'Cuádriceps', kind: 'strength', weight: 90, reps: 5 }
+    const vacio = { id: 30, date: foodDayIso(), name: null, sets: [], blocks: [] }
+    api.listDays.mockResolvedValue([{ id: 1, date: '2026-07-15', workouts: [{ id: 20, name: 'Legs', sets: [serie, { ...serie, id: 2 }] }] }])
+    api.createWorkout.mockResolvedValue(vacio)
+    api.getWorkout.mockResolvedValue(vacio)
+    api.usualExercises.mockResolvedValue([])
+    api.logSet.mockImplementation(() => new Promise(() => {}))
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Entreno' }))
+    fireEvent.contextMenu(await screen.findByRole('button', { name: /Legs/ }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Repetir hoy' }))
+
+    expect(await screen.findByText('1 ejercicio apuntado')).toBeInTheDocument()
+    expect(api.logSet).toHaveBeenCalledWith(30, expect.objectContaining({ exercise_name: 'Sentadilla', weight: 90, reps: 5, timed: false }))
+  })
+
   it('Comida: «Semana y compra» abre la semana del plan, y vuelve', async () => {
     render(<App />)
-    await screen.findByRole('heading', { level: 1, name: 'Comida' })
+    await screen.findByRole('heading', { level: 1, name: 'Hoy' })
     await userEvent.click(screen.getByRole('button', { name: /^Semana y compra/ }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Semana' })).toBeInTheDocument()
@@ -503,24 +543,24 @@ describe('las cuatro pestañas', () => {
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
 
     await userEvent.click(screen.getByRole('button', { name: 'Volver a Comida' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
   })
 
   it('tocar la pestaña en la que estás vuelve a su raíz', async () => {
     render(<App />)
-    await screen.findByRole('heading', { level: 1, name: 'Comida' })
+    await screen.findByRole('heading', { level: 1, name: 'Hoy' })
     await userEvent.click(screen.getByRole('button', { name: /^Semana y compra/ }))
     await screen.findByRole('heading', { level: 1, name: 'Semana' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Comida' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
   })
 
   it('Tú: tu objetivo, tus datos y los ajustes', async () => {
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
-    expect(await screen.findByRole('heading', { name: 'Tu objetivo' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Apariencia' })).toBeInTheDocument()
+    expect(await screen.findByText('kcal al día')).toBeInTheDocument()
+    for (const name of ['Tus datos', 'Ajustes']) expect(screen.getByRole('heading', { name })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^salir$/i })).toBeInTheDocument()
   })
 
@@ -537,7 +577,7 @@ describe('sin el ajuste «Diseño nuevo»', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.resetAllMocks()
-    api.recentlyTrained.mockResolvedValue([])
+    api.usualExercises.mockResolvedValue([])
     api.getFoodDay.mockResolvedValue(DIA_VACIO)
     api.frequentFoods.mockResolvedValue([])
     api.habitualFoods.mockResolvedValue([])
@@ -562,14 +602,14 @@ describe('sin el ajuste «Diseño nuevo»', () => {
   it.each(['on', 'off'])('lo guardado («%s») se ignora y se borra', async (valor) => {
     localStorage.setItem('fitit_diseno_nuevo', valor)
     render(<App />)
-    expect(await screen.findByRole('heading', { level: 1, name: 'Comida' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
     expect(localStorage.getItem('fitit_diseno_nuevo')).toBeNull()
   })
 
   it('Tú ya no tiene la fila «Diseño nuevo»', async () => {
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: 'Tú' }))
-    expect(await screen.findByRole('heading', { name: 'Apariencia' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Ajustes' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Diseño nuevo' })).not.toBeInTheDocument()
     expect(screen.queryByText('Diseño nuevo')).not.toBeInTheDocument()
   })

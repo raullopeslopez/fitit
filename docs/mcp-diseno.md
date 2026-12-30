@@ -324,6 +324,55 @@ Contratos de P0 (épica #408) que este apartado usa; la validación conjunta est
   asignada (`meal_slot` vacío no podía distinguirse de «no cambiar»). Lo pidió ChatGPT
   en la primera nota de producción.
 
+### La tarjeta de lo apuntado (prueba, 2026-12-29)
+
+`log_food` puede contestar con una tarjeta que se toca, en los chats que admiten MCP Apps
+(Claude, ChatGPT). En los demás no cambia nada: sigue el texto.
+
+- **Qué hace.** Una fila por entrada, con `−` y `+`, y `Deshacer`. Corregir un número pasa de
+  otro mensaje a un toque. Llama a `edit_entry`, `undo_entries` y `get_day`: ni permisos ni
+  herramientas nuevos.
+- **No calcula calorías.** Las de cada fila y las del día las dice Fitit al guardar; mientras,
+  `…`. Por eso no lleva el total de la comida. Lo desconocido es `—`.
+- **En qué cuenta.** La medida de la entrada; si dijiste piezas, piezas; si no, gramos de 10 en 10.
+- **Al reabrir la conversación** el chat repite el resultado de entonces, así que mira en
+  `get_day` cómo está ahora.
+- **Le cuenta al modelo** lo que tocaste (`ui/update-model-context`), si el chat lo admite.
+- Una sola página sin nada de fuera: `app/mcp_card.html`, probada en
+  `frontend/src/tarjetaChat.test.js`. La letra es la del sistema: el marco no deja cargar otra.
+- **Por comprobar en `fitit-dev`:** que se ve en el móvil en Claude y en ChatGPT, y si piden
+  permiso en cada toque.
+
+### Platos caseros: dictarlos y repetirlos por su nombre (#504)
+
+Decidido el 2026-12-19. Cocinas al día y casi siempre lo mismo. `log_food` y
+`preview_food` aceptan un `dish` opcional (`app/mcp_dish.py`); sin él se comportan
+exactamente igual que antes.
+
+- **`{name}` + `items`:** la primera vez («lentejas con chorizo: lentejas, chorizo,
+  patata y aceite»). Se apunta como siempre y las tomas quedan en el diario como **un
+  plato** con ese nombre y 1 ración: el mismo grupo de #503, con su fila, su − / + y su
+  deslizar para borrar.
+- **`{name}` sin `items`:** las siguientes. El servidor busca tu **última vez** con ese
+  nombre plegado (`fold_exercise_name`, sin FTS5) y repite los gramos que quedaron en el
+  diario, correcciones incluidas; las cifras se calculan al apuntar, como cualquier toma.
+  `preview_food` lo enseña como una línea con su total y `from_day`, para el «Como el
+  martes: …». Con `servings`, escala los gramos respecto a las raciones de esa vez.
+- **`{dish_id, servings}`:** un plato de Tus platos (p. ej. el que guardó `save_dish`).
+- **Prioridad:** tu última vez gana a la receta guardada del mismo nombre; sin última
+  vez, Tus platos por nombre. Un nombre que sólo **se parece** a otros nunca se elige:
+  vuelve `dish_unresolved` «ambiguous» con los candidatos y el chat pregunta.
+- **Sin nombre, lo nombra el chat** (2026-12-19): si le das sólo los ingredientes de un plato
+  cocinado («lentejas, chorizo, patata y aceite»), le pone un nombre corto de menú y lo dice al
+  anunciarlo, sin preguntar. Cosas comidas a la vez («un yogur y una manzana») no son un plato.
+  El nombre se cambia en la app (hoja del plato → tocar el nombre, `PATCH
+  /food-log/groups/{id}` con `name`), y el chat lo reconoce después por el nombre nuevo.
+- **Entero o nada:** un plato con un ingrediente sin resolver no apunta nada. Apuntar la
+  mitad y arreglar el resto con otra llamada haría un segundo plato.
+- **Los dictados no entran en Tus platos ni en `foods`:** viven en las tomas. Qué parte
+  de lo apuntado por el chat entra agrupado se mide por `group_id` no nulo en las tomas
+  con `mcp_operation_id`.
+
 ## 9. La primera consulta y el plan
 
 Decidido el 2026-12-06. Spec: `backend/tests/features/mcp_consultation.feature`.

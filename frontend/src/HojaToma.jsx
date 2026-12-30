@@ -121,7 +121,10 @@ function numero(n) {
   return n.toLocaleString('es-ES', { maximumFractionDigits: 1 })
 }
 
-export default function HojaToma({ entry, revision = null, conHueso = false, onClose, onDelete }) {
+// `volver`: la toma es un ingrediente de un plato y se entró desde su hoja
+// (#503). Arriba sale «‹ Lentejas con chorizo», que vuelve al plato guardando
+// lo cambiado, igual que cerrar: es la misma hoja, sin una encima de otra.
+export default function HojaToma({ entry, revision = null, conHueso = false, volver = null, onClose, onDelete }) {
   const conMedida = Boolean(entry.measure && entry.measure_count)
   const [count, setCount] = useState(entry.measure_count ?? 1)
   const [size, setSize] = useState(entry.measure_size ?? 'normal')
@@ -151,12 +154,13 @@ export default function HojaToma({ entry, revision = null, conHueso = false, onC
   const aprox = typed == null && entry.quantity_source === 'standard' && kcal != null && kcal * 0.25 >= 20
   const ml = entry.volume_ml != null && entry.grams ? (entry.volume_ml * g) / entry.grams : null
 
-  function cerrar() {
+  function salir(fn) {
     const cambio = cambioDeLaToma(entry, estado)
     const huesoG = hueso.trim() ? Number(hueso.replace(',', '.')) : null
-    if (huesoG != null && huesoG > 0 && huesoG < g) onClose(cambio, huesoG)
-    else onClose(cambio)
+    if (huesoG != null && huesoG > 0 && huesoG < g) fn(cambio, huesoG)
+    else fn(cambio)
   }
+  const cerrar = () => salir(onClose)
 
   const mas = conMedida ? () => setCount((c) => (c < 1 ? 1 : c + 1)) : () => setGrams((v) => Math.round((v + 10) * 100) / 100)
   const menos = conMedida
@@ -182,6 +186,11 @@ export default function HojaToma({ entry, revision = null, conHueso = false, onC
         onClick={(e) => e.stopPropagation()}
       >
         <span className="hoja-toma-asa" aria-hidden="true" />
+        {volver && (
+          <button type="button" className="hoja-toma-volver" onClick={() => salir(volver.onVolver)}>
+            ‹ {volver.texto}
+          </button>
+        )}
         <header className="hoja-toma-cabecera">
           <span className="hoja-toma-icono" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -334,14 +343,17 @@ export default function HojaToma({ entry, revision = null, conHueso = false, onC
   )
 }
 
-// «Aceite de oliva: 1 cda → 2 cdas» · Deshacer, sobre la barra de pestañas
-// (8A). Se va solo a los cinco segundos.
-export function AvisoDeshacer({ texto, onDeshacer = null, onFin }) {
-  const i = texto.lastIndexOf(': ')
+// «Aceite de oliva: 1 cda → 2 cdas» · Deshacer, encima de la casilla: el mismo
+// sitio para todo lo que se deshace (8A, #528). Se va solo.
+export function AvisoDeshacer({ texto, onDeshacer = null, onFin, ms = 5000 }) {
+  // Lo que cambió se lee entero, y el nombre cede. Sin cambio, va todo seguido.
+  const i = texto.includes('→') ? texto.lastIndexOf(': ') : -1
+  const fin = useRef(onFin)
+  fin.current = onFin
   useEffect(() => {
-    const t = setTimeout(onFin, 5000)
+    const t = setTimeout(() => fin.current(), ms)
     return () => clearTimeout(t)
-  }, [texto, onFin])
+  }, [texto, ms])
   return (
     <div className="aviso-deshacer" role="status">
       <span className="aviso-deshacer-texto">
@@ -351,7 +363,7 @@ export function AvisoDeshacer({ texto, onDeshacer = null, onFin }) {
             <span className="aviso-deshacer-cambio">{texto.slice(i)}</span>
           </>
         ) : (
-          texto
+          <span>{texto}</span>
         )}
       </span>
       {onDeshacer && (

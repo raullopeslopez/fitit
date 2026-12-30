@@ -16,148 +16,45 @@ import java.util.List;
 import org.json.JSONObject;
 
 /**
- * El widget 4×2 de la pantalla de inicio, el que ajusta; y el 3×2
- * ({@link SessionWidget3x2}), que es el mismo más estrecho.
- *
- * <pre>
- * Press banca · 4 series · 1 sin enviar
- * 01:23                                    (❚❚) (■)
- * [ −  32,5 kg  + ] [ −  × 12  + ] [ +1 ]
- * </pre>
- *
- * <p>Por debajo de 300 dp de ancho o de 190 de alto no cabe la fila de dos marcos, y
- * se pinta el compacto (widget_session_4x2_compact): el tiempo en la línea del
- * nombre y el bloque de dos filas apiladas. Los dos layouts tienen los mismos ids.
- *
- * <p>Añadir o cambiar de ejercicio se hace dentro de la app: tocar el ejercicio
- * la abre en ese entreno ({@link SessionLaunch#OPEN}). Los {@code −}/{@code +}
- * cambian la serie que se repite y no registran nada; el {@code +1} es el del
- * 4×1 (y vibra igual). Un ejercicio sin peso no enseña el marco de kg. Sin
- * entreno, pestañas: Pasos, Comida y Entreno. {@link SessionWidget} repinta los
- * tres tamaños. Spec: docs/widgets-entreno.md, «4×2, con ajuste» y siguientes.
+ * El widget 4×2 de la pantalla de inicio, y el 3×2 ({@link SessionWidget3x2}), que
+ * es el mismo más estrecho. Pestañas: Pasos, Comida y Entreno. No controla nada
+ * del entreno (#519). {@link SessionWidget} repinta los tres tamaños.
  */
 public class SessionWidget4x2 extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        render(context, manager, ids, fallback());
+        render(context, manager, ids);
     }
 
     /** El launcher cambió su tamaño (al ponerlo, al estirarlo): se repinta a su medida. */
     @Override
     public void onAppWidgetOptionsChanged(
             Context context, AppWidgetManager manager, int id, Bundle options) {
-        render(context, manager, new int[] {id}, fallback());
+        render(context, manager, new int[] {id});
     }
 
-    /** Lo que se pinta si el launcher no dice el tamaño: un 4×2 es el diseño entero. */
-    Fit fallback() {
-        return Fit.FULL;
-    }
-
-    /**
-     * Cuánto sitio le dio el launcher (DESIGN.md, «Tamaños»). El diseño entero pide
-     * 300 dp de ancho y 190 de alto; el 3×2 del Xiaomi del usuario mide ≈253 × 176,
-     * y dos filas de launcher pueden dar menos de 190 también a un 4×2. Por debajo
-     * de cualquiera de los dos, compacto; estrecho además ({@link #WIDE}),
-     * descansando se quita « · 4 series» para que quepa el nombre.
-     */
-    enum Fit {
-        FULL, COMPACT, NARROW;
-
-        static final int TALL = 190;
-        static final int WIDE = 300;
-
-        /** En vertical, que es como se usa: ancho mínimo × alto máximo. */
-        static Fit of(Bundle options, Fit fallback) {
-            int height = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-            int width = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
-            if (width <= 0 && height <= 0) return fallback;
-            if (width > 0 && width < WIDE) return NARROW;
-            if (height > 0 && height < TALL) return COMPACT;
-            return FULL;
-        }
-    }
-
-    static void render(Context context, AppWidgetManager manager, int[] ids, Fit fallback) {
-        JSONObject control = Session.store(context).control();
-        long now = System.currentTimeMillis();
+    static void render(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) {
             Bundle options = manager.getAppWidgetOptions(id);
-            Fit fit = Fit.of(options, fallback);
+            // En vertical, que es como se usa: ancho mínimo × alto máximo.
             int width = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
             int height = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-            manager.updateAppWidget(id, views(context, control, now, fit, width, height));
+            manager.updateAppWidget(id, views(context, width, height));
         }
     }
 
-    static RemoteViews views(Context context, JSONObject control, long now) {
-        return views(context, control, now, Fit.FULL);
-    }
-
-    static RemoteViews views(Context context, JSONObject control, long now, Fit fit) {
-        return views(context, control, now, fit, 0, 0);
+    static RemoteViews views(Context context) {
+        return views(context, 0, 0);
     }
 
     /** {@code width} × {@code height}: los dp que dio el launcher, o 0 si no los dijo. */
-    static RemoteViews views(Context context, JSONObject control, long now, Fit fit,
-            int width, int height) {
-        boolean full = fit == Fit.FULL;
-        RemoteViews views = new RemoteViews(context.getPackageName(),
-                full ? R.layout.widget_session_4x2 : R.layout.widget_session_4x2_compact);
+    static RemoteViews views(Context context, int width, int height) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_session_4x2);
         if (Session.store(context).sessionExpired()) {
             padding(context, views, 14, 14);
             return SessionWidget.expired(context, views);
         }
-        if (control == null) return idle(context, views, LocalDate.now(), width, height);
-        // Android reaplica sobre la vista que ya había: los márgenes de las
-        // pestañas no deben quedarse en el widget que ahora entrena.
-        if (full) padding(context, views, 14, 16);
-        else padding(context, views, 10, 10);
-
-        SessionWidget.header(context, views, control, now);
-        // El tiempo también abre la app: la línea del nombre sola mide 18 dp.
-        views.setOnClickPendingIntent(R.id.widget_time,
-                SessionLaunch.open(context, control.optInt("workoutId", -1)));
-
-        SessionWidget.count(views, control);
-        String unsent = SessionControl.unsent(Session.store(context).queue().size());
-        views.setTextViewText(R.id.widget_unsent, unsent);
-        views.setViewVisibility(R.id.widget_unsent, unsent.isEmpty() ? View.GONE : View.VISIBLE);
-        boolean resting = SessionControl.rest(control, now) != SessionControl.Rest.NONE;
-        views.setViewVisibility(R.id.widget_count,
-                fit == Fit.NARROW && resting ? View.GONE : View.VISIBLE);
-
-        block(views, control);
-        pause(context, views, control, now);
-
-        SessionNotification.tap(context, views, R.id.widget_weight_down, SessionController.ACTION_WEIGHT_DOWN, 30);
-        SessionNotification.tap(context, views, R.id.widget_weight_up, SessionController.ACTION_WEIGHT_UP, 31);
-        SessionNotification.tap(context, views, R.id.widget_reps_down, SessionController.ACTION_REPS_DOWN, 32);
-        SessionNotification.tap(context, views, R.id.widget_reps_up, SessionController.ACTION_REPS_UP, 33);
-        SessionNotification.tap(context, views, R.id.widget_log, SessionController.ACTION_WIDGET_REPEAT, 21);
-        SessionNotification.tap(context, views, R.id.widget_end, SessionController.ACTION_END, 34);
-        return views;
-    }
-
-    /**
-     * Pausar el descanso: un aro al lado de Terminar, sólo mientras corre (❚❚) o
-     * está en pausa (▶). Pasado de tiempo no hay nada que pausar. En todos los
-     * tamaños, también el 3×2 estrecho, donde el nombre se corta con «…»
-     * mientras se descansa (decidido con el usuario sobre el render, 0.15.0). Lo
-     * usa también la notificación.
-     */
-    static void pause(Context context, RemoteViews views, JSONObject control, long now) {
-        SessionControl.Rest rest = SessionControl.rest(control, now);
-        boolean resting = rest == SessionControl.Rest.RUNNING || rest == SessionControl.Rest.PAUSED;
-        views.setViewVisibility(R.id.widget_rest_toggle, resting ? View.VISIBLE : View.GONE);
-        if (!resting) return;
-        boolean paused = rest == SessionControl.Rest.PAUSED;
-        views.setImageViewResource(R.id.widget_rest_toggle,
-                paused ? R.drawable.widget_resume_ring : R.drawable.widget_pause_ring);
-        views.setContentDescription(R.id.widget_rest_toggle, context.getString(
-                paused ? R.string.widget_rest_resume : R.string.widget_rest_pause));
-        SessionNotification.tap(context, views, R.id.widget_rest_toggle,
-                SessionController.ACTION_REST_TOGGLE, 36);
+        return idle(context, views, LocalDate.now(), width, height);
     }
 
     /** 16 dp a los lados siempre; arriba {@code top} y abajo {@code bottom}. */
@@ -167,15 +64,15 @@ public class SessionWidget4x2 extends AppWidgetProvider {
                 Math.round(16 * density), Math.round(bottom * density));
     }
 
-    // --- Sin entreno: las pestañas ---------------------------------------------
+    // --- Las pestañas ------------------------------------------------------------
 
     static RemoteViews idle(Context context, RemoteViews views, LocalDate today) {
         return idle(context, views, today, 0, 0);
     }
 
     /**
-     * Sin entreno (DESIGN.md, «Sin entreno — pestañas»): «Pasos», «Comida» y
-     * «Entreno» arriba, y debajo la elegida. Sin pasos de hoy no hay Pasos; sin
+     * «Pasos», «Comida» y «Entreno» arriba, y debajo la elegida (DESIGN.md, «Las
+     * pestañas»). Sin pasos de hoy no hay Pasos; sin
      * objetivo de proteína, no hay Comida; Entreno está siempre. El widget
      * recuerda la elegida ({@link SessionStore#idleTab}).
      */
@@ -184,7 +81,6 @@ public class SessionWidget4x2 extends AppWidgetProvider {
         // aire de abajo lo reparte la pestaña, igual que el de arriba.
         padding(context, views, 4, 0);
         views.setViewVisibility(R.id.widget_expired, View.GONE);
-        views.setViewVisibility(R.id.widget_session, View.GONE);
         views.setViewVisibility(R.id.widget_idle, View.VISIBLE);
 
         SessionStore store = Session.store(context);
@@ -219,9 +115,9 @@ public class SessionWidget4x2 extends AppWidgetProvider {
         ink(context, views, label, on ? R.color.widget_text : R.color.widget_muted);
         views.setViewVisibility(line, on ? View.VISIBLE : View.INVISIBLE);
         Intent intent = new Intent(context, SessionActionReceiver.class)
-                .setAction(SessionController.ACTION_TAB)
-                .putExtra(SessionController.EXTRA_TAB, tab.name());
-        views.setOnClickPendingIntent(id, SessionNotification.broadcast(context, intent, code));
+                .setAction(SessionActionReceiver.ACTION_TAB)
+                .putExtra(SessionActionReceiver.EXTRA_TAB, tab.name());
+        views.setOnClickPendingIntent(id, SessionActionReceiver.broadcast(context, intent, code));
     }
 
     /**
@@ -383,17 +279,5 @@ public class SessionWidget4x2 extends AppWidgetProvider {
             case "core": return R.color.widget_m_core;
             default: return R.color.widget_border_strong;
         }
-    }
-
-    /**
-     * Las cifras de la fila de ajuste (o del bloque apilado, en el compacto). Sin
-     * peso, el marco de kg se va (y en el apilado, su filete) y queda el de reps.
-     */
-    static void block(RemoteViews views, JSONObject control) {
-        int weighted = SessionControl.hasWeight(control) ? View.VISIBLE : View.GONE;
-        views.setViewVisibility(R.id.widget_weight_box, weighted);
-        views.setViewVisibility(R.id.widget_divider, weighted);
-        views.setTextViewText(R.id.widget_weight, SessionControl.weightLabel(control));
-        views.setTextViewText(R.id.widget_reps, SessionControl.repsLabel(control));
     }
 }

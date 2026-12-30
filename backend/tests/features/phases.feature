@@ -65,15 +65,36 @@ Feature: Phases with a name, a start and a history
   Scenario: A phase in figures
     Given I started a "cut" phase 9 days ago
     And I weighed 83.0 kg 9 days ago
-    And I weighed 82.4 kg 1 days ago
-    And I ate 2000 kcal 3 days ago
-    And I ate 2400 kcal 2 days ago
+    And I weighed 82.6 kg 5 days ago
+    And I weighed 81.6 kg 1 days ago
+    And I ate a whole day of 2100 kcal 3 days ago
+    And I ate a whole day of 2400 kcal 2 days ago
     And I trained 2 days ago
     When I ask for my phases
-    Then the current phase went from 83.0 to 82.4 kg
-    And the current phase changed -0.6 kg
-    And the current phase averaged 2200 kcal a day over 2 logged days of 10
+    Then the current phase went from 83.0 to 81.6 kg
+    And the current phase changed -0.4 kg
+    And the current phase averaged 2250 kcal a day over 2 whole days
     And the current phase has 1 sessions
+
+  Scenario: The change is from average to average, never between two loose weigh-ins
+    Given I started a "cut" phase 9 days ago
+    And I weighed 83.0 kg 9 days ago
+    And I weighed 82.4 kg 1 days ago
+    When I ask for my phases
+    Then the current phase change in weight is unknown
+
+  Scenario: A day with a single shake logged is not a day of eating 106 kcal
+    Given I started a "cut" phase 9 days ago
+    And I ate a whole day of 2400 kcal 3 days ago
+    And I ate 106 kcal 2 days ago
+    When I ask for my phases
+    Then the current phase averaged 2400 kcal a day over 1 whole days
+
+  Scenario: A session told to the chat counts, even without sets
+    Given I started a "cut" phase 9 days ago
+    And I told the chat I ran 2 days ago
+    When I ask for my phases
+    Then the current phase has 1 sessions
 
   Scenario: Without two weigh-ins the change is unknown, not zero
     Given I started a "cut" phase 9 days ago
@@ -88,21 +109,22 @@ Feature: Phases with a name, a start and a history
 
   Scenario: What I eat on the days I train, next to the days I don't
     Given I started a "cut" phase 9 days ago
-    And I ate 2600 kcal 3 days ago
+    And I ate a whole day of 2610 kcal 3 days ago
     And I trained 3 days ago
-    And I ate 2000 kcal 2 days ago
-    And I ate 2200 kcal 1 days ago
+    And I ate a whole day of 2010 kcal 2 days ago
+    And I ate a whole day of 2190 kcal 1 days ago
     When I ask for my phases
-    Then the current phase averaged 2600 kcal on training days
+    Then the current phase averaged 2610 kcal on training days
     And the current phase averaged 2100 kcal on rest days
 
   Scenario: The phases before keep their own figures
     Given I started a "gain" phase 20 days ago
     And I weighed 80.0 kg 20 days ago
-    And I weighed 81.0 kg 12 days ago
+    And I weighed 81.0 kg 16 days ago
+    And I weighed 82.0 kg 12 days ago
     And I started a "cut" phase 10 days ago
-    And I weighed 81.2 kg 9 days ago
-    And I weighed 80.5 kg 1 days ago
+    And I weighed 80.0 kg 5 days ago
+    And I weighed 79.0 kg 1 days ago
     When I ask for my phases
-    Then the current phase changed -0.7 kg
-    And the "gain" phase changed +1.0 kg
+    Then the current phase changed -0.6 kg
+    And the "gain" phase changed +0.5 kg

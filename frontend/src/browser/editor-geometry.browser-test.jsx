@@ -38,7 +38,7 @@ import {
   settle,
   textContrastReport,
 } from './geometry.js'
-import { MAIN, mountApp, mountEntreno, mountProgreso, openDrawer, openEditor } from './screen.jsx'
+import { MAIN, mountApp, mountProgreso, openDrawer, openEditor } from './screen.jsx'
 
 // DESIGN.md, «Layout / Touch targets»: 44 px mínimo en todo control
 // interactivo, porque esto se usa con una mano y a media serie.
@@ -63,10 +63,7 @@ const navBar = () => document.querySelector('nav.bottom-nav')
 /** Lo que el dedo encuentra en un punto de la pantalla. */
 const hitAt = (x, y) => document.elementFromPoint(x, y)
 
-// En Entreno la hoja sólo toca la sesión: ni grupo ni nota, y quitar es
-// «Quitar», arriba junto al aspa. El grupo es del ejercicio entero y vive en Progreso.
 for (const [screenName, mount, deleteLabel, hasGroups] of [
-  ['Entreno', () => mountEntreno(), 'Quitar', false],
   ['Progreso', () => mountProgreso(), 'Eliminar ejercicio', true],
 ]) {
   describe(`${screenName} · la hoja del editor`, () => {
@@ -129,6 +126,12 @@ for (const [screenName, mount, deleteLabel, hasGroups] of [
       await mount()
       const stops = scrollStops(STEP)
       await scrollPageTo(stops[Math.floor(stops.length / 2)])
+      // El botón, entero a la vista, como cuando lo toca un dedo: a medio asomar,
+      // darle el foco ya desplaza la página el píxel que falta.
+      const boton = screen.getByRole('button', { name: `Editar ejercicio ${MAIN}` })
+      const { top, bottom } = boton.getBoundingClientRect()
+      boton.scrollIntoView({ block: 'nearest' })
+      await settle()
       const before = window.scrollY
       await openEditor(user)
       expect(window.scrollY).toBe(before)
@@ -170,10 +173,11 @@ describe('Ningún botón hereda un relleno que no pidió', () => {
     b.className
 
   /** El token, resuelto a rgb por el navegador y no por nosotros. */
-  function tokenRgb(name) {
+  // Se lee donde está el botón: dentro de una cabecera de color el acento es otro.
+  function tokenRgb(name, donde) {
     const probe = document.createElement('span')
     probe.style.color = `var(${name})`
-    document.body.appendChild(probe)
+    donde.appendChild(probe)
     const out = parseColor(getComputedStyle(probe).color)
     probe.remove()
     return out
@@ -198,8 +202,6 @@ describe('Ningún botón hereda un relleno que no pidió', () => {
    * impide que la prueba pase por no haber encontrado un solo CTA que mirar.
    */
   async function hoverAudit(paso, root = document) {
-    const fills = [tokenRgb('--accent'), tokenRgb('--accent-hover')]
-    const ink = tokenRgb('--on-accent')
     const fails = []
     let seen = 0
     let amber = 0
@@ -217,11 +219,16 @@ describe('Ningún botón hereda un relleno que no pidió', () => {
       }
       await settle()
       seen += 1
+      const fills = [tokenRgb('--accent', b), tokenRgb('--accent-hover', b)]
+      const ink = tokenRgb('--on-accent', b)
       const bg = backdropOf(b)
       if (!fills.some((f) => near(f, bg))) continue
       amber += 1
       const fg = parseColor(getComputedStyle(b).color)
-      if (!near(ink, fg)) {
+      // De noche el acento y la tinta son el mismo color, así que una opción
+      // elegida —relleno de tinta, letra del fondo— también casa con el relleno.
+      // No es un accidente: se lee. Un control de texto que lo herede, no.
+      if (!near(ink, fg) && contrastRatio(fg, bg) < 4.5) {
         fails.push(
           `${paso}: «${label(b)}» (.${b.className || 'sin clase'}) se pinta ` +
             `rgb(${bg.slice(0, 3).map(Math.round).join(' ')}) con la letra en ` +
@@ -236,12 +243,11 @@ describe('Ningún botón hereda un relleno que no pidió', () => {
     it(`Días · tema ${theme}`, async () => {
       await mountApp()
       // La app abre en Comida: se entra por la pestaña Entreno y se espera a la
-      // lista de entrenos, que es lo que el audit mira (sus filas, y «Empezar»,
+      // lista de entrenos, que es lo que el audit mira (sus filas, y «Apuntar entreno»,
       // el único acento de la pantalla).
       const tab = await screen.findByRole('button', { name: 'Entreno' }, { timeout: 5000 })
       tab.click()
-      await screen.findByRole('heading', { name: 'Todos tus entrenos' }, { timeout: 5000 })
-      await waitFor(() => expect(document.querySelectorAll('button.entreno-fila').length).toBeGreaterThan(0))
+      await waitFor(() => expect(document.querySelectorAll('button.entreno-fila').length).toBeGreaterThan(0), { timeout: 5000 })
       await settle()
       forceTheme(theme)
       const undo = freezeTransitions()
@@ -250,28 +256,6 @@ describe('Ningún botón hereda un relleno que no pidió', () => {
       expect(seen).toBeGreaterThan(8)
       expect(amber).toBeGreaterThan(0)
       expect(fails).toEqual([])
-    })
-
-    it(`Entreno · tema ${theme}, y el editor abierto sobre él`, async () => {
-      await mountEntreno()
-      forceTheme(theme)
-      const undo = freezeTransitions()
-      const suelto = await hoverAudit('Entreno')
-      const panel = await openEditor(user)
-      const nombre = await hoverAudit('editor · nombre', panel)
-      await openDrawer(user)
-      await settle()
-      const cajon = await hoverAudit('editor · cajón', screen.getByRole('dialog'))
-      undo()
-      expect(suelto.seen).toBeGreaterThan(12)
-      expect(suelto.amber).toBeGreaterThan(0)
-      // Cuatro: el aspa y `Grupo y nota` en el primer paso, la vuelta y el
-      // aspa en el cajón. Eran seis mientras hubo `Guardar nombre` y
-      // `Guardar nota`; el suelo baja con ellos porque lo que este número
-      // guarda es que el audit haya mirado el panel entero, no que el panel
-      // tenga un tamaño concreto.
-      expect(nombre.seen + cajon.seen).toBeGreaterThan(3)
-      expect([...suelto.fails, ...nombre.fails, ...cajon.fails]).toEqual([])
     })
 
     it(`Progreso · tema ${theme}, donde viven los chips y el borrado`, async () => {

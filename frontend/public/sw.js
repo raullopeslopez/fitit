@@ -2,9 +2,9 @@
 // index.html — and the new hashed asset names it references — is picked up on the
 // next load; hashed static assets stay cache-first since their names change per
 // build. /api is always network. Bump CACHE to purge older caches on activate.
-// Bumped to v5 to throw away any shell cached before the guard below existed —
-// which on a phone that opened the app cold could be Render's waiting page.
-const CACHE = 'fitit-v5'
+// Bumped to v6 for the new brand: the icons keep their names, and cache-first
+// would have gone on serving the old ones.
+const CACHE = 'fitit-v6'
 
 // Render's free plan answers the first request of the day itself, with its own
 // "application loading" page, HTTP 200, while the container wakes. It is a

@@ -30,18 +30,28 @@ GAP = timedelta(minutes=90)
 BACKFILL_WINDOW = timedelta(hours=12)
 
 
-# Por dónde entra una serie que no cronometra: la del chat se cuenta a toro
-# pasado y su `created_at` es la hora de la conversación, no la del gimnasio.
-UNTIMED_SOURCE = "chat"
+# Por dónde entra una serie que no cronometra: la que se cuenta a toro pasado.
+# Su `created_at` es la hora de contarla, no la del gimnasio. La del chat, y la
+# que se escribe o se dicta en la app (#519): cinco ejercicios apuntados en
+# cuatro minutos no son un entreno de cuatro minutos.
+WRITTEN_SOURCE = "typed"
+UNTIMED_SOURCES = frozenset({"chat", WRITTEN_SOURCE})
 
 
 def timing_moments(sets: Iterable) -> list[datetime]:
-    """Los momentos que miden una sesión: los de sus series, menos las del chat.
+    """Los momentos que miden una sesión: los de sus series, menos las que se contaron después.
 
-    Sumar las del chat estiraría la sesión hasta la hora en que se contó (#441).
+    Sumarlas estiraría la sesión hasta la hora en que se contó (#441, #519).
     Sin ninguna serie que mida, la sesión queda sin duración: desconocida, no 0.
     """
-    return [s.created_at for s in sets if getattr(s, "source", None) != UNTIMED_SOURCE]
+    return [s.created_at for s in sets if getattr(s, "source", None) not in UNTIMED_SOURCES]
+
+
+def workout_seconds(workout, day: date) -> int | None:
+    """Lo que duró: lo que dijiste (`stated_seconds`) y, si no, lo que miden sus series."""
+    if workout.stated_seconds is not None:
+        return workout.stated_seconds
+    return session_length(timing_moments(workout.sets), day)
 
 
 def _aware(moment: datetime) -> datetime:

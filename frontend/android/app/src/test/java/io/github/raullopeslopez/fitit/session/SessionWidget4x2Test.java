@@ -9,12 +9,9 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
-import android.app.Notification;
-import android.app.NotificationManager;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Vibrator;
 import android.view.View;
 import android.widget.TextView;
 import androidx.test.core.app.ApplicationProvider;
@@ -37,8 +34,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAppWidgetManager;
 
-// El widget 4×2, el que ajusta peso y reps. Spec: docs/widgets-entreno.md,
-// «4×2, con ajuste» y fase 4; maqueta en la spec.
+// El widget 4×2: las pestañas y «Sesión caducada». Spec: DESIGN.md, «Las pestañas».
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public class SessionWidget4x2Test {
@@ -68,25 +64,6 @@ public class SessionWidget4x2Test {
         Session.useForTests(null, null);
     }
 
-    private long now() {
-        return System.currentTimeMillis();
-    }
-
-    private JSONObject bench(long restEndsAt) throws Exception {
-        return new JSONObject()
-                .put("workoutId", 7)
-                .put("exercise", "Press banca")
-                .put("group", "Pecho")
-                .put("template", new JSONObject()
-                        .put("exercise_name", "Press banca")
-                        .put("reps", 12)
-                        .put("weight", 32.5))
-                .put("count", 4)
-                .put("restSeconds", 90)
-                .put("restEndsAt", restEndsAt)
-                .put("lastSetAt", now());
-    }
-
     private View view() {
         return widgets.getViewFor(large);
     }
@@ -100,188 +77,13 @@ public class SessionWidget4x2Test {
         return v != null && v.getVisibility() == View.VISIBLE;
     }
 
-    // Toca un botón del widget y entrega lo que emitió, como haría Android.
-    private void tap(int id, long at) {
-        List<Intent> before = shadowOf((Application) context).getBroadcastIntents();
-        int seen = before.size();
-        view().findViewById(id).performClick();
-        List<Intent> sent = shadowOf((Application) context).getBroadcastIntents();
-        assertEquals("el botón emite una acción", seen + 1, sent.size());
-        Intent intent = sent.get(sent.size() - 1);
-        SessionController.handle(context, intent, at);
-        // Los toques de estos tests van separados de segundos: el repintado
-        // agrupado de un −/+ ya ha salido cuando llega el siguiente.
-        if (List.of(SessionController.ACTION_WEIGHT_DOWN, SessionController.ACTION_WEIGHT_UP,
-                SessionController.ACTION_REPS_DOWN, SessionController.ACTION_REPS_UP)
-                .contains(intent.getAction())) {
-            shadowOf(android.os.Looper.getMainLooper())
-                    .idleFor(java.time.Duration.ofMillis(SessionController.ADJUST_SETTLE_MS));
-        }
+    // --- Sesión caducada (DESIGN.md) ------------------------------------------
+
+    /** Una serie en la cola, como la deja la app. */
+    private void queueOne() throws Exception {
+        store.enqueue(new JSONObject().put("tmpId", "tmp-1").put("workoutId", 7)
+                .put("payload", new JSONObject().put("exercise_name", "Press banca").put("reps", 12)));
     }
-
-    private Notification notification() {
-        NotificationManager manager = context.getSystemService(NotificationManager.class);
-        Notification[] active = shadowOf(manager).getAllNotifications().toArray(new Notification[0]);
-        return active.length == 0 ? null : active[active.length - 1];
-    }
-
-    @Test
-    public void withASessionItShowsTheMockup() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now + 83_000), now);
-
-        assertTrue(shown(R.id.widget_session));
-        assertFalse(shown(R.id.widget_idle));
-        assertEquals("Press banca", text(R.id.widget_exercise));
-        for (String shownText : SessionWidgetTest.texts(view())) {
-            assertFalse(shownText, shownText.contains("Pecho"));
-        }
-        // Una línea: «Press banca · 4 series».
-        assertEquals("4", text(R.id.widget_count_n));
-        assertFalse(shown(R.id.widget_unsent));
-        assertEquals("32,5", text(R.id.widget_weight));
-        assertEquals("12", text(R.id.widget_reps));
-        // El +1 no repite la serie: ya está escrita en los ajustes de al lado.
-        assertEquals("+1", text(R.id.widget_log));
-        // Terminar es un aro con ■: sin texto, con nombre para el lector de pantalla.
-        assertTrue(shown(R.id.widget_end));
-        assertEquals("Terminar entreno", view().findViewById(R.id.widget_end).getContentDescription());
-        assertTrue(shown(R.id.widget_clock));
-        // Ni saltar el descanso ni «Otro ejercicio»: añadir o cambiar de
-        // ejercicio se hace dentro de la app (DESIGN.md, «Fuera de la app»).
-        for (String shownText : SessionWidgetTest.texts(view())) {
-            assertFalse(shownText, shownText.contains("Otro ejercicio"));
-        }
-        assertEquals(0, SessionWidgetTest.described(view(), "Saltar descanso"));
-    }
-
-    @Test
-    public void raisingTheWeightTwiceAndLoggingLogsFiveKilosMore() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 1), now);
-
-        tap(R.id.widget_weight_up, now + 1_000);
-        tap(R.id.widget_weight_up, now + 2_000);
-
-        // Ajustar no registra: sólo cambia la serie que está a la vista.
-        assertTrue(store.queue().isEmpty());
-        assertEquals("37,5", text(R.id.widget_weight));
-        assertEquals("4", text(R.id.widget_count_n));
-
-        tap(R.id.widget_log, now + 3_000);
-
-        assertEquals(1, store.queue().size());
-        assertEquals(37.5, store.queue().get(0).getJSONObject("payload").getDouble("weight"), 0);
-        assertEquals("5", text(R.id.widget_count_n));
-        // Y es lo que repite desde ahora la notificación, y el 4×1.
-        assertEquals("37,5 kg × 12 · 5 series",
-                notification().extras.getCharSequence(Notification.EXTRA_TEXT).toString());
-        View smallView = widgets.getViewFor(small);
-        assertEquals("37,5 kg × 12",
-                ((TextView) smallView.findViewById(R.id.widget_set)).getText().toString());
-        // «Registrar serie» vibra, como el +1 del 4×1.
-        assertTrue(shadowOf(context.getSystemService(Vibrator.class)).isVibrating());
-    }
-
-    @Test
-    public void adjustingDoesNotVibrate() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 1), now);
-
-        tap(R.id.widget_reps_up, now + 1_000);
-
-        assertEquals("13", text(R.id.widget_reps));
-        assertFalse(shadowOf(context.getSystemService(Vibrator.class)).isVibrating());
-    }
-
-    @Test
-    public void repsAndWeightGoDownToo() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 1), now);
-
-        tap(R.id.widget_weight_down, now + 1_000);
-        tap(R.id.widget_reps_down, now + 2_000);
-
-        assertEquals("30", text(R.id.widget_weight));
-        assertEquals("11", text(R.id.widget_reps));
-    }
-
-    @Test
-    public void theGlyphsAreTextColouredAndTurnAmberWhilePressed() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 1), now);
-
-        int[] pressed = {android.R.attr.state_pressed, android.R.attr.state_enabled};
-        for (int id : new int[] {R.id.widget_weight_down, R.id.widget_weight_up,
-                R.id.widget_reps_down, R.id.widget_reps_up}) {
-            TextView glyph = view().findViewById(id);
-            // En reposo, color de texto: el ámbar es sólo del +1.
-            assertEquals(context.getColor(R.color.widget_text), glyph.getTextColors().getDefaultColor());
-            // Al pulsar, el glifo pasa a accent-ink y su zona se tiñe.
-            assertEquals(context.getColor(R.color.widget_accent_ink),
-                    glyph.getTextColors().getColorForState(pressed, 0));
-            assertTrue(glyph.getBackground().isStateful());
-        }
-    }
-
-    @Test
-    public void unsentSetsShowUntilTheQueueDrains() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 1), now);
-
-        tap(R.id.widget_log, now + 1_000);
-
-        assertTrue(shown(R.id.widget_unsent));
-        assertEquals(" · 1 sin enviar", text(R.id.widget_unsent));
-
-        http.answer(201, "{\"id\":7,\"sets\":[]}");
-        TestWorkerBuilder.from(context, SessionWorker.class, Executors.newSingleThreadExecutor())
-                .build()
-                .doWork();
-
-        assertTrue(store.queue().isEmpty());
-        assertFalse(shown(R.id.widget_unsent));
-    }
-
-    @Test
-    public void pastTheRestTheTimeTurnsAmberAndCountsUpWithASign() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 12_500), now);
-
-        assertFalse(shown(R.id.widget_clock));
-        assertTrue(shown(R.id.widget_over));
-        SessionWidgetTest.assertOvertime(context, view().findViewById(R.id.widget_over));
-    }
-
-    @Test
-    public void aBodyweightExerciseHasNoKiloButtons() throws Exception {
-        long now = now();
-        JSONObject pullUps = bench(now - 1).put("exercise", "Dominadas");
-        pullUps.getJSONObject("template").put("weight", JSONObject.NULL);
-        SessionController.publish(context, pullUps, now);
-
-        assertFalse(shown(R.id.widget_weight_box));
-        assertTrue(shown(R.id.widget_reps_box));
-    }
-
-    @Test
-    public void endClosesTheControlEverywhere() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now + 60_000), now);
-        tap(R.id.widget_log, now + 1_000);
-
-        tap(R.id.widget_end, now + 2_000);
-
-        assertNull(store.control());
-        assertNull(notification());
-        assertTrue(shown(R.id.widget_idle));
-        View smallView = widgets.getViewFor(small);
-        assertEquals(View.VISIBLE, smallView.findViewById(R.id.widget_idle).getVisibility());
-        // Las series no se tocan: la que iba en la cola sigue ahí.
-        assertEquals(1, store.queue().size());
-    }
-
-    // --- Sesión caducada (DESIGN.md, «Estados del 4×2 y el 3×2») --------------
 
     /** El servidor rechaza el token al vaciar la cola, como lo haría WorkManager. */
     private void drainIntoA401() {
@@ -293,14 +95,11 @@ public class SessionWidget4x2Test {
 
     @Test
     public void aRejectedTokenShowsSessionExpiredAndKeepsTheSets() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 1), now);
-        tap(R.id.widget_log, now + 1_000);
+        queueOne();
 
         drainIntoA401();
 
         assertTrue(shown(R.id.widget_expired));
-        assertFalse(shown(R.id.widget_session));
         assertFalse(shown(R.id.widget_idle));
         assertEquals("Sesión caducada", text(R.id.widget_expired_title));
         assertEquals("Abre Fitit para volver a entrar. Tus series siguen guardadas.",
@@ -311,7 +110,6 @@ public class SessionWidget4x2Test {
         // El 4×1 dice lo mismo, con el botón corto.
         View smallView = widgets.getViewFor(small);
         assertEquals(View.VISIBLE, smallView.findViewById(R.id.widget_expired).getVisibility());
-        assertEquals(View.GONE, smallView.findViewById(R.id.widget_session).getVisibility());
         assertEquals("Sesión caducada",
                 ((TextView) smallView.findViewById(R.id.widget_expired_title)).getText().toString());
         assertEquals("Abrir",
@@ -320,9 +118,7 @@ public class SessionWidget4x2Test {
 
     @Test
     public void abrirFititOpensTheAppWithNoOrder() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 1), now);
-        tap(R.id.widget_log, now + 1_000);
+        queueOne();
         drainIntoA401();
 
         view().findViewById(R.id.widget_reopen).performClick();
@@ -335,15 +131,14 @@ public class SessionWidget4x2Test {
 
     @Test
     public void aFreshSessionFromTheAppBringsTheWidgetBack() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 1), now);
-        tap(R.id.widget_log, now + 1_000);
+        queueOne();
         drainIntoA401();
 
-        SessionController.renew(context, "jwt-new", "https://fitit.example/api", "0.10.0");
+        store.setSession("jwt-new", "https://fitit.example/api", "0.10.0");
+        SessionWidget.updateAll(context);
 
         assertFalse(shown(R.id.widget_expired));
-        assertTrue(shown(R.id.widget_session));
+        assertTrue(shown(R.id.widget_idle));
         assertEquals("jwt-new", store.token());
     }
 
@@ -360,7 +155,7 @@ public class SessionWidget4x2Test {
         assertEquals(SessionLaunch.START, started.getStringExtra(SessionLaunch.EXTRA_ACTION));
     }
 
-    // --- Sin entreno: pestañas (DESIGN.md, «Sin entreno») ---------------------
+    // --- Las pestañas (DESIGN.md) ---------------------------------------------
 
     private static String day(int ago) {
         return LocalDate.now().minusDays(ago).toString();
@@ -392,7 +187,7 @@ public class SessionWidget4x2Test {
         view().findViewById(id).performClick();
         List<Intent> sent = shadowOf((Application) context).getBroadcastIntents();
         assertEquals("la pestaña emite una acción", seen + 1, sent.size());
-        SessionController.handle(context, sent.get(sent.size() - 1), now());
+        new SessionActionReceiver().onReceive(context, sent.get(sent.size() - 1));
     }
 
     private boolean active(int label) {
@@ -524,7 +319,7 @@ public class SessionWidget4x2Test {
 
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         // Medianoche, o las 04:00 si ya pasó (el corte del día de comida).
-        long midnight = SessionAlarms.nextDayEdge(now(), ZoneId.systemDefault());
+        long midnight = SessionAlarms.nextDayEdge(System.currentTimeMillis(), ZoneId.systemDefault());
         boolean armed = false;
         for (org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm alarm
                 : shadowOf(alarms).getScheduledAlarms()) {
@@ -533,7 +328,7 @@ public class SessionWidget4x2Test {
         assertTrue("hay una alarma al cambiar de día", armed);
 
         // Y la alarma repinta aunque no haya entreno: «2 días» pasa a 3.
-        SessionController.handle(context, new Intent(SessionController.ACTION_DAY), now());
+        new SessionActionReceiver().onReceive(context, new Intent(SessionActionReceiver.ACTION_DAY));
         assertTrue(shown(R.id.widget_idle_start));
         assertEquals("2", text(R.id.widget_train_days));
     }
@@ -719,141 +514,4 @@ public class SessionWidget4x2Test {
     }
 
     // --- El 3×2: el mismo widget, más estrecho (DESIGN.md, «Tamaños») ----------
-
-    @Test
-    public void theThreeByTwoIsTheSameWidgetAndLogsTheSame() throws Exception {
-        int mid = widgets.createWidget(SessionWidget3x2.class, R.layout.widget_session_4x2);
-        long now = now();
-        SessionController.publish(context, bench(now + 83_000), now);
-
-        View three = widgets.getViewFor(mid);
-        assertEquals("Press banca", ((TextView) three.findViewById(R.id.widget_exercise)).getText().toString());
-        assertEquals("32,5", ((TextView) three.findViewById(R.id.widget_weight)).getText().toString());
-        assertEquals("+1", ((TextView) three.findViewById(R.id.widget_log)).getText().toString());
-
-        List<Intent> before = shadowOf((Application) context).getBroadcastIntents();
-        int seen = before.size();
-        three.findViewById(R.id.widget_log).performClick();
-        List<Intent> sent = shadowOf((Application) context).getBroadcastIntents();
-        assertEquals(seen + 1, sent.size());
-        SessionController.handle(context, sent.get(sent.size() - 1), now + 1_000);
-
-        assertEquals(1, store.queue().size());
-        // Y lo repinta el mismo updateAll que a los otros dos.
-        assertEquals("5", ((TextView) widgets.getViewFor(mid)
-                .findViewById(R.id.widget_count_n)).getText().toString());
-    }
-
-    @Test
-    public void tappingTheExerciseOpensThatWorkout() throws Exception {
-        long now = now();
-        SessionController.publish(context, bench(now - 1), now);
-
-        view().findViewById(R.id.widget_open).performClick();
-
-        Intent started = shadowOf((Application) context).getNextStartedActivity();
-        assertNotNull(started);
-        assertEquals(SessionLaunch.OPEN, started.getStringExtra(SessionLaunch.EXTRA_ACTION));
-        assertEquals(7, started.getIntExtra(SessionLaunch.EXTRA_WORKOUT, -1));
-    }
-
-    // --- Pausar el descanso ----------------------------------------------------
-
-    @Test
-    public void thePauseButtonOnlyShowsWhileTheRestRuns() throws Exception {
-        SessionController.publish(context, bench(now() + 90_000), now());
-        assertTrue(shown(R.id.widget_rest_toggle));
-        assertEquals(context.getString(R.string.widget_rest_pause),
-                view().findViewById(R.id.widget_rest_toggle).getContentDescription());
-
-        SessionController.publish(context, bench(now() - 5_000), now());
-        assertFalse("pasado de tiempo no hay nada que pausar", shown(R.id.widget_rest_toggle));
-
-        SessionController.publish(context, bench(0), now());
-        assertFalse(shown(R.id.widget_rest_toggle));
-    }
-
-    @Test
-    public void pausingFreezesTheClockAndResumingCountsAgain() throws Exception {
-        SessionController.publish(context, bench(now() + 90_000), now());
-
-        tap(R.id.widget_rest_toggle, now());
-
-        assertTrue(store.control().getLong("restPausedMs") > 0);
-        assertFalse(shown(R.id.widget_clock));
-        assertFalse(shown(R.id.widget_over));
-        assertTrue(shown(R.id.widget_paused));
-        assertTrue(text(R.id.widget_paused).matches("01:[23]\\d"));
-        assertEquals(context.getColor(R.color.widget_muted),
-                ((TextView) view().findViewById(R.id.widget_paused)).getCurrentTextColor());
-        assertEquals(context.getString(R.string.widget_rest_resume),
-                view().findViewById(R.id.widget_rest_toggle).getContentDescription());
-        // El 4×1 no tiene botón, pero también se queda quieto.
-        View small4x1 = widgets.getViewFor(small);
-        assertEquals(View.VISIBLE, small4x1.findViewById(R.id.widget_paused).getVisibility());
-        assertEquals(View.GONE, small4x1.findViewById(R.id.widget_clock).getVisibility());
-        // En pausa no hay fin del descanso que esperar. La del cambio de día no
-        // cuenta: de 22:00 a 00:00 (y de 02:00 a 04:00) cae dentro de las dos
-        // horas, y el test fallaba según la hora a la que corría.
-        AlarmManager alarms = context.getSystemService(AlarmManager.class);
-        long dayEdge = SessionAlarms.nextDayEdge(now(), java.time.ZoneId.systemDefault());
-        assertTrue(shadowOf(alarms).getScheduledAlarms().stream()
-                .filter(a -> a.getTriggerAtMs() != dayEdge)
-                .noneMatch(a -> a.getTriggerAtMs() < now() + SessionControl.IDLE_MS - 60_000));
-
-        tap(R.id.widget_rest_toggle, now());
-
-        assertFalse(store.control().has("restPausedMs"));
-        assertTrue(store.control().getLong("restEndsAt") > now());
-        assertTrue(shown(R.id.widget_clock));
-        assertFalse(shown(R.id.widget_paused));
-        assertEquals(context.getString(R.string.widget_rest_pause),
-                view().findViewById(R.id.widget_rest_toggle).getContentDescription());
-    }
-
-    @Test
-    public void plusOneWhilePausedStartsANewRestRunning() throws Exception {
-        SessionController.publish(context, bench(now() + 90_000), now());
-        tap(R.id.widget_rest_toggle, now());
-
-        tap(R.id.widget_log, now());
-
-        assertFalse(store.control().has("restPausedMs"));
-        assertTrue(shown(R.id.widget_clock));
-        assertFalse(shown(R.id.widget_paused));
-    }
-
-    @Test
-    public void theCompactWidgetFreezesTheInlineClock() throws Exception {
-        SessionController.publish(context, bench(now() + 90_000), now());
-        tap(R.id.widget_rest_toggle, now());
-
-        View compact = SessionWidget4x2.views(context, store.control(), now(),
-                SessionWidget4x2.Fit.COMPACT).apply(context, new android.widget.FrameLayout(context));
-
-        // El compacto tiene su propio tiempo, en la línea del nombre a 24sp.
-        TextView paused = compact.findViewById(R.id.widget_paused);
-        assertEquals(View.VISIBLE, paused.getVisibility());
-        assertEquals(24 * context.getResources().getDisplayMetrics().scaledDensity, paused.getTextSize(), 0.5f);
-        assertEquals(View.GONE, compact.findViewById(R.id.widget_clock).getVisibility());
-    }
-
-    @Test
-    public void theNarrowWidgetHasTheRingToo() throws Exception {
-        // El 3×2 del Xiaomi (≈253 dp): también lleva el aro, aunque el nombre se
-        // corte mientras se descansa (0.15.0; en la 0.14.0 se tocaba el tiempo y
-        // no se veía que fuera un botón).
-        SessionController.publish(context, bench(now() + 90_000), now());
-        View narrow = SessionWidget4x2.views(context, store.control(), now(),
-                SessionWidget4x2.Fit.NARROW).apply(context, new android.widget.FrameLayout(context));
-        assertEquals(View.VISIBLE, narrow.findViewById(R.id.widget_rest_toggle).getVisibility());
-        assertFalse(narrow.findViewById(R.id.widget_clock).hasOnClickListeners());
-
-        List<Intent> before = shadowOf((Application) context).getBroadcastIntents();
-        int seen = before.size();
-        narrow.findViewById(R.id.widget_rest_toggle).performClick();
-        List<Intent> sent = shadowOf((Application) context).getBroadcastIntents();
-        assertEquals(seen + 1, sent.size());
-        assertEquals(SessionController.ACTION_REST_TOGGLE, sent.get(sent.size() - 1).getAction());
-    }
 }

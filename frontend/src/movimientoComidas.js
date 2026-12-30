@@ -1,0 +1,75 @@
+import { useLayoutEffect, useRef } from 'react'
+
+import { animar, quieto } from './muelles.js'
+
+// El día en movimiento (#524, #528): al abrir una comida sus alimentos bajan a
+// su sitio, las de debajo se apartan y la tarjeta crece con ellas; una comida
+// nueva entra desde abajo. Compara lo pintado la última vez con lo de ahora.
+//
+// Mide con `offsetTop`, que no ve las animaciones en marcha (useMovimientoLista.js).
+function altura(el, raiz) {
+  let y = 0
+  for (let e = el; e && e !== raiz; e = e.offsetParent) y += e.offsetTop
+  return y
+}
+
+export function useMovimientoComidas(lista) {
+  const antes = useRef(null)
+  useLayoutEffect(() => {
+    const raiz = lista.current
+    const previo = antes.current
+    if (!raiz) {
+      antes.current = null
+      return
+    }
+    const ahora = { dia: raiz.dataset.dia, alto: raiz.offsetHeight, comidas: new Map() }
+    for (const el of raiz.querySelectorAll('[data-comida]')) {
+      const dentro = el.querySelector('.comida-nombre-linea + .comida-dentro')
+      ahora.comidas.set(el.dataset.comida, { el, y: altura(el, raiz), dentro })
+    }
+    antes.current = ahora
+    // Otro día no es el mismo movido: no hay nada que explicar.
+    if (!previo || previo.dia !== ahora.dia) return
+    if (Math.abs(previo.alto - ahora.alto) > 1) {
+      animar(raiz, [{ height: `${previo.alto}px` }, { height: `${ahora.alto}px` }])
+    }
+    for (const [clave, { el, y, dentro }] of ahora.comidas) {
+      const estaba = previo.comidas.get(clave)
+      if (!estaba) {
+        animar(el, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }])
+      } else if (Math.abs(estaba.y - y) > 1) {
+        animar(el, [{ transform: `translateY(${estaba.y - y}px)` }, { transform: 'none' }])
+      }
+      if (estaba && dentro && !estaba.dentro) {
+        ;[...dentro.children].forEach((li, i) =>
+          animar(li, [{ opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'none' }], { ms: 300, espera: i * 22 }),
+        )
+      }
+    }
+  })
+}
+
+// Deja un elemento a la vista, entre el borde de arriba y la casilla. Va detrás
+// de la tarjeta mientras crece, cuadro a cuadro: hasta que no ha crecido, no hay
+// a dónde bajar. Tocar la pantalla lo suelta.
+export function acercar(el, raiz) {
+  if (typeof el?.animate !== 'function') return
+  const hasta = performance.now() + (quieto() ? 0 : 600)
+  let suelto = false
+  const soltar = () => (suelto = true)
+  window.addEventListener('pointerdown', soltar, { once: true })
+  window.addEventListener('wheel', soltar, { once: true, passive: true })
+  const paso = () => {
+    if (suelto || !el.isConnected) return
+    const techo = document.querySelector('.comida-casilla-dentro')?.getBoundingClientRect().top ?? window.innerHeight
+    const r = el.getBoundingClientRect()
+    const abajo = Math.min(r.bottom, raiz?.getBoundingClientRect().bottom ?? r.bottom) - techo + 12
+    // Una comida más alta que la pantalla enseña su principio.
+    const falta = r.top < 12 ? r.top - 12 : Math.max(0, Math.min(abajo, r.top - 12))
+    const acaba = performance.now() >= hasta
+    if (Math.abs(falta) >= 1) window.scrollBy(0, acaba ? falta : Math.sign(falta) * Math.ceil(Math.abs(falta) * 0.22))
+    if (!acaba) requestAnimationFrame(paso)
+    else soltar()
+  }
+  requestAnimationFrame(paso)
+}

@@ -89,6 +89,21 @@ def given_meals(client, ctx, meal, n, a, k, b, m):
             _apuntar(client, _mio(client, ctx, "Café"), 200, slot, dia)
 
 
+@given(parsers.parse('I had dinner on {n:d} days, always the dish "{dish}" with "{name}"'))
+def given_dish_dinners(client, ctx, n, dish, name):
+    hoy = datetime.now(UTC).date()
+    plato = client.post(
+        "/dishes",
+        json={"name": dish, "servings": 1, "ingredients": [{"food_id": _mio(client, ctx, name), "grams": 90}]},
+    ).json()
+    for dia in range(1, n + 1):
+        resp = client.post(
+            f"/dishes/{plato['id']}/log",
+            json={"servings": 1, "meal_slot": "cena", "logged_at": f"{hoy - timedelta(days=dia)}T20:00:00+00:00"},
+        )
+        assert resp.status_code == 201, resp.text
+
+
 @when("I ask for what I usually have at each meal", target_fixture="habitual")
 def when_habitual(client):
     resp = client.get("/foods/habitual")

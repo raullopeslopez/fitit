@@ -1,3 +1,4 @@
+import { olvidarCambios } from './cambios.js'
 import { CLIENT_VERSION, apiUrl } from './platform/http.js'
 import { nativeSession, session } from './platform/session.js'
 import { storage } from './platform/storage.js'
@@ -52,12 +53,53 @@ export function enqueueSet(entry) {
     // Hasta que el nativo conteste, la serie sólo está en la copia: ninguna
     // cola que llegue de él mientras tanto puede borrarla de la pantalla.
     inFlight.set(stamped.tmpId, stamped)
-    session
-      .enqueue(stamped)
-      .then(adoptNativeQueue)
-      .catch(() => {})
-      .finally(() => inFlight.delete(stamped.tmpId))
+    if (held) held.push(stamped.tmpId)
+    else handOver(stamped.tmpId)
   }
+  return stamped
+}
+
+function handOver(tmpId) {
+  // Se borró o se renombró mientras esperaba: va lo que haya ahora.
+  const entry = inFlight.get(tmpId)
+  if (!entry) return
+  session
+    .enqueue(entry)
+    .then(adoptNativeQueue)
+    .catch(() => {})
+    .finally(() => inFlight.delete(tmpId))
+}
+
+// Mientras un ejercicio cambia de nombre en el servidor (cambios.js →
+// conColaParada), las series nuevas se quedan en la página: el nativo las
+// enviaría por su cuenta, con un nombre que ya no es de nadie. Siguen en la
+// copia, así que cerrar la app no las pierde: se adoptan al abrirla.
+let held = null
+export function holdQueue() {
+  held = []
+}
+export function releaseQueue() {
+  const waiting = held ?? []
+  held = null
+  waiting.forEach(handOver)
+}
+
+// En el APK pedir un envío no espera a que termine. Esto sí, hasta `ms`: sin red
+// no va a terminar, y lo que venga detrás ya dirá que no ha podido.
+export function nativeQueueEmpty(ms = 4000) {
+  if (!nativeSession() || readQueue().length === 0) return Promise.resolve()
+  return new Promise((done) => {
+    const finish = () => {
+      clearTimeout(id)
+      stop()
+      done()
+    }
+    const id = setTimeout(finish, ms)
+    const stop = session.onChanged((event) => {
+      adoptNativeQueue(event)
+      if (readQueue().length === 0) finish()
+    })
+  })
 }
 
 export function dropQueued(tmpId) {
@@ -65,15 +107,16 @@ export function dropQueued(tmpId) {
   if (nativeSession()) session.drop(tmpId).then(adoptNativeQueue).catch(() => {})
 }
 
-export function clearQueued() {
-  writeQueue([])
-}
-
 // An exercise renamed while sets are still unsent. The outbox names its
 // exercise by string and the server takes that name at face value, so a queued
 // set would quietly stand the old exercise back up on the next drain — the very
 // duplicate the rename was there to get rid of.
 export function renameQueued(from, to) {
+  for (const [tmpId, e] of inFlight) {
+    if (e.payload?.exercise_name === from) {
+      inFlight.set(tmpId, { ...e, payload: { ...e.payload, exercise_name: to } })
+    }
+  }
   if (nativeSession()) session.rename(from, to).then(adoptNativeQueue).catch(() => {})
   const entries = readQueue()
   if (!entries.some((e) => e.payload?.exercise_name === from)) return
@@ -91,6 +134,7 @@ export function renameQueued(from, to) {
 // queued set drained after the delete would stand the exercise straight back up
 // — with one set, under the name you just threw away.
 export function dropQueuedFor(name) {
+  for (const [tmpId, e] of inFlight) if (e.payload?.exercise_name === name) inFlight.delete(tmpId)
   if (nativeSession()) session.dropFor(name).then(adoptNativeQueue).catch(() => {})
   const entries = readQueue()
   const left = entries.filter((e) => e.payload?.exercise_name !== name)
@@ -100,86 +144,19 @@ export function dropQueuedFor(name) {
 // A workout deleted — here, from Días, or found gone on the server. Nothing it
 // left behind is owed to anyone: its unsent sets would only earn a 404, and its
 // cached copy is what would stand it back up as a live session the next time it
-// is opened. In the APK the native side holds more than the copy knows about (a
-// +1 from the widget) and the control the widget and the notification show, so
-// it is told to forget the workout too.
+// is opened. In the APK the queue is the native side's, so it is told too.
 export function forgetWorkout(workoutId) {
   if (nativeSession()) session.forget(workoutId).then(adoptNativeQueue).catch(() => {})
   const entries = readQueue()
   const left = entries.filter((e) => e.workoutId !== workoutId)
   if (left.length !== entries.length) writeQueue(left)
-  const answers = readAnswers()
-  const kept = answers.filter((a) => a.workoutId !== workoutId)
-  if (kept.length !== answers.length) writeAnswers(kept)
+  olvidarCambios(workoutId)
   if (cachedWorkout(workoutId)) storage.removeItem(WORKOUT_KEY)
 }
 
 // ---------------------------------------------------------------------------
-// Las respuestas a «¿Cuántas te quedaban?» que el servidor aún no tiene.
-// ---------------------------------------------------------------------------
-//
-// Una cola aparte, y en la web también dentro del APK: la del nativo sólo sabe
-// crear series, y esto corrige una que ya existe. Guarda el RPE y nada más —ni
-// reps ni peso—, porque el PATCH reemplaza la fila entera y una copia de la
-// serie tomada al contestar pisaría cualquier corrección hecha después. Quien
-// la envía rellena el resto con lo que la serie dice en ese momento.
-//
-// Una serie que aún está en la cola no tiene id de servidor, sólo su `tmp-N` y
-// el `client_id` que le puso `enqueueSet`. La respuesta se ata a ese id y
-// encuentra la serie cuando el servidor la devuelve con él, aunque la app se
-// haya cerrado entremedias.
-
-const ANSWERS_KEY = 'fitit_rir_outbox'
-
-// [{ workoutId, setId?, clientId?, rpe }], una por serie: contestar otra vez la
-// sustituye. `setId` cuando la serie ya estaba en el servidor, `clientId`
-// cuando se sabe —siempre que la registró este móvil—.
-
-function readAnswers() {
-  try {
-    const stored = JSON.parse(storage.getItem(ANSWERS_KEY))
-    return Array.isArray(stored) ? stored : []
-  } catch {
-    return []
-  }
-}
-
-function writeAnswers(entries) {
-  if (entries.length === 0) storage.removeItem(ANSWERS_KEY)
-  else storage.setItem(ANSWERS_KEY, JSON.stringify(entries))
-}
-
-export function queueAnswer(entry) {
-  const same = (a) =>
-    (entry.setId != null && a.setId === entry.setId) ||
-    (entry.clientId != null && a.clientId === entry.clientId)
-  writeAnswers([...readAnswers().filter((a) => !same(a)), entry])
-}
-
-// ¿Es ésta la serie de la respuesta? Por id de servidor, o por el `client_id`
-// con que la registró este móvil —en la cola todavía, o ya de vuelta—.
-export function answerIsFor(answer, set) {
-  if (answer.setId != null && !set.pending && set.id === answer.setId) return true
-  return answer.clientId != null && set.client_id === answer.clientId
-}
-
-export function answersFor(workoutId) {
-  return readAnswers().filter((a) => a.workoutId === workoutId)
-}
-
-// Sólo si sigue siendo la misma respuesta: la que se contestó mientras la
-// anterior iba de camino tiene que salir en la vuelta siguiente, no borrarse.
-export function dropAnswer({ setId, clientId, rpe }) {
-  const entries = readAnswers()
-  const left = entries.filter(
-    (a) => !(a.setId === setId && a.clientId === clientId && a.rpe === rpe),
-  )
-  if (left.length !== entries.length) writeAnswers(left)
-}
-
-// ---------------------------------------------------------------------------
 // En el APK la cola la tiene el nativo, y la envía él con la app abierta o
-// cerrada (docs/widgets-entreno.md, fase 1). `fitit_outbox` pasa a ser una copia
+// cerrada (docs/widgets-entreno.md). `fitit_outbox` pasa a ser una copia
 // para pintar las filas «sin enviar» sin esperar al puente: cada cambio de
 // arriba se escribe en ella y se le manda al nativo como una operación suelta, y
 // lo que el nativo conteste manda sobre la copia. En la web nada de esto hace
@@ -220,13 +197,11 @@ export function stopNativeQueue() {
 
 // Al abrir Entreno: la cola al día, y cuántas series rechazó el servidor
 // mientras nadie miraba (con la app cerrada, el aviso no tuvo a quién llegar).
-export async function checkInNativeQueue(onControl) {
+export async function checkInNativeQueue() {
   if (!nativeSession()) return 0
   try {
     const result = await session.snapshot()
     adoptNativeQueue(result)
-    // El control en curso, para quien quiera seguir su descanso (Entreno).
-    onControl?.(result?.control ?? null)
     return result?.rejected ?? 0
   } catch {
     return 0
@@ -289,32 +264,24 @@ export function cachedWorkout(id) {
 }
 
 // ---------------------------------------------------------------------------
-// The previous-marks cache: what to show on a card opened with no signal.
+// Tus ejercicios con su última vez (`/exercises/usual`): lo que Entrenando
+// enseña al abrir sin red. Vale para leer «Última vez»; nunca para dar un
+// récord, porque se guardó sin las series de otra sesión y puede quedarse corta.
 // ---------------------------------------------------------------------------
 
-const MARKS_KEY = 'fitit_marks_cache'
+const USUAL_KEY = 'fitit_usual_cache'
 
-function readMarks() {
+export function cacheUsual(list) {
+  storage.setItem(USUAL_KEY, JSON.stringify(list))
+}
+
+export function cachedUsual() {
   try {
-    const stored = JSON.parse(storage.getItem(MARKS_KEY))
-    return stored && typeof stored === 'object' ? stored : {}
+    const stored = JSON.parse(storage.getItem(USUAL_KEY))
+    return Array.isArray(stored) ? stored : []
   } catch {
-    return {}
+    return []
   }
-}
-
-export function cacheMarks(name, marks) {
-  storage.setItem(MARKS_KEY, JSON.stringify({ ...readMarks(), [name]: marks }))
-}
-
-// Flagged `stale` on the way out, and the caller has to honour it. The entry was
-// fetched excluding some *other* session, so it can understate the real history
-// — and a mark to beat that is lower than the truth manufactures records that
-// never happened. Good enough to show as "última vez"; never good enough to
-// award a PR against.
-export function cachedMarks(name) {
-  const hit = readMarks()[name]
-  return hit ? { ...hit, stale: true } : null
 }
 
 // ---------------------------------------------------------------------------

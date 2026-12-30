@@ -13,8 +13,8 @@ describe('Register', () => {
 
   it('renders username, password, and a submit button', () => {
     render(<Register onAuthenticated={() => {}} onSwitchToLogin={() => {}} />)
-    expect(screen.getByLabelText(/usuario/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/contraseña/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Usuario')).toBeInTheDocument()
+    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /crear cuenta/i })).toBeInTheDocument()
   })
 
@@ -23,8 +23,8 @@ describe('Register', () => {
     const onAuthenticated = vi.fn()
     render(<Register onAuthenticated={onAuthenticated} onSwitchToLogin={() => {}} />)
 
-    await userEvent.type(screen.getByLabelText(/usuario/i), 'amigo')
-    await userEvent.type(screen.getByLabelText(/contraseña/i), 's3cretpass')
+    await userEvent.type(screen.getByLabelText('Usuario'), 'amigo')
+    await userEvent.type(screen.getByLabelText('Contraseña'), 's3cretpass')
     await userEvent.click(screen.getByRole('button', { name: /crear cuenta/i }))
 
     expect(api.register).toHaveBeenCalledWith('amigo', 's3cretpass')
@@ -35,11 +35,22 @@ describe('Register', () => {
     api.register.mockRejectedValue(Object.assign(new Error('username already taken'), { status: 409 }))
     render(<Register onAuthenticated={() => {}} onSwitchToLogin={() => {}} />)
 
-    await userEvent.type(screen.getByLabelText(/usuario/i), 'amigo')
-    await userEvent.type(screen.getByLabelText(/contraseña/i), 's3cretpass')
+    await userEvent.type(screen.getByLabelText('Usuario'), 'amigo')
+    await userEvent.type(screen.getByLabelText('Contraseña'), 's3cretpass')
     await userEvent.click(screen.getByRole('button', { name: /crear cuenta/i }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/ya existe/i)
+  })
+
+  it('sin red no le echa la culpa a la contraseña', async () => {
+    api.register.mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<Register onAuthenticated={() => {}} onSwitchToLogin={() => {}} />)
+
+    await userEvent.type(screen.getByLabelText('Usuario'), 'amigo')
+    await userEvent.type(screen.getByLabelText('Contraseña'), 's3cretpass')
+    await userEvent.click(screen.getByRole('button', { name: /crear cuenta/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión. Inténtalo otra vez')
   })
 
   it('calls onSwitchToLogin when tapping "Ya tengo cuenta"', async () => {

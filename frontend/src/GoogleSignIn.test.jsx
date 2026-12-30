@@ -1,9 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 
 import GoogleSignIn from './GoogleSignIn.jsx'
-import * as api from './api.js'
-
-vi.mock('./api.js')
 
 const CLIENT_ID = 'fitit-test.apps.googleusercontent.com'
 
@@ -45,13 +42,13 @@ describe('GoogleSignIn', () => {
   it('renders nothing at all when no client id is configured', () => {
     vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '')
     fakeGis()
-    const { container } = render(<GoogleSignIn onAuthenticated={() => {}} />)
+    const { container } = render(<GoogleSignIn onCredential={() => {}} />)
     expect(container).toBeEmptyDOMElement()
   })
 
   it('hands Google the client id and draws the outline button', async () => {
     const calls = fakeGis()
-    render(<GoogleSignIn onAuthenticated={() => {}} />)
+    render(<GoogleSignIn onCredential={() => {}} />)
 
     await waitFor(() => expect(calls.initialize).not.toBeNull())
     expect(calls.initialize.client_id).toBe(CLIENT_ID)
@@ -61,44 +58,31 @@ describe('GoogleSignIn', () => {
 
   it('offers One Tap so a returning account needs no tap at all', async () => {
     const calls = fakeGis()
-    render(<GoogleSignIn onAuthenticated={() => {}} />)
+    render(<GoogleSignIn onCredential={() => {}} />)
     await waitFor(() => expect(calls.prompted).toBe(true))
   })
 
-  it('trades the credential for our own token and reports it', async () => {
+  it('entrega la credencial a quien lo puso', async () => {
     const calls = fakeGis()
-    api.googleLogin.mockResolvedValue('tok-google')
-    const onAuthenticated = vi.fn()
-    render(<GoogleSignIn onAuthenticated={onAuthenticated} />)
+    const onCredential = vi.fn()
+    render(<GoogleSignIn onCredential={onCredential} />)
 
     await waitFor(() => expect(calls.initialize).not.toBeNull())
     calls.initialize.callback({ credential: 'id-token-from-google' })
-
-    await waitFor(() => expect(api.googleLogin).toHaveBeenCalledWith('id-token-from-google'))
-    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith('tok-google'))
+    expect(onCredential).toHaveBeenCalledWith('id-token-from-google')
   })
 
-  it('says so when the backend refuses the credential', async () => {
+  // Google guarda la función que se le dio al principio; la pantalla cambia.
+  it('avisa siempre a la última función, sin volver a pintar el botón', async () => {
     const calls = fakeGis()
-    api.googleLogin.mockRejectedValue(new Error('invalid google credential'))
-    render(<GoogleSignIn onAuthenticated={() => {}} />)
-
+    const [antes, ahora] = [vi.fn(), vi.fn()]
+    const { rerender } = render(<GoogleSignIn onCredential={antes} />)
     await waitFor(() => expect(calls.initialize).not.toBeNull())
-    calls.initialize.callback({ credential: 'stale-token' })
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/no se pudo entrar con google/i)
-  })
-
-  // Producción sólo abre cuentas nuevas a los emails de ALLOWED_EMAILS. Decir
-  // «inténtalo otra vez» ahí te tiene repitiendo algo que no va a funcionar.
-  it('says the account has no access when the backend will not open it one', async () => {
-    const calls = fakeGis()
-    api.googleLogin.mockRejectedValue(Object.assign(new Error('rejected'), { status: 403 }))
-    render(<GoogleSignIn onAuthenticated={() => {}} />)
-
-    await waitFor(() => expect(calls.initialize).not.toBeNull())
-    calls.initialize.callback({ credential: 'id-token-from-google' })
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Esta cuenta de Google no tiene acceso a Fitit.')
+    const primera = calls.initialize
+    rerender(<GoogleSignIn onCredential={ahora} />)
+    expect(calls.initialize).toBe(primera)
+    primera.callback({ credential: 'x' })
+    expect(antes).not.toHaveBeenCalled()
+    expect(ahora).toHaveBeenCalledWith('x')
   })
 })
