@@ -48,6 +48,8 @@ POSTERIORES = (
     "b8e1f3a6c920_recipe_import.py",
     # `dishes.notes` a 4.000 y `pending_json` (#530).
     "e3a7c1d95b48_recipes_in_full.py",
+    # `dishes.cooking_json`: con qué se cocina, a cuánto y cuánto rato.
+    "b4d6f1a83c27_dish_cooking.py",
 )
 TABLES = ("dishes", "dish_ingredients", "batches", "recipe_import_attempts")
 
@@ -124,6 +126,10 @@ def test_a_recipe_keeps_whole_steps_and_what_did_not_match():
     """#530. Nula en lo que ya hay: ningún plato viejo tiene nada sin casar."""
     assert _migrated()["dishes"]["pending_json"] is True
     assert Base.metadata.tables["dishes"].columns["notes"].type.length == 4000
+
+
+def test_how_an_old_dish_is_cooked_is_unknown():
+    assert _migrated()["dishes"]["cooking_json"] is True
 
 
 def test_one_name_per_user():

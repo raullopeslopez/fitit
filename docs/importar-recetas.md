@@ -278,6 +278,10 @@ coinciden entre sí, y falta contrastarlos viéndolos. Donde sí falla es **por 
 se dejó la cebolla de la salsa en `OJIuSDgylfs` y la gelatina opcional de `88MOJSn-TJc`, y
 puede repetir un ingrediente que sale en dos momentos.
 
+**En inglés** (2026-12-31, tres Shorts: `OQeRfJjBiA8`, `bPFF1Te40V0`, `ZKnaGTH69m0`): los lee en
+2–4 s y deja cada línea en su idioma, que es lo que va a `source_text`. Pasarlo a español y a gramos es
+del chat: lo dice `import_recipe`, y lo que sale de tazas o cucharadas va como estimado.
+
 ### Límites
 
 - **Uso:** cuenta en `llm_daily_limit`, el mismo contador que lo demás (`count_llm_call`).

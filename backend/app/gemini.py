@@ -859,6 +859,8 @@ REGLAS:
 - Una sola línea por ingrediente. Si se nombra varias veces, o la cantidad se
   dice en otro momento, júntalo: `text` lleva SIEMPRE la cantidad si el vídeo la
   da ("40 g de tocino", "1 litro de leche").
+- Cada paso lleva, si el vídeo los da, el aparato o la técnica (air fryer, horno,
+  sartén), la temperatura o el fuego, y el tiempo. No los deduzcas.
 - Las cantidades, como se dicen: "dos puñados de arroz" y "un chorrito de
   aceite" son cantidades.
 - Si el vídeo no enseña una receta, devuelve `ingredients` y `steps` vacíos.

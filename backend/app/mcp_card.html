@@ -2,32 +2,40 @@
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fitit</title>
 <!-- Lo que `log_food` apuntó o la receta que `save_dish` guardó, para corregirlo con un
      toque sin salir del chat (MCP Apps).
-     Corre en un marco aislado: habla con el chat por `postMessage` y no puede cargar nada
-     de fuera, ni la letra de Fitit. Aquí no se calcula ninguna caloría: las dice Fitit. -->
+     Corre en un marco aislado: habla con el chat por `postMessage` y de fuera sólo puede
+     cargar la miniatura del vídeo, no la letra de Fitit. Va sin fondo: lo pone el chat. Aquí no se calcula ninguna caloría: las dice Fitit. -->
 <style>
-:root{color-scheme:light dark;--bg:#F4F6FB;--surface:#FFF;--text:#101A3F;--muted:#59648A;--border:#DFE4F1;--gris:#E6EAF6;--accent:#1D3A9E}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0E1430;--surface:#172048;--text:#F4F6FB;--muted:#A9B3D3;--border:#2C386B;--gris:#26326A;--accent:#F4F6FB}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0E1430;--surface:#172048;--text:#F4F6FB;--muted:#A9B3D3;--border:#2C386B;--gris:#26326A;--accent:#F4F6FB}}
+:root{color-scheme:light dark;--text:#101A3F;--muted:#59648A;--border:rgba(16,26,63,.13);--accent:#1D3A9E}
+:root[data-theme=dark]{color-scheme:dark;--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:transparent}
-main{border-radius:20px;border:1px solid var(--border);background:var(--bg);color:var(--text);padding:14px;font:16px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{color:var(--text);padding:4px 20px 8px;font:17px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 main:empty{display:none}
-h1{font-size:20px;line-height:1.2;margin:0 0 10px;font-weight:700;overflow-wrap:anywhere}
-ul{list-style:none;margin:0;padding:0;border-radius:14px;background:var(--surface)}
-li{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:6px 4px 6px 12px;overflow-wrap:anywhere}
-li+li{border-top:1px solid var(--border)}
+h1{font-size:22px;line-height:1.15;letter-spacing:-.02em;margin:0;font-weight:700;overflow-wrap:anywhere;text-wrap:balance}
+ul{list-style:none;margin:10px 0 0;padding:0}
+li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:2px 0;overflow-wrap:anywhere;border-top:1px solid var(--border)}
 small{display:block;font-size:14px;color:var(--muted)}
-.mm{display:flex;align-items:center;flex:none}.mm b{min-width:30px;text-align:center;font-weight:600}
+.mm{display:flex;align-items:center;flex:none;margin-right:-15px}.mm b{min-width:68px;text-align:center;font-weight:600}
 button{font:600 16px system-ui,sans-serif;border:0;background:none;color:var(--accent);min-height:44px;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.mm button{width:44px;height:44px;padding:4px;border-radius:12px;background:var(--gris);background-clip:content-box;font-size:20px}
+.mm button{width:44px;height:44px;padding:0 0 4px;line-height:1;border-radius:12px;font-size:23px;font-weight:400}
+.mm button:active{background:var(--border)}
 button:disabled{opacity:.35;cursor:default}
-:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin-top:8px;font-size:15px}
-footer button{padding:0 4px;flex:none}
-p{margin:8px 0 0;font-size:15px}
-h1+p{margin:-6px 0 10px;font-size:14px;color:var(--muted)}
-.receta li{min-height:48px;padding-block:2px}.receta .mm b{min-width:62px}.receta footer{min-height:0}
+:focus-visible{outline:3px solid var(--accent);outline-offset:-2px}
+footer{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border-top:1px solid var(--border);font-size:15px}
+footer button{padding:0;flex:none}
+p{margin:8px 0 0;font-size:14px;line-height:1.4;color:var(--muted)}
+h1+p{margin-top:3px}
+.cifra{font-size:15px;color:var(--text);margin-top:10px}.cifra b{font-size:34px;line-height:1;letter-spacing:-.02em;margin-right:3px}
+.cifra .sin{font-size:22px}
+.cocina li{display:block;min-height:0;padding:3px 0;border:0;font-size:15px}.cocina b{font-weight:600;margin-right:3px}
+[role=alert]{color:var(--text)}
 .quitado ul{opacity:.5;text-decoration:line-through}
+.con{display:flex;justify-content:space-between;gap:16px}
+.con>div{flex:1}
+.con>button{position:relative;flex:none;width:64px;height:114px;padding:0;border-radius:12px;overflow:hidden;background:var(--border)}
+.con img{display:block;width:100%;height:100%;object-fit:cover}
+.con>button::after{content:"";position:absolute;right:6px;bottom:6px;width:24px;height:24px;border-radius:50%;background:rgba(16,26,63,.72) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.5 7.5v9l7-4.5z' fill='%23F4F6FB'/%3E%3C/svg%3E")}
 </style></head><body><main></main>
 <script>{
 const main=document.querySelector('main')
@@ -91,7 +99,7 @@ const lineasDe=r=>[...r.ingredients,...r.unresolved]
 // El paso no cambia mientras tocas: así `−` siempre deshace un `+`.
 const pasoDe=g=>g<10?1:g<50?5:g<500?10:50
 function ponReceta(r){
-  Object.assign(receta,{name:r.name,servings:r.servings,kcal:r.per_serving.kcal});titulo=r.name
+  Object.assign(receta,{name:r.name,servings:r.servings,kcal:r.per_serving.kcal,cocina:r.cooking??receta.cocina??[]});titulo=r.name
   filas=lineasDe(r).map(l=>({e:{...l,food:l.food??l.name},c:{n:l.grams,paso:pasoDe(l.grams),unidad:' g'}}))
   sueltos=r.unresolved.map(p=>p.name)}
 
@@ -116,8 +124,19 @@ async function guardaReceta(){
   }catch{aviso='No se ha podido cambiar. Prueba otra vez.'}
   filas.forEach(f=>{f.quiere=null});receta.va=false;pinta()}
 
+// La miniatura del vídeo, que lo abre. Se hace una vez: repintar no la vuelve a cargar.
+// Por la que no existe YouTube manda un hueco gris de 120 px, así que no vale.
+function miniatura(url){
+  const id=/^https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})$/.exec(url??'')?.[1]
+  if(!id||!puede.openLinks)return null
+  const tamaños=['hq720','mqdefault'],img=el('img',{alt:''})
+  const prueba=()=>{const t=tamaños.shift();if(t)img.src=`https://i.ytimg.com/vi/${id}/${t}.jpg`;else{receta.foto=null;b.remove();alto()}}
+  img.onerror=prueba;img.onload=()=>{if(img.naturalWidth===120)prueba()}
+  const b=el('button',{type:'button',onclick:()=>pide('ui/open-link',{url}).catch(()=>{})},img)
+  b.setAttribute('aria-label','Ver el vídeo');prueba();return b}
+
 async function llegaReceta(s){
-  receta={id:s.dish_id,sello:s.already_saved?'Ya la tenías':s.replaced?'Corregida':'Guardada',video:s.from_video}
+  receta={id:s.dish_id,sello:s.already_saved?'Ya la tenías':s.replaced?'Corregida':'Guardada',video:s.from_video,foto:miniatura(s.source_url)}
   // Lo que Fitit no conoce llega aquí sin cantidad: la dice `get_dish`.
   ponReceta({...s,unresolved:s.unresolved.map(u=>({name:u.text}))});pinta()
   try{const {recipe}=await llama('get_dish',{dish_id:s.dish_id})
@@ -152,12 +171,13 @@ function pinta(){
 function pintaReceta(foco){
   const tocando=filas.some(f=>f.quiere!=null)
   main.className='receta'
-  main.replaceChildren(el('h1',{textContent:titulo}),
+  main.replaceChildren(el('div',{className:'con'},el('div',{},el('h1',{textContent:titulo}),
     el('p',{textContent:[receta.sello,`${num(receta.servings)} ${receta.servings===1?'ración':'raciones'}`,...(receta.video?['sacada del vídeo']:[])].join(' · ')}),
+    el('p',{className:'cifra'},el('b',{className:receta.kcal==null?'sin':'',textContent:tocando?'…':kcal(receta.kcal)}),' kcal por ración')),...(receta.foto?[receta.foto]:[])),
+    ...(receta.cocina.length?[el('ul',{className:'cocina'},...receta.cocina.map(c=>el('li',{},el('b',{textContent:c.how}),' '+[c.heat,c.time].filter(Boolean).join(' · '))))]:[]),
     el('ul',{},...filas.map(f=>{const n=f.quiere??f.c.n
       return el('li',{},el('span',{textContent:f.e.food}),...(n==null?[]:[el('span',{className:'mm'},boton(f,-1,'−'),
-        el('b',{textContent:`${f.e.estimated&&f.quiere==null?'≈ ':''}${num(n)} g`}),boton(f,1,'+'))]))})),
-    el('footer',{},el('span',{textContent:`${tocando?'…':kcal(receta.kcal)} kcal por ración`})))
+        el('b',{textContent:`${f.e.estimated&&f.quiere==null?'≈ ':''}${num(n)} g`}),boton(f,1,'+'))]))})))
   if(sueltos.length)main.append(el('p',{textContent:`Fitit no conoce ${new Intl.ListFormat('es').format(sueltos)} y no puede sumar las kcal.`}))
   acaba(foco)}
 

@@ -350,7 +350,14 @@ dirección, `ui://fitit/receta.html`: el chat puede tener guardada la de antes.
 
 - **Qué enseña.** El nombre; `Guardada` (o `Ya la tenías`, o `Corregida`), las raciones y, si se
   leyó del vídeo, `sacada del vídeo`; cada ingrediente con su cantidad para todas las raciones,
-  con `≈` si es estimada; y `529 kcal por ración`. Los pasos no: se leen en Recetas.
+  con `≈` si es estimada; y `529 kcal por ración`, arriba y en grande. Los pasos no: se leen en Recetas.
+- **Cómo se cocina**, entre las kcal y los ingredientes: `Air fryer 180 °C · 12 min`, una línea por
+  aparato o técnica. Lo manda el chat en `cooking` y se guarda en `dishes.cooking_json`; `≈` en lo que
+  deduce. Se respeta el aparato de la receta: no pasa el horno a air fryer si no se lo pides. En las
+  recetas de antes no se sabe, y no sale.
+- **La miniatura**, sólo si la receta viene de YouTube: sale del enlace guardado, y tocarla abre el
+  vídeo (`ui/open-link`). El recurso declara `https://i.ytimg.com`, lo único que carga de fuera. De una
+  web no hay imagen: habría que declarar su dominio de antemano. Si no carga, la tarjeta va sin ella.
 - **Tocar `−` o `+` corrige esa cantidad**, que deja de ser estimada. De 1 en 1 g por debajo de
   10, de 5 en 5 hasta 50, de 10 en 10 hasta 500 y de 50 en 50 desde ahí. No quita ingredientes ni
   borra la receta: un plato se corrige, no se borra. Corregir un número: de otro mensaje a 1 toque.

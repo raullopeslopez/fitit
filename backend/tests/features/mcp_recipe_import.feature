@@ -341,6 +341,24 @@ Feature: Import a recipe from a link, from the chat (MCP)
     Then the recipe has "Pechuga de pollo" at 200 g, not estimated
     And the recipe still has "Yuzu" as it was, with its own line
 
+  # Cocinar pide saber con qué, a cuánto y cuánto rato, antes de leer los pasos.
+  Scenario: A recipe says how it is cooked
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    When the chat saves "Pollo crujiente" with 150 g of "Pechuga de pollo", cooked:
+      | how       | heat        | time          |
+      | Sartén    | fuego medio | 3 min por lado |
+      | Air fryer | ≈ 180 °C    | 12 min        |
+    Then the saved recipe says "Sartén, fuego medio, 3 min por lado; Air fryer, ≈ 180 °C, 12 min"
+    And reading it says the same
+
+  Scenario: Correcting an amount does not forget how it is cooked
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved "Pollo crujiente" with 150 g of "Pechuga de pollo", cooked:
+      | how       | heat   | time   |
+      | Air fryer | 180 °C | 12 min |
+    When the card sets "Pechuga de pollo" to 200 g
+    Then the saved recipe says "Air fryer, 180 °C, 12 min"
+
   Scenario: A recipe without a link is corrected in place
     Given a food "Pechuga de pollo" with 110 kcal per 100 g
     And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."

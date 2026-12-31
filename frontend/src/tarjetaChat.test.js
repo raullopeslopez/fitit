@@ -15,6 +15,7 @@ const DIA = { date: '2026-12-29', kcal: 170, protein: null, target_kcal: 2230, r
 function abre({ logged = [HUEVO, CAFE], items = [{ food_id: 10, pieces: 2 }, { food_id: 11, measure: 'taza', count: 1 }], day = DIA, unresolved = [], guardado = logged, falla = () => false, args = {}, resultado = { logged, unresolved, day }, contesta } = {}) {
   const llamadas = []
   const avisos = []
+  const abiertos = []
   let filas = structuredClone(guardado)
   const herramienta = ({ name, arguments: a }) => {
     if (name === 'get_day') return { date: day.date, entries: filas, totals: { kcal: day.kcal }, target_kcal: day.target_kcal }
@@ -31,13 +32,16 @@ function abre({ logged = [HUEVO, CAFE], items = [{ food_id: 10, pieces: 2 }, { f
     beforeParse(w) {
       const manda = (m) => setTimeout(() => w.dispatchEvent(new w.MessageEvent('message', { data: { jsonrpc: '2.0', ...m } })))
       w.postMessage = (m) => {
-        if (m.method === 'ui/initialize') manda({ id: m.id, result: { protocolVersion: '2026-01-26', hostCapabilities: { serverTools: {}, updateModelContext: {} }, hostContext: { theme: 'dark' } } })
+        if (m.method === 'ui/initialize') manda({ id: m.id, result: { protocolVersion: '2026-01-26', hostCapabilities: { openLinks: {}, serverTools: {}, updateModelContext: {} }, hostContext: { theme: 'dark' } } })
         else if (m.method === 'ui/notifications/initialized') {
           manda({ method: 'ui/notifications/tool-input', params: { arguments: { items, ...args } } })
           manda({ method: 'ui/notifications/tool-result', params: { content: [], structuredContent: resultado } })
         } else if (m.method === 'tools/call') {
           llamadas.push(m.params)
           manda(falla(m.params) ? { id: m.id, result: { isError: true, content: [{ type: 'text', text: 'no' }] } } : { id: m.id, result: { content: [], structuredContent: (contesta ?? herramienta)(m.params) } })
+        } else if (m.method === 'ui/open-link') {
+          abiertos.push(m.params.url)
+          manda({ id: m.id, result: {} })
         } else if (m.method === 'ui/update-model-context') {
           avisos.push(m.params.content[0].text)
           manda({ id: m.id, result: {} })
@@ -50,6 +54,7 @@ function abre({ logged = [HUEVO, CAFE], items = [{ food_id: 10, pieces: 2 }, { f
     doc,
     llamadas,
     avisos,
+    abiertos,
     texto: () => doc.querySelector('main').textContent.replace(/\s+/g, ' ').trim(),
     boton: (nombre) => [...doc.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === nombre),
     escrituras: () => llamadas.filter((l) => l.name !== 'get_day'),
@@ -241,5 +246,58 @@ describe('la tarjeta de la receta guardada en el chat', () => {
     t.boton('Más Sal').click()
     await espera(() => expect(t.texto()).toContain('No se ha podido cambiar. Prueba otra vez.'))
     expect(t.texto()).toContain('Sal−≈ 3 g+')
+  })
+
+  const VIDEO = 'https://www.youtube.com/watch?v=OJIuSDgylfs'
+  it('de un vídeo, enseña su miniatura, y tocarla lo abre', async () => {
+    const t = abreReceta({ source_url: VIDEO })
+    await espera(() => expect(t.boton('Ver el vídeo')).toBeTruthy())
+    const foto = t.doc.querySelector('img')
+    expect(foto.src).toBe('https://i.ytimg.com/vi/OJIuSDgylfs/hq720.jpg')
+    t.boton('Ver el vídeo').click()
+    await espera(() => expect(t.abiertos).toEqual([VIDEO]))
+    // Tocar una cantidad no la vuelve a cargar.
+    t.boton('Más Sal').click()
+    expect(t.doc.querySelector('img')).toBe(foto)
+  })
+
+  it('si la grande no existe prueba la pequeña, y si tampoco, se queda sin imagen', async () => {
+    const t = abreReceta({ source_url: VIDEO })
+    await espera(() => expect(t.doc.querySelector('img')).toBeTruthy())
+    const falla = () => t.doc.querySelector('img').dispatchEvent(new t.doc.defaultView.Event('error'))
+    falla()
+    expect(t.doc.querySelector('img').src).toBe('https://i.ytimg.com/vi/OJIuSDgylfs/mqdefault.jpg')
+    falla()
+    expect(t.boton('Ver el vídeo')).toBeUndefined()
+    t.boton('Más Sal').click()
+    expect(t.doc.querySelector('img')).toBeNull()
+  })
+
+  it('el hueco gris que YouTube manda por una miniatura que no existe tampoco vale', async () => {
+    const t = abreReceta({ source_url: VIDEO })
+    await espera(() => expect(t.doc.querySelector('img')).toBeTruthy())
+    const foto = t.doc.querySelector('img')
+    Object.defineProperty(foto, 'naturalWidth', { value: 120 })
+    foto.dispatchEvent(new t.doc.defaultView.Event('load'))
+    expect(foto.src).toBe('https://i.ytimg.com/vi/OJIuSDgylfs/mqdefault.jpg')
+  })
+
+  it('de una web o del chat, sin imagen', async () => {
+    for (const source_url of ['https://blog.example/receta?v=OJIuSDgylfs', null]) {
+      const t = abreReceta({ source_url })
+      await espera(() => expect(t.texto()).toContain('Brochetas'))
+      expect(t.doc.querySelector('img')).toBeNull()
+    }
+  })
+
+  it('dice con qué se cocina, a cuánto y cuánto rato, antes de los ingredientes', async () => {
+    const t = abreReceta({ cooking: [{ how: 'Sartén', heat: 'fuego medio', time: '3 min por lado' }, { how: 'Batidora', heat: null, time: null }, { how: 'Air fryer', heat: '≈ 180 °C', time: '12 min' }] })
+    await espera(() => expect(t.texto()).toContain('Sartén fuego medio · 3 min por lado'))
+    expect(t.texto()).toMatch(/Batidora ?Air fryer ≈ 180 °C · 12 min ?Pechuga de pollo/)
+  })
+
+  it('la cifra va antes que los ingredientes', async () => {
+    const t = abreReceta()
+    await espera(() => expect(t.texto()).toMatch(/255 kcal por ración.*Pechuga de pollo/))
   })
 })

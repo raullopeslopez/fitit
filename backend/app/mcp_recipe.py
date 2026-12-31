@@ -291,6 +291,25 @@ class RecipeIngredientIn(BaseModel):
         )
 
 
+class Cooking(BaseModel):
+    """Una pasada de cocinado: con qué, a cuánto y cuánto rato."""
+
+    how: str = Field(
+        min_length=1,
+        max_length=40,
+        description="The appliance or technique, in Spanish: «Air fryer», «Horno», «Sartén», "
+        "«Olla rápida», «Batidora», «Sin cocinar».",
+    )
+    heat: str | None = Field(
+        default=None, max_length=40, description="«180 °C», «200 °C con ventilador», «fuego medio»."
+    )
+    time: str | None = Field(default=None, max_length=40, description="«12 min», «3 min por lado».")
+
+
+def _read_cooking(dish: Dish) -> list[Cooking]:
+    return [Cooking(**c) for c in json.loads(dish.cooking_json or "[]")]
+
+
 class DishSpec(BaseModel):
     name: str = Field(min_length=1, max_length=160)
     ingredients: list[RecipeIngredientIn] = Field(min_length=1, max_length=30)
@@ -298,6 +317,7 @@ class DishSpec(BaseModel):
     source_url: str | None = Field(default=None, max_length=2048)
     import_attempt_id: str | None = Field(default=None, max_length=32)
     notes: str | None = Field(default=None, max_length=MAX_STEPS)
+    cooking: list[Cooking] = Field(default=[], max_length=8)
     servings: float = Field(default=1, gt=0, le=50)
 
 
@@ -356,6 +376,8 @@ class DishSaved(BaseModel):
     from_video: bool = Field(
         default=False, description="Its ingredients were read from the video itself."
     )
+    source_url: str | None = None
+    cooking: list[Cooking] = Field(default=[], description="How it is cooked, in order.")
 
 
 class PendingLine(BaseModel):
@@ -376,6 +398,7 @@ class Recipe(BaseModel):
         description="Ingredients Fitit does not recognise: they have no figures yet."
     )
     per_serving: DishTotal
+    cooking: list[Cooking] = Field(description="How it is cooked, in order. Empty: unknown.")
     notes: str | None = Field(description="The steps, one per line.")
     source_url: str | None
 
@@ -582,6 +605,7 @@ def _settled(existing: Dish | None, given: dict) -> DishSpec:
         "servings": existing.servings,
         "fixed": existing.is_block,
         "notes": existing.notes,
+        "cooking": _read_cooking(existing),
         "ingredients": [{"food_id": i.food_id, "grams": i.grams} for i in existing.ingredients]
         + [{"name": p.name[:80], "grams": p.grams} for p in read_pending(existing)],
     }
@@ -675,6 +699,11 @@ async def save_dish(
         dish.is_block = spec.fixed
         dish.servings = spec.servings
         dish.notes = (spec.notes or "").strip() or None
+        dish.cooking_json = (
+            json.dumps([c.model_dump() for c in spec.cooking], ensure_ascii=False)
+            if spec.cooking
+            else None
+        )
         dish.source_url = link or dish.source_url
         await session.flush()
         if attempt is not None and matched is not None:
@@ -790,6 +819,8 @@ async def _saved_out(
         unresolved=unresolved,
         per_serving=per_serving,
         from_video=await _from_video(session, dish),
+        source_url=dish.source_url,
+        cooking=_read_cooking(dish),
     )
 
 
@@ -847,6 +878,7 @@ async def _recipe_out(session: AsyncSession, dish: Dish) -> Recipe:
             for p in read_pending(dish)
         ],
         per_serving=per_serving,
+        cooking=_read_cooking(dish),
         notes=dish.notes,
         source_url=dish.source_url,
     )

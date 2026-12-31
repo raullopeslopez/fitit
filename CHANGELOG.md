@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Chat: la receta guardada, en una tarjeta que se toca.** Al guardarla, `−` y `+` corrigen los gramos
   de cada ingrediente sin escribir otro mensaje. Marca con `≈` lo estimado y dice si salió del vídeo.
+  Si viene de YouTube lleva su miniatura, que lo abre.
+- **Chat: las tarjetas, sin caja.** Van sobre el fondo del chat, con las kcal de la receta en grande y
+  la lista con rayas finas.
+- **Chat: cómo se cocina.** La tarjeta de la receta dice con qué, a cuánto y cuánto rato: `Air fryer
+  180 °C · 12 min`. Lo que la receta no da lleva `≈`.
+- **Chat: recetas en inglés.** Se guardan en español y en gramos.
 - **Chat: la receta de un Short, leída del vídeo.** Si ni la descripción ni sus enlaces la traen y dura
   hasta 3 minutos, el chat la saca del propio vídeo y te lo dice, en vez de pedirte capturas.
 - **Chat: lo apuntado, en una tarjeta que se toca (prueba).** En los chats que lo admiten, `−` y `+`

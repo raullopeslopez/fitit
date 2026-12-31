@@ -767,9 +767,31 @@ def when_save_import_line(chat, name, grams, food):
     )
 
 
+@given(P('the chat saved "{name:Q}" with {grams:g} g of "{food:Q}", cooked:'))
+@when(P('the chat saves "{name:Q}" with {grams:g} g of "{food:Q}", cooked:'))
+def save_cooked(chat, name, grams, food, datatable):
+    _save_recipe(chat, name, 1, None, [{"name": food, "grams": grams}], cooking=_rows(datatable))
+
+
+def _cooked(recipe):
+    return "; ".join(f"{c['how']}, {c['heat']}, {c['time']}" for c in recipe["cooking"])
+
+
+@then(P('the saved recipe says "{cooked:Q}"'))
+def then_cooked(chat, cooked):
+    assert _cooked(chat.content()) == cooked
+
+
+@then("reading it says the same")
+def then_read_cooked(chat):
+    assert _cooked(chat.content()) == _cooked(_recipe(chat))
+
+
 @then("the saved recipe says it comes from the video")
 def then_from_video(chat):
-    assert chat.content()["from_video"] is True
+    out = chat.content()
+    assert out["from_video"] is True
+    assert out["source_url"] == "https://www.youtube.com/watch?v=OJIuSDgylfs"
 
 
 @then("the saved recipe does not say it comes from the video")

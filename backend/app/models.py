@@ -862,6 +862,9 @@ class Dish(Base):
     source_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     # Los pasos, uno por línea (#530).
     notes: Mapped[str | None] = mapped_column(String(4000), nullable=True)
+    # Con qué se cocina, a cuánto y cuánto rato, en orden (`mcp_recipe.Cooking`).
+    # NULL es que no se sabe. `method` es otra cosa: una palabra, para el plan.
+    cooking_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Los ingredientes que no casaron con ningún alimento, con los gramos del
     # plato entero (`app/pending.py`). No van en `dish_ingredients` porque ahí
     # todo tiene alimento: con uno de éstos, el total del plato es desconocido.
