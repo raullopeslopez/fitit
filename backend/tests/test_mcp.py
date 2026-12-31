@@ -192,11 +192,15 @@ def test_it_rejects_tokens_not_meant_for_it(client, signing_key, overrides):
     assert rpc(client, issue(signing_key, **claims)).status_code == 401
 
 
-def test_logging_food_brings_a_card_the_chat_can_show(client, signing_key):
+@pytest.mark.parametrize(
+    ("tool", "calls"),
+    [("log_food", ("edit_entry", "undo_entries", "get_day")), ("save_dish", ("save_dish", "get_dish"))],
+)
+def test_a_tool_brings_a_card_the_chat_can_show(client, signing_key, tool, calls):
     """MCP Apps: la herramienta dice qué página pinta su resultado y el chat la lee."""
     tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
     cards = {t["name"]: t["_meta"]["ui"]["resourceUri"] for t in tools if "ui" in t.get("_meta", {})}
-    assert list(cards) == ["log_food"]
+    assert sorted(cards) == ["log_food", "save_dish"]
 
     read = client.post(
         "/mcp",
@@ -204,14 +208,14 @@ def test_logging_food_brings_a_card_the_chat_can_show(client, signing_key):
             "Accept": "application/json, text/event-stream",
             "Authorization": "Bearer " + issue(signing_key),
         },
-        json={"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": cards["log_food"]}},
+        json={"jsonrpc": "2.0", "id": 1, "method": "resources/read", "params": {"uri": cards[tool]}},
     )
     page = read.json()["result"]["contents"][0]
     assert page["mimeType"] == "text/html;profile=mcp-app"
     assert page["_meta"]["ui"]["prefersBorder"] is False
     # Sólo llama a lo que el chat ya podía hacer, con el mismo permiso.
-    for tool in ("edit_entry", "undo_entries", "get_day"):
-        assert f"'{tool}'" in page["text"]
+    for name in calls:
+        assert f"'{name}'" in page["text"]
 
 
 def test_it_rejects_opaque_and_foreign_signed_tokens(client):

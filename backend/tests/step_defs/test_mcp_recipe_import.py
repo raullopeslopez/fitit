@@ -711,7 +711,15 @@ def given_unresolved(chat, name):
         "Pollo al yuzu",
         1,
         None,
-        [{"name": "Pechuga de pollo", "grams": 150}, {"name": name, "grams": 10, "estimated": True}],
+        [
+            {"name": "Pechuga de pollo", "grams": 150},
+            {
+                "name": name,
+                "grams": 10,
+                "estimated": True,
+                "source_text": f"un poco de {name}",
+            },
+        ],
     )
 
 
@@ -746,6 +754,64 @@ def when_correct_steps(chat, steps):
         user_confirmed=True,
     )
     chat.content()
+
+
+@when(P('the chat saves the import as "{name:Q}" with {grams:g} g of "{food:Q}"'))
+def when_save_import_line(chat, name, grams, food):
+    _save(
+        chat,
+        name,
+        [{"name": food, "grams": grams}],
+        import_attempt_id=chat.attempt_id,
+        user_confirmed=True,
+    )
+
+
+@then("the saved recipe says it comes from the video")
+def then_from_video(chat):
+    assert chat.content()["from_video"] is True
+
+
+@then("the saved recipe does not say it comes from the video")
+def then_not_from_video(chat):
+    assert chat.content()["from_video"] is False
+
+
+def _recipe(chat):
+    chat.call("get_dish", dish_id=chat.dish_id)
+    return chat.content()["recipe"]
+
+
+@when(P('the card sets "{food:Q}" to {grams:g} g'))
+def when_card_sets(chat, food, grams):
+    """Lo que hace la tarjeta: lee la receta de ahora y la devuelve con esa cantidad."""
+    chat.before = _recipe(chat)
+    lines = [
+        {k: line[k] for k in ("food_id", "grams", "estimated", "source_text")}
+        | ({"grams": grams, "estimated": False} if line["food"] == food else {})
+        for line in chat.before["ingredients"]
+    ]
+    chat.call(
+        "save_dish",
+        request_id=uuid.uuid4().hex,
+        dish_id=chat.dish_id,
+        ingredients=lines + chat.before["unresolved"],
+        user_confirmed=True,
+    )
+    chat.content()
+
+
+@then(P('the recipe has "{food:Q}" at {grams:g} g, not estimated'))
+def then_recipe_line(chat, food, grams):
+    (line,) = [i for i in _recipe(chat)["ingredients"] if i["food"] == food]
+    assert (line["grams"], line["estimated"]) == (grams, False)
+
+
+@then(P('the recipe still has "{name:Q}" as it was, with its own line'))
+def then_pending_kept(chat, name):
+    now = _recipe(chat)["unresolved"]
+    assert now == chat.before["unresolved"]
+    assert [(p["name"], p["source_text"]) for p in now] == [(name, f"un poco de {name}")]
 
 
 @when(P('the chat reads the recipe "{name:Q}"'))
