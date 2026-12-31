@@ -193,10 +193,14 @@ def test_it_rejects_tokens_not_meant_for_it(client, signing_key, overrides):
 
 
 @pytest.mark.parametrize(
-    ("tool", "calls"),
-    [("log_food", ("edit_entry", "undo_entries", "get_day")), ("save_dish", ("save_dish", "get_dish"))],
+    ("tool", "calls", "images"),
+    [
+        ("log_food", ("edit_entry", "undo_entries", "get_day"), None),
+        # La miniatura del vídeo: el chat sólo carga lo que se declara.
+        ("save_dish", ("save_dish", "get_dish"), ["https://i.ytimg.com"]),
+    ],
 )
-def test_a_tool_brings_a_card_the_chat_can_show(client, signing_key, tool, calls):
+def test_a_tool_brings_a_card_the_chat_can_show(client, signing_key, tool, calls, images):
     """MCP Apps: la herramienta dice qué página pinta su resultado y el chat la lee."""
     tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
     cards = {t["name"]: t["_meta"]["ui"]["resourceUri"] for t in tools if "ui" in t.get("_meta", {})}
@@ -213,9 +217,18 @@ def test_a_tool_brings_a_card_the_chat_can_show(client, signing_key, tool, calls
     page = read.json()["result"]["contents"][0]
     assert page["mimeType"] == "text/html;profile=mcp-app"
     assert page["_meta"]["ui"]["prefersBorder"] is False
+    assert page["_meta"]["ui"].get("csp", {}).get("resourceDomains") == images
     # Sólo llama a lo que el chat ya podía hacer, con el mismo permiso.
     for name in calls:
         assert f"'{name}'" in page["text"]
+
+
+def test_a_recipe_in_english_is_written_in_spanish_and_grams(client, signing_key):
+    tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
+    (says,) = [t["description"] for t in tools if t["name"] == "import_recipe"]
+    says = " ".join(says.split())
+    assert "in Spanish" in says
+    assert "cups" in says
 
 
 def test_it_rejects_opaque_and_foreign_signed_tokens(client):

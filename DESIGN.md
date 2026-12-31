@@ -950,6 +950,18 @@ Encontrar una tuya, cocinar con ella y apuntarla. Nacen en el chat («guárdala�
 - **Vacía:** `Aún no tienes recetas.` y `Piénsala en el chat y, cuando te guste, dile «guárdala».`
 - Toques: abrir una, 2; apuntarla desde la lista, 2; con ella abierta, 1.
 
+### Las tarjetas del chat (desde 2026-12-31)
+Lo apuntado y la receta guardada, dentro de Claude o ChatGPT (`backend/app/mcp_card.html`).
+- **Sin caja.** Van sobre el fondo del chat, con 20 px a los lados para alinearse con su texto. Es la
+  excepción a las listas agrupadas: ahí otra superficie es una tarjeta dentro de otra.
+- Nombre a 22 / 700; en la receta, `529` a 34 / 700 con `kcal por ración` a 15. Filas de 48 px con raya
+  de 1 px. `−` y `+` sin relleno, en `--accent`, con 44 px de zona de toque y las cantidades en columna.
+- **Cómo se cocina**, bajo la cifra: líneas de 15 px, el aparato en 600 y al lado su temperatura y
+  tiempo. Sin iconos.
+- **La miniatura del vídeo**, 64 × 114 y radio 12, a la derecha del nombre: abre el vídeo. Sólo en las
+  recetas de YouTube; nunca una foto genérica.
+- La letra es la del sistema: el marco no deja cargar otra.
+
 ### Un plato en el diario (#503, desde 2026-12-19)
 Propuesta «Platos en el diario», aprobada por el usuario. Código: `frontend/src/PlatoDiario.jsx`,
 estilos `.hoja-plato*` y `.hoja-toma-volver`.
