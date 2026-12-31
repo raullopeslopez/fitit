@@ -603,6 +603,11 @@ export function saveTargetProfile(fields) {
   return apiFetch('/targets', { method: 'PATCH', body: JSON.stringify(fields) })
 }
 
+// Las tiendas de alrededor. POST: dónde estás va en el cuerpo, no en la dirección.
+export function getNearbyShops(lat, lon) {
+  return apiFetch('/shops/nearby', { method: 'POST', body: JSON.stringify({ lat, lon }) })
+}
+
 // Fija tu objetivo diario; el servidor reparte sus macros.
 export function acceptTarget(kcal) {
   return apiFetch('/targets/accept', { method: 'POST', body: JSON.stringify({ kcal }) })

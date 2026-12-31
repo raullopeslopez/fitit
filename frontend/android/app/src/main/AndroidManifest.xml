@@ -159,6 +159,11 @@
          también se concede al instalar. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- «Buscar sitios cerca», en Dónde compras. Sólo con la app abierta y sólo al
+         buscar (docs/super-cercanos.md). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- El toque corto al apuntar una serie (@capacitor/haptics). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Dictar la comida (docs/registro-por-voz.md). El WebView pide el micro con

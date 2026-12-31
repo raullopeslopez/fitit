@@ -3,10 +3,27 @@ import userEvent from '@testing-library/user-event'
 
 import Perfil from './Perfil.jsx'
 import * as api from './api.js'
+import { canLocate, locate } from './platform/location.js'
 import { guardarTu, leerTu } from './tuGuardado.js'
 import { publishStepsGoal } from './widgetSummary.js'
 
 vi.mock('./api.js')
+vi.mock('./platform/location.js', () => ({ canLocate: vi.fn(), locate: vi.fn() }))
+// El mapa de verdad necesita WebGL (`src/browser/mapa.browser-test.jsx`).
+vi.mock('./Mapa.jsx', () => ({
+  default: ({ tiendas, onAlternar, onZona }) => (
+    <div data-testid="mapa">
+      {tiendas.map((t) => (
+        <button key={t.name} type="button" onClick={() => onAlternar(t.name)}>
+          Chincheta {t.name}
+        </button>
+      ))}
+      <button type="button" onClick={() => onZona({ lat: 40, lon: -2 })}>
+        Buscar en esta zona
+      </button>
+    </div>
+  ),
+}))
 vi.mock('./widgetSummary.js', () => ({ publishStepsGoal: vi.fn() }))
 
 const PERFIL = {
@@ -44,6 +61,7 @@ describe('Tú', () => {
     api.getPhases.mockResolvedValue(FASES)
     api.getTargetProfile.mockResolvedValue(PERFIL)
     api.saveTargetProfile.mockResolvedValue(PERFIL)
+    canLocate.mockResolvedValue(false)
   })
 
   it('la fase, el objetivo con sus macros y dos grupos: tus datos y ajustes', async () => {
@@ -334,6 +352,106 @@ describe('Tú', () => {
       await userEvent.click(await fila('Dónde compras'))
       await userEvent.click(tienda('Lidl'))
       expect(within(hoja()).queryByText(/^Lo sé por lo que apuntas/)).not.toBeInTheDocument()
+    })
+
+    describe('los sitios cerca', () => {
+      const AQUI = { lat: 40.4168, lon: -3.7038, metros: 30 }
+      const CERCA = [
+        { name: 'Lidl', metres: 342, lat: 40.41, lon: -3.7 },
+        { name: 'Mercadona', metres: 612, lat: 40.42, lon: -3.7 },
+        { name: 'Mercado de abastos', metres: 1240, lat: 40.43, lon: -3.7 },
+      ]
+      const abrir = async (shops = []) => {
+        con(shops)
+        await userEvent.click(await fila('Dónde compras'))
+      }
+      const buscar = () => userEvent.click(within(hoja()).getByRole('button', { name: 'Buscar sitios cerca' }))
+      const filas = () => [...hoja().querySelectorAll('.tu-tiendas-fila')].map((f) => f.textContent)
+
+      beforeEach(() => {
+        locate.mockResolvedValue(AQUI)
+        api.getNearbyShops.mockResolvedValue({ shops: CERCA })
+      })
+
+      it('buscar cambia la lista por lo que hay cerca, con su distancia', async () => {
+        await abrir()
+        expect(locate).not.toHaveBeenCalled()
+        await buscar()
+        expect(await within(hoja()).findByTestId('mapa')).toBeInTheDocument()
+        expect(api.getNearbyShops).toHaveBeenCalledExactlyOnceWith(AQUI.lat, AQUI.lon)
+        expect(filas()).toEqual(['Lidl350 m', 'Mercadona600 m', 'Mercado de abastos1,2 km'])
+      })
+
+      it('marcar en el mapa marca en la lista, y se guarda igual', async () => {
+        await abrir()
+        await buscar()
+        await userEvent.click(await within(hoja()).findByRole('button', { name: 'Chincheta Mercadona' }))
+        expect(tienda('Mercadona')).toHaveAttribute('aria-pressed', 'true')
+        expect(tienda('Mercadona')).toHaveTextContent('Principal')
+        await salir()
+        expect(api.saveTargetProfile).toHaveBeenCalledExactlyOnceWith({ shops: ['Mercadona'] })
+      })
+
+      it('la tuya que no está cerca sigue en la lista, delante', async () => {
+        await abrir(['Eroski'])
+        await buscar()
+        await within(hoja()).findByText('350 m')
+        expect(filas()[0]).toBe('EroskiPrincipal')
+      })
+
+      it('con el permiso ya dado, busca solo al abrir', async () => {
+        canLocate.mockResolvedValue(true)
+        await abrir()
+        expect(await within(hoja()).findByText('350 m')).toBeInTheDocument()
+        expect(within(hoja()).queryByRole('button', { name: 'Buscar sitios cerca' })).not.toBeInTheDocument()
+      })
+
+      it('con la ubicación aproximada no se inventa la distancia', async () => {
+        locate.mockResolvedValue({ ...AQUI, metros: 2000 })
+        await abrir()
+        await buscar()
+        await within(hoja()).findByRole('button', { name: 'Chincheta Lidl' })
+        expect(filas()).toEqual(['Lidl', 'Mercadona', 'Mercado de abastos'])
+      })
+
+      it('sin permiso, el mapa se acerca a mano y se busca en esa zona', async () => {
+        locate.mockResolvedValue(null)
+        await abrir()
+        await buscar()
+        expect(await within(hoja()).findByText('Sin tu ubicación, acerca el mapa a tu zona o elige de la lista.')).toBeInTheDocument()
+        expect(tienda('Carrefour')).toBeInTheDocument()
+        await userEvent.click(await within(hoja()).findByRole('button', { name: 'Buscar en esta zona' }))
+        expect(api.getNearbyShops).toHaveBeenCalledExactlyOnceWith(40, -2)
+        await waitFor(() => expect(filas()).toEqual(['Lidl', 'Mercadona', 'Mercado de abastos']))
+      })
+
+      it('si la búsqueda falla, se dice, queda la lista y se puede reintentar', async () => {
+        api.getNearbyShops.mockRejectedValueOnce(new Error('503'))
+        await abrir()
+        await buscar()
+        expect(await within(hoja()).findByText('No se ha podido buscar cerca. Puedes elegir de la lista.')).toBeInTheDocument()
+        expect(tienda('Carrefour')).toBeInTheDocument()
+        await userEvent.click(within(hoja()).getByRole('button', { name: 'Reintentar' }))
+        expect(await within(hoja()).findByText('350 m')).toBeInTheDocument()
+      })
+
+      it('sin ubicación posible, el botón sigue ahí', async () => {
+        locate.mockRejectedValue(new Error('apagada'))
+        await abrir()
+        await buscar()
+        expect(await within(hoja()).findByText(/^No se ha podido buscar cerca/)).toBeInTheDocument()
+        expect(within(hoja()).getByRole('button', { name: 'Buscar sitios cerca' })).toBeEnabled()
+      })
+
+      it('si no hay nada cerca, lo dice y deja la lista de partida', async () => {
+        api.getNearbyShops.mockResolvedValue({ shops: [] })
+        await abrir()
+        await buscar()
+        expect(
+          await within(hoja()).findByText('No he encontrado sitios cerca. Elige de la lista o escribe el tuyo.'),
+        ).toBeInTheDocument()
+        expect(tienda('Carrefour')).toBeInTheDocument()
+      })
     })
 
     it('si no se guarda, lo dice en Ajustes y vuelve lo de antes', async () => {

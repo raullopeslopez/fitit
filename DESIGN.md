@@ -1058,6 +1058,14 @@ Código: `Perfil.jsx`, `useTu.js`, `FaseTu.jsx`, estilos `.tu-*`.
   en `--accent`) y `Principal` en la primera que se eligió; debajo, `Otra tienda` para escribir
   cualquiera. Sin «Guardar»: salir guarda. Si las dice el diario, vienen marcadas y la nota es `Lo sé
   por lo que apuntas. Cámbialo si no es así.`
+  **El mapa** (desde 2026-12-31). `Buscar sitios cerca`, un botón de 52 px, pide la ubicación; con el
+  permiso ya dado, busca solo al abrir. La lista pasa a ser lo que hay alrededor, con su distancia a
+  la derecha (`350 m`, `1,2 km`), y encima va el mapa: 256 px, de lado a lado, sin rótulos de calles,
+  con los colores `--mapa-*`. Cada tienda es su nombre en una píldora y un punto; si dos nombres se
+  tapan, el segundo se queda en su punto. Tocar en un sitio marca en los dos. Al moverlo sale `Buscar
+  en esta zona`. Sin permiso: `Sin tu ubicación, acerca el mapa a tu zona o elige de la lista.` La
+  distancia no se dice si la ubicación es aproximada (más de 500 m de margen) o si se busca en otra
+  zona. El crédito, `© OpenMapTiles © OpenStreetMap`, siempre a la vista.
   La usan la lista de la compra (por tiendas cuando son varias, con `19 cosas` y la marca debajo) y
   la semana que viene (`Con alimentos de Mercadona y Lidl`). Toques: 3 con una tienda, 0 si ya la
   dice el diario.

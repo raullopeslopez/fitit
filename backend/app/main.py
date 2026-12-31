@@ -24,6 +24,7 @@ from .routers import (
     plan_import,
     plans,
     rules,
+    shops,
     steps,
     summary,
     targets,
@@ -135,6 +136,7 @@ app.include_router(steps.router, dependencies=[Depends(get_current_user)])
 app.include_router(activity.router, dependencies=[Depends(get_current_user)])
 app.include_router(dishes.router, dependencies=[Depends(get_current_user)])
 app.include_router(targets.router, dependencies=[Depends(get_current_user)])
+app.include_router(shops.router, dependencies=[Depends(get_current_user)])
 app.include_router(rules.router, dependencies=[Depends(get_current_user)])
 app.include_router(plans.router, dependencies=[Depends(get_current_user)])
 app.include_router(plan_import.router, dependencies=[Depends(get_current_user)])

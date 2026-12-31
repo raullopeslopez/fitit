@@ -1,7 +1,7 @@
 # Dónde compras: los sitios cercanos, elegidos una vez
 
-Objetivo escrito el 2026-12-31 y reescrito el mismo día, con el diseño ya aprobado. **Construido el
-paso 1** (la elección en Ajustes, sin mapa). Faltan el mapa y la pregunta al empezar.
+Objetivo escrito el 2026-12-31 y reescrito el mismo día, con el diseño ya aprobado. **Construidos los
+pasos 1 y 2** (la elección en Ajustes y el mapa). Falta la pregunta al empezar.
 
 ## Objetivo
 
@@ -111,7 +111,8 @@ Cada paso sirve por sí solo.
 
 1. **La elección guardada, sin mapa.** *Hecho.* Fila en Ajustes, con una lista corta de cadenas y
    sitio para escribir otra. La semana, la lista, la voz y el chat la usan.
-2. **El mapa y la búsqueda cerca**, en esa misma fila.
+2. **El mapa y la búsqueda cerca**, en esa misma fila. *Hecho*: `backend/app/nearby.py`,
+   `frontend/src/Mapa.jsx`. En el móvil hace falta una APK nueva, por el permiso.
 3. **La pregunta al empezar.** Hoy no hay bienvenida para usuarios nuevos: este paso la estrena.
 
 ## Lo que se decidió al construir el paso 1
@@ -124,13 +125,26 @@ Cada paso sirve por sí solo.
 - **Si todo es de una tienda, la lista sigue por pasillos.**
 - **Sin tiendas, nada desempata:** el chat pregunta cuál, en vez de suponer Mercadona.
 
+## Lo que se decidió al construir el paso 2
+
+- **Hasta 1,5 km; si hay menos de tres sitios, hasta 5 y luego hasta 15.** Los dos últimos salen de
+  una sola consulta, que incluye también las tiendas de barrio: en un pueblo, el supermercado suele
+  estar apuntado como una de ellas.
+- **Doce sitios como mucho.** Las tuyas salen siempre que estén; después, las cadenas, con hueco para
+  el mercado o las tiendas sueltas. En el centro de Madrid, sin esto, las pequeñas echaban a las
+  cadenas de la lista.
+- **Los formatos de una cadena son la misma:** «Migros Partner» es Migros. Lo dicen los datos, no una
+  lista nuestra. «Mi Alcampo» todavía sale aparte de «Alcampo».
+- **Al servicio de mapas le llega la zona, no la calle:** dos decimales, ~1,1 km. La respuesta se
+  guarda un día en memoria. Si está ocupado, se reintenta una vez.
+- **«No está mi tienda» no hace falta en Ajustes:** el campo «Otra tienda» está a la vista.
+- **No se puede buscar una calle:** sin permiso, el mapa se acerca a mano.
+
 ## Por decidir
 
-1. **Qué se abre en «No está mi tienda».** Con el mapa; el campo «Otra tienda» de Ajustes ya vale.
-2. **Qué más cuenta como sitio:** el diseño ya incluye el mercado de abastos. ¿También frutería,
+1. **Qué más cuenta como sitio:** el diseño ya incluye el mercado de abastos. ¿También frutería,
    carnicería y pescadería?
-3. **Hasta qué distancia** se busca, y si se amplía sola cuando hay poco.
-4. **De viaje:** si la elección cambia por unos días o se deja como está.
+2. **De viaje:** si la elección cambia por unos días o se deja como está.
 
 ## Cómo sabremos que va bien
 
