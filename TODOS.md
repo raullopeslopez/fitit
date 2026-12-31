@@ -15,6 +15,6 @@
 
 ## Chef (qué cocinar y qué comprar)
 
-- **Súper cercanos por ubicación.** La app pide la ubicación y busca con Google supermercados y
-  sitios donde comprar comida. Sin construir: objetivo, límites y lo que falta por decidir, en
-  `docs/super-cercanos.md`.
+- **Dónde compras.** Eliges tus tiendas en un mapa, una vez, y las usan las recetas, la semana,
+  la lista y el chat. Vale para cualquier cadena y va con OpenStreetMap, no con Google. Diseño
+  aprobado y sin construir: pasos y lo que falta por decidir, en `docs/super-cercanos.md`.

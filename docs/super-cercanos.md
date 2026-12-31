@@ -1,78 +1,133 @@
-# Súper cercanos por ubicación
+# Dónde compras: los sitios cercanos, elegidos una vez
 
-Objetivo escrito el 2026-12-31. **No hay nada construido**: se hace en otra sesión, y ahí se
-cierran los límites. Lo que sigue separa lo que pidió el usuario de lo que sólo se propone.
+Objetivo escrito el 2026-12-31 y reescrito el mismo día, con el diseño ya aprobado. **No hay nada
+construido.**
 
 ## Objetivo
 
-**Que Fitit resuelva la compra donde estés de verdad: que sepa qué supermercados y sitios
-donde comprar comida tienes cerca, sin que tengas que decírselo.**
+**Que Fitit sepa dónde compras y lo use en todo: las recetas, la semana, la lista de la compra y
+el chat.** Se elige una vez, al empezar, y queda en Ajustes.
 
-Es una pieza de algo mayor: que Fitit deje de ser sólo un registro y se vaya haciendo cargo,
-poco a poco, de decidir qué se come y qué hay que comprar, como haría un chef en casa que
-conoce tus objetivos. Un chef que hace la compra tiene que saber dónde se compra.
+**Fitit no depende de ningún supermercado.** Vale para Mercadona, Dia, Lidl, un mercado de abastos
+o una cadena de otro país: lo que hay cerca lo dice el mapa, no una lista nuestra.
 
-## Lo que pidió el usuario
+Es una pieza de la épica #550: un chef que hace la compra tiene que saber dónde se compra.
 
-- La app tiene acceso a la **ubicación**.
-- Con ella busca **supermercados o sitios donde comprar comida** cercanos.
-- Con una **API de Google**, en su **propia PR**.
-- El producto **se hace cargo, no pregunta**: llega con la solución.
-- **Sin alucinar y práctico**: nada que una persona vería sin sentido.
+## La pantalla
+
+«¿Dónde sueles comprar?» sale al empezar, y después en **Tú → Ajustes → Dónde compras**.
+
+1. **La pregunta.** «Fitit usará los alimentos de esos sitios en tus recetas, tu semana y tu
+   lista.» Botón «Buscar sitios cerca»; debajo, «Ahora no».
+2. **El permiso de ubicación**, el de Android. Se pide aquí, cuando se entiende para qué es.
+3. **«Buscando sitios cerca…»**: el mapa contigo en el centro y las filas de la lista vacías.
+4. **«Elige uno o varios. El primero es el principal.»** Arriba, el mapa; debajo, las mismas
+   tiendas con su distancia. Lo que se marca en un sitio se marca en el otro. Al final de la lista,
+   «No está mi tienda».
+5. **«Seguir»**, y queda guardado.
+
+Reglas del diseño:
+
+- **Se elige cadena, no tienda.** El mapa enseña sólo la más cercana de cada una. En una prueba en
+  el centro de Madrid salieron 59 supermercados a 1,2 km, 19 de ellos Dia: todos a la vez no se
+  leen.
+- **Toques:** uno por tienda, igual en el mapa que en la lista. Desde la pregunta hasta quedar
+  guardado con una tienda, cuatro (buscar, permiso, tienda, seguir), y sólo una vez.
+- **La lista no sobra:** da la distancia y sirve si el mapa no carga o si se usa un lector de
+  pantalla.
+- **Sin permiso** se puede mover el mapa, buscar una calle o escribir la tienda.
+- **«Ahora no»** deja todo como hoy. No se vuelve a preguntar: queda la fila en Ajustes.
+
+## Dónde se nota después
+
+| Sitio | Qué se ve |
+|---|---|
+| Tú → Ajustes | Fila «Dónde compras», con «Mercadona y Lidl» |
+| La semana | «Con alimentos de Mercadona y Lidl» bajo el título |
+| La compra | La lista, agrupada por sitio |
+| El chat | Usa lo guardado, dice de dónde son los alimentos y dónde se cambia |
 
 ## Qué no resuelve
 
-Una API de sitios dice qué tiendas hay y dónde están. **No dice qué venden, si les queda ni a
-qué precio.** Fitit no puede dar a entender lo contrario («en este tienen salmón»).
+El mapa dice qué tiendas hay y dónde están. **No dice qué venden, si les queda ni a qué precio.**
+Fitit no puede dar a entender lo contrario («en este tienen salmón»).
 
-Tampoco hace falta para la compra de siempre en el súper de siempre. Donde más puede aportar es
-fuera de casa, o al pasar junto a un súper con la compra pendiente.
+Elegir una cadena tampoco trae sus productos. Hoy el catálogo sólo tiene marca blanca de Mercadona
+(Hacendado) y Eroski (`docs/catalogo-supermercado.md`). Con las demás, la lista usa alimentos
+genéricos, los que ya tienes apuntados y los que se resuelven por su código de barras.
 
-## Lo que se sabe de Google Places
+## Con qué se hace: OpenStreetMap, no Google
 
-Leído en su documentación el 2026-12-31. Hay que volver a mirarlo al construir.
+Comprobado el 2026-12-31. Hay que volver a mirar las condiciones al construir.
 
-- **Búsqueda:** Nearby Search (New), `places:searchNearby`. Un círculo de hasta 50 km, de 1 a 20
-  resultados, ordenados por cercanía con `rankPreference: DISTANCE` (por defecto, popularidad).
-- **Se cobra según los campos que se piden**, por el más caro de ellos. Al mes, gratis:
+| Pieza | Elección | Condiciones |
+|---|---|---|
+| Dibujar el mapa | MapLibre GL JS | Código abierto (BSD-3), sin clave |
+| Fondo del mapa | OpenFreeMap | Gratis, sin clave y con uso comercial; [sin garantías](https://openfreemap.org/tos/) |
+| Qué tiendas hay | OpenStreetMap, por [Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API) | Servicio público: no pasar de 10.000 consultas al día |
 
-  | Campos | Nivel | Llamadas gratis |
-  |---|---|---|
-  | Nombre, dirección, posición, enlace a Maps | Pro | 5.000 |
-  | Lo anterior y el horario (`currentOpeningHours`) | Enterprise | 1.000 |
+**Por qué no Google Places.** No deja guardar los nombres de las tiendas, sólo su identificador, y
+aquí guardar la elección es justo lo que hace falta. Además pide clave y facturación: 5.000
+búsquedas gratis al mes y luego 32 $ por cada 1.000
+([precios](https://developers.google.com/maps/billing-and-pricing/pricing)). A cambio, sus datos
+pueden ser más completos.
 
-- **No se puede guardar lo que devuelve**, ni nombres ni direcciones. Sí el identificador del
-  sitio (`place_id`), sin límite, y las coordenadas hasta 30 días.
-- **Hay que decir de dónde sale**: sin un mapa de Google, el logo o el texto «Google Maps» junto a
-  la lista, siempre visible. Un pie general de página no vale.
+**Los datos de OpenStreetMap**, en tres pruebas de una sola consulta, cada una en menos de medio
+segundo:
 
-## Propuesta para empezar (sin decidir)
+| Zona | Supermercados | Con la cadena identificada |
+|---|---|---|
+| Madrid, centro (1,2 km) | 59 | 41 |
+| Cuenca (1,5 km) | 13 | 7 |
+| Lyon (1 km) | 21 | 15 |
 
-- **La clave, sólo en el servidor**, como las de Gemini y YouTube. Vacía, la función está apagada.
-- **La ubicación se usa y se olvida:** ni en la base ni en los logs. En los logs ya se escribió una
-  vez la clave de YouTube por ir en la dirección; las coordenadas, en el cuerpo.
-- **Sólo con la app abierta y aproximada.** Avisar al pasar por un súper pide la ubicación en
-  segundo plano: es otro permiso y otra decisión.
-- **Sin permiso, todo sigue igual**: la lista de la compra no depende de esto.
-- **Los tests, sin red ni clave**, con una dependencia inyectable, como `get_label_reader`.
+Los mantienen voluntarios: puede faltar una tienda o seguir una que cerró. No se ha probado en
+pueblos. Por eso existe «No está mi tienda».
+
+**Hay que citarlo:** «© OpenMapTiles © OpenStreetMap», siempre visible en el mapa. Los datos van
+con licencia ODbL; antes de guardar algo más que la elección de cada uno, mirar qué obliga a
+compartir.
+
+## Cómo se construye
+
+- **Las tiendas las pide el servidor**, no el móvil, y guarda la respuesta por zona un tiempo para
+  no repetir consultas. Si Overpass no contesta, quedan «No está mi tienda» y volver a intentarlo.
+- **La ubicación se usa y se olvida:** redondeada antes de salir del servidor, en el cuerpo de la
+  petición y nunca en la base ni en los logs. Se guarda la cadena, no dónde estás.
+- **El fondo del mapa lo pide el móvil**, así que su proveedor ve la zona que se mira. Se dice en
+  la política de privacidad.
+- **Las cadenas se agrupan por su identificador** (`brand:wikidata`) y, si no lo tienen, por el
+  nombre plegado: «Dia» y «Dia Market» no son dos sitios para quien compra. Las tiendas sin cadena
+  se guardan por su nombre.
+- **La preferencia fija por Hacendado y Eroski desaparece** (`SUPERMERCADO`, en
+  `backend/app/voice.py`, que también usa `mcp_food.py`): pasa a ser lo que haya elegido cada uno.
+- **Ubicación en Android:** hoy la app no la pide. Hacen falta el permiso y una APK nueva.
+- **El mapa se carga sólo en esta pantalla**, para no hacer más lento el arranque.
+- **Los tests, sin red**, con una dependencia inyectable, como `get_label_reader`.
+
+## Por qué orden
+
+Cada paso sirve por sí solo.
+
+1. **La elección guardada, sin mapa.** Fila en Ajustes, con una lista corta de cadenas y sitio para
+   escribir otra. La semana, la lista y el chat la usan, y la preferencia fija desaparece.
+2. **El mapa y la búsqueda cerca**, en esa misma fila.
+3. **La pregunta al empezar.** Hoy no hay bienvenida para usuarios nuevos: este paso la estrena.
 
 ## Por decidir
 
-1. **Qué cambia al saberlo.** Enseñar los cercanos, elegir uno por ti o adaptar la lista a su
-   cadena (Mercadona → Hacendado). Es la pregunta que decide si esto sirve.
-2. **Dónde sale**, y cuántos toques cuesta. Candidata: Comida → «Semana y compra», junto a la
-   lista. ¿También en el chat? El chat no tiene la ubicación del móvil por el MCP.
-3. **Cuándo se pide el permiso.**
-4. **Qué cuenta como sitio donde comprar:** ¿sólo supermercados, o también mercado, carnicería,
-   frutería?
-5. **Hasta qué distancia**, y si es andando o en coche.
-6. **Si el horario merece la pena:** «abierto ahora» es útil y baja las llamadas gratis de 5.000 a
-   1.000 al mes.
-7. **Google u OpenStreetMap.** El usuario se inclina por Google. OpenStreetMap no se ha mirado:
-   compararlo en precio, condiciones y calidad de los datos antes de dar de alta la facturación.
-8. **Tope de gasto** por usuario y por día, si se abre a más gente.
+1. **Si se puede llegar con la respuesta puesta.** Quien ya usa Fitit tiene las marcas en su diario:
+   si apunta Hacendado cada semana, Mercadona puede salir ya marcada. Encaja con «resolver, no
+   preguntar» y ahorra el toque.
+2. **Qué se abre en «No está mi tienda».** Sin diseñar; lo mínimo es un campo para el nombre.
+3. **Cómo se reparte la lista** entre varios sitios cuando un alimento no es de ninguno. Propuesta:
+   todo al principal, salvo lo que sea de la marca de otro.
+4. **Qué más cuenta como sitio:** el diseño ya incluye el mercado de abastos. ¿También frutería,
+   carnicería y pescadería?
+5. **Hasta qué distancia** se busca, y si se amplía sola cuando hay poco.
+6. **De viaje:** si la elección cambia por unos días o se deja como está.
 
 ## Cómo sabremos que va bien
 
-Que con ello se compre distinto: en otro súper, o algo que faltaba. Si sólo se mira una vez, no
-resolvía un problema.
+Que la lista se use en la tienda sin rehacerla, y que casi nadie tenga que pasar por «No está mi
+tienda».
