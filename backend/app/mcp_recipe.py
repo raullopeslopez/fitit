@@ -353,12 +353,16 @@ class DishSaved(BaseModel):
         "save_dish again with this dish_id and every ingredient, these by food_id."
     )
     per_serving: DishTotal
+    from_video: bool = Field(
+        default=False, description="Its ingredients were read from the video itself."
+    )
 
 
 class PendingLine(BaseModel):
     name: str
     grams: float
     estimated: bool
+    source_text: str | None
 
 
 class Recipe(BaseModel):
@@ -785,7 +789,19 @@ async def _saved_out(
         ingredients=lines,
         unresolved=unresolved,
         per_serving=per_serving,
+        from_video=await _from_video(session, dish),
     )
+
+
+async def _from_video(session: AsyncSession, dish: Dish) -> bool:
+    """Si la receta se leyó del vídeo. Lo dice el intento de importarla, así que
+    deja de saberse cuando ese intento se purga."""
+    attempts = await session.scalars(
+        select(RecipeImportAttempt).where(
+            RecipeImportAttempt.user_id == dish.user_id, RecipeImportAttempt.dish_id == dish.id
+        )
+    )
+    return "ok" in _video_reads(list(attempts))
 
 
 # --- get_dish -------------------------------------------------------------------------
@@ -825,7 +841,9 @@ async def _recipe_out(session: AsyncSession, dish: Dish) -> Recipe:
         servings=dish.servings,
         ingredients=lines,
         unresolved=[
-            PendingLine(name=p.name, grams=p.grams, estimated=p.estimated)
+            PendingLine(
+                name=p.name, grams=p.grams, estimated=p.estimated, source_text=p.source_text
+            )
             for p in read_pending(dish)
         ],
         per_serving=per_serving,

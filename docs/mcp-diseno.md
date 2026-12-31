@@ -343,6 +343,23 @@ Contratos de P0 (épica #408) que este apartado usa; la validación conjunta est
 - **Por comprobar en `fitit-dev`:** que se ve en el móvil en Claude y en ChatGPT, y si piden
   permiso en cada toque.
 
+### La tarjeta de la receta guardada (2026-12-31)
+
+`save_dish` contesta con otra tarjeta, de la misma página (`app/mcp_card.html`) y con su propia
+dirección, `ui://fitit/receta.html`: el chat puede tener guardada la de antes.
+
+- **Qué enseña.** El nombre; `Guardada` (o `Ya la tenías`, o `Corregida`), las raciones y, si se
+  leyó del vídeo, `sacada del vídeo`; cada ingrediente con su cantidad para todas las raciones,
+  con `≈` si es estimada; y `529 kcal por ración`. Los pasos no: se leen en Recetas.
+- **Tocar `−` o `+` corrige esa cantidad**, que deja de ser estimada. De 1 en 1 g por debajo de
+  10, de 5 en 5 hasta 50, de 10 en 10 hasta 500 y de 50 en 50 desde ahí. No quita ingredientes ni
+  borra la receta: un plato se corrige, no se borra. Corregir un número: de otro mensaje a 1 toque.
+- **Una receta es un solo objeto.** Lo tocado se guarda junto con `save_dish`, sobre lo que
+  `get_dish` dice en ese momento. Si ya no lleva los mismos ingredientes, no escribe: enseña la de
+  ahora y `La receta ha cambiado. Prueba otra vez.`
+- **Lo que Fitit no conoce** se ve con su cantidad, deja las kcal en `—` y conserva su línea.
+- **`sacada del vídeo`** lo sabe por el intento de importarla: cuando se purga, deja de decirse.
+
 ### Platos caseros: dictarlos y repetirlos por su nombre (#504)
 
 Decidido el 2026-12-19. Cocinas al día y casi siempre lo mismo. `log_food` y

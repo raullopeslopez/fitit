@@ -81,23 +81,28 @@ def is_mcp_path(path: str) -> bool:
     return path == "/mcp" or path.startswith(("/mcp/", "/.well-known/oauth-protected-resource"))
 
 
-# La tarjeta que el chat enseña con lo apuntado (MCP Apps): `log_food` dice qué
-# página pinta su resultado y el chat la pide como recurso. Un chat que no las
-# conoce ignora el aviso y contesta con texto. La tarjeta llama a las mismas
-# herramientas que el modelo, con el mismo permiso; no lleva datos dentro.
+# La tarjeta que el chat enseña con lo apuntado o con la receta guardada (MCP
+# Apps): `log_food` y `save_dish` dicen qué página pinta su resultado y el chat
+# la pide como recurso. Un chat que no las conoce ignora el aviso y contesta con
+# texto. La tarjeta llama a las mismas herramientas que el modelo, con el mismo
+# permiso; no lleva datos dentro. Es una sola página con dos direcciones: el chat
+# puede tener guardada la de antes, que no sabía pintar recetas.
 CARD_URI = "ui://fitit/apuntado.html"
+RECIPE_CARD_URI = "ui://fitit/receta.html"
 CARD_HTML = Path(__file__).with_name("mcp_card.html").read_text(encoding="utf-8")
 
 
-def _register_card(server: FastMCP) -> None:
-    @server.resource(
-        CARD_URI,
-        name="Lo apuntado",
-        mime_type="text/html;profile=mcp-app",
-        meta={"ui": {"prefersBorder": False}},
-    )
+def _register_cards(server: FastMCP) -> None:
     def card() -> str:
         return CARD_HTML
+
+    for uri, name in ((CARD_URI, "Lo apuntado"), (RECIPE_CARD_URI, "La receta guardada")):
+        server.resource(
+            uri,
+            name=name,
+            mime_type="text/html;profile=mcp-app",
+            meta={"ui": {"prefersBorder": False}},
+        )(card)
 
 
 READS = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
@@ -249,7 +254,7 @@ def build_mcp(issuer: str, public_url: str, sessionmaker: async_sessionmaker) ->
     _register_plan_tools(server, sessionmaker, caller)
     _register_shopping_tools(server, sessionmaker, caller)
     _register_recipe_tools(server, sessionmaker, caller)
-    _register_card(server)
+    _register_cards(server)
     return server
 
 
@@ -1648,7 +1653,8 @@ def _register_recipe_tools(
     @server.tool(
         annotations=ToolAnnotations(
             readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
-        )
+        ),
+        meta={"ui": {"resourceUri": RECIPE_CARD_URI}},
     )
     async def save_dish(
         request_id: RequestId,

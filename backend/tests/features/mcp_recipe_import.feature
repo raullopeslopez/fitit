@@ -315,6 +315,32 @@ Feature: Import a recipe from a link, from the chat (MCP)
     Then the app shows the 3900 characters of "Pollo largo"
 
   # Una receta inventada en el chat no tiene enlace: se corrige por su id.
+  # La tarjeta del chat corrige gramos: necesita saber de dónde salió la receta y
+  # no perder lo que decía cada línea.
+  Scenario: A recipe read from the video says so when it is saved
+    Given a food "Yogur griego" with 97 kcal per 100 g
+    And the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And the model reads in the video for 2 servings:
+      | text         | amount_given | seen_in |
+      | yogur griego | no           | speech  |
+    And the chat imported "https://youtu.be/OJIuSDgylfs"
+    When the chat saves the import as "Brochetas" with 150 g of "Yogur griego"
+    Then the saved recipe says it comes from the video
+
+  Scenario: A recipe that was written down does not say it comes from a video
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the video "PHUDLyNWtIA" has a description listing its ingredients
+    And the chat imported "https://youtu.be/PHUDLyNWtIA"
+    When the chat saves the import as "Ramen" with 150 g of "Pechuga de pollo"
+    Then the saved recipe does not say it comes from the video
+
+  Scenario: Correcting the grams of one ingredient keeps the rest as it was
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved a recipe with "Yuzu" unresolved
+    When the card sets "Pechuga de pollo" to 200 g
+    Then the recipe has "Pechuga de pollo" at 200 g, not estimated
+    And the recipe still has "Yuzu" as it was, with its own line
+
   Scenario: A recipe without a link is corrected in place
     Given a food "Pechuga de pollo" with 110 kcal per 100 g
     And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."

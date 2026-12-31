@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fitit</title>
-<!-- Lo que `log_food` apuntó, para corregirlo con un toque sin salir del chat (MCP Apps).
+<!-- Lo que `log_food` apuntó o la receta que `save_dish` guardó, para corregirlo con un
+     toque sin salir del chat (MCP Apps).
      Corre en un marco aislado: habla con el chat por `postMessage` y no puede cargar nada
      de fuera, ni la letra de Fitit. Aquí no se calcula ninguna caloría: las dice Fitit. -->
 <style>
@@ -24,6 +25,8 @@ button:disabled{opacity:.35;cursor:default}
 footer{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin-top:8px;font-size:15px}
 footer button{padding:0 4px;flex:none}
 p{margin:8px 0 0;font-size:15px}
+h1+p{margin:-6px 0 10px;font-size:14px;color:var(--muted)}
+.receta li{min-height:48px;padding-block:2px}.receta .mm b{min-width:62px}.receta footer{min-height:0}
 .quitado ul{opacity:.5;text-decoration:line-through}
 </style></head><body><main></main>
 <script>{
@@ -52,7 +55,7 @@ const alto=()=>manda({method:'ui/notifications/size-changed',params:{width:Math.
 const tema=c=>{if(c?.theme)document.documentElement.dataset.theme=c.theme}
 
 // --- Lo apuntado ------------------------------------------------------------
-let pedido={},filas=[],dia,titulo='',sueltos=[],estado='',aviso=''
+let pedido={},filas=[],dia,titulo='',sueltos=[],estado='',aviso='',receta=null
 
 // En qué se cuenta una fila: su medida, las piezas que dijiste, o gramos.
 function cuenta(f){const e=f.e
@@ -63,7 +66,8 @@ function cuenta(f){const e=f.e
 
 function cambia(f,sentido){const c=f.c,n=(f.quiere??c.n)+sentido*c.paso
   if(n<c.paso)return
-  f.quiere=n;aviso='';pinta();clearTimeout(f.reloj);f.reloj=setTimeout(()=>guarda(f),500)}
+  f.quiere=n;aviso='';pinta()
+  const de=receta??f;clearTimeout(de.reloj);de.reloj=setTimeout(()=>receta?guardaReceta():guarda(f),500)}
 
 async function guarda(f){
   if(f.va)return // al terminar, mira si hay algo más nuevo que guardar
@@ -80,9 +84,50 @@ async function deshace(){estado='quitando';aviso='';filas.forEach(f=>{clearTimeo
   catch{estado='';aviso='No se ha podido deshacer. Prueba otra vez.'}
   pinta()}
 
+// --- La receta guardada -----------------------------------------------------
+// Es un solo objeto y `save_dish` la quiere entera: lo tocado se guarda junto, y
+// sobre lo que hay ahora en Fitit, no sobre lo que se pintó.
+const lineasDe=r=>[...r.ingredients,...r.unresolved]
+// El paso no cambia mientras tocas: así `−` siempre deshace un `+`.
+const pasoDe=g=>g<10?1:g<50?5:g<500?10:50
+function ponReceta(r){
+  Object.assign(receta,{name:r.name,servings:r.servings,kcal:r.per_serving.kcal});titulo=r.name
+  filas=lineasDe(r).map(l=>({e:{...l,food:l.food??l.name},c:{n:l.grams,paso:pasoDe(l.grams),unidad:' g'}}))
+  sueltos=r.unresolved.map(p=>p.name)}
+
+const tocada=f=>f.quiere!=null&&f.quiere!==f.c.n
+async function guardaReceta(){
+  if(receta.va)return
+  receta.va=true
+  try{
+    while(filas.some(tocada)){
+      const ahora=(await llama('get_dish',{dish_id:receta.id})).recipe,lineas=lineasDe(ahora)
+      if(lineas.length!==filas.length||lineas.some((l,i)=>l.food_id!==filas[i].e.food_id||(l.food??l.name)!==filas[i].e.food)){
+        ponReceta(ahora);aviso='La receta ha cambiado. Prueba otra vez.';break}
+      const van=filas.map(f=>tocada(f)?f.quiere:null)
+      const ingredients=lineas.map((l,i)=>({...(l.food_id?{food_id:l.food_id}:{name:l.name.slice(0,80)}),
+        grams:van[i]??l.grams,estimated:van[i]==null&&l.estimated,source_text:l.source_text}))
+      const r=await escribe('save_dish',{dish_id:receta.id,user_confirmed:true,ingredients})
+      receta.kcal=r.per_serving.kcal
+      if(r.unresolved.length!==sueltos.length){ // Fitit ya conoce uno que no conocía
+        ponReceta((await llama('get_dish',{dish_id:receta.id})).recipe);break}
+      filas.forEach((f,i)=>{Object.assign(f.e,ingredients[i]);f.c={...f.c,n:f.e.grams};if(f.quiere===f.c.n)f.quiere=null})
+      cuentaAlChat()}
+  }catch{aviso='No se ha podido cambiar. Prueba otra vez.'}
+  filas.forEach(f=>{f.quiere=null});receta.va=false;pinta()}
+
+async function llegaReceta(s){
+  receta={id:s.dish_id,sello:s.already_saved?'Ya la tenías':s.replaced?'Corregida':'Guardada',video:s.from_video}
+  // Lo que Fitit no conoce llega aquí sin cantidad: la dice `get_dish`.
+  ponReceta({...s,unresolved:s.unresolved.map(u=>({name:u.text}))});pinta()
+  try{const {recipe}=await llama('get_dish',{dish_id:s.dish_id})
+    if(receta.va||filas.some(tocada))return
+    ponReceta(recipe);pinta()}catch{/* se queda lo que dijo el resultado */}}
+
 // Que el modelo sepa lo que tocaste, para cuando le sigas hablando.
 function cuentaAlChat(){if(!puede.updateModelContext)return
-  const text=estado==='quitado'?`The user undid these entries on the card: ${filas.map(f=>f.e.food).join(', ')}.`
+  const text=receta?`Corrected by the user on the card; the recipe "${receta.name}" (dish_id ${receta.id}, ${num(receta.servings)} servings) now has: ${filas.map(f=>`${f.e.food} ${num(f.e.grams)} g`).join('; ')}. Per serving: ${kcal(receta.kcal)} kcal.`
+    :estado==='quitado'?`The user undid these entries on the card: ${filas.map(f=>f.e.food).join(', ')}.`
     :`Corrected by the user on the card; the diary now has: ${filas.map(f=>`${f.e.food} (entry ${f.e.id}) ${num(f.e.grams)} g, ${kcal(f.e.kcal)} kcal`).join('; ')}. Day total: ${kcal(dia.kcal)} kcal.`
   pide('ui/update-model-context',{content:[{type:'text',text}]}).catch(()=>{})}
 
@@ -92,6 +137,7 @@ function boton(f,signo,texto){const b=el('button',{type:'button',textContent:tex
   b.disabled=estado!==''||(signo<0&&(f.quiere??f.c.n)-f.c.paso<f.c.paso);return b}
 function pinta(){
   const foco=document.activeElement?.getAttribute('aria-label')
+  if(receta)return pintaReceta(foco)
   const ul=el('ul',{},...filas.map(f=>{const c=f.c,pendiente=f.quiere!=null
     const dato=`${f.e.estimated?'≈ ':''}${pendiente?'…':kcal(f.e.kcal)} kcal${c.que?` · ${c.que}`:''}`
     const quien=el('span',{},f.e.food,el('small',{textContent:dato}))
@@ -101,12 +147,28 @@ function pinta(){
   main.replaceChildren(el('h1',{textContent:filas.length?titulo:'Fitit'}))
   if(filas.length)main.append(ul,el('footer',{},el('span',{textContent:lleva}),...(estado?[]:[el('button',{type:'button',textContent:'Deshacer',onclick:deshace})])))
   if(sueltos.length)main.append(el('p',{textContent:`Sin apuntar: ${sueltos.join(', ')}`}))
+  acaba(foco)}
+
+function pintaReceta(foco){
+  const tocando=filas.some(f=>f.quiere!=null)
+  main.className='receta'
+  main.replaceChildren(el('h1',{textContent:titulo}),
+    el('p',{textContent:[receta.sello,`${num(receta.servings)} ${receta.servings===1?'ración':'raciones'}`,...(receta.video?['sacada del vídeo']:[])].join(' · ')}),
+    el('ul',{},...filas.map(f=>{const n=f.quiere??f.c.n
+      return el('li',{},el('span',{textContent:f.e.food}),...(n==null?[]:[el('span',{className:'mm'},boton(f,-1,'−'),
+        el('b',{textContent:`${f.e.estimated&&f.quiere==null?'≈ ':''}${num(n)} g`}),boton(f,1,'+'))]))})),
+    el('footer',{},el('span',{textContent:`${tocando?'…':kcal(receta.kcal)} kcal por ración`})))
+  if(sueltos.length)main.append(el('p',{textContent:`Fitit no conoce ${new Intl.ListFormat('es').format(sueltos)} y no puede sumar las kcal.`}))
+  acaba(foco)}
+
+function acaba(foco){
   if(aviso){const p=el('p',{textContent:aviso});p.setAttribute('role','alert');main.append(p)}
   if(foco)[...main.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===foco)?.focus()
   alto()}
 
 async function llega(r){
   const s=r.structuredContent
+  if(s?.dish_id&&s.ingredients)return llegaReceta(s)
   if(!s?.logged||(!s.logged.length&&!s.unresolved?.length))return
   const items=pedido.items??[],casan=!s.dish&&!s.unresolved?.length&&items.length===s.logged.length
   filas=s.logged.map((e,i)=>{const f={e,pieza:casan&&items[i].pieces?e.grams/items[i].pieces:null};f.c=cuenta(f);return f})

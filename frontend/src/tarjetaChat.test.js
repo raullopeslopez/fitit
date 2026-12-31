@@ -12,7 +12,7 @@ const HUEVO = { id: 1, food_id: 10, food: 'Huevo', grams: 120, meal: 'desayuno',
 const CAFE = { id: 2, food_id: 11, food: 'Café con leche', grams: 200, meal: 'desayuno', kcal: null, estimated: true, measure: 'taza', measure_count: 1 }
 const DIA = { date: '2026-12-29', kcal: 170, protein: null, target_kcal: 2230, remaining_kcal: 2060 }
 
-function abre({ logged = [HUEVO, CAFE], items = [{ food_id: 10, pieces: 2 }, { food_id: 11, measure: 'taza', count: 1 }], day = DIA, unresolved = [], guardado = logged, falla = () => false, args = {} } = {}) {
+function abre({ logged = [HUEVO, CAFE], items = [{ food_id: 10, pieces: 2 }, { food_id: 11, measure: 'taza', count: 1 }], day = DIA, unresolved = [], guardado = logged, falla = () => false, args = {}, resultado = { logged, unresolved, day }, contesta } = {}) {
   const llamadas = []
   const avisos = []
   let filas = structuredClone(guardado)
@@ -34,10 +34,10 @@ function abre({ logged = [HUEVO, CAFE], items = [{ food_id: 10, pieces: 2 }, { f
         if (m.method === 'ui/initialize') manda({ id: m.id, result: { protocolVersion: '2026-01-26', hostCapabilities: { serverTools: {}, updateModelContext: {} }, hostContext: { theme: 'dark' } } })
         else if (m.method === 'ui/notifications/initialized') {
           manda({ method: 'ui/notifications/tool-input', params: { arguments: { items, ...args } } })
-          manda({ method: 'ui/notifications/tool-result', params: { content: [], structuredContent: { logged, unresolved, day } } })
+          manda({ method: 'ui/notifications/tool-result', params: { content: [], structuredContent: resultado } })
         } else if (m.method === 'tools/call') {
           llamadas.push(m.params)
-          manda(falla(m.params) ? { id: m.id, result: { isError: true, content: [{ type: 'text', text: 'no' }] } } : { id: m.id, result: { content: [], structuredContent: herramienta(m.params) } })
+          manda(falla(m.params) ? { id: m.id, result: { isError: true, content: [{ type: 'text', text: 'no' }] } } : { id: m.id, result: { content: [], structuredContent: (contesta ?? herramienta)(m.params) } })
         } else if (m.method === 'ui/update-model-context') {
           avisos.push(m.params.content[0].text)
           manda({ id: m.id, result: {} })
@@ -120,5 +120,126 @@ describe('la tarjeta de comida en el chat', () => {
   it('dice lo que no se apuntó', async () => {
     const t = abre({ unresolved: [{ text: 'lentejas', status: 'ambiguous' }] })
     await espera(() => expect(t.texto()).toContain('Sin apuntar: lentejas'))
+  })
+})
+
+// Lo que contesta `save_dish`, con la misma página. Una receta es un solo objeto: lo
+// tocado se guarda junto y sobre lo que hay ahora, no sobre lo que se pintó.
+const POLLO = { food_id: 20, food: 'Pechuga de pollo', grams: 300, kcal: 330, estimated: false, source_text: '300 g de pollo' }
+const ACEITE = { food_id: 21, food: 'Aceite de oliva', grams: 20, kcal: 180, estimated: true, source_text: 'un chorrito de aceite' }
+const SAL = { food_id: 22, food: 'Sal', grams: 3, kcal: 0, estimated: true, source_text: null }
+const YUZU = { name: 'Yuzu', grams: 10, estimated: true, source_text: 'un poco de yuzu' }
+
+function abreReceta({ lineas = [POLLO, ACEITE, SAL], sueltos = [], ahora, falla = () => false, ...mas } = {}) {
+  let receta = ahora ?? { dish_id: 7, name: 'Brochetas', servings: 2, ingredients: lineas, unresolved: sueltos, per_serving: { kcal: sueltos.length ? null : 255 } }
+  const t = abre({
+    falla,
+    resultado: { dish_id: 7, name: 'Brochetas', saved: true, replaced: false, already_saved: false, from_video: false, servings: 2, ingredients: lineas, unresolved: sueltos.map((p) => ({ text: p.name, status: 'missing' })), per_serving: { kcal: sueltos.length ? null : 255 }, ...mas },
+    contesta: ({ name, arguments: a }) => {
+      if (name === 'get_dish') return { recipe: structuredClone(receta), candidates: [] }
+      const con = a.ingredients.filter((i) => i.food_id).map((i) => ({ ...receta.ingredients.find((r) => r.food_id === i.food_id), ...i }))
+      const sin = a.ingredients.filter((i) => !i.food_id)
+      receta = { ...receta, ingredients: con, unresolved: sin, per_serving: { kcal: sin.length ? null : 300 } }
+      return { ...receta, saved: true, replaced: true, unresolved: sin.map((p) => ({ text: p.name, status: 'missing' })) }
+    },
+  })
+  return { ...t, cambiaReceta: (f) => { receta = f(receta) } }
+}
+const guardados = (t) => t.llamadas.filter((l) => l.name === 'save_dish').map((l) => l.arguments)
+
+describe('la tarjeta de la receta guardada en el chat', () => {
+  it('enseña la receta, lo estimado con ≈ y de dónde salió', async () => {
+    const t = abreReceta({ from_video: true })
+    await espera(() => expect(t.texto()).toContain('Brochetas'))
+    expect(t.texto()).toContain('Guardada · 2 raciones · sacada del vídeo')
+    expect(t.texto()).toContain('Pechuga de pollo−300 g+')
+    expect(t.texto()).toContain('Aceite de oliva−≈ 20 g+')
+    expect(t.texto()).toContain('255 kcal por ración')
+    expect(t.boton('Deshacer')).toBeUndefined()
+  })
+
+  it('dice si ya la tenías o si se ha corregido, y una ración en singular', async () => {
+    const ya = abreReceta({ saved: false, already_saved: true })
+    await espera(() => expect(ya.texto()).toContain('Ya la tenías · 2 raciones'))
+    expect(ya.texto()).not.toContain('vídeo')
+    const corregida = abreReceta({ replaced: true, servings: 1, ahora: { dish_id: 7, name: 'Brochetas', servings: 1, ingredients: [POLLO], unresolved: [], per_serving: { kcal: 330 } } })
+    await espera(() => expect(corregida.texto()).toContain('Corregida · 1 ración'))
+  })
+
+  it('un toque en + guarda la receta entera con esa cantidad, que ya no es estimada', async () => {
+    const t = abreReceta()
+    await espera(() => expect(t.boton('Más Aceite de oliva')).toBeTruthy())
+    t.boton('Más Aceite de oliva').click()
+    expect(t.texto()).toContain('−25 g+')
+    expect(t.texto()).toContain('… kcal por ración')
+    await espera(() => expect(t.texto()).toContain('300 kcal por ración'))
+    expect(guardados(t)).toEqual([{
+      request_id: expect.any(String),
+      dish_id: 7,
+      user_confirmed: true,
+      ingredients: [
+        { food_id: 20, grams: 300, estimated: false, source_text: '300 g de pollo' },
+        { food_id: 21, grams: 25, estimated: false, source_text: 'un chorrito de aceite' },
+        { food_id: 22, grams: 3, estimated: true, source_text: null },
+      ],
+    }])
+    await espera(() => expect(t.avisos.at(-1)).toContain('Aceite de oliva 25 g'))
+  })
+
+  it('dos ingredientes tocados seguidos se guardan juntos, sin pisarse', async () => {
+    const t = abreReceta()
+    await espera(() => expect(t.boton('Más Sal')).toBeTruthy())
+    t.boton('Más Pechuga de pollo').click()
+    t.boton('Más Sal').click()
+    await espera(() => expect(t.texto()).toContain('300 kcal por ración'))
+    expect(guardados(t).map((g) => g.ingredients.map((i) => i.grams))).toEqual([[310, 20, 4]])
+  })
+
+  it('lo tocado mientras se guarda se guarda después, sobre lo anterior', async () => {
+    const t = abreReceta()
+    await espera(() => expect(t.boton('Más Sal')).toBeTruthy())
+    t.boton('Más Pechuga de pollo').click()
+    await espera(() => expect(guardados(t)).toHaveLength(1))
+    t.boton('Más Sal').click()
+    await espera(() => expect(guardados(t)).toHaveLength(2))
+    expect(guardados(t)[1].ingredients.map((i) => i.grams)).toEqual([310, 20, 4])
+  })
+
+  it('lo que Fitit no conoce se ve, deja las kcal en — y no se pierde al corregir', async () => {
+    const t = abreReceta({ sueltos: [YUZU] })
+    await espera(() => expect(t.texto()).toContain('Yuzu−≈ 10 g+'))
+    expect(t.texto()).toContain('— kcal por ración')
+    expect(t.texto()).toContain('Fitit no conoce Yuzu y no puede sumar las kcal.')
+    t.boton('Más Pechuga de pollo').click()
+    await espera(() => expect(guardados(t)).toHaveLength(1))
+    expect(guardados(t)[0].ingredients.at(-1)).toEqual({ name: 'Yuzu', grams: 10, estimated: true, source_text: 'un poco de yuzu' })
+    await espera(() => expect(t.texto()).toContain('Yuzu−≈ 10 g+'))
+  })
+
+  it('al volver al chat enseña la receta de ahora', async () => {
+    const t = abreReceta({ ahora: { dish_id: 7, name: 'Brochetas de martes', servings: 2, ingredients: [{ ...POLLO, grams: 400 }], unresolved: [], per_serving: { kcal: 220 } } })
+    await espera(() => expect(t.texto()).toContain('Brochetas de martes'))
+    expect(t.texto()).toContain('−400 g+')
+    expect(t.texto()).not.toContain('Aceite')
+    expect(t.texto()).toContain('220 kcal por ración')
+  })
+
+  it('si la receta ha cambiado por otro lado, no la pisa: enseña la de ahora', async () => {
+    const t = abreReceta()
+    await espera(() => expect(t.boton('Más Sal')).toBeTruthy())
+    await espera(() => expect(t.llamadas).toHaveLength(1))
+    t.cambiaReceta((r) => ({ ...r, ingredients: [POLLO, SAL] }))
+    t.boton('Más Sal').click()
+    await espera(() => expect(t.texto()).toContain('La receta ha cambiado. Prueba otra vez.'))
+    expect(guardados(t)).toEqual([])
+    expect(t.texto()).not.toContain('Aceite')
+  })
+
+  it('si no se guarda, vuelve a lo que había y lo dice', async () => {
+    const t = abreReceta({ falla: (p) => p.name === 'save_dish' })
+    await espera(() => expect(t.boton('Más Sal')).toBeTruthy())
+    t.boton('Más Sal').click()
+    await espera(() => expect(t.texto()).toContain('No se ha podido cambiar. Prueba otra vez.'))
+    expect(t.texto()).toContain('Sal−≈ 3 g+')
   })
 })
