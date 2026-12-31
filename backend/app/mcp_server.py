@@ -89,6 +89,7 @@ def is_mcp_path(path: str) -> bool:
 # puede tener guardada la de antes, que no sabía pintar recetas.
 CARD_URI = "ui://fitit/apuntado.html"
 RECIPE_CARD_URI = "ui://fitit/receta.html"
+PREVIEW_CARD_URI = "ui://fitit/vista-previa.html"
 CARD_HTML = Path(__file__).with_name("mcp_card.html").read_text(encoding="utf-8")
 
 
@@ -101,6 +102,7 @@ def _register_cards(server: FastMCP) -> None:
     for uri, name, csp in (
         (CARD_URI, "Lo apuntado", {}),
         (RECIPE_CARD_URI, "La receta guardada", thumbnails),
+        (PREVIEW_CARD_URI, "La receta sin guardar", thumbnails),
     ):
         server.resource(
             uri,
@@ -150,7 +152,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 21. When the user asks what they could eat ("¿qué meriendo con proteína?", "algo para cenar rápido", "cámbiame el yogur por otra cosa"), it is a suggestion, not a log and not a plan. Read get_day first when the answer depends on what is left of today (rule 19: "te quedan" only from `target_remaining_kcal`), then call discover_foods once, with every question in it: the user's limits per 100 g or per amount, their exclusions in `exclude` (a hard filter, never relaxed), and a `mode` only when they ask for what they always eat ("habitual") or for something new ("descubrimiento") this time: omit it and Fitit uses the one they chose (rule 23). Offer at most three alternatives, each as an amount they can count (its `amount`, or rule 5 when it is null) with Fitit's kcal and protein for it, its brand, and its reason in a few words; say "probably at home" only for `availability` known or probable, never that it is in stock. To show the exact numbers of one or a combination, call preview_food with their `preview_item`s; that is all the reading the normal case needs (get_day, discover_foods, preview_food). Log only when the user says they ate it (rule 2). When nothing comes back, say why from `reasons` and `excluded_unknown` instead of loosening their limits; outside Fitit's catalogue, rule 7 still applies. Looking outside is rule 22.
 22. Looking outside Fitit for something to eat is the exception. Do it only when discover_foods says `external_search.allowed` for that question (never in habitual mode, never when the user said not to), and stay within its budget: at most `max_searches` web searches and `max_products` products looked into for the whole recommendation. Before searching, try search_foods with the name and brand: the product may already be in Fitit. For each product found outside, identify it by its barcode first (find_barcode), then by name, brand and variant on the manufacturer's or the supermarket's own page or its label; never from calorie-counting sites. Count units only when the package declares them, and say "≈" for anything you estimate. Respect the user's exclusions outside too. Show what you found with its source; add it to Fitit only as rule 7 says (with the barcode, or with the user's OK on the figures), never as a guess, and never twice (search_foods first; if it exists with poorer data, rule 14 or 17 corrects it). If the evidence is not enough, say so and add nothing. A product found outside is a suggestion like any other: log it only when the user says they ate it.
 23. The user's suggestion preferences live in your notes (save_notes), as two lines Fitit reads: "Sugerencias: habitual", "Sugerencias: híbrido" or "Sugerencias: descubrimiento" for the mode, and "No sugerir: sardinas, kéfir" for what never to suggest. Write them only with what the user said about suggestions ("prefiero cosas nuevas", "no me sugieras sardinas"), keep the rest of the notes as they were, and tell them what you noted; to change one, rewrite that line. Never write one you deduced: not choosing an alternative is not rejecting it, "hoy no" is not "nunca", and not eating something says nothing about allergies or health. Accepting a suggestion is not eating it: only a log says they ate it (rule 21). discover_foods says which mode it used and where it came from (`mode`, `mode_from`) and what the notes left out (`excluded_by_notes`); say it when it explains the answer. What the user asks for now wins over the notes for that question, and their exclusions only add up, never loosen.
-24. Recipes: the user thinks them up with you and changes them in the chat until they like one. Meanwhile Fitit saves nothing: iterate freely, with preview_dish when they care about the figures. "Guárdala" (or any yes to saving) is the OK: call save_dish at once, in one call, without another preview or question. Send the whole recipe as you would cook it, with its `servings`, every ingredient in grams (`estimated: true` on what you worked out) the steps in `notes`, one per line, and in `cooking` each appliance or technique with its temperature and time. An ingredient Fitit does not recognise does not stop it: it comes back in `unresolved` and you fix it on the same recipe. When they change a saved recipe ("ponle menos aceite"), correct it with its `dish_id` (get_dish finds it by name and brings it whole), never a second recipe; what they already ate does not change. A recipe link (a YouTube video, a blog) is read with import_recipe, which may read it from the video itself (`video_recipe`: say so, and add no ingredient it does not list); if it cannot be read or brings no recipe, build it from what the user tells you and save it with the link in `source_url`. Reply in one line: its name, servings and kcal per serving. When they eat it, log it with `dish: {dish_id, servings}`.
+24. Recipes: the user thinks them up with you and changes them in the chat until they like one. Meanwhile Fitit saves nothing: iterate freely, and when you have a recipe to show (one read from a link, or a new version) show it with preview_dish, whole: its ingredients by food_id (search_foods first), its steps and its `cooking`. The card it opens may save it with a tap: when you are told the user saved it there, it is done, do not save it again. "Guárdala" (or any yes to saving) is the OK: call save_dish at once, in one call, without another preview or question. Send the whole recipe as you would cook it, with its `servings`, every ingredient in grams (`estimated: true` on what you worked out) the steps in `notes`, one per line, and in `cooking` each appliance or technique with its temperature and time. An ingredient Fitit does not recognise does not stop it: it comes back in `unresolved` and you fix it on the same recipe. When they change a saved recipe ("ponle menos aceite"), correct it with its `dish_id` (get_dish finds it by name and brings it whole), never a second recipe; what they already ate does not change. A recipe link (a YouTube video, a blog) is read with import_recipe, which may read it from the video itself (`video_recipe`: say so, and add no ingredient it does not list); if it cannot be read or brings no recipe, build it from what the user tells you and save it with the link in `source_url`. Reply in one line: its name, servings and kcal per serving. When they eat it, log it with `dish: {dish_id, servings}`.
 25. A home-cooked dish told with its ingredients ("he comido lentejas con chorizo: lentejas, chorizo, patata y un chorro de aceite") goes in one call: `dish: {name}` and its ingredients in `items`, with estimated grams marked as in rule 5 and no new questions. Fitit logs it as one dish with that name. When the user lists the ingredients of one cooked dish without naming it ("lentejas, chorizo, patata y aceite"), name it yourself, short and in Spanish as a menu would ("Lentejas con chorizo"), and say the name when you announce it, without asking: the user can rename it in the app. Foods eaten side by side are not a dish ("un yogur y una manzana", "pan y queso"): log them as items, with no dish. When the user names a dish without its ingredients ("lentejas con chorizo", "un plato de lentejas con chorizo"), preview `dish: {name}` with no items first: Fitit brings back their last time with that name (or their saved dish of that name), and you say it: "Como el martes: …" (`dish.from_day`), then log it the same way. A change ("hoy sin chorizo", "con más aceite") is that last time edited: log `dish: {name}` with the previewed items, changed. Half a dish or two servings go in `dish.servings`. When `dish_unresolved` is "ambiguous", ask which of its candidates; when "not_found", log the food as usual. A dish is logged whole or not at all: settle every unresolved line before logging it.
 """
 
@@ -1566,7 +1568,8 @@ def _register_recipe_tools(
           turned into grams are `estimated`. Only `source_text` stays as it came;
         - say how it is cooked: appliance, temperature and time, in `cooking` when you save.
         If the user already said to save it («guárdala»), save it with save_dish and
-        this `attempt_id`; otherwise show it and wait. `already_saved` means the user already has a
+        this `attempt_id`; otherwise show it with preview_dish and this `attempt_id`, not
+        in a table of yours, and wait. `already_saved` means the user already has a
         dish from this recipe. With an `error`, do what its `hint` says; if something
         looks wrong, diagnose_import with the attempt_id explains where it failed.
         Saves no dish.
@@ -1612,7 +1615,18 @@ def _register_recipe_tools(
         ),
     ]
 
-    @server.tool(annotations=READS)
+    CookingSteps = Annotated[
+        list[mcp_recipe.Cooking] | None,
+        Field(
+            max_length=8,
+            description="How it is cooked, in order: each appliance or technique with its "
+            "temperature and time. Always send it. Put «≈» before what you worked out "
+            "(«≈ 180 °C»). Keep the source's appliance; do not turn an oven into an air fryer "
+            "unless the user asks.",
+        ),
+    ]
+
+    @server.tool(annotations=READS, meta={"ui": {"resourceUri": PREVIEW_CARD_URI}})
     async def preview_dish(
         name: DishName,
         ingredients: Ingredients,
@@ -1621,14 +1635,17 @@ def _register_recipe_tools(
         source_url: SourceUrl = None,
         import_attempt_id: AttemptId = None,
         notes: Notes = None,
+        cooking: CookingSteps = None,
     ) -> mcp_recipe.DishPreview:
         """Show a recipe with Fitit's figures, without saving it or planning it.
 
         Each ingredient comes back with its food_id, grams, figures and whether it is
         estimated, and the dish adds up per serving (null when a figure is unknown,
         never zero). An ambiguous or missing ingredient comes back in `unresolved`
-        with its candidates. Use it while the user is still deciding and wants the
-        figures; it is not a step you need before save_dish.
+        with its candidates: choose one and preview again by food_id. Use it to show a
+        recipe the user has not said to save, with its steps in `notes` and `cooking`: a
+        chat that can shows it as a card the user corrects and saves with a tap, so do
+        not write the ingredients again. It is not a step you need before save_dish.
         """
         spec = mcp_recipe.DishSpec(
             name=name,
@@ -1638,6 +1655,7 @@ def _register_recipe_tools(
             source_url=source_url,
             import_attempt_id=import_attempt_id,
             notes=notes,
+            cooking=cooking or [],
         )
         async with sessionmaker() as session:
             user_id, _ = await caller.reader(session)
@@ -1671,16 +1689,7 @@ def _register_recipe_tools(
         ingredients: Ingredients | None = None,
         servings: Servings | None = None,
         notes: Notes = None,
-        cooking: Annotated[
-            list[mcp_recipe.Cooking] | None,
-            Field(
-                max_length=8,
-                description="How it is cooked, in order: each appliance or technique with its "
-                "temperature and time. Always send it. Put «≈» before what you worked out "
-                "(«≈ 180 °C»). Keep the source's appliance; do not turn an oven into an air fryer "
-                "unless the user asks.",
-            ),
-        ] = None,
+        cooking: CookingSteps = None,
         source_url: SourceUrl = None,
         dish_id: Annotated[
             int | None,
@@ -1714,7 +1723,9 @@ def _register_recipe_tools(
     ) -> mcp_recipe.DishSaved:
         """Save a recipe of the user, or correct one, without planning or logging it.
 
-        One call is enough: a new one needs its name and ingredients. An ingredient
+        Send everything in one call, steps and `cooking` too, and do not call again
+        to add what the user did not ask for: each call shows them another card. A new
+        one needs its name and ingredients. An ingredient
         Fitit does not recognise is saved without figures and comes back in
         `unresolved`; the recipe's total is unknown until you resolve it with this
         same tool and its `dish_id`. Correcting never changes what was already eaten.

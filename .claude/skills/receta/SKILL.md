@@ -71,6 +71,9 @@ divide. Cada ingrediente va con su nombre genérico en español y en `grams`, co
 en `brand` si la dijo y el estado en el nombre («arroz blanco, crudo»). Marca `estimated`
 las cantidades que son aproximación tuya.
 
+Manda también los pasos en `notes` y con qué se cocina en `cooking`. Si el chat enseña la
+tarjeta con la receta, no repitas la lista: se corrige y se guarda desde ella con un toque.
+
 La sal, el agua y las pizcas de especias van en la lista que enseñas y en los pasos, pero
 no en la llamada: no mueven las cifras, y una sola sin resolver deja el total en blanco.
 Un caldo, una salsa o una cucharada entera de una especia sí cuentan y sí van.

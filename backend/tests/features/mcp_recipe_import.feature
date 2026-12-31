@@ -314,6 +314,21 @@ Feature: Import a recipe from a link, from the chat (MCP)
     When the chat saves "Pollo largo" with 150 g of "Pechuga de pollo" and steps of 3900 characters
     Then the app shows the 3900 characters of "Pollo largo"
 
+  # La tarjeta de la vista previa enseña lo mismo que la de guardada, y guarda desde ahí.
+  Scenario: The preview says where the recipe comes from and how it is cooked
+    Given a food "Yogur griego" with 97 kcal per 100 g
+    And the video "OJIuSDgylfs" lasts "PT49S" and has no description
+    And the model reads in the video for 2 servings:
+      | text         | amount_given | seen_in |
+      | yogur griego | no           | speech  |
+    And the chat imported "https://youtu.be/OJIuSDgylfs"
+    When the chat previews the import as "Brochetas" with 150 g of "Yogur griego", cooked:
+      | how       | heat   | time   |
+      | Air fryer | 180 °C | 12 min |
+    Then the saved recipe says it comes from the video
+    And the saved recipe says "Air fryer, 180 °C, 12 min"
+    And no dish was saved
+
   # Una receta inventada en el chat no tiene enlace: se corrige por su id.
   # La tarjeta del chat corrige gramos: necesita saber de dónde salió la receta y
   # no perder lo que decía cada línea.
@@ -350,6 +365,12 @@ Feature: Import a recipe from a link, from the chat (MCP)
       | Air fryer | ≈ 180 °C    | 12 min        |
     Then the saved recipe says "Sartén, fuego medio, 3 min por lado; Air fryer, ≈ 180 °C, 12 min"
     And reading it says the same
+    And the app shows "Pollo crujiente" cooked "Sartén, fuego medio, 3 min por lado; Air fryer, ≈ 180 °C, 12 min"
+
+  Scenario: The app does not guess how an older recipe is cooked
+    Given a food "Pechuga de pollo" with 110 kcal per 100 g
+    And the chat saved "Pollo de martes" with 150 g of "Pechuga de pollo" and the steps "Dora el pollo."
+    Then the app does not say how "Pollo de martes" is cooked
 
   Scenario: Correcting an amount does not forget how it is cooked
     Given a food "Pechuga de pollo" with 110 kcal per 100 g

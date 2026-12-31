@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Chat: la receta, en su tarjeta antes de guardarla.** Ves la miniatura, las kcal, cómo se cocina, los
+  ingredientes y los pasos; `−` y `+` recalculan sin guardar, y `Guardar receta` la guarda con un toque.
+- **Recetas: cómo se cocina.** La receta abierta dice con qué, a cuánto y cuánto rato, en etiquetas como
+  las del chat. Las de antes no lo saben y no sale nada.
 - **Chat: la receta guardada, en una tarjeta que se toca.** Al guardarla, `−` y `+` corrigen los gramos
   de cada ingrediente sin escribir otro mensaje. Marca con `≈` lo estimado y dice si salió del vídeo.
   Si viene de YouTube lleva su miniatura, que lo abre.

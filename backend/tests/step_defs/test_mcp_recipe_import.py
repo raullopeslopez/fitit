@@ -773,6 +773,17 @@ def save_cooked(chat, name, grams, food, datatable):
     _save_recipe(chat, name, 1, None, [{"name": food, "grams": grams}], cooking=_rows(datatable))
 
 
+@when(P('the chat previews the import as "{name:Q}" with {grams:g} g of "{food:Q}", cooked:'))
+def preview_cooked(chat, name, grams, food, datatable):
+    chat.call(
+        "preview_dish",
+        name=name,
+        ingredients=[{"name": food, "grams": grams}],
+        import_attempt_id=chat.attempt_id,
+        cooking=_rows(datatable),
+    )
+
+
 def _cooked(recipe):
     return "; ".join(f"{c['how']}, {c['heat']}, {c['time']}" for c in recipe["cooking"])
 
@@ -780,6 +791,16 @@ def _cooked(recipe):
 @then(P('the saved recipe says "{cooked:Q}"'))
 def then_cooked(chat, cooked):
     assert _cooked(chat.content()) == cooked
+
+
+@then(P('the app shows "{name:Q}" cooked "{cooked:Q}"'))
+def then_app_cooked(chat, name, cooked):
+    assert _cooked(_in_app(chat, name)) == cooked
+
+
+@then(P('the app does not say how "{name:Q}" is cooked'))
+def then_app_not_cooked(chat, name):
+    assert _in_app(chat, name)["cooking"] == []
 
 
 @then("reading it says the same")

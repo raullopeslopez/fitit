@@ -12,7 +12,7 @@ const HUEVO = { id: 1, food_id: 10, food: 'Huevo', grams: 120, meal: 'desayuno',
 const CAFE = { id: 2, food_id: 11, food: 'Café con leche', grams: 200, meal: 'desayuno', kcal: null, estimated: true, measure: 'taza', measure_count: 1 }
 const DIA = { date: '2026-12-29', kcal: 170, protein: null, target_kcal: 2230, remaining_kcal: 2060 }
 
-function abre({ logged = [HUEVO, CAFE], items = [{ food_id: 10, pieces: 2 }, { food_id: 11, measure: 'taza', count: 1 }], day = DIA, unresolved = [], guardado = logged, falla = () => false, args = {}, resultado = { logged, unresolved, day }, contesta } = {}) {
+function abre({ logged = [HUEVO, CAFE], items = [{ food_id: 10, pieces: 2 }, { food_id: 11, measure: 'taza', count: 1 }], day = DIA, unresolved = [], guardado = logged, falla = () => false, porque = 'no', args = {}, resultado = { logged, unresolved, day }, contesta } = {}) {
   const llamadas = []
   const avisos = []
   const abiertos = []
@@ -38,7 +38,7 @@ function abre({ logged = [HUEVO, CAFE], items = [{ food_id: 10, pieces: 2 }, { f
           manda({ method: 'ui/notifications/tool-result', params: { content: [], structuredContent: resultado } })
         } else if (m.method === 'tools/call') {
           llamadas.push(m.params)
-          manda(falla(m.params) ? { id: m.id, result: { isError: true, content: [{ type: 'text', text: 'no' }] } } : { id: m.id, result: { content: [], structuredContent: (contesta ?? herramienta)(m.params) } })
+          manda(falla(m.params) ? { id: m.id, result: { isError: true, content: [{ type: 'text', text: porque }] } } : { id: m.id, result: { content: [], structuredContent: (contesta ?? herramienta)(m.params) } })
         } else if (m.method === 'ui/open-link') {
           abiertos.push(m.params.url)
           manda({ id: m.id, result: {} })
@@ -318,5 +318,160 @@ describe('la tarjeta de la receta guardada en el chat', () => {
   it('la cifra va antes que los ingredientes', async () => {
     const t = abreReceta()
     await espera(() => expect(t.texto()).toMatch(/255 kcal por ración.*Pechuga de pollo/))
+  })
+})
+
+// Lo que contesta `preview_dish`: la receta que aún no es tuya, con el botón que la guarda.
+const PASOS = 'Mezcla la carne.\nAir fryer a 180 °C, 12 min.'
+const COCINA = [{ how: 'Air fryer', heat: '180 °C', time: '12 min' }]
+function abreBorrador({ lineas = [POLLO, ACEITE], sueltos = [], tengo = null, args = {}, ...mas } = {}) {
+  const pedido = {
+    name: 'Brochetas', servings: 2, notes: PASOS, cooking: COCINA, import_attempt_id: 'imp_1',
+    ingredients: [...lineas.map((l) => ({ food_id: l.food_id, grams: l.grams })), ...sueltos.filter((s) => s.status === 'missing').map(() => YUZU)], ...args,
+  }
+  const previa = (ls) => ({ name: 'Brochetas', fixed: false, servings: 2, ingredients: ls, unresolved: sueltos, per_serving: { kcal: 255 }, already_saved: null, from_video: true, source_url: null, cooking: COCINA, ...mas })
+  let guardada = tengo
+  return abre({
+    args: pedido,
+    resultado: previa(lineas),
+    falla: mas.falla,
+    porque: mas.porque,
+    contesta: ({ name, arguments: a }) => {
+      const con = (a.ingredients ?? []).filter((i) => i.food_id).map((i) => ({ ...lineas.find((l) => l.food_id === i.food_id), ...i }))
+      if (name === 'get_dish') return { recipe: structuredClone(guardada), candidates: [] }
+      if (name === 'preview_dish') return { ...previa(con), per_serving: { kcal: 300 }, already_saved: guardada?.source_url && guardada.source_url === mas.source_url ? { dish_id: 9, name: 'Brochetas' } : null }
+      guardada = { dish_id: 9, name: 'Brochetas', servings: 2, ingredients: con, unresolved: a.ingredients.filter((i) => !i.food_id), per_serving: { kcal: 300 }, cooking: COCINA, notes: PASOS, source_url: null }
+      return { ...guardada, saved: true, replaced: !!a.dish_id, already_saved: false, from_video: true, unresolved: guardada.unresolved.map((u) => ({ text: u.name, status: 'missing' })) }
+    },
+  })
+}
+
+describe('la tarjeta de la vista previa de una receta', () => {
+  it('es la misma tarjeta, dice que no está guardada y no escribe nada', async () => {
+    const t = abreBorrador()
+    await espera(() => expect(t.boton('Guardar receta')).toBeTruthy())
+    expect(t.texto()).toContain('Sin guardar · 2 raciones · sacada del vídeo')
+    expect(t.texto()).toContain('255 kcal por ración')
+    expect(t.texto()).toContain('Air fryer 180 °C · 12 min')
+    expect(t.texto()).toContain('Aceite de oliva−≈ 20 g+')
+    expect(t.texto()).toContain('Ver los 2 pasos')
+    expect(guardados(t)).toEqual([])
+  })
+
+  it('un toque la guarda entera, y pasa a ser la guardada', async () => {
+    const t = abreBorrador()
+    await espera(() => expect(t.boton('Guardar receta')).toBeTruthy())
+    t.boton('Guardar receta').click()
+    await espera(() => expect(t.texto()).toContain('Guardada · 2 raciones · sacada del vídeo'))
+    expect(guardados(t)).toEqual([{
+      request_id: expect.any(String), user_confirmed: true, name: 'Brochetas', servings: 2, notes: PASOS, cooking: COCINA, import_attempt_id: 'imp_1',
+      ingredients: [
+        { food_id: 20, grams: 300, estimated: false, source_text: '300 g de pollo' },
+        { food_id: 21, grams: 20, estimated: true, source_text: 'un chorrito de aceite' },
+      ],
+    }])
+    expect(t.boton('Guardar receta')).toBeUndefined()
+    expect(t.avisos.at(-1)).toMatch(/saved.*dish_id 9/i)
+    // Y desde ahí `+` corrige la guardada.
+    t.boton('Más Aceite de oliva').click()
+    await espera(() => expect(guardados(t)).toHaveLength(2))
+    expect(guardados(t)[1].dish_id).toBe(9)
+  })
+
+  it('corregir una cantidad recalcula sin guardar, y se guarda lo corregido', async () => {
+    const t = abreBorrador()
+    await espera(() => expect(t.boton('Más Aceite de oliva')).toBeTruthy())
+    t.boton('Más Aceite de oliva').click()
+    expect(t.texto()).toContain('… kcal por ración')
+    await espera(() => expect(t.texto()).toContain('300 kcal por ración'))
+    expect(guardados(t)).toEqual([])
+    expect(t.avisos.at(-1)).toMatch(/not saved yet.*Aceite de oliva 25 g/i)
+    t.boton('Guardar receta').click()
+    await espera(() => expect(guardados(t)).toHaveLength(1))
+    expect(guardados(t)[0].ingredients.map((i) => i.grams)).toEqual([300, 25])
+  })
+
+  it('guardar justo después de tocar guarda lo que se ve', async () => {
+    const t = abreBorrador()
+    await espera(() => expect(t.boton('Más Aceite de oliva')).toBeTruthy())
+    t.boton('Más Aceite de oliva').click()
+    t.boton('Guardar receta').click()
+    expect(t.boton('Guardando…').disabled).toBe(true)
+    await espera(() => expect(t.texto()).toContain('Guardada'))
+    expect(guardados(t).map((g) => g.ingredients.map((i) => i.grams))).toEqual([[300, 25]])
+    expect(guardados(t)[0].ingredients[1].estimated).toBe(false)
+  })
+
+  it('si no se puede guardar lo dice, y se puede volver a tocar', async () => {
+    const t = abreBorrador({ falla: (p) => p.name === 'save_dish' })
+    await espera(() => expect(t.boton('Guardar receta')).toBeTruthy())
+    t.boton('Guardar receta').click()
+    await espera(() => expect(t.texto()).toContain('No se ha podido guardar. Prueba otra vez.'))
+    expect(t.boton('Guardar receta').disabled).toBe(false)
+  })
+
+  it('si ya hay otra receta con ese nombre dice eso, porque volver a tocar no lo arregla', async () => {
+    const t = abreBorrador({ falla: (p) => p.name === 'save_dish', porque: 'the user already has a recipe called "Brochetas" (dish_id 3).' })
+    await espera(() => expect(t.boton('Guardar receta')).toBeTruthy())
+    t.boton('Guardar receta').click()
+    await espera(() => expect(t.texto()).toContain('Ya tienes otra receta que se llama Brochetas. Pídele al chat otro nombre.'))
+  })
+
+  it('dos toques seguidos guardan una vez', async () => {
+    const t = abreBorrador()
+    await espera(() => expect(t.boton('Guardar receta')).toBeTruthy())
+    const b = t.boton('Guardar receta')
+    b.click()
+    b.click()
+    await espera(() => expect(t.texto()).toContain('Guardada'))
+    expect(guardados(t)).toHaveLength(1)
+  })
+
+  it('mientras el chat tiene que elegir un alimento no enseña nada a medias', async () => {
+    const t = abreBorrador({ sueltos: [{ text: 'Queso', status: 'ambiguous' }] })
+    await new Promise((r) => setTimeout(r, 100))
+    expect(t.texto()).toBe('')
+  })
+
+  it('lo que Fitit no conoce se ve y se guarda con su cantidad', async () => {
+    const t = abreBorrador({ sueltos: [{ text: 'Yuzu', status: 'missing' }], per_serving: { kcal: null } })
+    await espera(() => expect(t.texto()).toContain('Yuzu−≈ 10 g+'))
+    expect(t.texto()).toContain('Fitit no conoce Yuzu y no puede sumar las kcal.')
+    t.boton('Guardar receta').click()
+    await espera(() => expect(guardados(t)).toHaveLength(1))
+    expect(guardados(t)[0].ingredients.at(-1)).toEqual({ name: 'Yuzu', grams: 10, estimated: true, source_text: 'un poco de yuzu' })
+  })
+
+  const TUYA = { dish_id: 9, name: 'Brochetas', servings: 2, ingredients: [POLLO, ACEITE], unresolved: [], per_serving: { kcal: 255 }, cooking: COCINA, notes: PASOS, source_url: null }
+  it('al volver al chat, si ya la guardaste, no ofrece guardarla otra vez', async () => {
+    const t = abreBorrador({ tengo: TUYA })
+    await espera(() => expect(t.texto()).toContain('Guardada · 2 raciones'))
+    expect(t.boton('Guardar receta')).toBeUndefined()
+  })
+
+  it('y si vino de un enlace también, aunque el chat repita la vista previa de entonces', async () => {
+    const url = 'https://www.youtube.com/watch?v=OJIuSDgylfs'
+    const t = abreBorrador({ tengo: { ...TUYA, source_url: url }, source_url: url })
+    await espera(() => expect(t.texto()).toContain('Guardada · 2 raciones'))
+    expect(t.boton('Guardar receta')).toBeUndefined()
+    expect(guardados(t)).toEqual([])
+  })
+
+  it('si ya tienes esa receta con otras cantidades, corrige esa: no hace otra', async () => {
+    const t = abreBorrador({ tengo: { ...TUYA, ingredients: [{ ...POLLO, grams: 400 }, ACEITE] } })
+    await espera(() => expect(t.boton('Guardar cambios')).toBeTruthy())
+    expect(t.texto()).toContain('Cambios sin guardar · 2 raciones')
+    t.boton('Guardar cambios').click()
+    await espera(() => expect(t.texto()).toContain('Corregida'))
+    expect(guardados(t)[0].dish_id).toBe(9)
+  })
+
+  it('otra receta de un enlace distinto que se llama igual no se pisa', async () => {
+    const t = abreBorrador({ tengo: TUYA, source_url: 'https://www.youtube.com/watch?v=OJIuSDgylfs' })
+    await espera(() => expect(t.boton('Guardar receta')).toBeTruthy())
+    await new Promise((r) => setTimeout(r, 100))
+    t.boton('Guardar receta').click()
+    await espera(() => expect(guardados(t)).toHaveLength(1))
+    expect(guardados(t)[0].dish_id).toBeUndefined()
   })
 })

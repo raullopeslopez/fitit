@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fitit</title>
-<!-- Lo que `log_food` apuntó o la receta que `save_dish` guardó, para corregirlo con un
-     toque sin salir del chat (MCP Apps).
+<!-- Lo que `log_food` apuntó, la receta que `save_dish` guardó o la que `preview_dish` enseña
+     sin guardar, para corregirlo o guardarlo con un toque sin salir del chat (MCP Apps).
      Corre en un marco aislado: habla con el chat por `postMessage` y de fuera sólo puede
      cargar la miniatura del vídeo, no la letra de Fitit. Va sin fondo: lo pone el chat. Aquí no se calcula ninguna caloría: las dice Fitit. -->
 <style>
-:root{color-scheme:light dark;--text:#101A3F;--muted:#59648A;--border:rgba(16,26,63,.13);--accent:#1D3A9E;--etiqueta:rgba(29,58,158,.1)}
-:root[data-theme=dark]{color-scheme:dark;--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB;--etiqueta:rgba(244,246,251,.13)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB;--etiqueta:rgba(244,246,251,.13)}}
+:root{color-scheme:light dark;--text:#101A3F;--muted:#59648A;--border:rgba(16,26,63,.13);--accent:#1D3A9E;--sobre:#F4F6FB;--etiqueta:rgba(29,58,158,.1)}
+:root[data-theme=dark]{color-scheme:dark;--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB;--sobre:#1D3A9E;--etiqueta:rgba(244,246,251,.13)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB;--sobre:#1D3A9E;--etiqueta:rgba(244,246,251,.13)}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:transparent}
 main{color:var(--text);padding:4px 20px 8px;font:17px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -34,6 +34,8 @@ details{border-top:1px solid var(--border);font-size:16px}
 summary{display:flex;align-items:center;min-height:48px;font-weight:600;color:var(--accent);cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
 ol{margin:0 0 8px;padding:0 0 0 24px}ol li{display:list-item;min-height:0;padding:4px 0 4px 4px;border:0}ol li::marker{color:var(--muted)}
+.guarda{width:100%;min-height:48px;margin:12px 0 4px;border-radius:24px;background:var(--accent);color:var(--sobre)}
+.guarda:focus-visible{outline-offset:2px}
 [role=alert]{color:var(--text)}
 .quitado ul{opacity:.5;text-decoration:line-through}
 .con{display:flex;justify-content:space-between;gap:16px}
@@ -119,25 +121,29 @@ function pasos(notas){
   d.ontoggle=()=>{abre.textContent=d.open?'Pasos':ver;alto()}
   return d}
 
+const ingredientes=(lineas,van)=>lineas.map((l,i)=>({...(l.food_id?{food_id:l.food_id}:{name:(l.name??l.food).slice(0,80)}),
+  grams:van[i]??l.grams,estimated:van[i]==null&&!!l.estimated,source_text:l.source_text??null}))
 const tocada=f=>f.quiere!=null&&f.quiere!==f.c.n
 async function guardaReceta(){
   if(receta.va)return
+  const esta=receta
   receta.va=true
   try{
     while(filas.some(tocada)){
-      const ahora=(await llama('get_dish',{dish_id:receta.id})).recipe,lineas=lineasDe(ahora)
+      const ahora=receta.id&&(await llama('get_dish',{dish_id:receta.id})).recipe,lineas=ahora?lineasDe(ahora):filas.map(f=>f.e)
       if(lineas.length!==filas.length||lineas.some((l,i)=>l.food_id!==filas[i].e.food_id||(l.food??l.name)!==filas[i].e.food)){
         ponReceta(ahora);aviso='La receta ha cambiado. Prueba otra vez.';break}
       const van=filas.map(f=>tocada(f)?f.quiere:null)
-      const ingredients=lineas.map((l,i)=>({...(l.food_id?{food_id:l.food_id}:{name:l.name.slice(0,80)}),
-        grams:van[i]??l.grams,estimated:van[i]==null&&l.estimated,source_text:l.source_text}))
-      const r=await escribe('save_dish',{dish_id:receta.id,user_confirmed:true,ingredients})
+      const ingredients=ingredientes(lineas,van)
+      // Sin guardar, sólo se recalcula: nada se escribe hasta `Guardar receta`.
+      const r=receta.id?await escribe('save_dish',{dish_id:receta.id,user_confirmed:true,ingredients}):await llama('preview_dish',{...receta.pedida,ingredients})
+      if(receta!==esta)return // se ha guardado entera mientras se recalculaba
       receta.kcal=r.per_serving.kcal
-      if(r.unresolved.length!==sueltos.length){ // Fitit ya conoce uno que no conocía
+      if(receta.id&&r.unresolved.length!==sueltos.length){ // Fitit ya conoce uno que no conocía
         ponReceta((await llama('get_dish',{dish_id:receta.id})).recipe);break}
       filas.forEach((f,i)=>{Object.assign(f.e,ingredients[i]);f.c={...f.c,n:f.e.grams};if(f.quiere===f.c.n)f.quiere=null})
       cuentaAlChat()}
-  }catch{aviso='No se ha podido cambiar. Prueba otra vez.'}
+  }catch{if(receta!==esta)return;aviso='No se ha podido cambiar. Prueba otra vez.'}
   filas.forEach(f=>{f.quiere=null});receta.va=false;pinta()}
 
 // La miniatura del vídeo, que lo abre. Se hace una vez: repintar no la vuelve a cargar.
@@ -151,8 +157,40 @@ function miniatura(url){
   const b=el('button',{type:'button',onclick:()=>pide('ui/open-link',{url}).catch(()=>{})},img)
   b.setAttribute('aria-label','Ver el vídeo');prueba();return b}
 
-async function llegaReceta(s){
-  receta={id:s.dish_id,sello:s.already_saved?'Ya la tenías':s.replaced?'Corregida':'Guardada',video:s.from_video,foto:miniatura(s.source_url)}
+// --- La receta sin guardar ----------------------------------------------------
+async function llegaBorrador(s){
+  // Falta que el chat elija algún alimento: volverá con la receta entera.
+  if(s.unresolved.some(u=>u.status!=='missing'))return
+  const {name,servings,notes,cooking,fixed,source_url,import_attempt_id}=pedido
+  receta={sello:'Sin guardar',video:s.from_video,foto:miniatura(s.source_url),
+    pedida:Object.fromEntries(Object.entries({name:name??s.name,servings:servings??s.servings,notes,cooking,fixed,source_url,import_attempt_id}).filter(([,v])=>v!=null))}
+  ponReceta({...s,notes:notes??null,unresolved:s.unresolved.map(u=>({name:u.text,...(pedido.ingredients??[]).find(i=>!i.food_id&&i.name===u.text)}))});pinta()
+  // Si ya es tuya (la guardaste aquí y vuelves al chat, o es otra versión de una tuya) no
+  // se hace otra. La de un enlace se conoce por su enlace, no por cómo se llama.
+  // El chat repite el resultado de entonces: si no la tenías, se vuelve a mirar.
+  try{const tuya=s.already_saved??(s.source_url?(await llama('preview_dish',{...receta.pedida,ingredients:ingredientes(filas.map(f=>f.e),[])})).already_saved:null)
+    if(!tuya&&s.source_url)return
+    const cual=tuya?{dish_id:tuya.dish_id}:{name:s.name}
+    const mia=(await llama('get_dish',cual)).recipe
+    if(!mia||receta.id||estado||(cual.name&&(mia.name!==s.name||mia.source_url)))return
+    const iguales=r=>JSON.stringify([r.servings,...lineasDe(r).map(l=>[l.food_id??l.name,l.grams])])
+    if(!receta.va&&!filas.some(tocada)&&iguales(mia)===iguales({servings:s.servings,ingredients:filas.map(f=>f.e),unresolved:[]})){
+      Object.assign(receta,{id:mia.dish_id,sello:'Guardada'});ponReceta(mia)}
+    else{receta.sello='Cambios sin guardar';receta.corrige=mia.dish_id}
+    pinta()}catch{/* se queda como nueva */}}
+
+async function guardaBorrador(){
+  if(estado)return
+  clearTimeout(receta.reloj);estado='guardando';aviso='';pinta()
+  const ingredients=ingredientes(filas.map(f=>f.e),filas.map(f=>tocada(f)?f.quiere:null))
+  try{const s=await escribe('save_dish',{...receta.pedida,...(receta.corrige?{dish_id:receta.corrige}:{}),user_confirmed:true,ingredients})
+    estado='';await llegaReceta(s,receta.foto);cuentaAlChat(true)
+  }catch(e){estado=''
+    aviso=/already has a recipe called/.test(e.message)?`Ya tienes otra receta que se llama ${receta.name}. Pídele al chat otro nombre.`:'No se ha podido guardar. Prueba otra vez.'
+    if(filas.some(tocada))guardaReceta();else pinta()}}
+
+async function llegaReceta(s,foto){
+  receta={id:s.dish_id,sello:s.already_saved?'Ya la tenías':s.replaced?'Corregida':'Guardada',video:s.from_video,foto:foto??miniatura(s.source_url)}
   // Lo que Fitit no conoce llega aquí sin cantidad: la dice `get_dish`.
   ponReceta({...s,unresolved:s.unresolved.map(u=>({name:u.text}))});pinta()
   try{const {recipe}=await llama('get_dish',{dish_id:s.dish_id})
@@ -160,8 +198,9 @@ async function llegaReceta(s){
     ponReceta(recipe);pinta()}catch{/* se queda lo que dijo el resultado */}}
 
 // Que el modelo sepa lo que tocaste, para cuando le sigas hablando.
-function cuentaAlChat(){if(!puede.updateModelContext)return
-  const text=receta?`Corrected by the user on the card; the recipe "${receta.name}" (dish_id ${receta.id}, ${num(receta.servings)} servings) now has: ${filas.map(f=>`${f.e.food} ${num(f.e.grams)} g`).join('; ')}. Per serving: ${kcal(receta.kcal)} kcal.`
+function cuentaAlChat(guardada){if(!puede.updateModelContext)return
+  const que=!receta?.id?'Corrected by the user on the card, not saved yet':guardada?'The user saved it on the card: do not save it again':'Corrected by the user on the card'
+  const text=receta?`${que}; the recipe "${receta.name}" (${receta.id?`dish_id ${receta.id}, `:''}${num(receta.servings)} servings) now has: ${filas.map(f=>`${f.e.food} ${num(f.e.grams)} g`).join('; ')}. Per serving: ${kcal(receta.kcal)} kcal.`
     :estado==='quitado'?`The user undid these entries on the card: ${filas.map(f=>f.e.food).join(', ')}.`
     :`Corrected by the user on the card; the diary now has: ${filas.map(f=>`${f.e.food} (entry ${f.e.id}) ${num(f.e.grams)} g, ${kcal(f.e.kcal)} kcal`).join('; ')}. Day total: ${kcal(dia.kcal)} kcal.`
   pide('ui/update-model-context',{content:[{type:'text',text}]}).catch(()=>{})}
@@ -196,6 +235,8 @@ function pintaReceta(foco){
         el('b',{textContent:`${f.e.estimated&&f.quiere==null?'≈ ':''}${num(n)} g`}),boton(f,1,'+'))]))})))
   if(sueltos.length)main.append(el('p',{textContent:`Fitit no conoce ${new Intl.ListFormat('es').format(sueltos)} y no puede sumar las kcal.`}))
   if(receta.pasos)main.append(receta.pasos)
+  if(!receta.id)main.append(el('button',{type:'button',className:'guarda',disabled:estado!=='',onclick:guardaBorrador,
+    textContent:estado?'Guardando…':receta.corrige?'Guardar cambios':'Guardar receta'}))
   acaba(foco)}
 
 function acaba(foco){
@@ -206,6 +247,7 @@ function acaba(foco){
 async function llega(r){
   const s=r.structuredContent
   if(s?.dish_id&&s.ingredients)return llegaReceta(s)
+  if(s?.per_serving&&s.ingredients)return llegaBorrador(s)
   if(!s?.logged||(!s.logged.length&&!s.unresolved?.length))return
   const items=pedido.items??[],casan=!s.dish&&!s.unresolved?.length&&items.length===s.logged.length
   filas=s.logged.map((e,i)=>{const f={e,pieza:casan&&items[i].pieces?e.grams/items[i].pieces:null};f.c=cuenta(f);return f})

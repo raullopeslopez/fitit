@@ -26,6 +26,7 @@ const RECETAS = [
   receta(1, 'Pizza casera', 529, [ing(1, 'Masa de pizza fresca', 250), ing(2, 'Mozzarella', 100), ing(3, 'Tomate triturado', 80), ing(4, 'Aceite de oliva', 10, true)], {
     notes: '1. Calienta el horno a 250 °C con la bandeja dentro, media hora como poco.\n2. Estira la masa y reparte el tomate.\n3. Hornea 8 minutos y añade la mozzarella.\n4. Otros 4 minutos, y el aceite al sacarla.',
     source_url: 'https://www.youtube.com/watch?v=abcdefghijk',
+    cooking: [{ how: 'Horno o air fryer', heat: '250 °C', time: '12 min' }, { how: 'Sartén', heat: 'fuego medio', time: '≈ 5 min' }],
   }),
   receta(2, 'Wok de ternera con brócoli, anacardos y salsa de soja', null, [ing(5, 'Ternera', 300)], { pending: [{ name: 'Yuzu kosho', grams: 10, estimated: true }] }),
   ...Array.from({ length: 12 }, (_, i) => receta(i + 3, `Receta número ${i + 3}`, 400 + i, [ing(20 + i, 'Arroz', 100)])),

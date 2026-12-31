@@ -355,6 +355,11 @@ class DishPreview(BaseModel):
     unresolved: list[Unresolved]
     per_serving: DishTotal
     already_saved: AlreadySaved | None
+    from_video: bool = Field(
+        default=False, description="Its ingredients were read from the video itself."
+    )
+    source_url: str | None = None
+    cooking: list[Cooking] = Field(default=[], description="How it is cooked, in order.")
 
 
 class DishSaved(BaseModel):
@@ -553,7 +558,8 @@ async def preview_dish(session: AsyncSession, user_id: int, spec: DishSpec) -> D
     if attempt is not None and attempt.first_preview_json is None and not attempt.saved:
         attempt.first_preview_json = json.dumps(_snapshot(matched))
         await session.commit()
-    dish = await _dish_from(session, user_id, _source_url(spec, attempt))
+    link = _source_url(spec, attempt)
+    dish = await _dish_from(session, user_id, link)
     return DishPreview(
         name=spec.name,
         fixed=spec.fixed,
@@ -562,6 +568,9 @@ async def preview_dish(session: AsyncSession, user_id: int, spec: DishSpec) -> D
         unresolved=matched.unresolved,
         per_serving=matched.total(),
         already_saved=AlreadySaved(dish_id=dish.id, name=dish.name) if dish else None,
+        from_video=attempt is not None and "ok" in _video_reads([attempt]),
+        source_url=link,
+        cooking=spec.cooking,
     )
 
 
