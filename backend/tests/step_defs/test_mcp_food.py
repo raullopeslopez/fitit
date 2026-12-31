@@ -959,6 +959,19 @@ def then_day_refused(chat, days):
     assert f"from {days} days ago to today" in chat.error()
 
 
+@given(P('I shop at "{shops:Q}"'))
+def given_shops(chat, shops):
+    resp = chat.web.patch("/api/targets", json={"shops": shops.split(",")})
+    assert resp.status_code == 200, resp.text
+
+
+@then(P('nothing is logged and "{text:Q}" comes back as ambiguous'))
+def then_nothing_ambiguous(chat, text):
+    assert chat.entries() == []
+    (line,) = [u for u in chat.content()["unresolved"] if u["text"] == text]
+    assert line["status"] == "ambiguous"
+
+
 @given(P('catalogue foods "{name:Q}" from "{first:Q}" and from "{second:Q}"'))
 def given_branded(chat, name, first, second):
     async def add(session):

@@ -312,8 +312,23 @@ Feature: Food from any AI chat (MCP)
     When the chat logs 250 g of "leche sin lactosa" of the brand "Lidl"
     Then the diary has 250 g of the "Lidl" one
 
+  # Sin cadena de fábrica: desempata donde compras (docs/super-cercanos.md).
+  Scenario: Without a brand and without shops, the chat asks which one
+    Given writing is granted to client "claude"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
+    When the chat logs 250 g of "queso fresco batido"
+    Then nothing is logged and "queso fresco batido" comes back as ambiguous
+
+  Scenario: Between two of my shops, the main one breaks the tie
+    Given writing is granted to client "claude"
+    And I shop at "Lidl, Mercadona"
+    And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Milbona"
+    When the chat logs 250 g of "queso fresco batido"
+    Then the diary has 250 g of the "Milbona" one
+
   Scenario: Without a brand, my supermarket breaks the tie
     Given writing is granted to client "claude"
+    And I shop at "Mercadona"
     And catalogue foods "Queso fresco batido 0%" from "Hacendado" and from "Pastoret"
     When the chat logs 250 g of "queso fresco batido"
     Then the diary has 250 g of the "Hacendado" one

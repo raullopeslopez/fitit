@@ -5772,6 +5772,27 @@ button.set-action {
   text-transform: uppercase;
   color: var(--muted);
 }
+.lista-tienda {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 1.25rem 0 0.5rem;
+  font-family: var(--font);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.lista-tienda-n {
+  flex: none;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.lista-marca {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
 .lista-items {
   list-style: none;
   margin: 0;
@@ -7469,6 +7490,15 @@ button:active:not(:disabled) {
   text-align: center;
 }
 .semana-viene-cifra,
+.semana-viene-tiendas {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.semana-viene-tiendas strong {
+  font-weight: 600;
+  color: var(--accent-ink);
+}
 .semana-viene-cifras {
   display: flex;
   align-items: baseline;
@@ -8213,6 +8243,18 @@ button.tu-fila:active {
   flex: none;
   font-weight: 600;
 }
+/* Un valor que puede ser largo (tres tiendas) se corta; el nombre, no. */
+.tu-fila.es-larga .tu-fila-nombre {
+  flex: none;
+}
+.tu-fila.es-larga .tu-fila-valor {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tu-fila .tu-chevron {
   margin-right: -4px;
   color: var(--muted);
@@ -8265,6 +8307,76 @@ button.tu-fila:active {
   color: var(--accent-ink);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+/* Dónde compras (#549). */
+.tu-tiendas-nota {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.tu-tiendas-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tu-tiendas-fila,
+.tu-tiendas-fila:hover:not(:disabled) {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  text-align: left;
+}
+.tu-tiendas-fila[aria-pressed='true'] {
+  font-weight: 600;
+}
+.tu-tiendas-marca {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 45%, transparent);
+}
+.tu-tiendas-fila[aria-pressed='true'] .tu-tiendas-marca {
+  background: var(--accent);
+  box-shadow: none;
+}
+.tu-tiendas-marca path {
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tu-tiendas-nombre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tu-tiendas-principal {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.tu-tiendas-otra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tu-tiendas-otra input {
+  flex: 1;
+  min-width: 0;
 }
 .tu-anio {
   width: 100%;

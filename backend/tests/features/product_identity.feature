@@ -145,6 +145,7 @@ Feature: Which product a food is (identity, #409)
 
   Scenario: Chicken is not logged as a cold cut, even the only one from my supermarket
     Given writing is granted to client "claude"
+    And I shop at "Mercadona"
     And a catalogue food "Pollo, pechuga, sin piel, cruda" with 110 kcal per 100 g
     And a catalogue product "Fiambre de pechuga de pollo" from "Hacendado"
     When the chat logs 200 g of "pechuga de pollo"
@@ -160,6 +161,7 @@ Feature: Which product a food is (identity, #409)
 
   Scenario: Between my supermarket's fresh chicken and its cold cut, chicken is the fresh one
     Given writing is granted to client "claude"
+    And I shop at "Mercadona"
     And a catalogue product "Pechuga de pollo troceada" from "Hacendado"
     And a catalogue product "Fiambre de pechuga de pollo" from "Hacendado"
     When the chat logs 200 g of "pechuga de pollo"
@@ -167,6 +169,7 @@ Feature: Which product a food is (identity, #409)
 
   Scenario: Asking for the cold cut gets the cold cut
     Given writing is granted to client "claude"
+    And I shop at "Mercadona"
     And a catalogue product "Pechuga de pollo troceada" from "Hacendado"
     And a catalogue product "Fiambre de pechuga de pollo" from "Hacendado"
     When the chat logs 100 g of "fiambre de pollo"

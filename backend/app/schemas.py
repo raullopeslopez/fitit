@@ -1,12 +1,14 @@
 # Aliased so a model field named `date` doesn't shadow the `date` type.
 from datetime import date as Date
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, computed_field, Field, field_validator, model_validator
 
 from .activity_log import BlockOut
 from .auth import BCRYPT_MAX_BYTES
+from .shops import MAX_NAME, MAX_SHOPS
+from .shops import clean as clean_shops
 
 # Weights are kilos and distances kilometres, everywhere, with no alternative to
 # name — so there are no unit types here any more. See DESIGN.md (2026-07-25).
@@ -1639,6 +1641,14 @@ class TargetProfileIn(BaseModel):
     steps_goal: int | None = Field(default=None, ge=1000, le=100000)
     # El peso al que quieres llegar.
     goal_weight_kg: float | None = Field(default=None, ge=30, le=300)
+    # Dónde compras, la principal delante. La lista vacía es «en ninguna en
+    # particular»; `null` lo olvida, y vuelve a decirlo tu diario.
+    shops: list[Annotated[str, Field(max_length=MAX_NAME)]] | None = Field(default=None, max_length=MAX_SHOPS)
+
+    @field_validator("shops")
+    @classmethod
+    def _shops_limpias(cls, shops: list[str] | None) -> list[str] | None:
+        return None if shops is None else clean_shops(shops)
 
 
 class TargetProfileOut(BaseModel):
@@ -1653,6 +1663,9 @@ class TargetProfileOut(BaseModel):
     objetivo_kcal: float | None = None
     steps_goal: int | None = None
     goal_weight_kg: float | None = None
+    # Dónde compras, y si lo has dicho tú o lo dice tu diario (`app/shops.py`).
+    shops: list[str] = []
+    shops_from_diary: bool = False
 
 
 class TargetAcceptIn(BaseModel):
@@ -2235,6 +2248,8 @@ class ShoppingItemOut(BaseModel):
     # Envases enteros, si se sabe en cuántos gramos se vende. `None`: al peso.
     packs: int | None = None
     package_grams: float | None = None
+    # Dónde se compra, si has dicho dónde compras (`app/shops.py`).
+    shop: str | None = None
 
 
 class ShoppingAisleOut(BaseModel):
@@ -2259,3 +2274,5 @@ class ShoppingListOut(BaseModel):
 
     week_start: Date
     aisles: list[ShoppingAisleOut]
+    # Tus tiendas, la principal delante: el orden en que se enseñan.
+    shops: list[str] = []

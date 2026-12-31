@@ -38,6 +38,7 @@ from .routers.plans import (
 )
 from .routers.targets import read_target
 from .schemas import DishIngredientIn, MealSlot, PautaDishIn
+from .shops import shops_of
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 SLOTS = ("desayuno", "comida", "snack", "cena")
@@ -104,6 +105,10 @@ class PlanOut(BaseModel):
 
 class Profile(BaseModel):
     notes: str | None
+    shops: list[str] = Field(description="Where the user shops, the main one first.")
+    shops_from_diary: bool = Field(
+        description="True: they never said it, Fitit read it in their diary."
+    )
     target: TargetOut
     training_days: list[str]
     habits: Habits
@@ -123,8 +128,11 @@ async def read_profile(session: AsyncSession, user_id: int, today: date) -> Prof
     """Todo lo que un nutricionista querría tener delante. Sólo lee: el objetivo
     sale de `read_target`, que no congela el de hoy."""
     user = await session.get(User, user_id)
+    shops = await shops_of(session, user_id)
     return Profile(
         notes=user.profile_notes,
+        shops=shops.names,
+        shops_from_diary=shops.from_diary,
         target=TargetOut(
             kcal=await read_target(session, user_id, today, user.objetivo_kcal),
             protein=user.objetivo_proteina,
@@ -959,6 +967,9 @@ class ShoppingItem(BaseModel):
     )
     package_grams: float | None
     aisle: str
+    shop: str | None = Field(
+        description="Which of the user's shops to buy it at; null when they have not said."
+    )
 
 
 class ShoppingList(BaseModel):
@@ -1018,6 +1029,7 @@ async def shopping_list(
                 packages=a.packs,
                 package_grams=a.package_grams,
                 aisle=aisle,
+                shop=a.shop,
             )
             for aisle, articulos in por_pasillo.items()
             for a in articulos

@@ -38,6 +38,7 @@ from ..schemas import (
     TargetProfileOut,
 )
 from ..session_length import UNTIMED_SOURCES, session_length
+from ..shops import shops_of
 from ..targets import (
     Gasto,
     gasto_medido,
@@ -72,6 +73,12 @@ def hoy_civil() -> date:
 
 async def _user(session: AsyncSession, user_id: int) -> User:
     return (await session.execute(select(User).where(User.id == user_id))).scalar_one()
+
+
+async def _perfil(session: AsyncSession, user: User) -> TargetProfileOut:
+    shops = await shops_of(session, user.id)
+    propio = {k: getattr(user, k) for k in TargetProfileOut.model_fields if not k.startswith("shops")}
+    return TargetProfileOut(**propio, shops=shops.names, shops_from_diary=shops.from_diary)
 
 
 async def _dias_entreno(session: AsyncSession, user_id: int) -> float:
@@ -347,7 +354,7 @@ async def read_profile(
     user_id: int = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> TargetProfileOut:
-    return TargetProfileOut.model_validate(await _user(session, user_id))
+    return await _perfil(session, await _user(session, user_id))
 
 
 @router.patch("", response_model=TargetProfileOut)
@@ -367,7 +374,7 @@ async def update_profile(
         setattr(user, key, value)
     await session.commit()
     await session.refresh(user)
-    return TargetProfileOut.model_validate(user)
+    return await _perfil(session, user)
 
 
 async def gasto_medio(session: AsyncSession, user: User, kg: float | None) -> Gasto:
@@ -424,7 +431,7 @@ async def accept(
         user.objetivo_hidratos = macros["carbs"]
     await session.commit()
     await session.refresh(user)
-    return TargetProfileOut.model_validate(user)
+    return await _perfil(session, user)
 
 
 async def _frozen_row(session: AsyncSession, user_id: int, day: date) -> DailyTarget | None:

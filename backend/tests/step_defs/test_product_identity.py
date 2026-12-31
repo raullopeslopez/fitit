@@ -267,13 +267,6 @@ def then_scanner(chat, name, resolution):
     assert scan["resolution"] == resolution
 
 
-@then(P('nothing is logged and "{text:Q}" comes back as ambiguous'))
-def then_nothing_ambiguous(chat, text):
-    assert chat.entries() == []
-    (line,) = [u for u in chat.content()["unresolved"] if u["text"] == text]
-    assert line["status"] == "ambiguous"
-
-
 def _candidates(chat):
     (line,) = chat.content()["unresolved"]
     return {c["name"]: c["identity"]["state"] for c in line["candidates"]}

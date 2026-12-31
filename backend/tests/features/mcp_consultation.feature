@@ -403,6 +403,16 @@ Feature: The first consultation and the plan, from the chat (MCP)
     Then the chat is told writing is not granted to client "claude"
     And the comida of 2026-12-10 is still "Pollo con arroz"
 
+  # --- Where I shop ---------------------------------------------------------------
+
+  Scenario: The chat knows where I shop, and what to buy at each shop
+    Given today is Sunday 2026-12-06
+    And I shop at "Lidl, Mercadona"
+    And a food of mine "Pechuga de pollo" from "Mercadona", sold in packs of 500 g
+    And the week of 2026-12-07 has 120 g of "Pechuga de pollo" planned for the comida of every day
+    Then the profile says I shop at "Lidl, Mercadona"
+    And the chat's list says to buy "Pechuga de pollo" at "Mercadona"
+
   # --- The shopping list ------------------------------------------------------------
 
   # «¿Qué tengo que comprar?» se contesta con la lista de la app, no con una que

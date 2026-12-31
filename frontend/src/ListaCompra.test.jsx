@@ -179,3 +179,32 @@ describe('Enviar a Taski', () => {
     expect(screen.getByRole('button', { name: 'Enviar a Taski' })).toBeEnabled()
   })
 })
+
+// Dónde compras (#549): con lo de varias tiendas, la lista va por tienda.
+describe('La lista, por tiendas', () => {
+  const en = (shops, tiendas) => ({
+    ...LISTA,
+    shops,
+    aisles: LISTA.aisles.map((a) => ({ ...a, items: a.items.map((i) => ({ ...i, shop: tiendas[i.food_id] })) })),
+  })
+  const titulos = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+
+  it('las mías delante y en mi orden, con cuántas cosas y la marca debajo', async () => {
+    montar(en(['Lidl', 'Mercadona'], { 1: 'Lidl', 2: 'Lidl', 3: 'Mercadona', 4: 'Eroski' }))
+    await screen.findByText('Solomillo de pavo')
+    expect(titulos()).toEqual(['Lidl2 cosas', 'Mercadona1 cosa', 'Eroski1 cosa'])
+    expect(fila('Queso fresco batido 0%')).toHaveTextContent('Hacendado')
+  })
+
+  it('lo que ya tengo no cuenta en su tienda', async () => {
+    montar(en(['Lidl', 'Mercadona'], { 1: 'Lidl', 2: 'Lidl', 3: 'Mercadona', 4: 'Mercadona' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ya lo tengo: Solomillo de pavo' }))
+    expect(titulos()[0]).toBe('Lidl1 cosa')
+  })
+
+  it('si todo es de la misma, sigue por pasillos', async () => {
+    montar(en(['Mercadona'], { 1: 'Mercadona', 2: 'Mercadona', 3: 'Mercadona', 4: 'Mercadona' }))
+    await screen.findByText('Solomillo de pavo')
+    expect(titulos()).toEqual(['Carne', 'Lácteos y huevos', 'Despensa'])
+  })
+})

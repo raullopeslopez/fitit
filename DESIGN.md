@@ -1053,6 +1053,14 @@ Código: `Perfil.jsx`, `useTu.js`, `FaseTu.jsx`, estilos `.tu-*`.
 - **`Tus datos` y `Ajustes`**: filas de 52 px. Lo de pocas opciones se elige **en su fila** (44 px de
   alto sobre `--gris`, la elegida en `--elegida`); el objetivo diario, la altura y la meta de pasos, con la rueda; el año,
   con el teclado y ya seleccionado.
+- **`Dónde compras`** (#549, desde 2026-12-31), la primera de `Ajustes`: `Mercadona y Lidl`, `Mercadona
+  y 2 más` o `Sin elegir`. Abre una hoja con las cadenas en filas de 52 px, círculo de 24 px (elegida,
+  en `--accent`) y `Principal` en la primera que se eligió; debajo, `Otra tienda` para escribir
+  cualquiera. Sin «Guardar»: salir guarda. Si las dice el diario, vienen marcadas y la nota es `Lo sé
+  por lo que apuntas. Cámbialo si no es así.`
+  La usan la lista de la compra (por tiendas cuando son varias, con `19 cosas` y la marca debajo) y
+  la semana que viene (`Con alimentos de Mercadona y Lidl`). Toques: 3 con una tienda, 0 si ya la
+  dice el diario.
 - **Al pie**, `De dónde salen los alimentos` (el crédito que piden las licencias) y `Salir`.
 - **Sin conexión**: lo último guardado y `Sin conexión` junto al título. Lo que necesita al servidor
   se lee y pierde su chevrón; los ajustes son del móvil y siguen valiendo.

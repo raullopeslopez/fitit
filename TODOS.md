@@ -16,5 +16,5 @@
 ## Chef (qué cocinar y qué comprar)
 
 - **Dónde compras.** Eliges tus tiendas en un mapa, una vez, y las usan las recetas, la semana,
-  la lista y el chat. Vale para cualquier cadena y va con OpenStreetMap, no con Google. Diseño
-  aprobado y sin construir: pasos y lo que falta por decidir, en `docs/super-cercanos.md`.
+  la lista y el chat. Vale para cualquier cadena y va con OpenStreetMap, no con Google. Hecha la
+  elección en Ajustes; faltan el mapa y la pregunta al empezar (`docs/super-cercanos.md`).

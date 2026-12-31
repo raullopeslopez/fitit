@@ -80,6 +80,10 @@ for _brand, _chain in WHITE_LABELS.items():
     CHAIN_BRANDS[fold_exercise_name(_chain)] += (_brand,)
 
 
+# Cada cadena, por su nombre plegado: con él se reconoce la que alguien escribe.
+CHAINS = {fold_exercise_name(chain): chain for chain in (*WHITE_LABELS.values(), "Aldi", "Consum")}
+
+
 def brand_terms(brand: str) -> tuple[str, ...]:
     """Lo que hay que buscar en `brand_folded` para una marca o cadena dicha.
 
@@ -96,6 +100,12 @@ def retailer_of(food) -> tuple[str | None, str | None]:
         return food.retailer, "declared"
     chain = WHITE_LABELS.get(getattr(food, "brand_folded", None) or "")
     return (chain, "brand") if chain else (None, None)
+
+
+def chain_of(food) -> str | None:
+    """La cadena donde se compra, si el producto lo dice: por `retailer_of`, o
+    porque la cadena está escrita como marca («Mercadona»)."""
+    return retailer_of(food)[0] or CHAINS.get(getattr(food, "brand_folded", None) or "")
 
 
 # --- Estado: crudo, cocinado o fiambre -------------------------------------------

@@ -56,8 +56,9 @@ Feature: Logging food by voice
     Then the line "pasta" is chosen as "Pasta espagueti Hacendado"
     And the line "pasta" weighs 90 g, not estimated
 
-  Scenario: Without a habit, it asks which, mine first, then the supermarket, then CIQUAL
-    Given a food "Pasta fresca" of mine I never logged
+  Scenario: Without a habit, it asks which, mine first, then my supermarket, then CIQUAL
+    Given I shop at "Mercadona"
+    And a food "Pasta fresca" of mine I never logged
     And a shared food "Pasta Spaghetti" by "Hacendado"
     And a shared food "Pasta, cocida"
     And the model hears "pasta" as "pasta" with no amount

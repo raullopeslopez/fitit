@@ -502,3 +502,8 @@ def then_last_sources(ctx, n, source):
 @then(parsers.parse('the last entry comes from "{source}"'))
 def then_last_source(ctx, source):
     assert _last_sources(1) == [source]
+
+
+@given(parsers.parse('I shop at "{shops}"'))
+def given_shops(client, shops):
+    assert client.patch("/targets", json={"shops": shops.split(",")}).status_code == 200

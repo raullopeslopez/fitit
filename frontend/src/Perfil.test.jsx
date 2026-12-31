@@ -272,6 +272,82 @@ describe('Tú', () => {
     })
   })
 
+  describe('Dónde compras', () => {
+    const con = (shops, shops_from_diary = false) => {
+      api.getTargetProfile.mockResolvedValue({ ...PERFIL, shops, shops_from_diary })
+      renderPerfil()
+    }
+    const hoja = () => screen.getByRole('dialog', { name: 'Dónde compras' })
+    const tienda = (name) => within(hoja()).getByRole('button', { name: new RegExp(`^${name}`) })
+
+    it('es la primera fila de Ajustes y dice tus tiendas', async () => {
+      con(['Mercadona', 'Lidl'])
+      expect(await fila('Dónde compras')).toHaveTextContent('Mercadona y Lidl')
+      const ajustes = screen.getByRole('region', { name: 'Ajustes' })
+      expect(within(ajustes).getAllByRole('button')[0]).toHaveTextContent('Dónde compras')
+    })
+
+    it('con más de dos, la principal y cuántas más', async () => {
+      con(['Mercadona', 'Lidl', 'Dia'])
+      expect(await fila('Dónde compras')).toHaveTextContent('Mercadona y 2 más')
+    })
+
+    it('se eligen tocando, la primera es la principal, y salir guarda', async () => {
+      con([])
+      expect(await fila('Dónde compras')).toHaveTextContent('Sin elegir')
+      await userEvent.click(await fila('Dónde compras'))
+      await userEvent.click(tienda('Mercadona'))
+      await userEvent.click(tienda('Lidl'))
+      expect(tienda('Mercadona')).toHaveTextContent('Principal')
+      expect(tienda('Lidl')).not.toHaveTextContent('Principal')
+      await salir()
+      expect(api.saveTargetProfile).toHaveBeenCalledExactlyOnceWith({ shops: ['Mercadona', 'Lidl'] })
+    })
+
+    it('quitar la principal deja de principal a la siguiente', async () => {
+      con(['Mercadona', 'Lidl'])
+      await userEvent.click(await fila('Dónde compras'))
+      await userEvent.click(tienda('Mercadona'))
+      expect(tienda('Lidl')).toHaveTextContent('Principal')
+    })
+
+    it('cualquier otra tienda se escribe, y cuenta aunque se salga sin añadirla', async () => {
+      con(['Mercadona'])
+      await userEvent.click(await fila('Dónde compras'))
+      const campo = within(hoja()).getByRole('textbox', { name: 'Otra tienda' })
+      await userEvent.type(campo, 'Mercado de abastos')
+      await userEvent.click(within(hoja()).getByRole('button', { name: 'Añadir' }))
+      expect(tienda('Mercado de abastos')).toHaveAttribute('aria-pressed', 'true')
+      await userEvent.type(campo, 'lidl')
+      await tocarFondo()
+      expect(api.saveTargetProfile).toHaveBeenCalledWith({ shops: ['Mercadona', 'Mercado de abastos', 'Lidl'] })
+    })
+
+    it('las que dice tu diario vienen marcadas, se dice, y mirarlas no las guarda', async () => {
+      con(['Mercadona'], true)
+      await userEvent.click(await fila('Dónde compras'))
+      expect(within(hoja()).getByText('Lo sé por lo que apuntas. Cámbialo si no es así.')).toBeInTheDocument()
+      expect(tienda('Mercadona')).toHaveAttribute('aria-pressed', 'true')
+      await salir()
+      expect(api.saveTargetProfile).not.toHaveBeenCalled()
+
+      await userEvent.click(await fila('Dónde compras'))
+      await userEvent.click(tienda('Lidl'))
+      expect(within(hoja()).queryByText(/^Lo sé por lo que apuntas/)).not.toBeInTheDocument()
+    })
+
+    it('si no se guarda, lo dice en Ajustes y vuelve lo de antes', async () => {
+      con(['Mercadona'])
+      api.saveTargetProfile.mockRejectedValue(new Error('500'))
+      await userEvent.click(await fila('Dónde compras'))
+      await userEvent.click(tienda('Lidl'))
+      await salir()
+      const ajustes = screen.getByRole('region', { name: 'Ajustes' })
+      expect(await within(ajustes).findByRole('alert')).toHaveTextContent('No se ha podido guardar')
+      expect(await fila('Dónde compras')).toHaveTextContent(/Mercadona$/)
+    })
+  })
+
   describe('Ajustes', () => {
     it('el descanso entre series se elige aquí y se recuerda', async () => {
       renderPerfil()

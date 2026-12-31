@@ -121,7 +121,8 @@ from .quantity import (
     is_estimated,
     stamp,
 )
-from .voice import SUPERMERCADO, UNIDAD, Heard, choose_food, line_amount
+from .shops import shop_of, shops_of
+from .voice import UNIDAD, Heard, choose_food, line_amount
 
 ToolName = Literal[
     "get_day",
@@ -1193,6 +1194,7 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
         else {}
     )
     habits = await habits_for(session, user_id, [f.id for f in by_name] + list(by_id))
+    shops = (await shops_of(session, user_id)).names if by_name else []
 
     # Por posición: la grasa de una línea se refiere a otras por su sitio en
     # `items` (`fat_for`), así que primero se resuelve cada una y luego la grasa.
@@ -1216,7 +1218,7 @@ async def _resolve(session: AsyncSession, user_id: int, items: list[ItemIn]):
             heard = Heard(text=text, name=food.name, quantity=heard.quantity, unit=heard.unit)
             amount = _amount(item, heard, food, user_id, habits)
         else:
-            status, food, candidates = _pick(item, by_name, user_id, habits)
+            status, food, candidates = _pick(item, by_name, user_id, habits, shops)
             if food is None:
                 slots.append(
                     Unresolved(
@@ -1515,27 +1517,29 @@ _PENDING_HINTS = {
 }
 
 
-def _pick(item: ItemIn, foods: list[Food], user_id: int, habits) -> tuple:
+def _pick(item: ItemIn, foods: list[Food], user_id: int, habits, shops: list[str]) -> tuple:
     """Qué alimento, como la voz (`choose_food`), con la marca delante.
 
     La marca dicha manda, y si no hay ninguno de esa marca no se cambia por
     otro: vuelve `missing` con los que sí hay. Sin marca, si la voz duda entre
-    varios, gana uno claro de tu súper (`SUPERMERCADO`: Hacendado, Eroski).
+    varios, gana uno claro de tus tiendas, empezando por la principal.
     """
     if item.brand:
         terms = brand_terms(item.brand)
         branded = [f for f in foods if any(t in (f.brand_folded or "") for t in terms)]
         status, food, candidates = choose_food(item.name, branded, user_id, habits)
         if status == "missing":
-            _, other, others = choose_food(item.name, foods, user_id, habits)
+            _, other, others = choose_food(item.name, foods, user_id, habits, shops)
             return "missing", None, others or ([other] if other else [])
         if status == "ambiguous":
             return _clear(item.name, candidates) or (status, food, candidates)
         return status, food, candidates
-    status, food, candidates = choose_food(item.name, foods, user_id, habits)
+    status, food, candidates = choose_food(item.name, foods, user_id, habits, shops)
     if status == "ambiguous":
-        super_hits = [f for f in candidates if (f.brand_folded or "") in SUPERMERCADO]
-        return _clear(item.name, super_hits) or (status, food, candidates)
+        for shop in shops:
+            clear = _clear(item.name, [f for f in candidates if shop_of(f, shops) == shop])
+            if clear:
+                return clear
     return status, food, candidates
 
 

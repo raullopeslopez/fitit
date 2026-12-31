@@ -26,6 +26,7 @@ nunca se multiplica por lo dicho: 120 g de huevo no dicen si eran uno o dos.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.cooking import density_of
@@ -34,10 +35,9 @@ from app.ingredient_match import food_words, match_ingredient
 from app.models import Food, visible_portions
 from app.nutrition import MEDIDAS, gramos_de_medida
 from app.quantity import DECLARED, ESTIMATED, STANDARD, USUAL, Quantity, from_portion
+from app.shops import shop_of
 
 MAX_CANDIDATES = 3
-# Las marcas del catálogo de tu súper (scripts/import_off.py).
-SUPERMERCADO = ("hacendado", "eroski")
 UNIDAD = "unidad"
 
 
@@ -108,19 +108,29 @@ def parse_heard(payload: dict | None) -> tuple[str, list[Heard]]:
 
 
 def voice_lines(
-    heard: list[Heard], foods: list[Food], user_id: int, habits: dict[int, Habit]
+    heard: list[Heard],
+    foods: list[Food],
+    user_id: int,
+    habits: dict[int, Habit],
+    shops: Sequence[str] = (),
 ) -> list[VoiceLine]:
-    return [_line(h, foods, user_id, habits) for h in heard]
+    return [_line(h, foods, user_id, habits, shops) for h in heard]
 
 
-def _line(heard: Heard, foods: list[Food], user_id: int, habits: dict[int, Habit]) -> VoiceLine:
-    status, food, candidates = choose_food(heard.name, foods, user_id, habits)
+def _line(
+    heard: Heard, foods: list[Food], user_id: int, habits: dict[int, Habit], shops: Sequence[str]
+) -> VoiceLine:
+    status, food, candidates = choose_food(heard.name, foods, user_id, habits, shops)
     amount = line_amount(heard, food, user_id, habits.get(food.id) if food else None)
     return VoiceLine(text=heard.text, status=status, food=food, candidates=candidates, **amount)
 
 
 def choose_food(
-    name: str, foods: list[Food], user_id: int, habits: dict[int, Habit]
+    name: str,
+    foods: list[Food],
+    user_id: int,
+    habits: dict[int, Habit],
+    shops: Sequence[str] = (),
 ) -> tuple[str, Food | None, list[Food]]:
     wanted = set(food_words(name))
     if not wanted:
@@ -142,10 +152,13 @@ def choose_food(
             best = next(f for f in own if f.id == match.food_id)
             return "chosen", best, [best]
 
+    # Tus tiendas (`app/shops.py`): lo que venden va antes que lo demás.
+    mine = list(shops)
+
     def rank(food: Food) -> tuple:
         if food.user_id == user_id:
             group = 0
-        elif (food.brand_folded or "") in SUPERMERCADO:
+        elif shop_of(food, mine) in mine:
             group = 1
         else:
             group = 2

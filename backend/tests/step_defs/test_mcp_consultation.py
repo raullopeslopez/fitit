@@ -1234,3 +1234,26 @@ def then_no_plan(chat, monday):
     assert answer["planned"] is False
     assert answer["items"] == []
     assert "no plan" in answer["note"] and monday in answer["note"]
+
+
+# --- Where I shop -----------------------------------------------------------------
+
+
+@given(P('I shop at "{shops:Q}"'))
+def given_shops(chat, shops):
+    resp = chat.web.patch("/api/targets", json={"shops": shops.split(",")})
+    assert resp.status_code == 200, resp.text
+
+
+@then(P('the profile says I shop at "{shops:Q}"'))
+def then_profile_shops(chat, shops):
+    chat.call("get_profile")
+    assert profile(chat)["shops"] == [s.strip() for s in shops.split(",")]
+    assert profile(chat)["shops_from_diary"] is False
+
+
+@then(P('the chat\'s list says to buy "{name:Q}" at "{shop:Q}"'))
+def then_list_shop(chat, name, shop):
+    chat.call("get_shopping_list", week="2026-12-07")
+    items = chat.content()["items"]
+    assert {i["name"]: i["shop"] for i in items}[name] == shop

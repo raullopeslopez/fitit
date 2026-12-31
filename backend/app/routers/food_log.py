@@ -67,6 +67,7 @@ from ..schemas import (
 )
 from ..routers.targets import frozen_target, read_target
 from ..serialization import to_entry_out
+from ..shops import shops_of
 from ..dish_draft import candidate_foods
 from ..food_day import read_food_day, read_food_entries
 from ..toma import leer_tomas
@@ -325,7 +326,9 @@ async def _voice_out(session: AsyncSession, user_id: int, crudo, note, **campos)
 
     foods = await candidate_foods(session, user_id, [h.name for h in heard])
     habits = await habits_for(session, user_id, [f.id for f in foods])
-    lines = voice_lines(heard, foods, user_id, habits)
+    lines = voice_lines(
+        heard, foods, user_id, habits, (await shops_of(session, user_id)).names
+    )
     note(
         "ok",
         **campos,

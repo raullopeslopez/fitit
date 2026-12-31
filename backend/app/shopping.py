@@ -14,12 +14,14 @@ import json
 import math
 import re
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .food_groups import familia
 from .naming import fold_exercise_name as fold
 from .nutrition import gramos_de_compra
 from .refuse import hueso_de
+from .shops import shop_of
 
 # Los pasillos, en el orden en que se recorre un súper. Una familia de CIQUAL va
 # a su pasillo; lo que no tiene familia (lo tuyo sin decir, los envasados de
@@ -94,6 +96,8 @@ class Articulo:
     grams: float
     packs: int | None
     package_grams: float | None
+    # Dónde se compra (`app/shops.py`); `None` si no has dicho dónde compras.
+    shop: str | None = None
 
 
 def pasillo(food) -> str:
@@ -112,10 +116,13 @@ def pasillo(food) -> str:
     return "Otros"
 
 
-def lista(entradas, platos: dict, foods: dict) -> dict[str, list[Articulo]]:
+def lista(entradas, platos: dict, foods: dict, shops: Sequence[str] = ()) -> dict[str, list[Articulo]]:
     """`entradas`: filas del plan (`dish_id`, `grams_json`). `platos`: id → plato
     con sus ingredientes en orden. `foods`: id → alimento. Devuelve pasillo →
-    artículos, en el orden de `PASILLOS` y por nombre dentro de cada uno."""
+    artículos, en el orden de `PASILLOS` y por nombre dentro de cada uno.
+
+    `shops`: tus tiendas, la principal delante. La marca de una cadena se compra en
+    ella; lo demás, en la principal."""
     comidos: dict[int, float] = defaultdict(float)
     for entrada in entradas:
         plato = platos.get(entrada.dish_id)
@@ -138,7 +145,10 @@ def lista(entradas, platos: dict, foods: dict) -> dict[str, list[Articulo]]:
         envase = getattr(food, "package_grams", None)
         packs = math.ceil(g / envase) if envase else None
         por_pasillo[pasillo(food)].append(
-            Articulo(food.id, food.name, food.brand, round(g), packs, envase)
+            Articulo(
+                food.id, food.name, food.brand, round(g), packs, envase,
+                (shop_of(food, list(shops)) or shops[0]) if shops else None,
+            )
         )
     return {
         p: sorted(por_pasillo[p], key=lambda a: a.name.lower()) for p in PASILLOS if por_pasillo.get(p)

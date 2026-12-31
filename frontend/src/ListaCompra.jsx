@@ -28,6 +28,8 @@ function guardarIds(clave, ids) {
 
 const conComa = (n) => String(n).replace('.', ',')
 
+const cosas = (n) => `${n} ${n === 1 ? 'cosa' : 'cosas'}`
+
 function peso(gramos) {
   if (gramos >= 1000) return `${conComa(Math.round(gramos / 100) / 10)} kg`
   return `${gramos} g`
@@ -37,6 +39,22 @@ function peso(gramos) {
 export function cantidad(item) {
   if (item.packs && item.package_grams) return `${item.packs} × ${peso(item.package_grams)}`
   return `~${peso(Math.round(item.grams / 10) * 10)}`
+}
+
+/**
+ * La lista por tiendas, las tuyas delante y en tu orden; `null` si todo se
+ * compra en la misma, y entonces manda el pasillo. Dentro de cada una se
+ * conserva el orden de los pasillos.
+ */
+export function porTiendas(lista) {
+  const grupos = new Map((lista?.shops ?? []).map((t) => [t, []]))
+  for (const item of (lista?.aisles ?? []).flatMap((a) => a.items)) {
+    if (!item.shop) continue
+    if (!grupos.has(item.shop)) grupos.set(item.shop, [])
+    grupos.get(item.shop).push(item)
+  }
+  const llenos = [...grupos].filter(([, items]) => items.length > 0)
+  return llenos.length > 1 ? llenos.map(([name, items]) => ({ name, items })) : null
 }
 
 /** Lo que ha pasado al enviar, en una línea. */
@@ -92,6 +110,7 @@ export default function ListaCompra({ weekStart, onClose, leer = getShoppingList
   const todos = (lista?.aisles ?? []).flatMap((a) => a.items)
   const apartados = todos.filter((i) => loTengo.has(i.food_id))
   const quedan = todos.length - apartados.length
+  const tiendas = porTiendas(lista)
 
   async function enviarATaski() {
     setEnvio('enviando')
@@ -137,11 +156,18 @@ export default function ListaCompra({ weekStart, onClose, leer = getShoppingList
           </div>
         )}
 
-        {(lista?.aisles ?? [])
+        {(tiendas ?? lista?.aisles ?? [])
           .filter((p) => p.items.length > 0)
           .map((pasillo) => (
-            <section key={pasillo.name} className="lista-pasillo">
-              <h3 className="lista-pasillo-nombre">{pasillo.name}</h3>
+            <section key={pasillo.name} className="lista-pasillo" aria-label={pasillo.name}>
+              {tiendas ? (
+                <h3 className="lista-tienda">
+                  {pasillo.name}
+                  <span className="lista-tienda-n">{cosas(pasillo.items.filter((i) => !loTengo.has(i.food_id)).length)}</span>
+                </h3>
+              ) : (
+                <h3 className="lista-pasillo-nombre">{pasillo.name}</h3>
+              )}
               <ul className="lista-items">
                 {pasillo.items.map((item) => {
                   const tengo = loTengo.has(item.food_id)
@@ -156,7 +182,12 @@ export default function ListaCompra({ weekStart, onClose, leer = getShoppingList
                       >
                         <span aria-hidden="true">{tengo ? '✓' : ''}</span>
                       </button>
-                      <span className="lista-nombre">{item.name}</span>
+                      <span className="lista-nombre">
+                        {item.name}
+                        {tiendas && item.brand && item.brand !== pasillo.name && (
+                          <span className="lista-marca">{item.brand}</span>
+                        )}
+                      </span>
                       <span className="lista-cantidad">{cantidad(item)}</span>
                     </li>
                   )

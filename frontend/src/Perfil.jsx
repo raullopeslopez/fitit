@@ -8,6 +8,7 @@ import { conMiles } from './food.js'
 import { REST_OPTIONS, getRestSeconds, setRestSeconds } from './prefs.js'
 import { HojaRueda } from './Rueda.jsx'
 import { miles } from './steps.js'
+import HojaTiendas, { enCorto } from './Tiendas.jsx'
 import { applyTheme, getThemePref, setThemePref } from './theme.js'
 import { Sheet } from './ui'
 import { useTu } from './useTu.js'
@@ -69,7 +70,7 @@ function macros(yo) {
  */
 export default function Perfil({ onLogout }) {
   const { perfil, yo, fases, estado, pedir, pon } = useTu()
-  // 'anio', 'fuentes' o una clave de `RUEDAS`.
+  // 'anio', 'tiendas', 'fuentes' o una clave de `RUEDAS`.
   const [hoja, setHoja] = useState(null)
   // Lo último que no se pudo hacer: { donde, texto }.
   const [fallo, setFallo] = useState(null)
@@ -78,16 +79,17 @@ export default function Perfil({ onLogout }) {
   const p = perfil ?? {}
   const cerrar = () => setHoja(null)
 
-  async function guardar(campo, valor) {
+  async function guardar(campo, valor, donde = 'datos') {
     setFallo(null)
-    pon({ perfil: { ...p, [campo]: valor } })
+    // Lo que eliges tú deja de venir del diario.
+    pon({ perfil: { ...p, [campo]: valor, ...(campo === 'shops' && { shops_from_diary: false }) } })
     try {
       await saveTargetProfile({ [campo]: valor })
       // El widget de Android dibuja la barra contra este número.
       if (campo === 'steps_goal') publishStepsGoal(valor)
     } catch {
       pon({ perfil: p })
-      setFallo({ donde: 'datos', texto: 'No se ha podido guardar' })
+      setFallo({ donde, texto: 'No se ha podido guardar' })
     }
     await pedir()
   }
@@ -174,7 +176,14 @@ export default function Perfil({ onLogout }) {
         {deRueda('pasos')}
       </Grupo>
 
-      <Ajustes />
+      <Ajustes fallo={fallo?.donde === 'ajustes' && fallo.texto}>
+        <Fila
+          nombre="Dónde compras"
+          valor={perfil && (p.shops?.length ? enCorto(p.shops) : 'Sin elegir')}
+          larga
+          abrir={perfil && !sinRed ? () => setHoja('tiendas') : null}
+        />
+      </Ajustes>
 
       <p className="tu-pie">
         <button type="button" className="tu-enlace" onClick={() => setHoja('fuentes')}>
@@ -207,6 +216,17 @@ export default function Perfil({ onLogout }) {
           onPoner={(valor) => {
             cerrar()
             if (valor !== (p.birth_year ?? null)) guardar('birth_year', valor)
+          }}
+        />
+      )}
+      {hoja === 'tiendas' && (
+        <HojaTiendas
+          tiendas={p.shops ?? []}
+          delDiario={Boolean(p.shops_from_diary)}
+          onClose={cerrar}
+          onPoner={(tiendas) => {
+            cerrar()
+            guardar('shops', tiendas, 'ajustes')
           }}
         />
       )}
@@ -256,7 +276,8 @@ function Grupo({ nombre, fallo, children }) {
 
 // Un dato que se corrige en su hoja. Sin `abrir` (sin red, o aún cargando) se
 // lee, y no es un botón.
-function Fila({ nombre, valor, abrir = null }) {
+function Fila({ nombre, valor, larga = false, abrir = null }) {
+  const clase = `tu-fila${larga ? ' es-larga' : ''}`
   const dentro = (
     <>
       <span className="tu-fila-nombre">{nombre}</span>
@@ -265,11 +286,11 @@ function Fila({ nombre, valor, abrir = null }) {
     </>
   )
   return abrir ? (
-    <button type="button" className="tu-fila" onClick={abrir}>
+    <button type="button" className={clase} onClick={abrir}>
       {dentro}
     </button>
   ) : (
-    <div className="tu-fila">{dentro}</div>
+    <div className={clase}>{dentro}</div>
   )
 }
 
@@ -300,8 +321,9 @@ function Eleccion({ nombre, detalle, opciones, valor, apagada = false, onElegir 
   )
 }
 
-// Los del móvil: se aplican al tocarlos y no necesitan red.
-function Ajustes() {
+// Los del móvil: se aplican al tocarlos y no necesitan red. Dónde compras va
+// delante (`children`), y ése sí es del servidor: lo usan la compra y el chat.
+function Ajustes({ fallo, children }) {
   // El descanso de partida para todos los ejercicios. El que ajustas en el
   // marcador se recuerda en su ejercicio (descanso.js).
   const [descanso, setDescanso] = useState(getRestSeconds)
@@ -312,7 +334,8 @@ function Ajustes() {
   const [descarga, setDescarga] = useState(() => isDeload(semana.start))
 
   return (
-    <Grupo nombre="Ajustes">
+    <Grupo nombre="Ajustes" fallo={fallo}>
+      {children}
       <Eleccion
         nombre="Descanso"
         opciones={DESCANSOS}

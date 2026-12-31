@@ -166,6 +166,25 @@ describe('La que viene', () => {
     expect(api.generatePlan).toHaveBeenCalledWith(VIENE, null)
   })
 
+  it('dice de qué tiendas salen los alimentos, la principal delante', async () => {
+    api.getPlan.mockImplementation(async (week) => (week === ESTA ? planEsta() : planViene()))
+    api.getShoppingList.mockResolvedValue({
+      week_start: VIENE,
+      shops: ['Mercadona', 'Aldi', 'Lidl'],
+      aisles: [{ name: 'Carne', items: [{ food_id: 1, shop: 'Lidl' }, { food_id: 2, shop: 'Mercadona' }] }],
+    })
+    await abrir()
+    expect(await screen.findByText('Mercadona y Lidl')).toBeInTheDocument()
+    expect(screen.getByText(/^Con alimentos de/)).toBeInTheDocument()
+  })
+
+  it('sin tiendas no dice nada', async () => {
+    api.getPlan.mockImplementation(async (week) => (week === ESTA ? planEsta() : planViene()))
+    await abrir()
+    await screen.findByRole('heading', { name: 'Tu semana, lista' })
+    expect(screen.queryByText(/^Con alimentos de/)).not.toBeInTheDocument()
+  })
+
   it('la pauta del nutricionista va plegada al pie', async () => {
     await abrir()
     const plegada = await screen.findByRole('button', { name: '¿Tienes una pauta del nutricionista?' })

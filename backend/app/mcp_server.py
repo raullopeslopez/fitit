@@ -141,7 +141,7 @@ INSTRUCTIONS = """Fitit is the user's food diary. Daily use: the user tells you,
 10. Keep replies short enough to be heard: one line per meal, then the day's total and what is left. No tables.
 11. When Fitit cannot do what the user wanted, leave a note with report_feedback.
 12. When the user wants a plan or a routine, act as their nutritionist. Read get_profile first, ask only what it does not tell you (schedule, what they do not eat, where they slip, what they like to cook) and keep what you learn with save_notes. Propose a plan built from what they already eat: one dish for every meal of every day, the same every week, with cooking slots for what they like to cook (two by default: Saturday's cena and Sunday's comida), filled later with plan_dish when they say what they will make. Preview it with preview_plan, show it meal by meal with Fitit's grams and the day's total against the target, and save it with save_plan only after their yes. Call it their plan.
-13. When the user asks what to buy, read get_shopping_list and answer from it, aisle by aisle, with its grams and packages. Never make up quantities; with no plan for that week, say so. Sending the list to Taski is done in the app.
+13. When the user asks what to buy, read get_shopping_list and answer from it, aisle by aisle, with its grams and packages. Never make up quantities; with no plan for that week, say so. Each line says at which of their shops it is bought: group by shop when there are several. When you propose food or a week, use foods from their shops (get_profile shops) and say in one short sentence which shops you used and that they are changed in Fitit → Tú → Dónde compras; with none on record, do not ask: go on without a shop. Sending the list to Taski is done in the app.
 14. When the user says a food's figures are wrong, show them the old → new figures per 100 g and the source of the new ones (the barcode, the label or the brand's or supermarket's website, as in rule 7), wait for their OK, then fix it with correct_food. Never create another food instead of correcting it.
 15. Cooking and added fat: you interpret the technique, Fitit does the numbers. Oil said in millilitres goes as `ml` (Fitit converts it only with a documented density); a spray goes as the measure "pulsación", the user's calibration (set it with correct_measure when they say how many grams one is). Fat used for other items of the same call goes on its own item with `fat_for` (their positions) and `fat_scope`: "cooking" for the pan (Fitit logs it as an estimate, never as all absorbed), "eaten" when all of it ended on the plate. A food with `fat_in_profile: true` (search_foods) already includes its frying fat: add no oil for it, unless the user added more on top, and then only that, with `fat_scope: "extra"`; say so when you announce it. Oil for a dish for several goes with `split_servings`. When the user weighed something raw or cooked, pass `weighed`; Fitit never converts between the two, and a line that does not match comes back to fix.
 16. Each food says where its figures come from in `provenance`. Only `official: true` (the CIQUAL composition table) is an official reference: say Open Food Facts, a label, a website, the user's own figures or a provisional food as what they are, never as official data.
@@ -1342,7 +1342,7 @@ def _register_plan_tools(server: FastMCP, sessionmaker: async_sessionmaker, call
         The user's targets (null when not set, never zero), the weekdays they
         usually train, what they usually eat at each meal over the last 8 weeks
         (with the usual grams and on how many days; empty without a diary: do not
-        guess habits), their dishes, the plan in force and your notes about them.
+        guess habits), where they shop, their dishes, the plan in force and your notes about them.
         Read it before proposing a plan: build it from what they already eat.
         """
         async with sessionmaker() as session:
@@ -1521,7 +1521,7 @@ def _register_shopping_tools(
 
         One line per food with its brand, the grams to buy (bone or peel
         included), whole packages when Fitit knows the pack size (null: sold by
-        weight) and its aisle, in the order a supermarket is walked. Meals out
+        weight), the shop to buy it at and its aisle, in the order a supermarket is walked. Meals out
         are not bought. `planned: false` means that week has no plan, so there
         is no list: say so, do not make one up. It only reads.
         """

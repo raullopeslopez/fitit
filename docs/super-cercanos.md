@@ -1,7 +1,7 @@
 # Dónde compras: los sitios cercanos, elegidos una vez
 
-Objetivo escrito el 2026-12-31 y reescrito el mismo día, con el diseño ya aprobado. **No hay nada
-construido.**
+Objetivo escrito el 2026-12-31 y reescrito el mismo día, con el diseño ya aprobado. **Construido el
+paso 1** (la elección en Ajustes, sin mapa). Faltan el mapa y la pregunta al empezar.
 
 ## Objetivo
 
@@ -99,8 +99,8 @@ compartir.
 - **Las cadenas se agrupan por su identificador** (`brand:wikidata`) y, si no lo tienen, por el
   nombre plegado: «Dia» y «Dia Market» no son dos sitios para quien compra. Las tiendas sin cadena
   se guardan por su nombre.
-- **La preferencia fija por Hacendado y Eroski desaparece** (`SUPERMERCADO`, en
-  `backend/app/voice.py`, que también usa `mcp_food.py`): pasa a ser lo que haya elegido cada uno.
+- **No queda ninguna cadena fija.** La preferencia por Hacendado y Eroski que tenían la voz y el chat
+  es ahora la de cada uno (`backend/app/shops.py`, columna `users.shops`), y la principal desempata.
 - **Ubicación en Android:** hoy la app no la pide. Hacen falta el permiso y una APK nueva.
 - **El mapa se carga sólo en esta pantalla**, para no hacer más lento el arranque.
 - **Los tests, sin red**, con una dependencia inyectable, como `get_label_reader`.
@@ -109,23 +109,28 @@ compartir.
 
 Cada paso sirve por sí solo.
 
-1. **La elección guardada, sin mapa.** Fila en Ajustes, con una lista corta de cadenas y sitio para
-   escribir otra. La semana, la lista y el chat la usan, y la preferencia fija desaparece.
+1. **La elección guardada, sin mapa.** *Hecho.* Fila en Ajustes, con una lista corta de cadenas y
+   sitio para escribir otra. La semana, la lista, la voz y el chat la usan.
 2. **El mapa y la búsqueda cerca**, en esa misma fila.
 3. **La pregunta al empezar.** Hoy no hay bienvenida para usuarios nuevos: este paso la estrena.
 
+## Lo que se decidió al construir el paso 1
+
+- **Llega con la respuesta puesta.** Si nunca has dicho dónde compras, lo dice tu diario: una cadena
+  que sale en al menos 5 días de los últimos 60. La pantalla cuenta que es deducido. Lo que eliges
+  manda, y «ninguna» también es una respuesta.
+- **Cada cosa se compra donde se vende su marca** (Milbona, en Lidl), y lo demás, en la principal. La
+  marca blanca de una cadena que no es tuya sale con el nombre de esa cadena.
+- **Si todo es de una tienda, la lista sigue por pasillos.**
+- **Sin tiendas, nada desempata:** el chat pregunta cuál, en vez de suponer Mercadona.
+
 ## Por decidir
 
-1. **Si se puede llegar con la respuesta puesta.** Quien ya usa Fitit tiene las marcas en su diario:
-   si apunta Hacendado cada semana, Mercadona puede salir ya marcada. Encaja con «resolver, no
-   preguntar» y ahorra el toque.
-2. **Qué se abre en «No está mi tienda».** Sin diseñar; lo mínimo es un campo para el nombre.
-3. **Cómo se reparte la lista** entre varios sitios cuando un alimento no es de ninguno. Propuesta:
-   todo al principal, salvo lo que sea de la marca de otro.
-4. **Qué más cuenta como sitio:** el diseño ya incluye el mercado de abastos. ¿También frutería,
+1. **Qué se abre en «No está mi tienda».** Con el mapa; el campo «Otra tienda» de Ajustes ya vale.
+2. **Qué más cuenta como sitio:** el diseño ya incluye el mercado de abastos. ¿También frutería,
    carnicería y pescadería?
-5. **Hasta qué distancia** se busca, y si se amplía sola cuando hay poco.
-6. **De viaje:** si la elección cambia por unos días o se deja como está.
+3. **Hasta qué distancia** se busca, y si se amplía sola cuando hay poco.
+4. **De viaje:** si la elección cambia por unos días o se deja como está.
 
 ## Cómo sabremos que va bien
 

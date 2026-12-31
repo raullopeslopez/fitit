@@ -56,6 +56,7 @@ from ..planner import (
     reajustar_dia,
 )
 from ..shopping import lista
+from ..shops import shops_of
 from ..taski import Taski, get_taski, pendientes
 from ..taski import Unreachable as TaskiUnreachable
 from .dishes import registrar_plato
@@ -827,7 +828,7 @@ async def lista_de_la_semana(session: AsyncSession, user_id: int, week_start: da
     } if food_ids else {}
     # Una comida fuera reservada no se compra: la cocina otro.
     de_casa = [fila for fila in plan.entries if getattr(platos.get(fila.dish_id), "kind", None) == "casa"]
-    return lista(de_casa, platos, foods)
+    return lista(de_casa, platos, foods, (await shops_of(session, user_id)).names)
 
 
 @router.get("/{week_start}/shopping", response_model=ShoppingListOut)
@@ -845,6 +846,7 @@ async def shopping_list(
     return ShoppingListOut(
         week_start=week_start,
         aisles=[{"name": nombre, "items": [vars(a) for a in articulos]} for nombre, articulos in por_pasillo.items()],
+        shops=(await shops_of(session, user_id)).names,
     )
 
 

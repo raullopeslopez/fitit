@@ -5,6 +5,7 @@ import EsperaIA from './EsperaIA.jsx'
 import { conMiles } from './food.js'
 import { CambiarPlato, DIAS, Fila, delDia, diasDe, motivo } from './Plan.jsx'
 import { slotLabel } from './food.js'
+import { enFrase } from './Tiendas.jsx'
 
 // Las cuatro comidas, en el orden en que se comen.
 const HUECOS_HOY = ['desayuno', 'comida', 'snack', 'cena']
@@ -155,30 +156,40 @@ export function SemanaComida({ plan, weekStart, hoy, platos, onChanged }) {
   )
 }
 
-// Cuántas cosas trae la lista de la compra de una semana: `null` mientras no se
-// sabe (y si no llega, que no es «cero»).
-function useCuantasCosas(weekStart, plan) {
-  const [cuantas, setCuantas] = useState(null)
+// La lista de la compra de una semana: `null` mientras no se sabe (y si no
+// llega, que no es «cero»).
+function useLista(weekStart, plan) {
+  const [lista, setLista] = useState(null)
   useEffect(() => {
     let vivo = true
     if (!plan) {
-      setCuantas(null)
+      setLista(null)
       return undefined
     }
     Promise.resolve()
       .then(() => getShoppingList(weekStart))
-      .then((lista) => vivo && setCuantas((lista?.aisles ?? []).reduce((n, a) => n + (a.items?.length ?? 0), 0)))
-      .catch(() => vivo && setCuantas(null))
+      .then((datos) => vivo && setLista(datos ?? null))
+      .catch(() => vivo && setLista(null))
     return () => {
       vivo = false
     }
   }, [weekStart, plan])
-  return cuantas
+  return lista
+}
+
+const articulos = (lista) => (lista?.aisles ?? []).flatMap((a) => a.items ?? [])
+
+// Las tiendas de donde sale de verdad lo de esta semana, las tuyas en tu orden.
+function tiendasDe(lista) {
+  const usadas = new Set(articulos(lista).map((i) => i.shop).filter(Boolean))
+  const mias = (lista?.shops ?? []).filter((t) => usadas.has(t))
+  return [...mias, ...[...usadas].filter((t) => !mias.includes(t))]
 }
 
 // La compra de esta semana, en una banda: cuántas cosas y si ya se mandó.
 export function BandaCompra({ weekStart, plan, onPreparar }) {
-  const cuantas = useCuantasCosas(weekStart, plan)
+  const lista = useLista(weekStart, plan)
+  const cuantas = lista && articulos(lista).length
   if (!plan) return null
   const mandada = Boolean(plan.shopping?.sent_at)
   return (
@@ -226,6 +237,7 @@ export function QueViene({
   const [generando, setGenerando] = useState(false)
   const [recien, setRecien] = useState(false)
   const [error, setError] = useState(null)
+  const tiendas = tiendasDe(useLista(weekStart, plan))
 
   useEffect(() => {
     let vivo = true
@@ -292,6 +304,11 @@ export function QueViene({
   return (
     <div className="semana-viene">
       <h3 className="semana-viene-titulo">Tu semana, lista</h3>
+      {tiendas.length > 0 && (
+        <p className="semana-viene-tiendas">
+          Con alimentos de <strong>{enFrase(tiendas)}</strong>
+        </p>
+      )}
       <p className="semana-viene-cifras">
         <span>
           <span className="semana-viene-num">{plan.entries.length}</span> comidas

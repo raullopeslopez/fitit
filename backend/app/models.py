@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     Date,
@@ -85,6 +86,10 @@ class User(Base):
     # Texto libre: Fitit la guarda y la devuelve, no calcula con ella. `NULL` es
     # que no hay ficha.
     profile_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Dónde compras, en orden y con la principal delante (`app/shops.py`). `NULL`
+    # es que nunca lo has dicho, y entonces lo dice tu diario; la lista vacía es
+    # «en ninguna en particular», que es una respuesta.
+    shops: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     # El día de la semana en que la app pregunta «¿apuntaste todo?» (`weekday()`
     # de Python: lunes 0 … domingo 6). NOT NULL a propósito: no es un dato del
     # cuerpo que pueda faltar, es una preferencia con valor por defecto.
