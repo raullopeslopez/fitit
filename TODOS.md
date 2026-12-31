@@ -12,3 +12,11 @@
   semana entera; haría falta generar desde una fecha sin tocar lo confirmado. Aplazado el
   2026-10-13: las pautas cambian cada pocas semanas y el aviso ya dice desde cuándo se
   aplica.
+
+## Chef (qué cocinar y qué comprar)
+
+- **Súper cercanos por ubicación.** La app pide la ubicación y busca supermercados y sitios
+  donde comprar comida. Idea del usuario del 2026-12-31, sin decidir. Iría en su propia PR:
+  permiso de ubicación en el APK y en la PWA, y una API de sitios desde el servidor. Antes de
+  elegirla, comparar Google Places con OpenStreetMap en precio, clave y condiciones. Ojo: dice
+  qué tiendas hay cerca, no qué tienen ni a qué precio.
