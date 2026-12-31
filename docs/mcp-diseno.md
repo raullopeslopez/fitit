@@ -369,6 +369,80 @@ dirección, `ui://fitit/receta.html`: el chat puede tener guardada la de antes.
 - **Lo que Fitit no conoce** se ve con su cantidad, deja las kcal en `—` y conserva su línea.
 - **`sacada del vídeo`** lo sabe por el intento de importarla: cuando se purga, deja de decirse.
 
+### La tarjeta de la receta, antes de guardarla (propuesta, 2026-12-31, sin implementar)
+
+**El caso.** Al importar un Short sin decir «guárdala», el chat llama a `preview_dish`, que no tiene
+tarjeta: enseña las cifras en una tabla suya. La tarjeta llega con `save_dish`, cuando ya está
+decidido. Y cada `save_dish` del modelo pinta otra: ese día salieron dos de la misma receta, una al
+guardar y otra al añadirle `cooking`, que el chat no conocía porque tenía cargada la definición
+anterior de la herramienta.
+
+**Qué cambia.** `preview_dish` contesta con la misma tarjeta, sin guardar, y se guarda desde ella.
+
+| Camino | Hoy | Propuesta |
+|---|---|---|
+| Enlace + «guárdala» | 0 toques, 1 tarjeta | igual: va directo a `save_dish` |
+| Enlace, mirar y guardar | tabla + un mensaje («sí») | 1 toque en `Guardar receta`, 1 tarjeta |
+| Corregir gramos antes de guardar | otro mensaje | 1 toque por paso en `−` o `+` |
+
+`Guardar receta` no es un trámite: es la decisión de tenerla o no. Después, `−` y `+` siguen
+guardando solos, como ahora.
+
+**Qué se ve**
+
+- **Sin guardar:** `Sin guardar · 1 ración · sacada del vídeo`, las kcal, cómo se cocina, los
+  ingredientes con `−` y `+`, los pasos y, al pie, `Guardar receta`.
+- **Al tocarlo:** `Guardando…`, desactivado. Después el sello pasa a `Guardada` y el botón se va. La
+  tarjeta es la misma y sigue siendo la de siempre.
+- **Si ya la tenías** (`already_saved`): enseña la guardada, con `Ya la tenías` y sin botón. No se pisa.
+- **Si falla:** `No se ha podido guardar. Prueba otra vez.` El botón vuelve y no se pierde lo tocado.
+- **Lo que Fitit no reconoce** no impide guardar, igual que hoy: kcal en `—` y su aviso.
+
+**Cómo**
+
+1. `preview_dish` lleva `meta.ui.resourceUri` con una dirección nueva, `ui://fitit/receta-previa.html`,
+   la misma `mcp_card.html` y el mismo permiso para `i.ytimg.com`. `save_dish` pasa también a una
+   dirección nueva si su página cambia: el chat puede tener guardada la anterior.
+2. `preview_dish` acepta `cooking` y devuelve además `cooking`, `notes`, `source_url` (la canónica) y
+   `from_video`. `unresolved` sólo trae el texto: sus gramos y su `source_text` salen de lo pedido
+   (`ui/notifications/tool-input`).
+3. **La tarjeta no calcula.** Tocar `−` o `+` sin guardar vuelve a llamar a `preview_dish` con esos
+   gramos; mientras, `…`. Quien cambia una cantidad la deja de tener estimada.
+4. `Guardar receta` llama a `save_dish` con la receta entera, los `food_id` ya emparejados,
+   `import_attempt_id` y `user_confirmed: true`: el toque es el «sí». Reintenta con la misma
+   `request_id`. Desde ahí usa el `dish_id` y el código que ya corrige la guardada.
+5. **Al modelo** se le dice por `ui/update-model-context` que está guardada y su `dish_id`, para que un
+   «guárdala» posterior no la guarde otra vez.
+6. `import_recipe` dice al chat: sin «guárdala», llama a `preview_dish` y no repitas su tabla.
+   `save_dish` dice: manda todo en una llamada; no la repitas para completar algo que el usuario no ha
+   pedido.
+7. `n_changed_by_user` no cambia: compara la **primera** vista previa del intento con lo guardado, así
+   que cuenta también lo tocado en la tarjeta.
+
+**Al volver a abrir la conversación** el chat repite la vista previa de entonces. Con enlace, la
+tarjeta vuelve a llamar a `preview_dish` y `already_saved` dice si ya está. Sin enlace, mira en
+`get_dish` por nombre y sólo la da por guardada si el nombre es idéntico (no puede haber dos).
+
+**Lo que no arregla.** Si pides un cambio escribiendo, `save_dish` pinta otra tarjeta: la tarjeta la
+decide la herramienta, no la llamada. La anterior se queda como estaba hasta reabrir la conversación.
+Tocarla no pisa nada: antes de escribir lee `get_dish`, y si han cambiado los ingredientes avisa.
+
+**Por comprobar antes de construir,** en un chat real del móvil: que `save_dish` llamada desde la
+tarjeta no pinta otra, y si el chat pide permiso en cada toque. Si lo pide, el paso 3 no compensa y
+las cantidades se tocan sólo una vez guardada.
+
+**Pruebas**
+
+- `preview_dish` anuncia la tarjeta, devuelve lo nuevo y sigue sin escribir ningún plato.
+- Un toque en `Guardar receta` hace una sola `save_dish`; dos toques seguidos, también una.
+- Tocar `+` antes de guardar no llama a `save_dish`, y lo guardado lleva esa cantidad sin `≈`.
+- Con `already_saved` no hay botón. Con un fallo, el botón vuelve y lo tocado sigue ahí.
+- Al reabrir después de guardar, sale `Ya la tenías` y no `Sin guardar`.
+- `n_changed_by_user` cuenta lo cambiado en la tarjeta.
+
+**Fuera:** elegir en la tarjeta entre los candidatos de un ingrediente, cambiar raciones o el nombre, y
+quitar ingredientes. Se siguen pidiendo escribiendo. Sin migraciones ni permisos nuevos.
+
 ### Platos caseros: dictarlos y repetirlos por su nombre (#504)
 
 Decidido el 2026-12-19. Cocinas al día y casi siempre lo mismo. `log_food` y
