@@ -296,6 +296,25 @@ describe('la tarjeta de la receta guardada en el chat', () => {
     expect(t.texto()).toMatch(/Batidora ?Air fryer ≈ 180 °C · 12 min ?Pechuga de pollo/)
   })
 
+  const CON_PASOS = (notes) => ({ dish_id: 7, name: 'Brochetas', servings: 2, ingredients: [POLLO], unresolved: [], per_serving: { kcal: 255 }, notes })
+  it('los pasos van plegados, numerados, y siguen abiertos al tocar una cantidad', async () => {
+    const t = abreReceta({ ahora: CON_PASOS('1. Mezcla la carne.\n\n- Air fryer a 180 °C, 12 min.') })
+    await espera(() => expect(t.doc.querySelector('summary')?.textContent).toBe('Ver los 2 pasos'))
+    const pasos = () => t.doc.querySelector('details')
+    expect(pasos().open).toBe(false)
+    expect([...pasos().querySelectorAll('ol li')].map((p) => p.textContent)).toEqual(['Mezcla la carne.', 'Air fryer a 180 °C, 12 min.'])
+    pasos().open = true
+    await espera(() => expect(t.doc.querySelector('summary').textContent).toBe('Pasos'))
+    t.boton('Más Pechuga de pollo').click()
+    expect(pasos().open).toBe(true)
+  })
+
+  it('sin pasos no hay nada que desplegar', async () => {
+    const t = abreReceta({ ahora: CON_PASOS(null) })
+    await espera(() => expect(t.llamadas).toHaveLength(1))
+    expect(t.doc.querySelector('details')).toBeNull()
+  })
+
   it('la cifra va antes que los ingredientes', async () => {
     const t = abreReceta()
     await espera(() => expect(t.texto()).toMatch(/255 kcal por ración.*Pechuga de pollo/))
