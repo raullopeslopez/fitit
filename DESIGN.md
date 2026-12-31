@@ -958,6 +958,7 @@ Lo apuntado y la receta guardada, dentro de Claude o ChatGPT (`backend/app/mcp_c
   de 1 px. `−` y `+` sin relleno, en `--accent`, con 44 px de zona de toque y las cantidades en columna.
 - **Cómo se cocina**, bajo la cifra: líneas de 15 px, el aparato en 600 y al lado su temperatura y
   tiempo. Sin iconos.
+- **Los pasos**, plegados al final tras `Ver los 7 pasos`, en `--accent`; abiertos, numerados a 16.
 - **La miniatura del vídeo**, 64 × 114 y radio 12, a la derecha del nombre: abre el vídeo. Sólo en las
   recetas de YouTube; nunca una foto genérica.
 - La letra es la del sistema: el marco no deja cargar otra.

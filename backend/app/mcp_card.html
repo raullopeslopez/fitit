@@ -29,6 +29,10 @@ h1+p{margin-top:3px}
 .cifra{font-size:15px;color:var(--text);margin-top:10px}.cifra b{font-size:34px;line-height:1;letter-spacing:-.02em;margin-right:3px}
 .cifra .sin{font-size:22px}
 .cocina li{display:block;min-height:0;padding:3px 0;border:0;font-size:15px}.cocina b{font-weight:600;margin-right:3px}
+details{border-top:1px solid var(--border);font-size:16px}
+summary{display:flex;align-items:center;min-height:48px;font-weight:600;color:var(--accent);cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+ol{margin:0 0 8px;padding:0 0 0 24px}ol li{display:list-item;min-height:0;padding:4px 0 4px 4px;border:0}ol li::marker{color:var(--muted)}
 [role=alert]{color:var(--text)}
 .quitado ul{opacity:.5;text-decoration:line-through}
 .con{display:flex;justify-content:space-between;gap:16px}
@@ -101,7 +105,18 @@ const pasoDe=g=>g<10?1:g<50?5:g<500?10:50
 function ponReceta(r){
   Object.assign(receta,{name:r.name,servings:r.servings,kcal:r.per_serving.kcal,cocina:r.cooking??receta.cocina??[]});titulo=r.name
   filas=lineasDe(r).map(l=>({e:{...l,food:l.food??l.name},c:{n:l.grams,paso:pasoDe(l.grams),unidad:' g'}}))
-  sueltos=r.unresolved.map(p=>p.name)}
+  sueltos=r.unresolved.map(p=>p.name)
+  // Los pasos los trae `get_dish`. Se hacen una vez: repintar no los vuelve a plegar.
+  if(r.notes!==undefined&&r.notes!==receta.notas){receta.notas=r.notes;receta.pasos=pasos(r.notes)}}
+
+// Como en la app: «1. Calienta…» o «- Calienta…», y el número lo pone la lista.
+function pasos(notas){
+  const lista=(notas??'').split('\n').map(p=>p.trim().replace(/^(\d{1,2}[.)]|[-•*])\s+/,'')).filter(Boolean)
+  if(!lista.length)return null
+  const ver=lista.length===1?'Ver el paso':`Ver los ${lista.length} pasos`,abre=el('summary',{textContent:ver})
+  const d=el('details',{},abre,el('ol',{},...lista.map(p=>el('li',{textContent:p}))))
+  d.ontoggle=()=>{abre.textContent=d.open?'Pasos':ver;alto()}
+  return d}
 
 const tocada=f=>f.quiere!=null&&f.quiere!==f.c.n
 async function guardaReceta(){
@@ -179,6 +194,7 @@ function pintaReceta(foco){
       return el('li',{},el('span',{textContent:f.e.food}),...(n==null?[]:[el('span',{className:'mm'},boton(f,-1,'−'),
         el('b',{textContent:`${f.e.estimated&&f.quiere==null?'≈ ':''}${num(n)} g`}),boton(f,1,'+'))]))})))
   if(sueltos.length)main.append(el('p',{textContent:`Fitit no conoce ${new Intl.ListFormat('es').format(sueltos)} y no puede sumar las kcal.`}))
+  if(receta.pasos)main.append(receta.pasos)
   acaba(foco)}
 
 function acaba(foco){
