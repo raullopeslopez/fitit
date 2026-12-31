@@ -369,6 +369,34 @@ dirección, `ui://fitit/receta.html`: el chat puede tener guardada la de antes.
 - **Lo que Fitit no conoce** se ve con su cantidad, deja las kcal en `—` y conserva su línea.
 - **`sacada del vídeo`** lo sabe por el intento de importarla: cuando se purga, deja de decirse.
 
+### La tarjeta de la receta sin guardar (2026-12-31)
+
+`preview_dish` contesta con la misma tarjeta, en `ui://fitit/vista-previa.html`: quien pega un enlace
+quiere ver la receta antes de decidir, y ahí no salía nada.
+
+- **Qué cambia.** Dice `Sin guardar` donde la otra dice `Guardada`, y acaba en `Guardar receta`. Al
+  tocarlo guarda lo que se ve y la tarjeta pasa a ser la de guardada. De otro mensaje a 1 toque.
+- **`−` y `+` no escriben:** recalculan con `preview_dish`. El chat se entera de lo que tocas y de si
+  la guardaste, para no guardarla otra vez.
+- **Si ya es tuya, no se hace otra.** Se reconoce por su enlace o, si no lo tiene, por su nombre. Con las
+  mismas cantidades sale `Guardada`; con otras, `Cambios sin guardar` y `Guardar cambios`, que la corrige.
+- **Si el chat aún tiene que elegir un alimento** no enseña nada: volverá con la receta entera.
+- **El nombre no se repite.** Si ya tienes otra receta que se llama igual, lo dice: `Ya tienes otra
+  receta que se llama Brochetas. Pídele al chat otro nombre.`
+- **Una sola llamada.** Ese día salieron dos tarjetas de la misma receta: una al guardar y otra al añadirle
+  `cooking`. `save_dish` pide todo de una vez, e `import_recipe`, enseñarla con `preview_dish` y no con
+  una tabla.
+- **`n_changed_by_user`** no cambia: compara la primera vista previa con lo guardado, también lo tocado aquí.
+
+**Lo que no arregla.** Si pides un cambio escribiendo sale otra tarjeta: la decide la herramienta, no la
+llamada.
+
+**Por comprobar** en un chat real del móvil: que guardar desde la tarjeta no pinta otra, y si el chat pide
+permiso en cada toque. Si lo pide, `−` y `+` antes de guardar no compensan.
+
+**Fuera:** elegir en la tarjeta entre los candidatos de un ingrediente, cambiar raciones o el nombre, y
+quitar ingredientes. Se siguen pidiendo escribiendo.
+
 ### Platos caseros: dictarlos y repetirlos por su nombre (#504)
 
 Decidido el 2026-12-19. Cocinas al día y casi siempre lo mismo. `log_food` y

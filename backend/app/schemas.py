@@ -1419,6 +1419,14 @@ class BatchOut(BaseModel):
     cooked_on: Date
 
 
+class DishCookingOut(BaseModel):
+    """Con qué se cocina, a cuánto y cuánto rato, como lo dejó el chat."""
+
+    how: str
+    heat: str | None = None
+    time: str | None = None
+
+
 class DishOut(BaseModel):
     id: int
     name: str
@@ -1442,6 +1450,8 @@ class DishOut(BaseModel):
     # Los pasos, uno por línea, y de dónde salió la receta (#530).
     notes: str | None = None
     source_url: str | None = None
+    # Vacío: no se sabe (recetas de antes o dadas de alta en la app).
+    cooking: list[DishCookingOut] = Field(default_factory=list)
     # La última vez que se guardó o se apuntó: lo último, arriba. Sólo en la lista.
     last_used_at: datetime | None = None
     # Lo que se come de una vez, que es el número que acaba en el diario.

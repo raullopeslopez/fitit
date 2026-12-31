@@ -11,6 +11,7 @@ Dos reglas de la casa gobiernan este fichero:
   El diario sigue siendo filas de alimento; el plato es de dónde salieron.
 """
 
+import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -159,6 +160,7 @@ def _to_out(
         pending=[{"name": p.name, "grams": p.grams, "estimated": p.estimated} for p in pending],
         notes=dish.notes,
         source_url=dish.source_url,
+        cooking=json.loads(dish.cooking_json or "[]"),
         last_used_at=max(_utc(dish.created_at), _utc(apuntado or dish.created_at)),
         per_serving=macros_por_racion(totales, dish.servings),
         unknown=unknown,

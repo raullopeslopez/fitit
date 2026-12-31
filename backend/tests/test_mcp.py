@@ -10,6 +10,7 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import patch
 
 import jwt
@@ -19,6 +20,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
+from app import mcp_recipe
 from app.mcp_server import DIARY_TIMEZONE
 from app.models import Base, ExternalIdentity, LogEntry, McpGrant, User
 from app.nutrition import food_log_date
@@ -198,13 +200,14 @@ def test_it_rejects_tokens_not_meant_for_it(client, signing_key, overrides):
         ("log_food", ("edit_entry", "undo_entries", "get_day"), None),
         # La miniatura del vídeo: el chat sólo carga lo que se declara.
         ("save_dish", ("save_dish", "get_dish"), ["https://i.ytimg.com"]),
+        ("preview_dish", ("preview_dish", "save_dish"), ["https://i.ytimg.com"]),
     ],
 )
 def test_a_tool_brings_a_card_the_chat_can_show(client, signing_key, tool, calls, images):
     """MCP Apps: la herramienta dice qué página pinta su resultado y el chat la lee."""
     tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
     cards = {t["name"]: t["_meta"]["ui"]["resourceUri"] for t in tools if "ui" in t.get("_meta", {})}
-    assert sorted(cards) == ["log_food", "save_dish"]
+    assert sorted(cards) == ["log_food", "preview_dish", "save_dish"]
 
     read = client.post(
         "/mcp",
@@ -229,6 +232,21 @@ def test_a_recipe_in_english_is_written_in_spanish_and_grams(client, signing_key
     says = " ".join(says.split())
     assert "in Spanish" in says
     assert "cups" in says
+
+
+def test_a_recipe_from_a_link_is_shown_on_its_card_and_saved_in_one_call(client, signing_key):
+    tools = rpc(client, issue(signing_key), "tools/list").json()["result"]["tools"]
+    says = {t["name"]: " ".join(t["description"].split()) for t in tools}
+    assert "otherwise show it with preview_dish" in says["import_recipe"]
+    assert "Send everything in one call" in says["save_dish"]
+
+
+def test_the_card_understands_that_the_name_is_taken():
+    """La tarjeta reconoce esa negativa por su texto: si cambia, que cambien los dos."""
+    app = Path(mcp_recipe.__file__).parent
+    said = "already has a recipe called"
+    assert said in (app / "mcp_card.html").read_text("utf-8")
+    assert said in (app / "mcp_recipe.py").read_text("utf-8")
 
 
 def test_it_rejects_opaque_and_foreign_signed_tokens(client):

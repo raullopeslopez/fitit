@@ -935,7 +935,8 @@ Encontrar una tuya, cocinar con ella y apuntarla. Nacen en el chat («guárdala�
   que lleva, cortado con «…». «+» la apunta sin abrirla. El buscador va abajo, donde la casilla, y
   busca en el nombre y en los ingredientes.
 - **La receta** tapa también la barra. Título 1,6rem; `−` `2 raciones` `+` cambia sólo las cantidades,
-  para cocinar; `529 kcal por ración` no se mueve. `Ingredientes` (cantidad a la derecha, «≈» si es
+  para cocinar; `529 kcal por ración` no se mueve. Debajo, si se sabe, cómo se cocina: las mismas
+  etiquetas que en la tarjeta del chat (`Air fryer 180 °C · 12 min`), aquí a 14. `Ingredientes` (cantidad a la derecha, «≈» si es
   estimada), `Pasos` numerados, y el enlace: `Ver el vídeo` o `Ver la receta original`, con su sitio.
 - **Cocinando** (desde 2026-12-29). Con la receta abierta la pantalla no se apaga. Tocar un paso lo
   deja en tinta, con su número relleno en `--accent` y una luz de `--accent` al 14 %; los demás pasan
@@ -961,6 +962,8 @@ Lo apuntado y la receta guardada, dentro de Claude o ChatGPT (`backend/app/mcp_c
 - **Los pasos**, plegados al final tras `Ver los 7 pasos`, en `--accent`; abiertos, numerados a 16.
 - **La miniatura del vídeo**, 64 × 114 y radio 12, a la derecha del nombre: abre el vídeo. Sólo en las
   recetas de YouTube; nunca una foto genérica.
+- **La receta sin guardar** es la misma y acaba en su única acción, `Guardar receta`: píldora de 48 px a
+  todo el ancho, en `--accent`, como `Apuntar 1 ración` en la app. Guardada, el botón desaparece.
 - La letra es la del sistema: el marco no deja cargar otra.
 
 ### Un plato en el diario (#503, desde 2026-12-19)

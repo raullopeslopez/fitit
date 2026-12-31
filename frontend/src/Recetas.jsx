@@ -248,6 +248,19 @@ function Receta({ receta, donde, sinRed, ocupado, onApuntar, onCerrar }) {
           </button>
         </div>
         <p className="receta-kcal">{formatMacro(receta.per_serving?.kcal)} kcal por ración</p>
+        {receta.cooking?.length > 0 && (
+          <ul className="receta-cocina" aria-label="Cómo se cocina">
+            {receta.cooking.map((c, i) => {
+              const detalle = [c.heat, c.time].filter(Boolean).join(' · ')
+              return (
+                <li key={i}>
+                  <b>{c.how}</b>
+                  {detalle && ` ${detalle}`}
+                </li>
+              )
+            })}
+          </ul>
+        )}
 
         <h3 className="receta-cabecera" id="receta-ingredientes">Ingredientes</h3>
         <ul className="receta-grupo" aria-labelledby="receta-ingredientes">

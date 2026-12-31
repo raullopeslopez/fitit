@@ -113,6 +113,21 @@ describe('la lista', () => {
 })
 
 describe('la receta abierta', () => {
+  it('dice con qué se cocina, a cuánto y cuánto rato, antes de los ingredientes', async () => {
+    api.listDishes.mockResolvedValue([{ ...PIZZA, cooking: [
+      { how: 'Horno', heat: '250 °C', time: '12 min' }, { how: 'Sartén', heat: null, time: '≈ 5 min' }, { how: 'En crudo', heat: null, time: null },
+    ] }])
+    const receta = await abrePizza()
+    const cocina = within(receta).getByRole('list', { name: 'Cómo se cocina' })
+    expect(within(cocina).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Horno 250 °C · 12 min', 'Sartén ≈ 5 min', 'En crudo'])
+    expect(cocina.compareDocumentPosition(within(receta).getByRole('heading', { name: 'Ingredientes' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each([[undefined], [[]]])('si no se sabe cómo se cocina (%j), no sale nada', async (cooking) => {
+    api.listDishes.mockResolvedValue([{ ...PIZZA, cooking }])
+    expect(within(await abrePizza()).queryByRole('list', { name: 'Cómo se cocina' })).toBeNull()
+  })
+
   it('trae las cantidades de sus raciones, y cambiarlas las cambia', async () => {
     const receta = await abrePizza()
     const cantidades = () => [...receta.querySelectorAll('.receta-cantidad')].map((e) => e.textContent)
