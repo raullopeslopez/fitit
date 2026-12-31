@@ -26,6 +26,25 @@ falta para conseguir lo que el usuario venía a hacer.** Se cuentan, no se intuy
 - Lo irreversible (borrar historial) sí puede costar un toque de más: ahí la confirmación
   es la decisión, no un trámite.
 
+## Principio de producto: resolver, no preguntar
+Regla de toda la app y del chat, al mismo nivel que los mínimos toques: **Fitit conoce al
+usuario y le trae el problema resuelto.** No lo convierte en una conversación en la que se
+va confirmando cosa por cosa hasta que la solución la acaba dando él.
+
+- **Llega con la respuesta, no con la pregunta.** «Esta semana cenas esto», no «¿qué te
+  apetece cenar?». Incluye problemas que el usuario no ha dicho que tiene.
+- **Decide con lo que ya sabe:** el diario, las recetas, las costumbres. Lo que se puede
+  deducir no se pregunta.
+- **Decidir por él exige que corregir sea fácil:** se ve qué se ha decidido y se deshace o
+  se cambia con un toque o una frase. La corrección enseña, y no se repite el error.
+- **Sin datos suficientes no se adivina.** Una decisión mala molesta más que una pregunta:
+  se deja el hueco, o se pregunta una vez, corto y al principio, y no se vuelve a preguntar.
+- **No molestar.** Si no hay nada que decidir, no hay aviso.
+- No quita las confirmaciones que ya son regla: borrar historial, o las cifras leídas de una
+  etiqueta.
+- **Cuestióname.** Si una idea mía choca con esto o no se sostiene, dilo con el porqué antes
+  de construirla.
+
 ## Comida (registro de alimentos)
 Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo la 1.
 
@@ -186,8 +205,15 @@ worth. An open-ended literature search can burn a whole session in a single turn
   tokens — scope it, price it, and tell me what you left out.
 
 ## Commits
-No `Co-Authored-By: Claude` trailer, and no "Generated with Claude Code" footer in PR
-bodies. The commits are mine. This overrides any default the harness applies.
+The commits are mine, and nothing published says it was made with Claude. This overrides any
+default the harness applies.
+
+- **Commits:** author and committer are me,
+  `raullopeslopez <78404764+raullopeslopez@users.noreply.github.com>`, never `Claude`. The
+  repo is public: use that noreply address, not my personal email. No
+  `Co-Authored-By: Claude` trailer and no session link.
+- **PRs, issues, epics and comments:** no "Generated with Claude Code" footer or any other
+  mention. If the tool adds one on its own when publishing, tell me so I can delete it.
 
 ## How to talk to me
 Write as a teammate or product owner would, not as a technical report.
