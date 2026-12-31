@@ -353,7 +353,7 @@ dirección, `ui://fitit/receta.html`: el chat puede tener guardada la de antes.
   con `≈` si es estimada; y `529 kcal por ración`, arriba y en grande.
 - **Los pasos**, plegados al final: `Ver los 7 pasos` los abre ahí mismo, 1 toque. Para cocinar está la
   app, que no apaga la pantalla y resalta el paso por el que vas.
-- **Cómo se cocina**, entre las kcal y los ingredientes: `Air fryer 180 °C · 12 min`, una línea por
+- **Cómo se cocina**, entre las kcal y los ingredientes: `Air fryer 180 °C · 12 min`, una etiqueta por
   aparato o técnica. Lo manda el chat en `cooking` y se guarda en `dishes.cooking_json`; `≈` en lo que
   deduce. Se respeta el aparato de la receta: no pasa el horno a air fryer si no se lo pides. En las
   recetas de antes no se sabe, y no sale.

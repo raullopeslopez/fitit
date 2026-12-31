@@ -5,9 +5,9 @@
      Corre en un marco aislado: habla con el chat por `postMessage` y de fuera sólo puede
      cargar la miniatura del vídeo, no la letra de Fitit. Va sin fondo: lo pone el chat. Aquí no se calcula ninguna caloría: las dice Fitit. -->
 <style>
-:root{color-scheme:light dark;--text:#101A3F;--muted:#59648A;--border:rgba(16,26,63,.13);--accent:#1D3A9E}
-:root[data-theme=dark]{color-scheme:dark;--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB}}
+:root{color-scheme:light dark;--text:#101A3F;--muted:#59648A;--border:rgba(16,26,63,.13);--accent:#1D3A9E;--etiqueta:rgba(29,58,158,.1)}
+:root[data-theme=dark]{color-scheme:dark;--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB;--etiqueta:rgba(244,246,251,.13)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB;--etiqueta:rgba(244,246,251,.13)}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:transparent}
 main{color:var(--text);padding:4px 20px 8px;font:17px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -28,7 +28,8 @@ p{margin:8px 0 0;font-size:14px;line-height:1.4;color:var(--muted)}
 h1+p{margin-top:3px}
 .cifra{font-size:15px;color:var(--text);margin-top:10px}.cifra b{font-size:34px;line-height:1;letter-spacing:-.02em;margin-right:3px}
 .cifra .sin{font-size:22px}
-.cocina li{display:block;min-height:0;padding:3px 0;border:0;font-size:15px}.cocina b{font-weight:600;margin-right:3px}
+.cocina{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.cocina li{display:block;min-height:0;padding:6px 12px;border:0;border-radius:14px;background:var(--etiqueta);font-size:15px}.cocina b{color:var(--accent);font-weight:700;margin-right:3px}
 details{border-top:1px solid var(--border);font-size:16px}
 summary{display:flex;align-items:center;min-height:48px;font-weight:600;color:var(--accent);cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
