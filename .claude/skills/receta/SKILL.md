@@ -97,6 +97,13 @@ antes de enseñarla.
 
 ## 4. Enseñarla
 
+**Con tarjeta, la receta es la tarjeta.** `preview_dish` y `save_dish` la enseñan con sus
+cifras, ingredientes, pasos y vídeo: no escribas nada de eso otra vez. Tu texto son dos o
+tres líneas con lo que la tarjeta no dice: qué has supuesto (las cantidades, la carne) y un
+cambio, si aporta. Sin preguntar si la guardas: el botón ya está en ella.
+
+**Sólo si el chat no enseña tarjetas**, escríbela entera, así:
+
 ```
 **Nombre del plato** · air fryer · 2 raciones · 25 min
 Por ración: 520 kcal · 45 g proteína · 18 g grasa · 42 g hidratos
