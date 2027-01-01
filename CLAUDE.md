@@ -258,6 +258,16 @@ claims, and only one of them is what I asked about.
 - Site access is set to "on click" and the extension works anyway — it drives its own tab
   group. Never ask me to widen it to all sites.
 
+### Antes de enseñar una pantalla o sacar un APK
+Correcciones mías que no quiero repetir (2027-01-01):
+- **Acuerda primero en texto qué se ve**, de arriba abajo, y espera mi sí. Luego se dibuja o se construye.
+- **Cada acción lleva su palabra** («Cambiar»), no un icono suelto.
+- **Se enseña el conjunto entero** (los siete días, las cuatro comidas), y lo que la app propone se puede cambiar ahí mismo.
+- **Lo que se abre se mira a mitad de camino**, no sólo al final: fotogramas de la animación, sin textos pisados.
+- **Al tocar, también cuenta lo que pinta Android.** jsdom y Chromium de escritorio no lo enseñan: si no se ha
+  probado en un Android, dilo al entregar el APK.
+- **Suelo estar en el móvil:** las capturas y los vídeos van por el chat.
+
 ### Prod va con la extensión; localhost NO
 La extensión de Chrome no inyecta en `localhost` — falla con `Script injection timed out
 after 5000ms` y reintentar no arregla nada. No es un problema de permisos y no hace falta
