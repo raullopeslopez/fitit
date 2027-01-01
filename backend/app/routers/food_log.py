@@ -59,6 +59,7 @@ from ..schemas import (
     LogEntryIn,
     LogEntryOut,
     LogEntryPatch,
+    MoveIn,
     RecomputeIn,
     RecomputeOut,
     RepeatMealIn,
@@ -871,14 +872,7 @@ def correct(entry: LogEntry, fields: dict) -> None:
     comprueba quien llama). Sin commit."""
     if "meal_slot" in fields:
         if fields["meal_slot"] != entry.meal_slot:
-            # Llevar el chorizo a la cena lo saca del plato (#503): en la
-            # comida siguen las lentejas, y en la cena es una toma suelta.
-            # También el `dish_id`, o la cena lo agruparía como un plato de
-            # antes del cambio, con el nombre del plato y un solo ingrediente.
-            entry.dish_id = None
-            entry.group_id = None
-            entry.group_name = None
-            entry.group_servings = None
+            _leave_dish(entry)
         entry.meal_slot = fields["meal_slot"]
     moment = fields.get("logged_at")
     if moment is not None:
@@ -904,6 +898,17 @@ def correct(entry: LogEntry, fields: dict) -> None:
         # marca la app hasta hoy; el MCP la desmarca él (`_mark_estimate`).
         if entry.entry_source != ESTIMATED:
             stamp(entry, Quantity(DECLARED, False))
+
+
+def _leave_dish(entry: LogEntry) -> None:
+    """Llevar el chorizo a la cena lo saca del plato (#503): en la comida siguen
+    las lentejas, y en la cena es una toma suelta. También el `dish_id`, o la
+    cena lo agruparía como un plato de antes del cambio, con el nombre del plato
+    y un solo ingrediente."""
+    entry.dish_id = None
+    entry.group_id = None
+    entry.group_name = None
+    entry.group_servings = None
 
 
 def _rescale(entry: LogEntry, new_grams: float) -> None:
@@ -1129,6 +1134,64 @@ async def repeat_meal(
     return [to_entry_out(e) for e in entries]
 
 
+def _dish_key(entry: LogEntry) -> tuple | None:
+    """De qué plato es una toma; los de antes de los grupos, por plato y hora."""
+    if entry.group_id:
+        return ("group", entry.group_id)
+    return ("dish", entry.dish_id, entry.logged_at) if entry.dish_id is not None else None
+
+
+@router.post("/move", response_model=list[LogEntryOut])
+async def move_entries(
+    payload: MoveIn,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[LogEntryOut]:
+    """Lleva tomas a otra comida del mismo día, todas o ninguna (#562).
+
+    Cambia dónde se comió, no qué: las cifras congeladas no se tocan. Un plato
+    que va entero sigue siendo un plato; un ingrediente suelto sale de él, como
+    en `correct`. Con `group_id` vuelve al plato del que salió.
+    """
+    ids = set(payload.ids)
+    entries = (
+        await session.execute(
+            select(LogEntry)
+            .where(LogEntry.user_id == user_id, LogEntry.id.in_(ids))
+            .order_by(LogEntry.id)
+        )
+    ).scalars().all()
+    if len(entries) != len(ids):
+        raise HTTPException(status_code=404, detail="entry not found")
+    if payload.group_id is not None:
+        plato = (await _load_group(session, payload.group_id, user_id))[0]
+        for entry in entries:
+            entry.meal_slot = plato.meal_slot
+            entry.dish_id = plato.dish_id
+            entry.group_id = plato.group_id
+            entry.group_name = plato.group_name
+            entry.group_servings = plato.group_servings
+    else:
+        quedan = (
+            await session.execute(
+                select(LogEntry).where(
+                    LogEntry.user_id == user_id,
+                    LogEntry.log_date.in_({e.log_date for e in entries}),
+                    LogEntry.id.not_in(ids),
+                )
+            )
+        ).scalars().all()
+        partidos = {_dish_key(e) for e in quedan} - {None}
+        for entry in entries:
+            if entry.meal_slot != payload.meal_slot and _dish_key(entry) in partidos:
+                _leave_dish(entry)
+            entry.meal_slot = payload.meal_slot
+    await session.commit()
+    for entry in entries:
+        await session.refresh(entry)
+    return [to_entry_out(e) for e in entries]
+
+
 @router.delete("/meals", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_meal(
     day: date = Query(alias="date"),
@@ -1184,7 +1247,18 @@ async def restore_entries(
     mios = set(
         (await session.scalars(select(Dish.id).where(Dish.id.in_(dish_ids), Dish.user_id == user_id))).all()
     )
-    groups = {e.group_id: uuid4().hex for e in payload.entries if e.group_id}
+    suyos = {e.group_id for e in payload.entries if e.group_id}
+    # Si su plato sigue en el diario (se quitó un ingrediente, #562), vuelve a él.
+    siguen = set(
+        (
+            await session.scalars(
+                select(LogEntry.group_id).where(
+                    LogEntry.group_id.in_(suyos), LogEntry.user_id == user_id
+                )
+            )
+        ).all()
+    )
+    groups = {g: g if g in siguen else uuid4().hex for g in suyos}
     entries = []
     for old in payload.entries:
         entry = (sin_cifras if old.food_id is None else new_entry)(

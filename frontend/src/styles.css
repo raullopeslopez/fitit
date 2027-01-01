@@ -4191,7 +4191,6 @@ button.set-action {
 }
 /* Entre filas, una regla; entre un plato y el siguiente, también. Lo que separa
    el diario son líneas, no huecos. */
-.food-slot .food-entry-swipe + .food-entry-swipe,
 .food-slot > div + div {
   border-top: 1px solid var(--border);
 }
@@ -4487,60 +4486,6 @@ button.set-action {
   white-space: normal;
   line-height: 1.35;
   cursor: pointer;
-}
-
-/* La fila de una entrada, deslizable. `Borrar` vive detrás, revelado por el
-   arrastre — fuera del formulario de edición, que es donde vivía pegado a
-   `Guardar`. `overflow: hidden` en el envoltorio recorta lo que el arrastre
-   no ha revelado todavía; sin arrastrar, el fondo opaco de la fila ya lo tapa
-   entero, así que el recorte es un cinturón y tirantes, no el mecanismo. */
-.food-entry-swipe {
-  position: relative;
-  overflow: hidden;
-}
-.food-entry-swipe-actions {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  justify-content: flex-end;
-}
-.food-entry-delete {
-  width: 76px;
-  border: 0;
-  background: var(--danger);
-  color: var(--on-danger);
-  font-weight: 600;
-  font-size: 0.85rem;
-}
-.food-entry-swipe > .food-entry {
-  position: relative;
-  width: 100%;
-  /* Opaca, y del color de lo que la contiene: es lo que tapa el «Borrar» que
-     espera detrás mientras la fila no se ha deslizado. Dentro de una tarjeta
-     era `--surface`; desde que el diario va suelto sobre la página vuelve a ser
-     `--bg`, o cada fila sería una banda blanca sobre el papel. */
-  background: var(--bg);
-  /* Sigue al dedo mientras se arrastra (JS, en línea) y sólo anima el salto
-     final —abrir del todo o volver a cerrar— para que el gesto en curso no se
-     sienta pastoso. */
-  touch-action: pan-y;
-  /* Un solo borde izquierdo por tarjeta. La fila heredaba el
-     `padding: .55rem .2rem` de `.link-row`, de cuando vivía suelta sobre la
-     página; dentro de una tarjeta eso dejaba tres sangrías en el mismo bloque
-     —la cabecera y «+ Añadir» a 1rem del canto, el nombre del alimento a
-     0,2rem— y la que se quedaba fuera era justo la columna que se barre. De
-     paso cuadra la derecha: la proteína de cada fila colgaba 12,8 px por fuera
-     del subtotal de su propia cabecera.
-
-     Sólo el horizontal: el vertical lo gobierna el objetivo de 44 px. Y el
-     deslizamiento no se entera — el `transform` mueve la fila entera y el
-     relleno va por dentro. */
-  padding-inline: 1rem;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .food-entry-swipe > .food-entry {
-    transition: transform 0.15s ease;
-  }
 }
 
 /* Tinta, no `--muted`. Dice por qué un campo está en blanco, y un hueco sin
@@ -7019,34 +6964,6 @@ button:active:not(:disabled) {
   touch-action: manipulation;
 }
 
-/* Borrar y deshacer (lienzo «Movimiento»): la fila se va a la izquierda en
-   200 ms y luego su hueco se cierra en otros 200, así las de debajo suben en
-   vez de saltar. La que vuelve con Deshacer hace lo mismo al revés. */
-@keyframes mov-fila-sale {
-  0% {
-    max-height: 80px;
-    transform: none;
-    opacity: 1;
-  }
-  50% {
-    max-height: 80px;
-    transform: translateX(-100%);
-    opacity: 0;
-  }
-  100% {
-    max-height: 0;
-    transform: translateX(-100%);
-    opacity: 0;
-  }
-}
-.food-entry-swipe.is-sale {
-  animation: mov-fila-sale 400ms var(--ease-in) forwards;
-  pointer-events: none;
-}
-.food-entry-swipe.is-vuelve {
-  animation: mov-fila-sale 400ms var(--ease-out) reverse backwards;
-}
-
 /* Comido (lienzo «Movimiento»): de previsto a hecho. La línea de debajo pasa
    de lo previsto a lo comido y el «✓» entra donde estaba el contorno
    discontinuo, 200 ms. Las cifras que cambian ruedan (Rueda.jsx). */
@@ -9065,50 +8982,6 @@ button.tu-fila:active {
   font-size: 17px;
   font-weight: 400;
 }
-/* Un plato: su nombre y sus raciones en una línea, y debajo lo que lleva. */
-.comida-dentro .es-plato {
-  flex-wrap: wrap;
-  row-gap: 2px;
-}
-.comida-dentro .es-plato .toma-nombre {
-  flex: 1;
-}
-.comida-dentro .toma:has(.es-plato) {
-  align-items: flex-start;
-  padding-block: 10px;
-}
-.toma-dentro {
-  flex-basis: 100%;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.35;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-/* Lo que se hace con la comida entera. */
-.comida-acciones {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  padding: 0 12px;
-  border-top: 1px solid var(--border);
-}
-.comida-acciones button,
-.comida-acciones button:hover:not(:disabled) {
-  min-height: 48px;
-  padding: 0;
-  border: none;
-  border-radius: 8px;
-  background: none;
-  color: var(--accent-ink);
-  font-family: var(--font);
-  font-size: 14px;
-  font-weight: 600;
-}
-.comida-acciones .es-peligro,
-.comida-acciones .es-peligro:hover:not(:disabled) {
-  color: var(--danger);
-}
 /* La que sale del menú, levantada sobre el velo. */
 .comida-alzada {
   position: absolute;
@@ -9122,7 +8995,115 @@ button.tu-fila:active {
   font-size: 1rem;
   box-shadow: 0 12px 40px rgba(16, 26, 63, 0.28);
 }
-/* La comida borrada entera se va como una fila. */
+/* Una comida ya apuntada (#562). Abierta, la tarjeta de lo que toca. */
+.ya-apuntada .comida-que,
+.comida-alzada .comida-que {
+  display: inline-block;
+  vertical-align: top;
+}
+.ya-apuntada .comida-prevista .comida-que {
+  font-size: 20px;
+  font-weight: 700;
+}
+.ya-apuntada .comida-prevista .comida-nombre-linea {
+  flex: 1;
+  min-width: 0;
+}
+.ya-apuntada .por-apuntar-plato {
+  flex: none;
+}
+.ya-apuntada .comida-prevista .giro {
+  margin: 8px 14px 0 0;
+}
+.apuntado-nota {
+  display: block;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--muted);
+}
+/* Un plato entre otras cosas: su nombre manda, y lo suyo va debajo y hacia dentro. */
+.apuntado-plato-nombre {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.apuntado-plato .ingredientes {
+  padding-left: 16px;
+}
+.apuntado-plato .ingrediente-nombre,
+.apuntado-plato .ingrediente-nombre:hover:not(:disabled) {
+  font-weight: 400;
+}
+.apuntado-toma {
+  padding-bottom: 8px;
+}
+.apuntado-hueso {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+}
+.apuntado-hueso input {
+  width: 6ch;
+  min-height: 44px;
+  font-family: var(--font);
+}
+.apuntado-pie {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.ingredientes-mas .es-peligro,
+.ingredientes-mas .es-peligro:hover:not(:disabled) {
+  color: var(--danger);
+}
+/* A qué comida, en su sitio. */
+.mover-a {
+  display: flex;
+  margin: 2px 0;
+  border-radius: 24px;
+  background: var(--relleno-suave);
+}
+.mover-a button,
+.mover-a button:hover:not(:disabled) {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  /* Se ven 38 px y se tocan 44. */
+  border: 3px solid transparent;
+  border-radius: 22px;
+  background: transparent;
+  background-clip: padding-box;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 500;
+}
+.mover-a button[aria-pressed='true'],
+.mover-a button[aria-pressed='true']:hover:not(:disabled) {
+  background-color: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+:root[data-theme='dark'] .mover-a button[aria-pressed='true'] {
+  background-color: #59648a;
+}
+/* Lo que se acaba de hacer, en vez de lo que llevaba. */
+.dice .comida-linea {
+  padding-right: 84px;
+}
+.dice > .comida-abre {
+  cursor: default;
+}
+/* La comida borrada, pasado su «Deshacer», se va como una fila. */
 .toma-grupo.is-sale {
   animation: mov-comida-sale 400ms var(--ease-in) forwards;
   pointer-events: none;
@@ -10047,10 +10028,6 @@ button.tu-fila:active {
   height: 1px;
   background: var(--border);
 }
-.comida-nueva .food-entry-swipe {
-  margin: 0;
-  border: none;
-}
 .toma {
   display: flex;
   align-items: center;
@@ -10159,383 +10136,6 @@ button.tu-fila:active {
   .toma-icono {
     transition: none;
   }
-}
-
-/* ── La hoja de editar una toma (E4.3, #475) ───────────────────────────────
-   DESIGN.md → «El sistema» → «Hoja de editar una toma». Elegido en el canvas
-   el 2026-12-12: − / + en círculos neutros (5C), tallas en segmentado a todo
-   el ancho (6A), la ⓘ se abre debajo (7A), «Deshacer» en aviso oscuro (8A). */
-.hoja-toma-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgba(0, 0, 0, 0.3);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-.hoja-toma {
-  width: 100%;
-  max-width: 560px;
-  max-height: 88dvh;
-  overflow-y: auto;
-  box-sizing: border-box;
-  padding: 8px 20px calc(24px + env(safe-area-inset-bottom));
-  border-radius: 28px 28px 0 0;
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font);
-  box-shadow: 0 -4px 30px rgba(0, 0, 0, 0.15);
-}
-.hoja-toma-asa {
-  display: block;
-  width: 36px;
-  height: 5px;
-  margin: 0 auto;
-  border-radius: 3px;
-  background: #dfe4f1;
-}
-.hoja-toma-cabecera {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 14px;
-}
-.hoja-toma-icono {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* «Sin familia» (DESIGN.md): la familia de cada alimento llega con E4.2. */
-  background: var(--gris);
-  color: #59648a;
-}
-:root[data-theme='dark'] .hoja-toma-icono {
-  background: #202b5c;
-  color: #a9b3d3;
-}
-.hoja-toma-titulo {
-  flex: 1;
-  min-width: 0;
-}
-.hoja-toma-titulo h2 {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-.hoja-toma-titulo p {
-  margin: 2px 0 0;
-  font-size: 14px;
-  color: var(--muted);
-}
-/* El nombre de un plato se toca para cambiarlo (#504): el título de siempre,
-   con un lápiz en --muted; tocado, un campo del mismo tamaño en su sitio. */
-.hoja-plato-nombre {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  margin: -10px 0 -8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.hoja-plato-lapiz {
-  flex: none;
-  color: var(--muted);
-}
-.hoja-toma-titulo .hoja-plato-nombre-campo {
-  /* 44 px de caja para el dedo, pero ocupa en la cabecera lo mismo que el
-     título: la raya va pegada al texto, no al borde, para no pisar «Comida ·
-     12:20» ni moverlo. */
-  width: 100%;
-  height: 44px;
-  min-height: 44px;
-  margin: -10px 0 -10px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 33px / 100% 2px;
-  color: var(--text);
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.2;
-  outline: none;
-}
-.hoja-toma-titulo .hoja-plato-nombre-campo:focus {
-  border: 0;
-  box-shadow: none;
-}
-.hoja-toma-cerrar {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-}
-.hoja-toma-cerrar > span {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--gris);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-:root[data-theme='dark'] .hoja-toma-cerrar > span,
-:root[data-theme='dark'] .hoja-toma-paso,
-:root[data-theme='dark'] .hoja-toma-seg {
-  background: #202b5c;
-}
-.hoja-toma-cantidad {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 24px;
-}
-/* 5C: los dos iguales y sin acento. */
-.hoja-toma-paso {
-  flex: none;
-  width: 56px;
-  height: 56px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--gris);
-  color: var(--text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.hoja-toma-paso:disabled {
-  opacity: 0.35;
-}
-.hoja-toma-centro {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.hoja-toma-cifra {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--text);
-}
-.hoja-toma-numero,
-.hoja-toma-escribir input {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 54px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-.hoja-toma-unidad {
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.hoja-toma-escribir {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.hoja-toma-escribir input {
-  width: 4.2ch;
-  border: 0;
-  border-bottom: 2px solid var(--text);
-  background: transparent;
-  color: var(--text);
-  text-align: center;
-  padding: 0;
-}
-.hoja-toma-sub {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-height: 24px;
-  margin-top: 4px;
-  font-size: 14px;
-  color: var(--muted);
-}
-.hoja-toma-sub .num,
-.hoja-toma-origen .num {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-.hoja-toma-info {
-  width: 44px;
-  height: 44px;
-  margin: -10px -10px -10px -6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-}
-.hoja-toma-info > span {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.hoja-toma-info.is-abierta > span {
-  background: var(--text);
-  color: var(--surface);
-}
-/* 7A: se abre debajo, dentro de la hoja. */
-.hoja-toma-origen {
-  margin-top: 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--bg);
-  font-size: 14px;
-}
-.hoja-toma-origen p {
-  margin: 0;
-}
-.hoja-toma-origen-peso {
-  font-weight: 600;
-  margin-bottom: 2px !important;
-}
-/* 6A, y el mismo segmentado para «Comida». */
-.hoja-toma-seg {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 10px;
-  background: var(--gris);
-}
-.hoja-toma-seg button {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 4px;
-  white-space: nowrap;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 500;
-}
-.hoja-toma-seg button[aria-pressed='true'] {
-  background: var(--surface);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
-:root[data-theme='dark'] .hoja-toma-seg button[aria-pressed='true'] {
-  background: #59648a;
-}
-.hoja-toma-tallas {
-  margin-top: 18px;
-}
-.hoja-toma-hueso {
-  margin-top: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 17px;
-}
-.hoja-toma-hueso input {
-  width: 6ch;
-  min-height: 44px;
-  font-family: var(--font);
-}
-.hoja-toma-grupo {
-  margin: 22px 4px 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-.hoja-toma-borrar {
-  width: 100%;
-  min-height: 48px;
-  margin-top: 22px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--bg);
-  color: var(--danger);
-  font-size: 17px;
-}
-/* ── El plato en el diario (#503) ──────────────────────────────────────────
-   La misma hoja que una toma: − / + de media en media ración, y debajo
-   «Ingredientes», un grupo en `--bg` (es una lista dentro de una hoja) con
-   cada ingrediente y su chevrón. Tocar uno entra en él con «‹ Plato». */
-.hoja-plato-cifra {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.hoja-plato-total {
-  justify-content: center;
-  margin-top: 18px;
-}
-.hoja-plato-lista {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-radius: 16px;
-  background: var(--bg);
-  overflow: hidden;
-}
-.hoja-plato-lista > li {
-  position: relative;
-}
-.hoja-plato-lista > li + li::before {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  left: 68px;
-  right: 0;
-  top: 0;
-  height: 1px;
-  background: var(--border);
-}
-.hoja-plato-lista .toma {
-  background: var(--bg);
-}
-.hoja-plato-chevron {
-  flex: none;
-  color: var(--muted);
-}
-.hoja-toma-volver {
-  display: block;
-  min-height: 44px;
-  margin: 4px 0 -6px -4px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--accent-ink);
-  font-family: var(--font);
-  font-size: 17px;
-  font-weight: 600;
-  text-align: left;
 }
 
 /* 8A: oscuro, sobre la barra de pestañas. */

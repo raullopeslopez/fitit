@@ -180,19 +180,16 @@ describe('la semana: cada día contra su objetivo', () => {
   })
 })
 
-describe('las tomas: icono de su familia, nombre corto y sólo la medida', () => {
+describe('las tomas: su nombre corto y sólo la medida', () => {
   it('la comida lleva sus kcal; cada alimento, su nombre corto y sus gramos', async () => {
     api.getFoodDay.mockResolvedValue(dia({ entries: [entrada()], by_slot: conKcal('comida', 336) }))
     render(<Comida />)
     await abreComidas()
 
-    const fila = await screen.findByRole('button', {
-      name: /Contramuslo de pollo/,
-    })
-    expect(fila).toHaveTextContent('Contramuslo de pollo290 g')
-    expect(fila.querySelector('.toma-icono')).toHaveClass('familia-proteina')
-    // Nada a la derecha: ni la proteína ni las kcal.
-    expect(fila).not.toHaveTextContent(/P$|kcal/)
+    expect(screen.getByRole('button', { name: 'Cambiar contramuslo de pollo' })).toHaveTextContent(/^Contramuslo de pollo$/)
+    // Ni la proteína ni las kcal de cada uno, ni iconos de color.
+    expect(screen.getByRole('button', { name: /^Cantidad de contramuslo/ })).toHaveTextContent(/^290 g$/)
+    expect(document.querySelector('.ya-apuntada .toma-icono')).toBeNull()
     expect(screen.getByRole('button', { name: 'Comida, 336 kcal' })).toBeInTheDocument()
   })
 
@@ -220,11 +217,11 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
     )
     render(<Comida />)
     await abreComidas()
-    expect(await screen.findByRole('button', { name: /Aceite de oliva/ })).toHaveTextContent('Aceite de oliva2 cdas')
-    expect(screen.getByRole('button', { name: /Patata nueva/ })).toHaveTextContent('Patata nueva≈ 340 g')
+    expect(await screen.findByRole('button', { name: /^Cantidad de aceite de oliva/ })).toHaveTextContent('2 cdas')
+    expect(screen.getByRole('button', { name: /^Cantidad de patata nueva/ })).toHaveTextContent('≈ 340 g')
   })
 
-  it('sin familia, el icono gris; sin nombre corto, el de la entrada', async () => {
+  it('sin nombre corto, el de la entrada', async () => {
     api.getFoodDay.mockResolvedValue(
       dia({
         entries: [
@@ -238,8 +235,7 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
     )
     render(<Comida />)
     await abreComidas()
-    const fila = await screen.findByRole('button', { name: /Evocasein 2.0/ })
-    expect(fila.querySelector('.toma-icono')).toHaveClass('familia-sin')
+    expect(await screen.findByRole('button', { name: 'Cambiar evocasein 2.0' })).toBeInTheDocument()
   })
 
   it('«Entrenar» ya no está en Comida: su sitio es la pestaña Entreno', async () => {

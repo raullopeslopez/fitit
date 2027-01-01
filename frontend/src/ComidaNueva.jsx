@@ -244,14 +244,12 @@ const DIBUJOS = {
   sin: 'M12 5a7 7 0 1 1 0 14a7 7 0 1 1 0-14zM12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z',
 }
 
-// `dibujo` cambia el trazo sin cambiar el color: la cazuela de un plato (#503)
-// lleva el gris de «sin familia».
-export function IconoFamilia({ familia, previsto = false, dibujo = null }) {
+export function IconoFamilia({ familia, previsto = false }) {
   const f = DIBUJOS[familia] ? familia : 'sin'
   return (
     <span className={`toma-icono familia-${f}${previsto ? ' is-previsto' : ''}`} aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d={dibujo ?? DIBUJOS[f]} />
+        <path d={DIBUJOS[f]} />
       </svg>
     </span>
   )
@@ -263,22 +261,6 @@ export function medidaDe(item) {
   const base = item.measure ? measureLabel(item.measure, count ?? 1) : formatAmount(item.grams)
   const estimada = item.quantity_estimated === true || item.entry_source === 'estimated'
   return estimada ? `≈ ${base}` : base
-}
-
-// El contenido de la fila de una toma: icono, nombre corto y medida.
-export function TomaContenido({ entry, provisional = false }) {
-  return (
-    <>
-      <IconoFamilia familia={entry.familia} />
-      <span className="toma-texto">
-        <span className="toma-nombre">{entry.short_name ?? entry.food_name}</span>
-        <span className="toma-medida">
-          {medidaDe(entry)}
-          {provisional && <span className="toma-nota"> · provisional</span>}
-        </span>
-      </span>
-    </>
-  )
 }
 
 // «›»: se abre. Va pegada a la última palabra; abierta, apunta abajo.
@@ -324,28 +306,23 @@ export function Momento({ slot }) {
 const sinMedirTexto = (nombres) =>
   `${nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : nombres[0]} sin medir.`
 
-// Cerrada, la fila es lo que comiste; de qué comida es lo dice su icono. Abierta, su nombre.
-export function ComidaCerrada({ slot, nombre, kcal: total, sinMedir = [], nombres, abierta = false }) {
+export const queDice = (sinMedir, nombres) =>
+  [sinMedir.length ? sinMedirTexto(sinMedir) : '', nombres.join(', ')].filter(Boolean).join(' ')
+
+// Cerrada, la fila es lo que comiste; de qué comida es lo dice su icono.
+export function ComidaCerrada({ slot, nombre, kcal: total, sinMedir = [], nombres }) {
   return (
     <span className="comida-linea">
       <Momento slot={slot} />
       <span className="comida-texto">
-        {abierta ? (
-          <span className="comida-nombre">
-            <ConFlecha texto={nombre} />
-          </span>
-        ) : (
-          <span className="comida-nombre visually-hidden">{nombre}</span>
-        )}
-        {!abierta && (
-          <span className="comida-que">
-            {sinMedir.length > 0 && (
-              <b>{nombres.length ? sinMedirTexto(sinMedir) : <ConFlecha texto={sinMedirTexto(sinMedir)} />}</b>
-            )}
-            {sinMedir.length > 0 && nombres.length > 0 && ' '}
-            {nombres.length > 0 && <ConFlecha texto={nombres.join(', ')} />}
-          </span>
-        )}
+        <span className="comida-nombre visually-hidden">{nombre}</span>
+        <span className="comida-que">
+          {sinMedir.length > 0 && (
+            <b>{nombres.length ? sinMedirTexto(sinMedir) : <ConFlecha texto={sinMedirTexto(sinMedir)} />}</b>
+          )}
+          {sinMedir.length > 0 && nombres.length > 0 && ' '}
+          {nombres.length > 0 && <ConFlecha texto={nombres.join(', ')} />}
+        </span>
       </span>
       <span className="comida-kcal">{formatMacro(total ?? null)} kcal</span>
     </span>
@@ -353,66 +330,24 @@ export function ComidaCerrada({ slot, nombre, kcal: total, sinMedir = [], nombre
 }
 
 // «Deshacer», donde estaba «Apuntar». Se va solo, y queda el dato.
-function DeshacerFila({ texto, onDeshacer, onFin, ms = 5000 }) {
+// `deshaciendo`: ya se ha tocado, y la línea espera a lo que vuelva.
+export function DeshacerFila({ texto, deshaciendo = false, onDeshacer, onFin, ms = 5000 }) {
   const fin = useRef(onFin)
   fin.current = onFin
   useEffect(() => {
+    if (deshaciendo) return undefined
     const t = setTimeout(() => fin.current(), ms)
     return () => clearTimeout(t)
-  }, [ms])
+  }, [ms, texto, deshaciendo])
   return (
     <>
       <span className="visually-hidden" role="status">
         {texto}
       </span>
-      <button type="button" className="comida-deshacer" onClick={onDeshacer}>
+      <button type="button" className="comida-deshacer" disabled={deshaciendo} onClick={onDeshacer}>
         Deshacer
       </button>
     </>
-  )
-}
-
-// Una comida del día. Tocarla la abre en su sitio, con `children`; mantenerla
-// pulsada saca su menú. Las kcal son el subtotal del servidor: sin medir, «—».
-// `reciente`, recién apuntada: `{ texto, onDeshacer, onFin }` en vez de sus kcal.
-export function FilaComida({ slot, nombre, kcal: total, sinMedir, nombres, abierta, reciente = null, onAbrir, onMenu, acciones, children }) {
-  const pulsacion = usePulsacion(onAbrir, onMenu)
-  const linea = useRef(null)
-  const recien = reciente != null
-  // Recién apuntada, la línea en negrita encoge hasta ser una más.
-  useLayoutEffect(() => {
-    if (!recien) return
-    animar(linea.current?.querySelector('.comida-que'), [{ transform: 'translateY(6px) scale(1.176)' }, { transform: 'none' }], { ms: 400 })
-  }, [recien])
-  const cifra = `${formatMacro(total ?? null)} kcal`
-  const que = [sinMedir.length ? sinMedirTexto(sinMedir) : '', nombres.join(', ')].filter(Boolean).join(' ')
-  return (
-    <div ref={linea} className={`comida-fila${reciente ? ' es-reciente' : ''}`}>
-      <h2 className="comida-nombre-linea">
-        <button
-          type="button"
-          className="comida-abre"
-          aria-expanded={abierta}
-          aria-label={abierta ? `${nombre}, ${cifra}` : `${nombre}, ${cifra}: ${que}`}
-          {...pulsacion}
-        >
-          <ComidaCerrada slot={slot} nombre={nombre} kcal={total} sinMedir={sinMedir} nombres={nombres} abierta={abierta} />
-        </button>
-      </h2>
-      {abierta && (
-        <div className="comida-dentro">
-          <ul className="toma-lista">{children}</ul>
-          <div className="comida-acciones">
-            {acciones.map(({ texto, hacer, peligro }) => (
-              <button key={texto} type="button" className={peligro ? 'es-peligro' : undefined} onClick={hacer}>
-                {texto}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      {reciente && <DeshacerFila {...reciente} />}
-    </div>
   )
 }
 

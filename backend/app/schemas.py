@@ -1540,6 +1540,15 @@ class EntryRestoreIn(BaseModel):
     group_servings: float | None = Field(default=None, gt=0)
 
 
+class MoveIn(BaseModel):
+    """Llevar tomas a otra comida (#562): un alimento, o la comida entera. Con
+    `group_id`, de vuelta a su plato: es como se deshace sacar un ingrediente."""
+
+    ids: list[int] = Field(min_length=1, max_length=200)
+    meal_slot: MealSlot | None
+    group_id: str | None = None
+
+
 class RestoreIn(BaseModel):
     """Deshacer un borrado (#528): una toma, un plato o una comida entera."""
 

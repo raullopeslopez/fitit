@@ -434,19 +434,23 @@ export function correctFoodEntry(entryId, fields) {
   return apiFetch(`/food-log/${entryId}`, { method: 'PATCH', body: JSON.stringify(fields) })
 }
 
+// Llevar tomas a otra comida, sin tocar sus cifras (#562): todas o ninguna. Un plato
+// entero sigue siéndolo; con `groupId`, un ingrediente vuelve al plato del que salió.
+export function moveFoodEntries({ ids, mealSlot, groupId = null }) {
+  return apiFetch('/food-log/move', {
+    method: 'POST',
+    body: JSON.stringify({ ids, meal_slot: mealSlot, group_id: groupId }),
+  })
+}
+
 export function deleteFoodEntry(entryId) {
   return apiFetch(`/food-log/${entryId}`, { method: 'DELETE' })
 }
 
 // Un plato en el diario (#503): sus tomas comparten `group_id`. Cambiar las
-// raciones reescala lo congelado de cada una; el nombre se cambia en todas
-// (#504); borrarlo borra todas. `changes` es `{ servings, name }`, uno o los dos.
+// raciones, `{ servings }`, reescala lo congelado de cada una.
 export function updateFoodGroup(groupId, changes) {
   return apiFetch(`/food-log/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify(changes) })
-}
-
-export function deleteFoodGroup(groupId) {
-  return apiFetch(`/food-log/groups/${groupId}`, { method: 'DELETE' })
 }
 
 // Una comida entera (#528). Sin `mealSlot`, lo que no se asignó a ninguna.

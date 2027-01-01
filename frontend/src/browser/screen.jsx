@@ -520,7 +520,7 @@ export async function mountComida({ catalogue = FOODS, routes = [] } = {}) {
 /** Abre todas las comidas del día, y espera a que se asienten. */
 export async function abreComidas() {
   for (const b of document.querySelectorAll('.comida-nombre-linea .comida-abre[aria-expanded="false"]')) b.click()
-  await vi.waitFor(() => expect(document.querySelector('.comida-dentro .toma')).not.toBeNull())
+  await vi.waitFor(() => expect(document.querySelector('.ya-apuntada .ingredientes')).not.toBeNull())
   await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
   await settle()
 }
