@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Comida: lo que toca se abre y se cambia antes de apuntarlo.** La cifra de cada ingrediente abre una rueda
+  (de 1 en 1 hasta 50 g), `1 plato` pasa a `½ plato`, y el ingrediente o el plato se eligen en la misma
+  tarjeta, entre los tuyos. Cambia sólo lo de hoy, no la receta.
 - **Al tocar, sin el rectángulo celeste de Android.** Y en Comida, al abrir una comida la tarjeta empuja a las
   de debajo sin pisar sus textos.
 - **Plan semanal: los días arriba y «Cambiar» en cada comida.** Debajo de los siete días salen las comidas
