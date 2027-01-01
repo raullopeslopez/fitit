@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import Comida from './Comida.jsx'
 import * as api from './api.js'
 import { olvidarComida } from './comidaGuardada.js'
-import { CASILLA } from './pruebaComida.js'
+import { CASILLA, abreSemana } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -118,6 +118,7 @@ describe('al día', () => {
 
   it('mirando otro día, se queda en ese día', async () => {
     render(<Comida />)
+    await abreSemana()
     await userEvent.click(await screen.findByRole('button', { name: /^domingo 30/ }))
     vi.setSystemTime(new Date(2026, 8, 1, 8, 0))
     await alVolver()
@@ -154,6 +155,7 @@ describe('sin conexión', () => {
   const guardado = async () => {
     pon([toma(1, 'comida', 'Pollo', 300)])
     const { unmount } = render(<Comida />)
+    await abreSemana()
     await comida('Comida')
     await waitFor(() => expect(screen.getByRole('group', { name: 'Esta semana' })).toBeInTheDocument())
     unmount()
@@ -165,11 +167,12 @@ describe('sin conexión', () => {
     api.getFoodDay.mockRejectedValue(new Error('red'))
     api.getFoodWeek.mockRejectedValue(new Error('red'))
     render(<Comida />)
+    await abreSemana()
     expect(await comida('Comida')).toHaveTextContent('Pollo')
     expect(await screen.findByText('Sin conexión')).toBeInTheDocument()
     expect(screen.getByRole('group', { name: 'Esta semana' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Apuntar necesita conexión' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Dictar necesita conexión' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Recetas' })).toBeEnabled()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -291,7 +294,10 @@ describe('borrar no pregunta, y se deshace', () => {
 })
 
 describe('otro día', () => {
-  const alAyer = async () => userEvent.click(await screen.findByRole('button', { name: /^domingo 30/ }))
+  const alAyer = async () => {
+    await abreSemana()
+    await userEvent.click(await screen.findByRole('button', { name: /^domingo 30/ }))
+  }
   beforeEach(() => {
     api.getFoodDay.mockImplementation(async (date) => dia(date === AYER ? [toma(1, 'cena', 'Merluza', 200)] : [], { date }))
     api.repeatMeal.mockResolvedValue([toma(50, 'cena', 'Merluza', 200)])
@@ -320,6 +326,7 @@ describe('otro día', () => {
   it('la semana va hacia atrás, y «Ir a hoy» vuelve de un toque', async () => {
     const onSemana = vi.fn()
     render(<Comida onSemana={onSemana} />)
+    await abreSemana()
     await userEvent.click(await screen.findByRole('button', { name: 'Semana anterior' }))
     expect(api.getFoodWeek).toHaveBeenLastCalledWith('2026-08-24')
     expect(await screen.findByRole('group', { name: 'Semana del 18 al 24 de agosto' })).toBeInTheDocument()
@@ -333,12 +340,13 @@ describe('otro día', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ir a hoy' }))
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Hoy')
     expect(await screen.findByRole('group', { name: 'Esta semana' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Semana y compra' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Plan semanal' }))
     expect(onSemana).toHaveBeenCalled()
   })
 
   it('deslizar la semana la pasa, sin elegir el día de debajo del dedo', async () => {
     render(<Comida />)
+    await abreSemana()
     const semana = await screen.findByRole('group', { name: 'Esta semana' })
     const boton = within(semana).getAllByRole('button')[2]
     fireEvent.pointerDown(boton, { clientX: 100, clientY: 10 })
@@ -351,6 +359,7 @@ describe('otro día', () => {
 
   it('si la semana anterior no llega, lo dice y se queda en ésta', async () => {
     render(<Comida />)
+    await abreSemana()
     await screen.findByRole('group', { name: 'Esta semana' })
     api.getFoodWeek.mockRejectedValue(new Error('red'))
     await userEvent.click(screen.getByRole('button', { name: 'Semana anterior' }))

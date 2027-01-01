@@ -25,17 +25,13 @@ const seLee = (raiz, tema) => {
 afterEach(() => clearForcedTheme())
 
 describe('la marca, pintada', () => {
-  it('Comida abre en cobalto, a sangre y desde arriba del todo', async () => {
+  it('Comida abre sobre el fondo, sin bloque de color, y se lee', async () => {
     await mountComida()
     for (const tema of ['light', 'dark']) {
       await enTema(tema)
-      const caja = uno('.cabecera-color').getBoundingClientRect()
-      expect([caja.top, caja.left, caja.right], tema).toEqual([0, 0, window.innerWidth])
-      expect(pinta(uno('.cabecera-color')), tema).toEqual(COBALTO)
-      seLee(uno('.cabecera-color'), tema)
+      expect(uno('.cabecera-color'), tema).toBeNull()
+      seLee(uno('.comida-cabecera'), tema)
     }
-    // La cabecera arriba del todo: la barra del navegador, del mismo color.
-    expect(uno('.cabecera-color').contains(uno('.comida-semana'))).toBe(true)
   })
 
   it('Entreno abre en tomate, con «Apuntar entreno» en el color de tocar y legible', async () => {

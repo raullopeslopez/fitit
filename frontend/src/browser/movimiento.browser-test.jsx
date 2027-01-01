@@ -25,7 +25,7 @@ async function arrastrar(el, y0, y1) {
 // Se entra a añadir por la casilla, una sola en la pantalla, y la comida se
 // elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: /^Escribe / }))
+  await userEvent.click(await screen.findByRole('button', { name: /^Añadir algo más/ }))
   return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 

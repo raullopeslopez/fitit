@@ -7,7 +7,9 @@ import {
   FilaComida,
   ComidaCerrada,
   FilaPrevista,
+  PlanItem,
   SemanaNueva,
+  fechaDia,
   SiempreItem,
   TomaContenido,
   tituloDia,
@@ -42,11 +44,11 @@ import {
   restoreFood,
   scanBarcode,
   searchFoods,
+  setPlanEntry,
   usualAmounts,
   weighLeftoverBone,
 } from './api.js'
 import { lunesDe, nombrePlato, planDelDia } from './Plan.jsx'
-import CabeceraColor from './CabeceraColor.jsx'
 import { ComidaSkeleton, ComidaSkeletonCabecera } from './Skeleton.jsx'
 import Recetas from './Recetas.jsx'
 import SinDecir from './SinDecir.jsx'
@@ -150,6 +152,8 @@ export default function Comida({ onSemana = null }) {
   const [recetas, setRecetas] = useState(leerRecetas)
   const [estadoRecetas, setEstadoRecetas] = useState('cargando')
   const [verRecetas, setVerRecetas] = useState(false)
+  // La semana, para ir a otro día: detrás de la fecha.
+  const [verSemana, setVerSemana] = useState(false)
   const platos = recetas ?? NINGUNO
   // El plan de la semana a la que pertenece el día que se está mirando, para
   // poner cada plato planificado dentro de su comida. `null` es «esa semana no
@@ -542,7 +546,8 @@ export default function Comida({ onSemana = null }) {
 
   // Lo previsto, de un toque. `apuntar` devuelve las entradas que ha escrito, para
   // que «Deshacer» las quite todas. Un toque es una decisión, así que vibra.
-  async function apuntarPrevisto(texto, apuntar) {
+  // Con `slot`, «Deshacer» sale en la fila de esa comida y no en el aviso de abajo.
+  async function apuntarPrevisto(texto, apuntar, slot = null) {
     setApuntando(true)
     try {
       const ids = ((await apuntar()) ?? []).map((e) => e?.id).filter((id) => id != null)
@@ -551,6 +556,7 @@ export default function Comida({ onSemana = null }) {
       setAviso({
         key: Date.now(),
         texto,
+        clave: slot,
         deshacer: ids.length
           ? async () => {
               for (const id of ids) await deleteFoodEntry(id)
@@ -605,6 +611,15 @@ export default function Comida({ onSemana = null }) {
       ),
     )
 
+  // El plato del plan, con los gramos que el plan congeló. El servidor sólo
+  // contesta su fila: lo escrito son las tomas de esa comida que antes no estaban.
+  const apuntarPlan = (fila) => async () => {
+    const estaban = new Set((day?.entries ?? []).map((e) => e.id))
+    await setPlanEntry(fila.id, 'done')
+    const ahora = await getFoodDay(dayIso)
+    return ahora.entries.filter((e) => e.meal_slot === fila.slot && !estaban.has(e.id))
+  }
+
   // Sin red se mira, no se apunta. Lo dice el móvil; que falle el servidor es
   // otra cosa, y ahí se puede volver a intentar.
   const sinRed = estado === 'sinred' || isKnownOffline()
@@ -614,9 +629,18 @@ export default function Comida({ onSemana = null }) {
   const apuntadosHoy = new Set((day?.entries ?? []).map((e) => e.food_id))
   const porApuntar = habituales.filter((h) => !apuntadosHoy.has(h.food_id))
   const apuntadas = new Set((day?.entries ?? []).map((e) => e.meal_slot))
-  const toca = comidaQueToca(apuntadas, new Set(porApuntar.map((h) => h.meal_slot)))
+  // Lo que se puede apuntar tal cual: con plato, sin confirmar y no en un sitio,
+  // que ahí hay que decir qué se ha comido.
+  const delPlan = (slot) => {
+    const fila = planHoy[slot]
+    return fila && fila.dish_id != null && !fila.status && !fila.place ? fila : null
+  }
+  const conPropuesta = new Set([...porApuntar.map((h) => h.meal_slot), ...Object.keys(planHoy).filter(delPlan)])
+  const toca = comidaQueToca(apuntadas, conPropuesta)
   const siempreAhora = apuntadas.has(toca.slot) ? [] : porApuntar.filter((h) => h.meal_slot === toca.slot)
-  const previsto = day && isToday && !sinRed && !filtrando && siempreAhora.length > 0
+  // Lo que has planeado manda sobre la costumbre.
+  const platoAhora = apuntadas.has(toca.slot) ? null : delPlan(toca.slot)
+  const previsto = day && isToday && !sinRed && !filtrando && (platoAhora != null || siempreAhora.length > 0)
   const titulo = tituloDia(dayIso, hoyIso)
 
   // En el orden en que se comen; lo que no se asignó, al final. Sólo lo comido y
@@ -632,6 +656,8 @@ export default function Comida({ onSemana = null }) {
         .filter((c) => c.filas.length || c.prevista)
         .sort((a, b) => enOrden(a.key) - enOrden(b.key))
     : []
+  // Lo recién apuntado se deshace en su fila, si está a la vista.
+  const avisoEnFila = aviso?.clave != null && aviso.deshacer && comidas.some((c) => c.clave === aviso.clave && c.filas.length)
   const comidaDelMenu = menu && comidas.find((c) => c.clave === menu.clave && c.filas.length)
 
   // Lo que se hace con una comida entera: en su menú y, abierta, al final.
@@ -726,6 +752,10 @@ export default function Comida({ onSemana = null }) {
           // te diste cuenta de la errata, y sigues estándolo.
           onDayChanged={() => load(dayIso)}
           onCancel={closeSheet}
+          onRecetas={() => {
+            setAdding(null)
+            setVerRecetas(true)
+          }}
         />
       )}
 
@@ -806,7 +836,7 @@ export default function Comida({ onSemana = null }) {
         </div>
       )}
 
-      {aviso && (
+      {aviso && !avisoEnFila && (
         <AvisoDeshacer
           key={aviso.key}
           texto={aviso.texto}
@@ -834,7 +864,7 @@ export default function Comida({ onSemana = null }) {
             aria-hidden="true"
             style={{ top: menu.ancla.top, left: menu.ancla.left, width: menu.ancla.right - menu.ancla.left }}
           >
-            <ComidaCerrada nombre={slotLabel(comidaDelMenu.key)} kcal={comidaDelMenu.totals.kcal} {...queLleva(comidaDelMenu.filas)} />
+            <ComidaCerrada slot={comidaDelMenu.key} nombre={slotLabel(comidaDelMenu.key)} kcal={comidaDelMenu.totals.kcal} {...queLleva(comidaDelMenu.filas)} />
           </div>
         </Menu>
       )}
@@ -848,26 +878,26 @@ export default function Comida({ onSemana = null }) {
       ? { texto: 'Ir a hoy', ir: irAHoy }
       : finSemana
         ? { texto: 'Esta semana', ir: irAEstaSemana }
-        : onSemana && { texto: 'Semana y compra', ir: onSemana }
+        : onSemana && { texto: 'Plan semanal', ir: onSemana }
   const destino = isToday ? toca.slot : primeraSinApuntar(apuntadas)
   const sinDia = !day && (estado === 'sinred' || estado === 'fallo')
 
   return (
     <div className="comida comida-nueva">
-      <CabeceraColor tono="cobalto" className="cabecera-comida">
-        <CabeceraNueva titulo={titulo} day={day} isToday={isToday} onDesglose={() => setDesglose(true)} enlace={enlace} />
-        {!day && !sinDia ? (
-          <ComidaSkeletonCabecera />
-        ) : (
-          <SemanaNueva
-            semana={semana}
-            dayIso={dayIso}
-            esActual={!finSemana}
-            onPick={setDayIso}
-            onPasar={pasarSemana}
-          />
-        )}
-      </CabeceraColor>
+      <CabeceraNueva
+        titulo={titulo}
+        dia={fechaDia(dayIso)}
+        day={day}
+        isToday={isToday}
+        onDesglose={() => setDesglose(true)}
+        enlace={enlace}
+        abierta={verSemana}
+        onFecha={() => setVerSemana(!verSemana)}
+      />
+      {verSemana && (
+        <SemanaNueva semana={semana} dayIso={dayIso} esActual={!finSemana} onPick={setDayIso} onPasar={pasarSemana} />
+      )}
+      {!day && !sinDia && <ComidaSkeletonCabecera />}
       {!day && !sinDia && <ComidaSkeleton />}
       {sinDia && (
         <div className="comida-sin-cargar" role="alert">
@@ -906,19 +936,30 @@ export default function Comida({ onSemana = null }) {
               >
                 {prevista && (
                   <FilaPrevista
+                    slot={key}
                     nombre={slotLabel(key)}
-                    alimentos={siempreAhora.map((i) => i.short_name ?? i.name)}
+                    plan={platoAhora != null}
+                    kcal={platoAhora?.kcal}
+                    alimentos={platoAhora ? [nombrePlato(platoAhora)] : siempreAhora.map((i) => i.short_name ?? i.name)}
                     ocupado={apuntando}
                     onAbrir={() => acercar(lista.current?.querySelector(`[data-comida="${clave}"]`), lista.current)}
-                    onApuntar={() => apuntarPrevisto(conSlot(key, 'apuntado'), apuntarSiempre(key, siempreAhora))}
+                    onApuntar={() =>
+                      apuntarPrevisto(
+                        conSlot(key, 'apuntado'),
+                        platoAhora ? apuntarPlan(platoAhora) : apuntarSiempre(key, siempreAhora),
+                        key,
+                      )
+                    }
                   >
-                    {siempreAhora.map((i) => (
+                    {platoAhora
+                      ? (platoAhora.items ?? []).map((i, n) => <PlanItem key={n} item={i} />)
+                      : siempreAhora.map((i) => (
                       <SiempreItem
                         key={i.food_id}
                         item={i}
                         ocupado={apuntando}
                         onApuntar={() =>
-                          apuntarPrevisto(`Apuntado: ${i.short_name ?? i.name}`, apuntarSiempre(key, [i]))
+                          apuntarPrevisto(`Apuntado: ${i.short_name ?? i.name}`, apuntarSiempre(key, [i]), key)
                         }
                       />
                     ))}
@@ -926,6 +967,12 @@ export default function Comida({ onSemana = null }) {
                 )}
                 {filas.length > 0 && (
                   <FilaComida
+                    slot={key}
+                    reciente={
+                      avisoEnFila && aviso.clave === clave
+                        ? { texto: aviso.texto, onDeshacer: deshacerToma, onFin: () => setAviso(null) }
+                        : null
+                    }
                     nombre={slotLabel(key)}
                     kcal={totals.kcal}
                     {...queLleva(filas)}
@@ -1218,6 +1265,7 @@ function AddFood({
   // de vuelta de esa revisión con «Cambiar la frase».
   onFrase = null,
   queryInicial = '',
+  onRecetas = null,
   onDone,
   onDayChanged,
   onCancel,
@@ -1611,6 +1659,11 @@ function AddFood({
             <span className="food-screen-envez">en vez de {previsto}</span>
           )}
         </p>
+        {onRecetas && (
+          <button type="button" className="comida-plan" onClick={onRecetas}>
+            Recetas
+          </button>
+        )}
         <button type="button" className="link-btn" onClick={onCancel}>
           Cancelar
         </button>

@@ -1,22 +1,27 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { formatAmount, formatMacro, measureLabel, shiftDay, slotLabel } from './food.js'
 import { animar, quieto } from './muelles.js'
 import { usePulsacion } from './usePulsacion.js'
 
 // Las piezas de Comida: el día, una fila por comida (#524, #528; DESIGN.md → «El
-// sistema» → «Comida»). Cerrada, una comida es su nombre, sus kcal y lo que
-// llevaba, por su nombre; abierta, sus alimentos con su icono y su medida. Vienen de E4.2 (#474) la semana, los iconos por
+// sistema» → «Comida»). Cerrada, una comida es lo que llevaba y sus kcal;
+// abierta, sus alimentos con su icono y su medida. Vienen de E4.2 (#474) la semana, los iconos por
 // familia y «Lo de siempre».
 
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+
+// «Domingo 20»: la fecha, tal cual.
+export function fechaDia(dayIso) {
+  const f = fecha(dayIso)
+  return `${DIAS[f.getDay()]} ${f.getDate()}`
+}
 
 // «Hoy», «Ayer», «Domingo 20».
 export function tituloDia(dayIso, hoyIso) {
   if (dayIso === hoyIso) return 'Hoy'
   if (dayIso === shiftDay(hoyIso, -1)) return 'Ayer'
-  const f = fecha(dayIso)
-  return `${DIAS[f.getDay()]} ${f.getDate()}`
+  return fechaDia(dayIso)
 }
 
 const kcal = (v) => formatMacro(v == null ? null : Math.abs(v))
@@ -69,8 +74,9 @@ function Cifra({ texto, de: cual }) {
 // Lo de arriba: el día, un número y la proteína. El desglose, al tocarlo.
 // Sin día todavía (cargando, o no ha llegado), sólo el título: es el mismo
 // nodo antes y después, así que no parpadea ni se anuncia dos veces.
-// `enlace` es lo de la derecha: `{ texto, ir }`, o nada.
-export function CabeceraNueva({ titulo, day, isToday, onDesglose, enlace = null }) {
+// `enlace` es lo de la derecha: `{ texto, ir }`, o nada. Tocar la fecha saca la
+// semana (`abierta`), que es como se va a otro día.
+export function CabeceraNueva({ titulo, dia, day, isToday, onDesglose, enlace = null, abierta = false, onFecha }) {
   const target = day?.target_kcal ?? null
   const comido = day?.totals?.kcal ?? null
   const queda = day?.remaining_kcal ?? null
@@ -93,7 +99,15 @@ export function CabeceraNueva({ titulo, day, isToday, onDesglose, enlace = null 
   return (
     <header className="comida-cabecera">
       <div className="comida-arriba">
-        <h1 className="rep-titulo comida-titulo">{titulo}</h1>
+        <h1 className="comida-titulo">
+          <button type="button" aria-expanded={abierta} onClick={onFecha}>
+            {titulo !== dia && <span className="visually-hidden">{titulo}, </span>}
+            {dia}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 9l7 7 7-7" />
+            </svg>
+          </button>
+        </h1>
         {enlace && (
           <button type="button" className="comida-plan" onClick={enlace.ir}>
             {enlace.texto}
@@ -105,12 +119,12 @@ export function CabeceraNueva({ titulo, day, isToday, onDesglose, enlace = null 
           <span className="comida-numero-linea">
             <Cifra texto={cifra} de={`${day.date} ${palabra}`} /> <span className="comida-palabra">{palabra}</span>
           </span>
+          {proteina && <span className="comida-proteina">{proteina}</span>}
           {target != null && (
             <span className="comida-raya" role="img" aria-label={`${kcal(comido)} de ${kcal(target)} kcal`}>
               <span className="comida-raya-lleno" style={{ width: `${lleno * 100}%` }} />
             </span>
           )}
-          {proteina && <span className="comida-proteina">{proteina}</span>}
         </button>
       )}
     </header>
@@ -267,10 +281,40 @@ export function TomaContenido({ entry, provisional = false }) {
   )
 }
 
+// «›»: se abre. Va pegada a la última palabra; abierta, apunta abajo.
 function Flecha() {
   return (
-    <svg className="comida-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M6 9l6 6 6-6" />
+    <svg className="comida-flecha" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 5l7 7-7 7" />
+    </svg>
+  )
+}
+
+// Con la última palabra: si no caben las dos, bajan juntas.
+function ConFlecha({ texto }) {
+  const corte = texto.lastIndexOf(' ') + 1
+  return (
+    <>
+      {texto.slice(0, corte)}
+      <span className="comida-fin">
+        {texto.slice(corte)}
+        <Flecha />
+      </span>
+    </>
+  )
+}
+
+// Qué comida es, por su momento del día: el sol sale, está arriba, la taza, la luna.
+const MOMENTOS = {
+  desayuno: 'M3 18h18M7 18a5 5 0 0 1 10 0M12 6v3M4.5 11l1.6 1.4M19.5 11l-1.6 1.4',
+  comida: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
+  snack: 'M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.3 2.3 0 0 1 0 4.6H16M8.5 3.5v2M12.5 3.5v2',
+  cena: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z',
+}
+function Momento({ slot }) {
+  return (
+    <svg className="comida-momento" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={MOMENTOS[slot] ?? 'M6 12h.01M12 12h.01M18 12h.01'} />
     </svg>
   )
 }
@@ -280,33 +324,70 @@ function Flecha() {
 const sinMedirTexto = (nombres) =>
   `${nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : nombres[0]} sin medir.`
 
-export function ComidaCerrada({ nombre, kcal: total, sinMedir = [], nombres, abierta = false }) {
+// Cerrada, la fila es lo que comiste; de qué comida es lo dice su icono. Abierta, su nombre.
+export function ComidaCerrada({ slot, nombre, kcal: total, sinMedir = [], nombres, abierta = false }) {
+  return (
+    <span className="comida-linea">
+      <Momento slot={slot} />
+      <span className="comida-texto">
+        {abierta ? (
+          <span className="comida-nombre">
+            <ConFlecha texto={nombre} />
+          </span>
+        ) : (
+          <span className="comida-nombre visually-hidden">{nombre}</span>
+        )}
+        {!abierta && (
+          <span className="comida-que">
+            {sinMedir.length > 0 && (
+              <b>{nombres.length ? sinMedirTexto(sinMedir) : <ConFlecha texto={sinMedirTexto(sinMedir)} />}</b>
+            )}
+            {sinMedir.length > 0 && nombres.length > 0 && ' '}
+            {nombres.length > 0 && <ConFlecha texto={nombres.join(', ')} />}
+          </span>
+        )}
+      </span>
+      <span className="comida-kcal">{formatMacro(total ?? null)} kcal</span>
+    </span>
+  )
+}
+
+// «Deshacer», donde estaba «Apuntar». Se va solo, y queda el dato.
+function DeshacerFila({ texto, onDeshacer, onFin, ms = 5000 }) {
+  const fin = useRef(onFin)
+  fin.current = onFin
+  useEffect(() => {
+    const t = setTimeout(() => fin.current(), ms)
+    return () => clearTimeout(t)
+  }, [ms])
   return (
     <>
-      <span className="comida-linea">
-        <span className="comida-nombre">{nombre}</span>
-        <span className="comida-kcal">{formatMacro(total ?? null)} kcal</span>
-        <Flecha />
+      <span className="visually-hidden" role="status">
+        {texto}
       </span>
-      {!abierta && (
-        <span className="comida-que">
-          {sinMedir.length > 0 && <b>{sinMedirTexto(sinMedir)}</b>}
-          {sinMedir.length > 0 && nombres.length > 0 && ' '}
-          {nombres.join(', ')}
-        </span>
-      )}
+      <button type="button" className="comida-deshacer" onClick={onDeshacer}>
+        Deshacer
+      </button>
     </>
   )
 }
 
 // Una comida del día. Tocarla la abre en su sitio, con `children`; mantenerla
 // pulsada saca su menú. Las kcal son el subtotal del servidor: sin medir, «—».
-export function FilaComida({ nombre, kcal: total, sinMedir, nombres, abierta, onAbrir, onMenu, acciones, children }) {
+// `reciente`, recién apuntada: `{ texto, onDeshacer, onFin }` en vez de sus kcal.
+export function FilaComida({ slot, nombre, kcal: total, sinMedir, nombres, abierta, reciente = null, onAbrir, onMenu, acciones, children }) {
   const pulsacion = usePulsacion(onAbrir, onMenu)
+  const linea = useRef(null)
+  const recien = reciente != null
+  // Recién apuntada, la línea en negrita encoge hasta ser una más.
+  useLayoutEffect(() => {
+    if (!recien) return
+    animar(linea.current?.querySelector('.comida-que'), [{ transform: 'translateY(6px) scale(1.176)' }, { transform: 'none' }], { ms: 400 })
+  }, [recien])
   const cifra = `${formatMacro(total ?? null)} kcal`
   const que = [sinMedir.length ? sinMedirTexto(sinMedir) : '', nombres.join(', ')].filter(Boolean).join(' ')
   return (
-    <>
+    <div ref={linea} className={`comida-fila${reciente ? ' es-reciente' : ''}`}>
       <h2 className="comida-nombre-linea">
         <button
           type="button"
@@ -315,7 +396,7 @@ export function FilaComida({ nombre, kcal: total, sinMedir, nombres, abierta, on
           aria-label={abierta ? `${nombre}, ${cifra}` : `${nombre}, ${cifra}: ${que}`}
           {...pulsacion}
         >
-          <ComidaCerrada nombre={nombre} kcal={total} sinMedir={sinMedir} nombres={nombres} abierta={abierta} />
+          <ComidaCerrada slot={slot} nombre={nombre} kcal={total} sinMedir={sinMedir} nombres={nombres} abierta={abierta} />
         </button>
       </h2>
       {abierta && (
@@ -330,30 +411,42 @@ export function FilaComida({ nombre, kcal: total, sinMedir, nombres, abierta, on
           </div>
         </div>
       )}
-    </>
+      {reciente && <DeshacerFila {...reciente} />}
+    </div>
   )
 }
 
-// La comida que toca, todavía sin comer (#524): lo de siempre, por su nombre, y
-// «Apuntar», que la registra entera de un toque. Tocar la fila enseña cada
-// alimento con su medida, apuntable por separado.
-export function FilaPrevista({ nombre, alimentos, ocupado, onAbrir, onApuntar, children }) {
+// La comida que toca, todavía sin comer (#524): una línea más del día, en
+// negrita, con «Apuntar» donde las demás llevan sus kcal. Es el plato del plan
+// (`plan`, con sus kcal) o, sin plan, lo de siempre. Tocarla enseña lo que lleva.
+export function FilaPrevista({ slot, nombre, alimentos, plan = false, kcal: total = null, ocupado, onAbrir, onApuntar, children }) {
   const [abierta, setAbierta] = useState(false)
+  const que = alimentos.join(', ')
+  const cifra = `${formatMacro(total)} kcal`
   return (
-    <div role="group" aria-label={`Lo de siempre en ${nombre.toLowerCase()}`}>
+    <div role="group" aria-label={`${plan ? 'Del plan' : 'Lo de siempre'} en ${nombre.toLowerCase()}`}>
       <div className="comida-prevista">
         <button
           type="button"
           className="comida-abre"
           aria-expanded={abierta}
-          aria-label={`${nombre}, lo de siempre: ${alimentos.join(', ')}`}
+          aria-label={plan ? `${nombre}, del plan: ${que}, ${cifra}` : `${nombre}, lo de siempre: ${que}`}
           onClick={() => {
             if (!abierta) onAbrir?.()
             setAbierta(!abierta)
           }}
         >
-          <span className="comida-nombre">{nombre}</span>
-          <span className="comida-que">Lo de siempre: {alimentos.join(', ')}</span>
+          <span className="comida-linea">
+            <Momento slot={slot} />
+            <span className="comida-texto">
+              <span className="comida-que">
+                <ConFlecha texto={que} />
+              </span>
+              <span className="comida-sub">
+                <span className="comida-nombre">{nombre}</span> · {plan ? cifra : 'lo de siempre'}
+              </span>
+            </span>
+          </span>
         </button>
         <button type="button" className="siempre-apuntar" disabled={ocupado} onClick={onApuntar}>
           Apuntar
@@ -361,6 +454,20 @@ export function FilaPrevista({ nombre, alimentos, ocupado, onAbrir, onApuntar, c
       </div>
       {abierta && <ul className="toma-lista comida-dentro">{children}</ul>}
     </div>
+  )
+}
+
+// Un ingrediente del plato del plan: lo que se va a apuntar, para leerlo.
+export function PlanItem({ item }) {
+  return (
+    <li>
+      <span className="toma">
+        <span className="toma-texto">
+          <span className="toma-nombre">{item.food_name}</span>
+          <span className="toma-medida">{item.measure ?? formatAmount(item.grams)}</span>
+        </span>
+      </span>
+    </li>
   )
 }
 
@@ -395,20 +502,22 @@ export function SiempreItem({ item, ocupado, onApuntar }) {
 export function Casilla({ dia, onEscribir, onDictar = null, sinRed = false, onRecetas }) {
   const para = dia === 'Hoy' ? '' : ` para ${dia === 'Ayer' ? 'ayer' : `el ${dia.toLowerCase()}`}`
   return (
-    <div className="comida-casilla con-recetas">
-      <button type="button" className="comida-recetas" onClick={onRecetas}>
-        Recetas
-      </button>
+    <div className="comida-casilla">
       <div className="comida-casilla-dentro">
         <button type="button" className="comida-casilla-texto" disabled={sinRed} onClick={onEscribir}>
-          {sinRed ? 'Apuntar necesita conexión' : onDictar ? `Escribe o dicta${para}` : `Escribe qué has comido${para && para.replace(' para', '')}`}
+          {sinRed ? 'Apuntar necesita conexión' : `Añadir algo más${para}`}
         </button>
-        {onDictar && (
+        {/* Sin red se leen las guardadas; con ella, están dentro de «Añadir algo más». */}
+        {sinRed && (
+          <button type="button" className="comida-casilla-recetas" onClick={onRecetas}>
+            Recetas
+          </button>
+        )}
+        {!sinRed && onDictar && (
           <button
             type="button"
             className="comida-casilla-micro"
-            aria-label={sinRed ? 'Dictar necesita conexión' : 'Dictar'}
-            disabled={sinRed}
+            aria-label="Dictar"
             onClick={onDictar}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

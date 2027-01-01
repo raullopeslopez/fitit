@@ -437,7 +437,9 @@ function stubNetwork(catalogue = FOODS, extra = []) {
     }
     if (patch && method === 'DELETE') return new Response(null, { status: 204 })
     const hit = routes.find(([re]) => re.test(path))
-    return json(hit ? hit[1] : [])
+    // Una función, para lo que cambia durante la prueba.
+    const cuerpo = hit ? hit[1] : []
+    return json(typeof cuerpo === 'function' ? cuerpo() : cuerpo)
   }
   return () => {
     window.fetch = original
@@ -523,12 +525,12 @@ export async function abreComidas() {
   await settle()
 }
 
-/** Semana, en «Esta semana», con los días ya dibujados: Comida → «Semana y compra». */
+/** Semana, en «Esta semana», con los días ya dibujados: Comida → «Plan semanal». */
 export async function mountPlan({ routes = [] } = {}) {
   const view = await mountApp({ routes })
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: /^Comida$/ }, { timeout: 5000 }))
-  await user.click(await screen.findByRole('button', { name: /Semana y compra/ }, { timeout: 5000 }))
+  await user.click(await screen.findByRole('button', { name: /Plan semanal/ }, { timeout: 5000 }))
   await vi.waitFor(() => expect(document.querySelector('.semana-rejilla-fila')).not.toBeNull(), {
     timeout: 5000,
   })

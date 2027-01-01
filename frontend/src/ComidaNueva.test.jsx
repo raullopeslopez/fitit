@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
-import { abreComidas } from './pruebaComida.js'
+import { abreComidas, abreSemana } from './pruebaComida.js'
 import { foodDayIso, shiftDay } from './food.js'
 
 // Comida: el día, una línea por comida (#524). La semana y los iconos por familia
@@ -109,7 +109,7 @@ describe('arriba, el día y un número', () => {
   it('«Hoy» y lo que queda, sin la fase ni las faltas de cada macro', async () => {
     render(<Comida />)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /^Hoy/ })).toBeInTheDocument()
     const numero = await screen.findByRole('button', {
       name: 'Ver las cifras del día',
     })
@@ -159,6 +159,7 @@ describe('arriba, el día y un número', () => {
 describe('la semana: cada día contra su objetivo', () => {
   it('siete días, hoy marcado; tocar uno lleva a él', async () => {
     render(<Comida />)
+    await abreSemana()
     const semana = await screen.findByRole('group', { name: 'Esta semana' })
     const dias = await within(semana).findAllByRole('button')
     expect(dias).toHaveLength(7)
@@ -172,6 +173,7 @@ describe('la semana: cada día contra su objetivo', () => {
   it('un día sin nada apuntado no es un día de cero', async () => {
     api.getFoodWeek.mockResolvedValue([{ ...SEMANA[0], kcal: null }, ...SEMANA.slice(1)])
     render(<Comida />)
+    await abreSemana()
     const semana = await screen.findByRole('group', { name: 'Esta semana' })
     const [primero] = await within(semana).findAllByRole('button')
     expect(primero.getAttribute('aria-label')).toMatch(/sin datos/)
@@ -242,7 +244,7 @@ describe('las tomas: icono de su familia, nombre corto y sólo la medida', () =>
 
   it('«Entrenar» ya no está en Comida: su sitio es la pestaña Entreno', async () => {
     render(<Comida />)
-    await screen.findByRole('heading', { level: 1, name: 'Hoy' })
+    await screen.findByRole('heading', { level: 1, name: /^Hoy/ })
     expect(screen.queryByRole('button', { name: /Entrenar/ })).not.toBeInTheDocument()
   })
 })
@@ -259,7 +261,7 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
     const fila = await screen.findByRole('group', {
       name: 'Lo de siempre en desayuno',
     })
-    expect(fila).toHaveTextContent('DesayunoLo de siempre: Evocasein 2.0, Leche entera sin lactosaApuntar')
+    expect(fila).toHaveTextContent('Evocasein 2.0, Leche entera sin lactosaDesayuno · lo de siempreApuntar')
     expect(
       within(fila).getByRole('button', { name: 'Desayuno, lo de siempre: Evocasein 2.0, Leche entera sin lactosa' }),
     ).toBeInTheDocument()
@@ -321,6 +323,7 @@ describe('lo de siempre: un toque apunta la comida entera', () => {
   it('en un día pasado no hay previsto', async () => {
     api.getFoodDay.mockImplementation(async (iso) => dia({ date: iso }))
     render(<Comida />)
+    await abreSemana()
     await screen.findByRole('group', { name: 'Lo de siempre en desayuno' })
     const semana = screen.getByRole('group', { name: 'Esta semana' })
     await userEvent.click(within(semana).getAllByRole('button')[2])
@@ -342,7 +345,7 @@ describe('una línea por comida (#524)', () => {
     const comida = await screen.findByRole('button', {
       name: 'Comida, 512 kcal: Contramuslo de pollo, Patata cocida',
     })
-    expect(comida).toHaveTextContent(/^Comida512 kcalContramuslo de pollo, Patata cocida$/)
+    expect(comida).toHaveTextContent(/^ComidaContramuslo de pollo, Patata cocida512 kcal$/)
     expect(comida).toHaveAttribute('aria-expanded', 'false')
   })
 
@@ -406,9 +409,63 @@ describe('la proteína, en la segunda línea (#524)', () => {
   })
 })
 
-it('«Semana y compra», arriba, lleva a su pantalla', async () => {
+it('«Plan semanal», arriba, lleva a su pantalla', async () => {
   const onSemana = vi.fn()
   render(<Comida onSemana={onSemana} />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Semana y compra' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Plan semanal' }))
   expect(onSemana).toHaveBeenCalled()
+})
+
+// Lo apuntado es un dato y lo que toca, una acción, en el mismo sitio (2027-01-01).
+describe('apuntado y por apuntar', () => {
+  beforeEach(() => vi.setSystemTime(new Date(`${HOY}T21:00:00`)))
+  afterEach(() => vi.useRealTimers())
+
+  const CENA = entrada({ id: 77, meal_slot: 'cena', short_name: 'Merluza' })
+  const planCon = (fila) => ({
+    week_start: '2026-08-10',
+    entries: [{ id: 9, log_date: HOY, slot: 'cena', dish_id: 4, dish_name: 'Merluza con patata', kcal: 640, status: null, items: [{ food_name: 'Merluza', grams: 180 }], ...fila }],
+  })
+
+  it('toca el plato del plan: su nombre, sus kcal y «Apuntar», que lo da por comido', async () => {
+    api.habitualFoods.mockResolvedValue([{ ...LECHE, meal_slot: 'cena' }])
+    api.getPlan.mockResolvedValue(planCon())
+    api.setPlanEntry.mockImplementation(async () => {
+      api.getFoodDay.mockResolvedValue(dia({ entries: [CENA], by_slot: conKcal('cena', 640) }))
+      return {}
+    })
+    render(<Comida />)
+    const fila = await screen.findByRole('group', { name: 'Del plan en cena' })
+    expect(fila).toHaveTextContent('Merluza con patataCena · 640 kcalApuntar')
+    // Lo que has planeado manda sobre la costumbre.
+    expect(screen.queryByRole('group', { name: /^Lo de siempre/ })).not.toBeInTheDocument()
+
+    await userEvent.click(within(fila).getByRole('button', { name: 'Apuntar' }))
+    expect(api.setPlanEntry).toHaveBeenCalledWith(9, 'done')
+    expect(api.logFood).not.toHaveBeenCalled()
+
+    // «Deshacer» sale en su fila, donde estaba «Apuntar», y quita lo que ha escrito.
+    const cena = (await screen.findByRole('button', { name: /^Cena, / })).closest('.toma-grupo')
+    await userEvent.click(await within(cena).findByRole('button', { name: 'Deshacer' }))
+    expect(api.deleteFoodEntry).toHaveBeenCalledWith(77)
+  })
+
+  it.each([
+    ['sin plato', { cooking: true, dish_id: null }],
+    ['en uno de tus sitios', { place: true }],
+    ['ya confirmado', { status: 'skipped' }],
+  ])('un hueco del plan %s no se apunta desde aquí: queda lo de siempre', async (_, fila) => {
+    api.habitualFoods.mockResolvedValue([{ ...LECHE, meal_slot: 'cena' }])
+    api.getPlan.mockResolvedValue(planCon(fila))
+    render(<Comida />)
+    expect(await screen.findByRole('group', { name: 'Lo de siempre en cena' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Del plan en cena' })).not.toBeInTheDocument()
+  })
+
+  it('abrir el plato del plan enseña lo que lleva', async () => {
+    api.getPlan.mockResolvedValue(planCon())
+    render(<Comida />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Cena, del plan: Merluza con patata, 640 kcal' }))
+    expect(screen.getByText('180 g')).toBeInTheDocument()
+  })
 })

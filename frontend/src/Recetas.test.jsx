@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
+import { abreRecetas, abreSemana } from './pruebaComida.js'
 import { olvidarComida } from './comidaGuardada.js'
 import { holdScreenAwake } from './platform/wakelock.js'
 
@@ -50,7 +51,7 @@ afterEach(() => vi.useRealTimers())
 
 const abre = async () => {
   render(<Comida />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Recetas' }))
+  await abreRecetas()
   return screen.findByRole('region', { name: 'Recetas' })
 }
 const abrePizza = async () => {
@@ -203,7 +204,6 @@ describe('la receta abierta', () => {
 
 it('sin conexión se leen las guardadas, y apuntar dice por qué no', async () => {
   const { unmount } = render(<Comida />)
-  await screen.findByRole('button', { name: 'Recetas' })
   await waitFor(() => expect(localStorage.getItem('fitit_recetas')).toContain('Pizza'))
   unmount()
   red = false
@@ -216,8 +216,9 @@ it('sin conexión se leen las guardadas, y apuntar dice por qué no', async () =
 
 it('en otro día dice en cuál apunta, y con esa fecha', async () => {
   render(<Comida />)
+  await abreSemana()
   await userEvent.click(await screen.findByRole('button', { name: /domingo 30|Ayer/i }))
-  await userEvent.click(await screen.findByRole('button', { name: 'Recetas' }))
+  await abreRecetas()
   await userEvent.click(await screen.findByRole('button', { name: /^Pizza casera/ }))
   await userEvent.click(await screen.findByRole('button', { name: 'Apuntar 1 ración en Desayuno, ayer' }))
   expect(api.logDish).toHaveBeenCalledWith(1, { servings: 1, meal_slot: 'desayuno', logged_at: expect.stringMatching(/^2026-08-30T12:00/) })

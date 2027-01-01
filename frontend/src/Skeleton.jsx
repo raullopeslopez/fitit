@@ -152,7 +152,7 @@ export function RhythmSkeleton() {
   )
 }
 
-// Comida, que es donde abre la app: la cifra y la semana dentro de la cabecera,
+// Comida, que es donde abre la app: la cifra arriba
 // y debajo las comidas, una línea cada una, con las medidas de lo que viene. El
 // hueco se guarda desde el primer instante; los bloques, sólo si la espera se nota.
 export function ComidaSkeletonCabecera() {
@@ -160,16 +160,8 @@ export function ComidaSkeletonCabecera() {
   return (
     <div aria-hidden="true" className="comida-espera" style={{ opacity: show ? 1 : 0 }}>
       <Bar w={250} h={44} strong style={{ display: 'block', borderRadius: 8, margin: '14px 0 20px' }} />
+      <Bar w={132} h={14} style={{ display: 'block', margin: '0 0 14px' }} />
       <Bar w="100%" h={6} style={{ display: 'block' }} />
-      <Bar w={132} h={14} style={{ display: 'block', marginTop: 14 }} />
-      <div className="comida-semana">
-        {Array.from({ length: 7 }, (_, i) => (
-          <span className="comida-dia" key={i}>
-            <Bar w={26} h={36} style={{ borderRadius: 6 }} />
-            <Bar w={14} h={12} style={{ marginTop: 6 }} />
-          </span>
-        ))}
-      </div>
     </div>
   )
 }

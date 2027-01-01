@@ -50,7 +50,7 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
 
 - **`NULL` no es `0`.** Un nutriente sin medir es desconocido. Ninguna suma puede
   convertirlo en cero sin que sea una decisión explícita y comentada. En pantalla se
-  imprime `—`, con la misma tinta que una cifra, nunca en `--muted`.
+  imprime `—`, del mismo color que las cifras de al lado, nunca más apagado.
 - **`log_entries` congela.** Las macros son copias, no un join contra `foods`. Nada las
   recalcula desde el alimento **por su cuenta** — ni siquiera repesar una entrada, que
   reescala lo congelado (`escalar_nutrientes`).

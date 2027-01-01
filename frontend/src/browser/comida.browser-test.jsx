@@ -59,7 +59,7 @@ const tokenEn = (el, name) => {
   probe.remove()
   return value
 }
-const cabecera = () => document.querySelector('.cabecera-comida')
+const cabecera = () => document.querySelector('.comida-cabecera')
 const bg = (el) => parseColor(getComputedStyle(el).backgroundColor)
 
 // Los grupos de tomas, uno por comida (DESIGN.md → «Comida», 9A).
@@ -88,7 +88,7 @@ const HUEVOS = Array.from({ length: 30 }, (_, i) => ({
 // Se entra a añadir por la casilla, una sola en la pantalla, y la comida se
 // elige dentro (2026-12-24). Devuelve el botón de esa comida.
 async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: /^Escribe / }))
+  await userEvent.click(await screen.findByRole('button', { name: /^Añadir algo más/ }))
   return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
 }
 
@@ -100,11 +100,12 @@ describe('Comida', () => {
     // Sólo lo comido: ninguna comida vacía ocupa sitio.
     expect(grupos().length).toBeGreaterThan(0)
     for (const g of grupos()) expect(g.querySelector('.comida-que')).not.toBeEmptyDOMElement()
-    expect(screen.getAllByRole('button', { name: /^Escribe / })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: /^Añadir algo más/ })).toHaveLength(1)
   })
 
   it('la semana son siete columnas en una fila, y cada día es un objetivo de dedo', async () => {
     await mountComida()
+    document.querySelector('.comida-titulo button').click()
     const fila = await vi.waitFor(() => {
       const el = document.querySelector('.comida-semana')
       expect(el).not.toBeNull()
@@ -234,7 +235,7 @@ describe('Comida', () => {
   it('la puerta para añadir es un objetivo de dedo y no queda bajo la barra', async () => {
     await mountComida()
     const nav = document.querySelector('nav.bottom-nav')
-    const adds = screen.getAllByRole('button', { name: /^Escribe / })
+    const adds = screen.getAllByRole('button', { name: /^Añadir algo más/ })
     expect(adds).toHaveLength(1)
     for (const add of adds) {
       add.scrollIntoView({ block: 'center' })
@@ -280,7 +281,7 @@ describe('Comida', () => {
     expect(nombres.length).toBeGreaterThanOrEqual(2)
     const izquierda = paintedRect(nombres[0]).left
     // Y más adentro que el de su comida: es suyo.
-    expect(izquierda).toBeGreaterThan(paintedRect(desayuno.querySelector('.comida-nombre')).left + 20)
+    expect(izquierda).toBeGreaterThan(paintedRect(desayuno.querySelector('.comida-nombre')).left + 10)
     for (const nombre of nombres) expect(paintedRect(nombre).left, nombre.textContent).toBeCloseTo(izquierda, 0)
     // Y cada fila llega a los dos cantos de la tarjeta.
     const lista = paintedRect(desayuno.querySelector('.toma-lista'))
@@ -617,10 +618,11 @@ describe('Comida', () => {
   // color que sale por el píxel, en los dos esquemas.
   describe('el contrato de color', () => {
 
-    // La raya del día: lo comido en limón, el color de la comida, y el carril un
-    // paso por encima del cobalto; pasarse no la tiñe (DESIGN.md → Marca).
-    it('lo comido se pinta en limón sobre la cabecera cobalto, de día y de noche', async () => {
+    // La raya del día: lo comido en tinta sobre un carril suave; pasarse no la tiñe.
+    it('lo comido se pinta en tinta, sobre el fondo de la pantalla, de día y de noche', async () => {
       await mountComida()
+      document.querySelector('.comida-titulo button').click()
+      await settle()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
         await settle()
@@ -628,17 +630,20 @@ describe('Comida', () => {
         expect(paintedRect(raya).height, theme).toBeCloseTo(6, 0)
         const lleno = raya.querySelector('.comida-raya-lleno')
         expect(lleno.getBoundingClientRect().width, theme).toBeGreaterThan(0)
-        expect(rgb(bg(lleno)), theme).toEqual([243, 218, 78])
-        expect(rgb(bg(cabecera())), theme).toEqual([29, 58, 158])
+        await new Promise((r) => setTimeout(r, 350))
+        expect(rgb(bg(lleno)), theme).toEqual(rgb(token('--text')))
+        expect(bg(cabecera())[3], theme).toBe(0)
         // Un gráfico necesita 3:1 contra lo que tiene detrás.
         expect(contrastRatio(bg(lleno), backdropOf(raya)), theme).toBeGreaterThanOrEqual(3)
         const hoy = document.querySelector('.comida-dia.is-actual .comida-dia-barra')
-        expect(rgb(bg(hoy)), theme).toEqual([243, 218, 78])
+        expect(rgb(bg(hoy)), theme).toEqual(rgb(token('--text')))
       }
     })
 
     it('sin cerrar el objetivo, --pr no aparece en ninguna barra', async () => {
       await mountComida()
+      document.querySelector('.comida-titulo button').click()
+      await settle()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
         await settle()
@@ -659,7 +664,7 @@ describe('Comida', () => {
     //
     // El nombre y la hora ya las distinguen; con color, Desayuno se confundía
     // con Hombro. El color es de los músculos y de las familias de alimento.
-    it('ninguna comida tiñe su nombre, y sus kcal van en tinta', async () => {
+    it('ninguna comida tiñe su nombre, y sus kcal van en gris', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
@@ -668,18 +673,21 @@ describe('Comida', () => {
           for (const parte of ['.comida-nombre', '.comida-kcal']) {
             const el = g.querySelector(parte)
             expect(bg(el)[3], `${el.textContent} · ${theme}`).toBe(0)
-            expect(rgb(parseColor(getComputedStyle(el).color)), theme).toEqual(rgb(token('--text')))
+            expect(rgb(parseColor(getComputedStyle(el).color)), theme).toEqual(rgb(token(parte === '.comida-kcal' ? '--muted' : '--text')))
           }
         }
       }
     })
 
-    it('el día es titular de pantalla: 34 / 700 en Host Grotesk', async () => {
+    it('el día va a 17 / 600 y la cifra manda, a 54 / 700', async () => {
       await mountComida()
-      const titulo = document.querySelector('.comida-titulo')
+      const titulo = document.querySelector('.comida-titulo button')
       const estilo = getComputedStyle(titulo)
-      expect(estilo.fontSize).toBe('34px')
-      expect(estilo.fontWeight).toBe('700')
+      expect(estilo.fontSize).toBe('17px')
+      expect(estilo.fontWeight).toBe('600')
+      const cifra = getComputedStyle(document.querySelector('.comida-cifra'))
+      expect(cifra.fontSize).toBe('54px')
+      expect(cifra.fontWeight).toBe('700')
       expect(estilo.fontFamily).toContain('Host Grotesk')
     })
 
@@ -702,9 +710,8 @@ describe('Comida', () => {
       }
     })
 
-    // El acento es lo que se toca para apuntar: «Apuntar» y el micro. Ningún otro
-    // botón de Comida se lo queda.
-    it('sin «Apuntar», sólo el micro va relleno del acento', async () => {
+    // El acento va en la letra de lo que se toca, no de relleno.
+    it('ningún botón del día va relleno del acento', async () => {
       await mountComida()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
@@ -715,7 +722,7 @@ describe('Comida', () => {
         const botones = [...document.querySelectorAll('.comida button')].filter((b) => b.getClientRects().length > 0)
         expect(botones.length).toBeGreaterThan(5)
         const rellenos = botones.filter((b) => String(rgb(bg(b))) === String(acento))
-        expect(rellenos.map((b) => b.getAttribute('aria-label')), theme).toEqual(['Dictar'])
+        expect(rellenos.map((b) => b.getAttribute('aria-label')), theme).toEqual([])
       }
     })
 
@@ -865,7 +872,7 @@ describe('Comida', () => {
       await cuatroComidas()
       await abreComidas()
       const raiz = document.querySelector('.comida-nueva')
-      const con = [...raiz.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
+      const con = [...raiz.querySelectorAll('*:not(.visually-hidden)')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
       // Primero medir, luego agrandar: si no, lo heredado crecería dos veces.
       const letras = con.map((el) => parseFloat(getComputedStyle(el).fontSize))
       con.forEach((el, i) => el.style.setProperty('font-size', `${letras[i] * 1.3}px`, 'important'))

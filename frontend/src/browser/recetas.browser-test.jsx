@@ -8,7 +8,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { mountComida } from './screen.jsx'
-import { clearForcedTheme, forceTheme, overlap, paintedRect, settle, textContrastReport } from './geometry.js'
+import { clearForcedTheme, forceTheme, paintedRect, settle, textContrastReport } from './geometry.js'
 
 afterEach(async () => {
   await page.viewport(430, 932)
@@ -45,14 +45,13 @@ describe.each(['light', 'dark'])('Recetas, %s', (tema) => {
   it('se encuentra, se abre y se apunta sin que nada tape nada', async () => {
     forceTheme(tema)
     await mountComida({ routes: [[/\/dishes$/, RECETAS]] })
-    const boton = await screen.findByRole('button', { name: 'Recetas' })
-    await settle()
-    const casilla = document.querySelector('.comida-casilla-dentro')
-    expect(overlap(paintedRect(boton), paintedRect(casilla))).toBeNull()
-    expect(encima(boton)).toBe(true)
     const texto = document.querySelector('.comida-casilla-texto')
     expect(texto.scrollWidth).toBeLessThanOrEqual(texto.clientWidth)
     await foto(`${tema}-1-comida`)
+    await userEvent.click(texto)
+    const boton = await screen.findByRole('button', { name: 'Recetas' })
+    await settle()
+    expect(encima(boton)).toBe(true)
 
     await userEvent.click(boton)
     const lista = await screen.findByRole('region', { name: 'Recetas' })
@@ -99,17 +98,18 @@ describe.each(['light', 'dark'])('Recetas, %s', (tema) => {
   })
 })
 
-it('en un móvil estrecho y en otro día, la casilla se lee entera junto al botón', async () => {
+it('en un móvil estrecho y en otro día, la casilla se lee entera', async () => {
   await page.viewport(360, 780)
   await mountComida({ routes: [[/\/dishes$/, RECETAS]] })
+  document.querySelector('.comida-titulo button').click()
+  await vi.waitFor(() => expect(document.querySelector('.comida-dia')).not.toBeNull())
   await userEvent.click(document.querySelector('.comida-dia:not(.is-actual)'))
   await vi.waitFor(() => expect(document.querySelector('.comida-casilla-texto').textContent).toMatch(/ para /))
   await settle()
   const texto = document.querySelector('.comida-casilla-texto')
   // El día de nombre más largo, caiga cuando caiga la prueba.
-  texto.textContent = 'Escribe o dicta para el miércoles 24'
+  texto.textContent = 'Añadir algo más para el miércoles 24'
   expect(texto.scrollWidth).toBeLessThanOrEqual(texto.clientWidth)
   expect(texto.scrollHeight).toBeLessThanOrEqual(56)
-  expect(overlap(paintedRect(document.querySelector('.comida-recetas')), paintedRect(document.querySelector('.comida-casilla-dentro')))).toBeNull()
   await foto('estrecho')
 })

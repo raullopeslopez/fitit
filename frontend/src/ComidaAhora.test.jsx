@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
-import { CASILLA, abreComidas } from './pruebaComida.js'
+import { CASILLA, abreComidas, abreSemana } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -81,8 +81,9 @@ it('fuera de las comidas se apunta desde la casilla, con «Sin asignar»', async
 it('un día pasado lo dice el título, no propone nada y apunta en la primera comida vacía', async () => {
   api.getFoodDay.mockImplementation(async (date) => dia(date === '2026-08-30' ? [toma(1, 'desayuno', 'Pan')] : [], { date }))
   render(<Comida />)
+  await abreSemana()
   await userEvent.click(await screen.findByRole('button', { name: /^domingo 30/ }))
-  expect(await screen.findByRole('heading', { level: 1, name: 'Ayer' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 1, name: /^Ayer/ })).toBeInTheDocument()
   await screen.findByRole('button', { name: /^Desayuno,/ })
   expect(previstas()).toEqual([])
   await userEvent.click(screen.getByRole('button', { name: CASILLA }))

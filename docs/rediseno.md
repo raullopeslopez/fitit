@@ -132,7 +132,7 @@ dentro de cada sitio, como una tira de días.
 |---|---|---|
 | **Resumen** | Tu fase arriba; una puerta por dominio con su cifra (Entreno, Comida, Cuerpo); debajo «Conocerte»: la fase en cifras y comida cruzada con entreno. | `RepResumen` |
 | **Entreno** | Cuánto hace de Pull, Push y Pierna; tus entrenos; y, fijo abajo, apuntar (#526). | `RepEntreno` |
-| **Comida** | El día (§4). Dentro, el historial de comidas y, **sólo con el plan encendido**, «Semana y compra». | `RepComida` |
+| **Comida** | El día (§4). Dentro, el historial de comidas y, **sólo con el plan encendido**, «Plan semanal». | `RepComida` |
 | **Tú** | Tu fase y objetivo, tus datos, ajustes. | `RepTu` |
 
 Dejan de ser pestaña: **Hoy** (se reparte entre Comida y Resumen), **Semana** (entra

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
-import { CASILLA, abreComidas } from './pruebaComida.js'
+import { CASILLA, abreComidas, abreSemana } from './pruebaComida.js'
 import { foodDayIso } from './food.js'
 
 vi.mock('./api.js')
@@ -53,6 +53,7 @@ const SEMANA = ['2026-08-25', '2026-08-26', '2026-08-27', '2026-08-28', '2026-08
   (date) => ({ date, kcal: null, target_kcal: null }),
 )
 async function alDomingo30() {
+  await abreSemana()
   await userEvent.click(await screen.findByRole('button', { name: /^domingo 30/ }))
 }
 
@@ -151,6 +152,7 @@ describe('Comida', () => {
 
   it('abre en el día alimentario en curso', async () => {
     render(<Comida />)
+    await abreSemana()
     await waitFor(() => expect(api.getFoodDay).toHaveBeenCalledWith('2026-08-31'))
     const semana = await screen.findByRole('group', { name: 'Esta semana' })
     expect(within(semana).getByRole('button', { name: /^lunes 31/ })).toHaveAttribute('aria-current', 'date')

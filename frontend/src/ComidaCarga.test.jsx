@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
+import { abreSemana } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -38,7 +39,7 @@ afterEach(() => vi.useRealTimers())
 it('mientras carga dice en qué pantalla estás y no adelanta lo del pie', async () => {
   api.getFoodDay.mockReturnValue(new Promise(() => {}))
   render(<Comida />)
-  expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: /^Hoy/ })).toBeInTheDocument()
   expect(screen.getByRole('status', { name: 'Cargando el día' })).toBeInTheDocument()
   await waitFor(() => expect(api.listDishes).toHaveBeenCalled())
   expect(screen.queryByRole('heading', { name: /Sin decir/ })).not.toBeInTheDocument()
@@ -48,7 +49,7 @@ it('si el día no llega, «Reintentar» lo vuelve a pedir', async () => {
   api.getFoodDay.mockRejectedValueOnce(new Error('red'))
   render(<Comida />)
   expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido cargar el día.')
-  expect(screen.getByRole('heading', { level: 1, name: 'Hoy' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: /^Hoy/ })).toBeInTheDocument()
   expect(screen.queryByRole('status', { name: 'Cargando el día' })).not.toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
@@ -60,6 +61,7 @@ it('un día que no se ha podido cargar no enseña las cifras de otro', async () 
   render(<Comida />)
   await screen.findByText('kcal quedan')
   api.getFoodDay.mockRejectedValueOnce(new Error('red'))
+  await abreSemana()
   await userEvent.click(await screen.findByRole('button', { name: /^domingo 30/ }))
   await screen.findByRole('alert')
   expect(screen.queryByText(/^kcal (quedan|por debajo)$/)).not.toBeInTheDocument()
