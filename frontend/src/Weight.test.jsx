@@ -19,10 +19,17 @@ beforeEach(() => {
   listBodyWeights.mockResolvedValue([])
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('Peso', () => {
   // La cifra grande es lo que marcó la báscula: tras pesarte, un «—» se leía
   // como que no se había guardado. La tendencia va al lado, en cifras.
   it('prints the last weigh-in as the figure, even before there is a trend', async () => {
+    // El año sólo se escribe si no es el de hoy: con el reloj real, esto dejó de
+    // pasar el 1 de enero. Sólo se fija la fecha; los temporizadores, de verdad.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 8, 21, 12) })
     weightTrend.mockResolvedValue(trend(null, 1, '2026-09-18', 101))
     const { container } = render(<Weight />)
     expect(await screen.findByText('101')).toBeInTheDocument()
