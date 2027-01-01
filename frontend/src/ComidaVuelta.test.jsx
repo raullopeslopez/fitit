@@ -54,7 +54,6 @@ beforeEach(() => {
   api.listDishes.mockResolvedValue([])
   api.getPlan.mockResolvedValue(null)
   api.deleteFoodEntry.mockResolvedValue(null)
-  api.deleteFoodGroup.mockResolvedValue(null)
   api.deleteMeal.mockResolvedValue(null)
   api.restoreFood.mockResolvedValue([])
 })
@@ -83,14 +82,13 @@ describe('la fila dice qué comiste', () => {
     expect(fila).toHaveTextContent('— kcal')
   })
 
-  it('abierta, el plato es una fila con lo que lleva debajo, y las demás su icono', async () => {
+  it('abierta, el plato lleva debajo lo suyo, sin iconos', async () => {
     pon(CENA)
     render(<Comida />)
     await userEvent.click(await comida('Cena'))
-    const plato = screen.getByRole('button', { name: /Fajitas de carne/ })
-    expect(plato).toHaveTextContent('Fajitas de carne2 racionesRelleno de carne, Aceite')
-    expect(document.querySelectorAll('.comida-dentro .toma-icono')).toHaveLength(2)
-    expect(document.querySelector('.comida-que')).toBeNull()
+    const plato = screen.getByText('Fajitas de carne').closest('li')
+    expect(within(plato).getAllByRole('button', { name: /^Cambiar / }).map((b) => b.textContent)).toEqual(['Aceite', 'Relleno de carne'])
+    expect(document.querySelector('.comidas .toma-icono')).toBeNull()
   })
 })
 
@@ -144,7 +142,7 @@ it('cerrada la pantalla, no pide ni guarda nada más', async () => {
   const { unmount } = render(<Comida />)
   await userEvent.click(await comida('Comida'))
   await userEvent.click(screen.getByRole('button', { name: 'Borrar comida' }))
-  await screen.findByText('Comida borrada')
+  await screen.findByText('Comida borrada', { selector: '[role=status]' })
   unmount()
   api.getFoodDay.mockClear()
   await new Promise((ok) => setTimeout(ok, 600))
@@ -225,13 +223,13 @@ describe('borrar no pregunta, y se deshace', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Borrar cena' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(api.deleteMeal).toHaveBeenCalledWith({ date: HOY, mealSlot: 'cena' })
-    const aviso = await screen.findByText('Cena borrada')
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Cena, / })).not.toBeInTheDocument())
+    expect(screen.getByRole('status')).toHaveTextContent('Cena borrada')
     pon(CENA.map((e) => ({ ...e, id: e.id + 100 })))
-    await userEvent.click(within(aviso.closest('[role=status]')).getByRole('button', { name: 'Deshacer' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
     expect(borradas()).toEqual([1, 2, 3])
     expect(await comida('Cena')).toBeInTheDocument()
-    expect(screen.queryByText('Cena borrada')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Cena borrada')).not.toBeInTheDocument())
   })
 
   it('mantener pulsada ofrece lo mismo; hoy, sólo borrar', async () => {
@@ -242,7 +240,7 @@ describe('borrar no pregunta, y se deshace', () => {
     expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Borrar'])
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Borrar' }))
     expect(api.deleteMeal).toHaveBeenCalledWith({ date: HOY, mealSlot: 'snack' })
-    expect(await screen.findByText('Snack borrado')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('Snack borrado')
   })
 
   it('soltar una pulsación larga no abre la comida', async () => {
@@ -255,31 +253,6 @@ describe('borrar no pregunta, y se deshace', () => {
     fireEvent.pointerUp(fila)
     fireEvent.click(fila, { detail: 1 })
     expect(fila).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('un alimento, desde su hoja: sin diálogo', async () => {
-    pon([toma(1, 'comida', 'Pollo', 300)])
-    render(<Comida />)
-    await userEvent.click(await comida('Comida'))
-    await userEvent.click(screen.getByRole('button', { name: /^Pollo/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Borrar toma' }))
-    expect(api.deleteFoodEntry).toHaveBeenCalledWith(1)
-    const aviso = await screen.findByText('Borrado: Pollo')
-    await userEvent.click(within(aviso.closest('[role=status]')).getByRole('button', { name: 'Deshacer' }))
-    expect(borradas()).toEqual([1])
-  })
-
-  it('un plato, desde el final de su hoja', async () => {
-    pon(CENA)
-    render(<Comida />)
-    await userEvent.click(await comida('Cena'))
-    await userEvent.click(screen.getByRole('button', { name: /Fajitas de carne/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Borrar plato' }))
-    expect(api.deleteFoodGroup).toHaveBeenCalledWith('g1')
-    const aviso = await screen.findByText('Borrado: Fajitas de carne')
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    await userEvent.click(within(aviso.closest('[role=status]')).getByRole('button', { name: 'Deshacer' }))
-    expect(borradas()).toEqual([1, 2])
   })
 
   it('si no se puede, lo dice y la comida sigue', async () => {

@@ -57,13 +57,6 @@ async function alDomingo30() {
   await userEvent.click(await screen.findByRole('button', { name: /^domingo 30/ }))
 }
 
-// Arrastra una fila lo bastante a la izquierda como para revelar «Borrar».
-function swipeOpen(row) {
-  fireEvent.pointerDown(row, { clientX: 200 })
-  fireEvent.pointerMove(row, { clientX: 100 })
-  fireEvent.pointerUp(row, { clientX: 100 })
-}
-
 function day(overrides = {}) {
   return {
     date: '2026-08-31',
@@ -1096,62 +1089,20 @@ describe('Comida', () => {
       )
     })
 
-    it('tocar la fila abre su hoja, y cerrarla guarda lo cambiado', async () => {
-      api.correctFoodEntry.mockResolvedValue(entry({ grams: 90 }))
-      render(<Comida />)
-      await abreComidas()
-      await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
-      await userEvent.click(screen.getByRole('button', { name: 'Diez gramos más' }))
-      await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
-      await waitFor(() => expect(api.correctFoodEntry).toHaveBeenCalledWith(10, { grams: 90 }))
-    })
-
-    it('un toque sin arrastre abre la hoja, sin «Guardar» ni «Borrar» suelto', async () => {
-      render(<Comida />)
-      await abreComidas()
-      const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
-      await userEvent.click(row)
-      expect(screen.getByRole('button', { name: 'Borrar toma' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Guardar' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Borrar' })).not.toBeInTheDocument()
-    })
-
-    it('deslizar la fila revela «Borrar», fuera del formulario', async () => {
-      render(<Comida />)
-      await abreComidas()
-      const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
-      // Cerrada, la acción no es alcanzable — ni por el ojo ni por un lector.
-      expect(screen.queryByRole('button', { name: 'Borrar Pan de la panadería' })).not.toBeInTheDocument()
-      swipeOpen(row)
-      expect(screen.getByRole('button', { name: 'Borrar Pan de la panadería' })).toBeInTheDocument()
-    })
-
-    it('borra desde el «Borrar» revelado al deslizar, sin preguntar (#528)', async () => {
-      api.deleteFoodEntry.mockResolvedValue(null)
-      render(<Comida />)
-      await abreComidas()
-      const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
-      swipeOpen(row)
-      await userEvent.click(screen.getByRole('button', { name: 'Borrar Pan de la panadería' }))
-      await waitFor(() => expect(api.deleteFoodEntry).toHaveBeenCalledWith(10))
-      expect(await screen.findByText('Borrado: Pan de la panadería')).toBeInTheDocument()
-    })
-
-    it('deshacer vuelve a registrar la entrada tal como estaba', async () => {
-      api.deleteFoodEntry.mockResolvedValue(null)
+    // Lo demás de corregir y deshacer, en YaApuntado.test.jsx.
+    it('borrarla y deshacer la vuelve a registrar tal como estaba', async () => {
+      api.deleteMeal.mockResolvedValue(null)
       api.restoreFood.mockResolvedValue([])
       render(<Comida />)
       await abreComidas()
-      const row = await screen.findByRole('button', { name: /Pan de la panadería/ })
-      swipeOpen(row)
-      await userEvent.click(screen.getByRole('button', { name: 'Borrar Pan de la panadería' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Borrar desayuno' }))
       await userEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
       await waitFor(() =>
         expect(api.restoreFood).toHaveBeenCalledWith([
           expect.objectContaining({ food_id: 1, grams: 80, meal_slot: 'desayuno' }),
         ]),
       )
-      await waitFor(() => expect(screen.queryByText('Borrado: Pan de la panadería')).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
     })
   })
   describe('el raíl como puerta', () => {
@@ -2205,9 +2156,9 @@ describe('alimentos con hueso', () => {
     api.weighLeftoverBone.mockResolvedValue({ entry: entry(), refuse_pct: 20, food_updated: false })
     render(<Comida />)
     await abreComidas()
-    await userEvent.click(await screen.findByRole('button', { name: new RegExp(MUSLO.name) }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Cambiar pollo, muslo/ }))
     await userEvent.type(screen.getByLabelText('Hueso que ha sobrado'), '60')
-    await userEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Desayuno, / }))
     await waitFor(() => expect(api.weighLeftoverBone).toHaveBeenCalledWith(10, 60))
     // Los gramos no han cambiado: no se repesa lo que no se tocó.
     expect(api.correctFoodEntry).not.toHaveBeenCalled()
@@ -2216,7 +2167,8 @@ describe('alimentos con hueso', () => {
   it('una entrada sin hueso no pregunta por el hueso', async () => {
     api.getFoodDay.mockResolvedValue(day({ entries: [entry()] }))
     render(<Comida />)
-    await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
+    await abreComidas()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cambiar pan de la panadería' }))
     expect(screen.queryByLabelText('Hueso que ha sobrado')).not.toBeInTheDocument()
   })
 

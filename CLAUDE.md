@@ -124,7 +124,7 @@ Reglas permanentes. Valen para todas las fases del tracking de comida, no sólo 
   cruzarlos es el motivo del proyecto.
 - **Un alimento no se borra: se corrige.** No hay `DELETE /foods/{id}` ni control que lo
   ofrezca, y hay tests que lo fijan por los dos lados. «Borrar» en esta app es la
-  **entrada del diario** —se desliza su fila—, que es otro objeto; un alimento mal dado
+  **entrada del diario** —se toca su nombre y «Quitar»—, que es otro objeto; un alimento mal dado
   de alta se arregla escribiendo encima con `PATCH /foods/{id}`, que hace todo lo que
   retirarlo haría y además lo deja utilizable. La columna `archived` existe y la filtra
   `visible_foods()`, pero nadie la escribe: es de una fase que no se construyó.

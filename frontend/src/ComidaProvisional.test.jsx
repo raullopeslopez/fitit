@@ -8,7 +8,7 @@ import { abreComidas } from './pruebaComida.js'
 vi.mock('./api.js')
 
 // Lo que dio de alta un chat (MCP, `create_food`) se apunta ya y queda
-// provisional hasta que lo revisas aquí: la fila lo dice, y su hoja enseña las
+// provisional hasta que lo revisas aquí: la fila lo dice, y tocarla enseña las
 // cifras y la fuente con «Confirmar cifras» o «Corregir alimento»
 // (docs/mcp-diseno.md §8).
 
@@ -63,7 +63,7 @@ function day(overrides = {}) {
 }
 
 async function abrirFila() {
-  await userEvent.click(await screen.findByRole('button', { name: /Queso batido/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Cambiar queso batido' }))
 }
 
 describe('Alimento provisional de un chat', () => {
@@ -85,15 +85,10 @@ describe('Alimento provisional de un chat', () => {
     vi.useRealTimers()
   })
 
-  it('la fila lo dice junto a la cantidad', async () => {
+  it('la fila lo dice junto a su nombre', async () => {
     render(<Comida />)
     await abreComidas()
-    const nota = await waitFor(() => {
-      const n = document.querySelector('.toma .toma-nota')
-      expect(n).not.toBeNull()
-      return n
-    })
-    expect(nota).toHaveTextContent('· provisional')
+    expect(await screen.findByRole('button', { name: 'Cambiar queso batido' })).toHaveTextContent('Cifras sin revisar')
   })
 
   it('una fila de un alimento ya revisado no lo dice', async () => {
@@ -101,10 +96,10 @@ describe('Alimento provisional de un chat', () => {
     render(<Comida />)
     await abreComidas()
     expect(await screen.findByText('200 g')).toBeInTheDocument()
-    expect(screen.queryByText(/provisional/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Cifras sin revisar')).not.toBeInTheDocument()
   })
 
-  it('su hoja enseña las cifras por 100 g y de dónde salen', async () => {
+  it('tocarla enseña las cifras por 100 g y de dónde salen', async () => {
     render(<Comida />)
     await abreComidas()
     await abrirFila()
@@ -123,7 +118,7 @@ describe('Alimento provisional de un chat', () => {
     api.getFoodDay.mockResolvedValue(day({ provisional_food_ids: [] }))
     await userEvent.click(await screen.findByRole('button', { name: 'Confirmar cifras' }))
     expect(api.confirmFood).toHaveBeenCalledWith(7)
-    await waitFor(() => expect(screen.queryByText(/provisional/)).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Cifras sin revisar')).not.toBeInTheDocument())
     expect(screen.getByText('200 g')).toBeInTheDocument()
   })
 
@@ -148,12 +143,12 @@ describe('Alimento provisional de un chat', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('la hoja de un alimento revisado no lo ofrece', async () => {
+  it('un alimento revisado no lo ofrece', async () => {
     api.getFoodDay.mockResolvedValue(day({ provisional_food_ids: [] }))
     render(<Comida />)
     await abreComidas()
     await abrirFila()
-    expect(await screen.findByRole('button', { name: 'Escribir los gramos' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Quitar' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirmar cifras' })).not.toBeInTheDocument()
     expect(api.getFood).not.toHaveBeenCalled()
   })

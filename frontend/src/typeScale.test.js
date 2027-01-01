@@ -27,12 +27,12 @@ const SCALE_NUEVO = new Set(['34px', '17px', '14px', '13px'])
 const SCALE_HOJA = new Set(['54px', '22px', '20px'])
 const DE_LA_HOJA = /^(\.hoja-toma|\.aviso-deshacer|\.res-(cifra|num)|\.tu-(cifra|num|anio)|\.rueda-num|\.hoja-rueda )/
 const DEL_DISENO_NUEVO =
-  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(palabra|proteina|vacio|nombre|kcal|que|plan|estado|acciones|dia-|casilla|recetas|sin-cargar|reintentar)|\.comida-dentro |\.sin-decir|\.toma-|\.siempre-|\.recetas-|\.receta-|\.hoja-toma|\.aviso-deshacer|\.entreno[- ]|\.menu |\.entrar-|\.fase-|\.res[ -]|\.curva|\.tu-|button\.tu-|\.rueda|\.plan-(title|d|comida))/
+  /^(\.rep-|\.puerta|\.barra-nueva|\.diseno-nuevo|\.comida-(palabra|proteina|vacio|nombre|kcal|que|plan|estado|acciones|dia-|casilla|recetas|sin-cargar|reintentar)|\.comida-dentro |\.sin-decir|\.toma-|\.siempre-|\.recetas-|\.receta-|\.aviso-deshacer|\.entreno[- ]|\.menu |\.entrar-|\.fase-|\.res[ -]|\.curva|\.tu-|button\.tu-|\.rueda|\.plan-(title|d|comida))/
 // El día de Comida en línea (2027-01-01, DESIGN.md): lo que toca y la palabra de la
 // cifra a 20; lo que se toca a 16; las kcal y la segunda línea a 15.
 const SCALE_COMIDA = new Set(['20px', '17px', '16px', '15px'])
 const DE_COMIDA =
-  /^\.(ingrediente|por-apuntar|elegir|giro|comida-(titulo|plan|palabra|kcal|prevista|deshacer|casilla)|plan-(dia|del-dia|comida|dentro|otros-platos|mas|sin-platos|busca|compra)|seg-btn|semana-(vacia|generar|pauta))/
+  /^\.(ingrediente|ya-apuntada|apuntado|mover-a|por-apuntar|elegir|giro|comida-(titulo|plan|palabra|kcal|prevista|deshacer|casilla)|plan-(dia|del-dia|comida|dentro|otros-platos|mas|sin-platos|busca|compra)|seg-btn|semana-(vacia|generar|pauta))/
 // Entrenando (#519, DESIGN.md): siete estilos y una cifra. 24 es lo hecho en
 // cada línea; 76, el marcador y el descanso, que se leen con el móvil en el
 // banco; 54, un peso de cinco cifras, que a 76 no cabe con la letra agrandada.

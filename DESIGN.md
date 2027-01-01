@@ -718,18 +718,28 @@ dos, también de Entreno); estilos `.comida-*`.
   Con algo sin medir empieza por qué es, a 600: `Judía verde sin medir.` Entre líneas, una raya desde
   el texto. El nombre de la comida lo dice el icono, y en letras para el lector de pantalla y al
   abrirla. En el orden en que se comen; lo sin asignar, al final.
-- **Una comida, abierta.** La línea pasa a tarjeta `--surface` de radio 20, con su nombre a 17 / 600. Sus alimentos, en su sitio, sobre `--bg` en un hueco de radio 12: filas de
-  48 px con su icono de 32, el nombre a 17 / 400 y la cantidad a la derecha («1 vaso», «≈ 300 g» si es
-  estimada). Un plato es una fila: la cazuela, sus raciones y debajo, en 14 `--muted`, lo que lleva.
-  Al final, `Repetir hoy` (sólo otro día) y `Borrar cena` en `--danger`. Lo abierto sube hasta quedar
-  por encima de la casilla. Se abren varias a la vez: cerrar una al abrir otra movería la que acabas
-  de tocar. Tocar un alimento abre su hoja; deslizarlo, «Borrar».
+- **Una comida, abierta** (#562, `YaApuntado.jsx`). La misma tarjeta que la que toca: `--surface`, radio
+  36, borde `--border`, a 16 del borde, y `Añadir algo más` se retira. Con un solo plato, su nombre a 20 /
+  700 con `⌄`, debajo `Cena · 640 kcal` y a la derecha `1 plato ⌃⌄`; si no, `Cena` y sus kcal. Cada
+  alimento, 48 px: nombre a 17 / 600 con `›` y su cantidad con `⌃⌄`, sin iconos de color. Un plato entre
+  otras cosas lleva su nombre y su `1 plato ⌃⌄`, y debajo lo suyo, sangrado 16 y a 400.
+  - **Cuánto.** La rueda vertical, en la unidad en que se apuntó: gramos, o cucharadas de media en media.
+    Los platos, de media en media, y todo lo que llevan con ellos. Las kcal cambian al momento. `≈` se
+    conserva hasta que pones tú la cantidad.
+  - **El nombre** abre debajo `Mover` y `Quitar`. Sólo cuando toca, también `Hueso que ha sobrado` y las
+    cifras sin revisar (`Cifras sin revisar` bajo el nombre).
+  - **Al pie**, tras una raya: `Mover`, `Repetir hoy` (sólo otro día) y `Borrar cena` en `--danger`, sólo
+    letra. `Mover` se vuelve ahí mismo `Desayuno · Comida · Snack · Cena`, con la actual en `--surface`;
+    tocar otra la lleva y cierra. Un plato movido entero sigue siendo un plato.
+  - **Cerrar guarda**, y también irse a otro día, a otra pestaña o de la app. No hay «Guardar».
+- **La línea dice qué se deshace**, a 600, con `Deshacer` en vez de las kcal: `Patata: 200 → 80 g`,
+  `Quitado: Yogur`, `Movida a la comida`, `Yogur: cena → snack`, `Cena borrada`. Con varias cosas, `Cena
+  cambiada`, y las devuelve todas. 5 s, 7 si es borrada; luego vuelven nombre y kcal, o la línea se va.
 - **Mantener pulsada una comida** la levanta y saca `Repetir hoy` (sólo otro día) y `Borrar`, como en
   Entreno. Es el atajo: los dos están a la vista al abrirla. `Repetir hoy` la apunta hoy con sus
   platos, medidas, «≈» y hueso, y te deja donde estabas: `Cena repetida hoy`.
-- **Borrar no pregunta** —un alimento, un plato o la comida— y se deshace durante 7 s, siempre en el
-  aviso de encima de la casilla: `Cena borrada`, `Borrado: Merluza`. «Deshacer» lo devuelve como
-  estaba y la pantalla va hasta ello.
+- **Borrar no pregunta**, y se deshace durante 7 s en su misma línea. «Deshacer» lo devuelve como estaba
+  y la pantalla va hasta ello. Quitar lo último que queda es borrar la comida.
 - **La que toca**, por la hora: una línea más, separada por aire, en negrita (20 / 700) y con su icono
   en tinta. Debajo, a 15 `--muted`, `Cena · 640 kcal`; a la derecha, `Apuntar` en una cápsula `--gris`
   de 36 px (se tocan 44). Es **el plato del plan** para esa comida, con los gramos del plan; sin plato,
@@ -757,7 +767,7 @@ dos, también de Entreno); estilos `.comida-*`.
   - La edición de ingredientes (`Ingredientes.jsx`, `platoAjustado.js`) no sabe de Comida: se
     reutiliza donde haga falta.
 - **«Apuntar» se vuelve «Deshacer» en su sitio**, 5 s, y luego sus kcal. La línea encoge de 20 a 17 en
-  400 ms. El aviso oscuro de abajo queda para lo borrado, lo repetido y lo de otro día. Tras
+  400 ms. El aviso oscuro de abajo queda para lo repetido, lo de otro día y lo que no se ha podido hacer. Tras
   «Apuntar», el botón descansa 600 ms. En un día pasado no hay propuesta.
 - **Al día.** Volver a la app trae lo nuevo sin tocar nada y sin cerrar lo abierto; si ha empezado
   otro día y mirabas hoy, pasa al nuevo.
@@ -787,6 +797,9 @@ dos, también de Entreno); estilos `.comida-*`.
   línea `Sin conexión`. **Si falla el servidor:** `No se ha podido actualizar` y `Reintentar`. Sin
   nada guardado, «No se ha podido cargar el día.» y «Reintentar»; nunca las cifras de otro día.
 
+**Toques** (#562), contando abrir: otra cantidad, 4 → 2 y girar; la de un ingrediente de un plato, 5 → 2 y
+girar; las raciones, 4 → 2 y girar; mover la comida entera, 4 por alimento → 3; mover un alimento, 4;
+quitarlo, 3; borrar la comida, 2. Cerrar, 1 más, y no hace falta para que se guarde.
 **Toques** (#559): apuntar sin cambiar nada, 1, como antes. Medio plato, 3; otra cantidad, 3 y girar;
 otro ingrediente u otro plato, 4, contando siempre abrir y `Apuntar`.
 **Toques** (2027-01-01): apuntar lo que toca, 1 (con el plan, antes 2 o más); deshacerlo, 1. Suben uno,
@@ -956,33 +969,10 @@ entero dictado: no se podía → 2. Editar un ejercicio, abrirlo: salir a otra p
 cambiarle el músculo, juntarlo con su repetido o borrarlo: 3. La nota desde la lista: 2 → 3
 (desde el marcador, 2; antes no se podía).
 
-### Hoja de editar una toma (E4.3, desde 2026-12-12)
-Elegida en el lienzo «Sistema de diseño Fitit» (#475, docs/rediseno.md §5). Código:
-`frontend/src/HojaToma.jsx`, estilos `.hoja-toma*` y `.aviso-deshacer`.
-- **Tamaños:** los de la base más tres sólo de la hoja: cifra Mono 54, su medida 22 y el
-  título 20. Lo demás, 17 / 14 / 13.
-- **La hoja:** sube desde abajo sobre un velo negro al 30 %, `--surface`, radio 28 px arriba,
-  asa de 36×5. Cabecera: icono de familia de 40 px, nombre 20 / 700, debajo «Desayuno · 08:10»
-  en `--muted`, y a la derecha la ✕ (círculo de 32 px en un blanco de 44). Sin «Guardar»:
-  cerrar —la ✕ o tocar fuera— guarda.
-- **− / + (5C):** dos círculos iguales de 56 px en `#EEEEF0` (`#2C2C2E` en oscuro), trazo en
-  `--text`, **sin acento**. En medio la cifra en Mono 54 / 500 y la medida en 22 / 600
-  `--muted` («2 cdas»); debajo gramos o ml y kcal en 14 px. Un toque por medida (de 1 a ½ al
-  bajar); sin medida, de 10 en 10 g. Tocar la cifra deja escribir gramos.
-- **Tallas (6A):** segmentado de iOS a todo el ancho, 44 px de alto, fondo `#EEEEF0`, el
-  elegido en `--surface` con sombra. «Rasa · Normal · Colmada» con medida estándar; «Más
-  pequeño · Como siempre · Más grande» con una tuya. Las piezas del paquete no tienen. La
-  comida va en el mismo segmentado: «Desayuno · Comida · Snack · Cena».
-- **«≈»** delante de los gramos sólo si la medida es estándar y una talla mueve 20 kcal o más.
-- **ⓘ (7A):** junto a los gramos, 24 px en un blanco de 44; abierta, rellena en `--text`, y
-  debajo un recuadro `--bg` de radio 12 con «1 cda: 13,7 g» en 600 y de dónde sale («Medida de
-  cocina: 15 ml.», «Tu medida, la que guardaste.», «Lo dice el paquete.»).
-- **«Deshacer» (8A):** aviso oscuro (`#1C1C1E`; `#2C2C2E` en oscuro), radio 14, 16 px a los
-  lados, justo encima de la casilla de Comida; «Aceite de oliva virgen extra: 1 cda → 2 cdas»
-  en blanco (el nombre cede con «…») y «Deshacer» en limón 600. Se va a los 5 s; el de un
-  borrado, a los 7.
-- Por debajo de la cantidad: «Cifras sin revisar» cuando toca, hueso cuando lo hay, comida y
-  «Borrar toma» en `--danger` sobre `--bg`.
+### El aviso con «Deshacer» (8A, desde 2026-12-12)
+`frontend/src/AvisoDeshacer.jsx`, estilos `.aviso-deshacer`. Oscuro (`#1C1C1E`; `#2C2C2E` en oscuro),
+radio 14, 16 px a los lados, justo encima de la casilla de Comida; el texto en blanco y «Deshacer» en
+limón 600. Se va a los 5 s. La hoja de editar una toma, con la que nació, se retiró en #562.
 
 ### Recetas (#530, desde 2026-12-26)
 Encontrar una tuya, cocinar con ella y apuntarla. Nacen en el chat («guárdala»); aquí se leen. Código:
@@ -1025,34 +1015,6 @@ Lo apuntado y la receta guardada, dentro de Claude o ChatGPT (`backend/app/mcp_c
 - **La receta sin guardar** es la misma y acaba en su única acción, `Guardar receta`: píldora de 48 px a
   todo el ancho, en `--accent`, como `Apuntar 1 ración` en la app. Guardada, el botón desaparece.
 - La letra es la del sistema: el marco no deja cargar otra.
-
-### Un plato en el diario (#503, desde 2026-12-19)
-Propuesta «Platos en el diario», aprobada por el usuario. Código: `frontend/src/PlatoDiario.jsx`,
-estilos `.hoja-plato*` y `.hoja-toma-volver`.
-- **La fila.** Las tomas de un plato apuntado son **una** fila como las demás: la cazuela en el
-  gris de «sin familia», el nombre del plato con mayúscula y a su derecha las raciones, en
-  tinta («1 ración», «½ ración», «1½ raciones»; «—» si no se guardaron). Debajo, en 14 `--muted`, sus
-  ingredientes por su nombre (#528). Sin kcal y sin chevrón.
-- **Su hoja** es la de una toma: misma cabecera, − / + de media en media ración («Media ración
-  menos / más») con la cifra en Mono 54 y «ración» en 22 / 600 `--muted`, y las kcal debajo.
-  Luego «Ingredientes», un grupo en `--bg` dentro de la hoja, con cada ingrediente, su medida
-  («≈» en cada uno, no en la fila) y un chevrón en `--muted`: es la única lista de Comida que
-  lleva a otra vista sin dejar la hoja. Cerrar guarda, con «Deshacer» en el aviso de 8A.
-- **Un ingrediente** se abre en la misma hoja, nunca encima: arriba «‹ Lentejas con chorizo» en
-  `--accent-ink` 17 / 600 (44 px de alto), que vuelve guardando; la ✕ cierra las dos.
-- **Borrar el plato**: `Borrar plato`, al final de su hoja (#528: un gesto no puede ser la única
-  vía), o deslizar la fila y «Borrar». Sin diálogo: `Borrado: Lentejas con chorizo` y «Deshacer».
-- Toques: corregir la ración, 2 (antes 10+); borrar el plato, 1 (antes 5); corregir un
-  ingrediente, 2 (antes 1, aprobado a cambio).
-- **Renombrar** (#504, 2026-12-19): el título de la hoja es un botón, con un lápiz de 16 px en
-  `--muted` detrás del nombre («Cambiar nombre de Lentejas con chorizo» para el lector). Tocado,
-  se vuelve un campo en su sitio, al mismo tamaño (20 / 700, `--text`) y con el texto
-  seleccionado, subrayado por una raya `--accent` de 2 px pegada al texto, para que no pise
-  «Comida · 12:20». Sin «Guardar»: cerrar guarda, e Intro también cierra. Vacío o igual, no
-  cambia nada. Sale en el aviso de 8A («Lentejas con chorizo → Lentejas de la abuela», con
-  «Deshacer»). Lo de Tus platos de antes no tiene grupo: su título no se toca. Existe porque el
-  chat nombra él mismo el plato que le dictas sin nombre. Toques: renombrar, 2 más escribir
-  (la fila y el nombre; cerrar o Intro guarda).
 
 ### Resumen y la fase (E4.5, desde 2026-12-12)
 Elegido por el usuario entre tres opciones de cada pieza (canvas «Sistema de diseño
@@ -1352,6 +1314,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2027-01-02 | Comida: lo apuntado se corrige en su tarjeta; fuera las hojas de la toma y del plato, las tallas, la ⓘ, renombrar el plato y deslizar para borrar | #562, aprobado en maqueta y vídeo (`chef-semana`). Corregir una cantidad costaba 4 o 5 toques y se hacía en otra hoja con otro estilo; ahora 2 y girar, y la línea dice qué se deshace |
 | 2027-01-01 | Comida: el ingrediente y el plato se eligen dentro de la tarjeta, sin panel encima | #559, aprobado en vídeo. El panel sobre la tarjeta era una cosa encima de otra y tapaba el resto del plato. Mismos 4 toques. Con la lista abierta, las kcal que quedan pueden salirse por arriba |
 | 2027-01-01 | Comida: lo que toca se abre para cambiar cantidades, ingredientes o plato antes de apuntarlo; segunda rueda, vertical | #559, aprobado en maqueta (`chef-semana`). Antes, comer la mitad u otra cosa era apuntar y corregir después. La regla «la de arco es la única» se cambia: una hoja por cada ingrediente tapaba el plato y sumaba toques |
 | 2027-01-01 | Plan semanal: los días arriba y las comidas del elegido debajo; `Cambiar` en cada una, en su sitio y con rebote; fuera la cuadrícula de estados | El usuario aprobó el vídeo de la pieza `plan-semana`. La semana entera en una lista no le gustó, las flechas ⇄ no decían «cambiar» y pidió el rebote de los desplegables de Apple |
