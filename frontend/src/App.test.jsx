@@ -539,7 +539,7 @@ describe('las cuatro pestañas', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Plan semanal/ }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Plan semanal' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Esta semana' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: 'Esta semana' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
 
     await userEvent.click(screen.getByRole('button', { name: 'Volver a Comida' }))

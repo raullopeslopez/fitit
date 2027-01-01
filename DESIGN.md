@@ -798,9 +798,17 @@ día de hace más de una semana, 2, y volver, 1. Sube uno, aprobado: repetir jus
 
 ### Plan semanal (desde 2027-01-01)
 **Los días arriba y, debajo, las cuatro comidas del elegido.** La app propone algo que cuadra; cambiarlo
-cuesta dos toques y pasa en su sitio. Manda el vídeo aprobado (pieza `plan-semana`). Código:
+cuesta dos toques y pasa en su sitio. Mandan los vídeos aprobados (piezas `plan-semana` y
+`plan-una-semana`). Código:
 `PlanPantalla.jsx`, `SemanaSimple.jsx` y `PlanDia.jsx`; estilos `.plan-*`.
 
+- **Una semana cada vez (2027-01-02).** `Esta semana | La que viene`, un segmentado de verdad (`.seg`, a 15 / 600): la marca
+  en `--text` se desliza y las dos semanas con ella, 320 ms; con «reducir movimiento», cambio seco. La página
+  acaba con su semana: ni la otra debajo, ni su título repetido, ni el rango de fechas. **Sólo comida**: las
+  series que faltan de cada músculo no van aquí.
+- **Sin plan**, en cualquiera de las dos: `Aún no hay plan` a 34 / 700, `2569 kcal al día` y `Generar la semana`
+  donde estaría «Enviar a Taski»; un solo botón principal. Mientras, `Generando…` y los pasos. Debajo,
+  `¿Tienes una pauta del nutricionista?`, que con plan sólo sigue en «La que viene».
 - **Arriba.** `Plan semanal` a 17 / 600, centrado en la línea de «‹ Comida». Siete días de 44 px, la inicial
   a 14 `--muted` y el número a 17 / 600; el elegido, en círculo `--text`. Abre en hoy.
 - **El día.** Su nombre a 34 / 700 (`Hoy` si lo es) y sus kcal a 15: `2330 de 2350 kcal`. Si se aparta más de
@@ -815,7 +823,8 @@ cuesta dos toques y pasa en su sitio. Manda el vídeo aprobado (pieza `plan-sema
 - **Rebote** (`REBOTE`, `muelles.js`): la tarjeta se pasa un 7 % de su alto y vuelve, y lo de debajo la sigue.
   Con «reducir movimiento», no.
 - **La compra.** `Enviar 36 cosas a Taski` a todo lo ancho, sin lo que marcaste que tienes en casa. Enviada,
-  `✓ Compra en Taski` y `Enviar otra vez`. `Ver la lista`, al lado. El entreno de la semana va detrás.
+  `✓ Compra en Taski` y `Enviar otra vez`. `Ver la lista`, debajo; es
+  quien dice de qué tienda es cada cosa.
 
 ### Entreno (#526, desde 2026-12-25)
 Tus entrenos a la vista y apuntar siempre a mano. Sustituye a la de E4.4 (Seguir/Empezar arriba,
@@ -1317,12 +1326,8 @@ lo usan **dos** pantallas; antes vive en la suya.
   que asoma por abajo; también la que la carga empuja abajo antes de verla. Lo que ya se ve
   al abrir no se mueve. Va por `data-seccion` (`movimientoSecciones.js`). Con «reducir
   movimiento», nada.
-- **Índice de secciones (2026-10-23):** Progreso (Ejercicio · Músculos · Cuerpo) y Semana
-  (Esta semana · La que viene) dejan de ser pestañas: sus secciones van seguidas, cada una
-  con su titular (Bricolage 800, 1,6rem), y las píldoras son el índice (`ui/Indice.jsx`):
-  pegadas arriba sobre `--bg`, en tinta la sección por la que pasas, y al tocarlas bajan
-  hasta ella. Progreso abre en Ejercicio, arriba; el aviso de la revisión abre Semana ya
-  bajada hasta «La que viene».
+- **Índice de secciones (2026-10-23), retirado el 2027-01-02:** el Plan semanal era su último sitio y ahora enseña
+  una semana cada vez: píldoras que parecían cambiar de semana y sólo bajaban la página. Se fue `ui/Indice.jsx`.
 - **Pantallas que se abren encima (2026-10-23):** las `.food-screen` (Otra cosa, Compra, Tus
   platos, Tus sitios, Tus reglas, Comer fuera, Ideas, Nuevo plato, Nuevo alimento…) suben
   24 px fundiéndose al abrir (320 ms, frena) y bajan al cerrar (200 ms, acelera), como copia

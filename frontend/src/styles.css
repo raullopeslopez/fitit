@@ -2027,59 +2027,8 @@ button.set-action {
   margin: 0.9rem 0 0;
 }
 
-/* --- Índice de secciones (ui/Indice.jsx) --------------------------------------
-
-   Progreso y Semana son secciones seguidas; sus píldoras son el índice: pegadas
-   arriba al desplazarte, la sección por la que pasas en tinta. Mismo dibujo que
-   las pestañas que eran: píldora sobre `--surface`, 44px de alto. */
-.indice {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  margin: 0 -1rem 0.75rem;
-  padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
-  background: var(--bg);
-}
-.indice-pildoras {
-  display: grid;
-  grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
-  border-radius: 9999px;
-  background: var(--surface);
-}
-.indice-btn.indice-btn {
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 9999px;
-  background: transparent;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-}
-.indice-btn.is-on {
-  background: var(--text);
-  color: var(--bg);
-}
-/* Cada sección se para bajo las píldoras al saltar a ella, no debajo. */
-.seccion-indice {
-  scroll-margin-top: calc(env(safe-area-inset-top) + 4.5rem);
-}
 .seccion-indice + .seccion-indice {
   margin-top: 2.5rem;
-}
-/* Titular de sección con su sello a la derecha (el rango de cada semana). */
-.seccion-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-.seccion-head .seccion-titulo {
-  margin: 0;
 }
 /* El titular de cada sección (Bricolage 800, 1,6rem, como los de Plan y Días): dice dónde empieza
    el bloque al desplazarte; la píldora dice dónde estás. */
@@ -5921,31 +5870,101 @@ button.set-action {
   margin: -44px 88px 12px;
   text-align: center;
 }
-/* Dos semanas, un control segmentado: es una elección entre dos vistas de lo
-   mismo, no dos filtros sueltos. Marcador: una píldora sobre `--surface`, y la
-   elegida en tinta — el acento es para la acción, y esto es un sitio. */
+/* Dos semanas, un control segmentado: elegir una cambia todo lo de debajo. La
+   elegida, en tinta — el acento es para la acción, y esto es un sitio. */
 .seg {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
   padding: 4px;
-  margin-bottom: 1.25rem;
+  margin-bottom: 20px;
   border-radius: 26px;
   background: var(--surface);
 }
-.seg-btn {
+.seg::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 22px;
+  background: var(--text);
+  transition: transform 320ms var(--ease-out);
+}
+.seg[data-cual='viene']::before {
+  transform: translateX(100%);
+}
+.seg-btn,
+.seg-btn:hover:not(:disabled) {
+  position: relative;
   min-height: 44px;
+  padding: 0;
   border: 0;
   border-radius: 22px;
   background: transparent;
   color: var(--muted);
-  font: inherit;
-  font-size: 0.85rem;
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 600;
+  transition: color 200ms var(--ease);
+}
+.seg-btn[aria-pressed='true'],
+.seg-btn[aria-pressed='true']:hover:not(:disabled) {
+  color: var(--bg);
+}
+/* Las dos semanas, lado a lado: la que no toca espera fuera, sin alto ni sitio. */
+.semanas {
+  position: relative;
+  margin: 0 -1rem;
+  padding: 0 1rem;
+  overflow: clip;
+}
+.semana-panel {
+  transition:
+    transform 320ms var(--ease-out),
+    visibility 0s;
+}
+.semana-panel:not(.is-puesta) {
+  position: absolute;
+  top: 0;
+  left: 1rem;
+  right: 1rem;
+  visibility: hidden;
+  transition-delay: 0s, 320ms;
+}
+.semana-panel.is-esta:not(.is-puesta) {
+  transform: translateX(calc(-100% - 2rem));
+}
+.semana-panel.is-viene:not(.is-puesta) {
+  transform: translateX(calc(100% + 2rem));
+}
+/* Sin plan, el botón cae donde cae «Enviar a Taski» cuando lo hay. */
+.semana-vacia {
+  min-height: min(500px, 54svh);
+}
+.semana-vacia-sub {
+  margin: 8px 0 24px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.semana-generar,
+.semana-generar:hover:not(:disabled) {
+  width: 100%;
+  min-height: 60px;
+  border: 0;
+  border-radius: 30px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font);
+  font-size: 17px;
   font-weight: 600;
 }
-.seg-btn.is-on {
-  background: var(--text);
-  color: var(--bg);
+@media (prefers-reduced-motion: reduce) {
+  .seg::before,
+  .semana-panel {
+    transition: none;
+  }
 }
 .plan-otro .plan-kcal {
   white-space: nowrap;
@@ -6234,65 +6253,6 @@ button.set-action {
 }
 .container.is-workout .bottom-nav {
   display: none;
-}
-
-/* ── Semana (Marcador) ─────────────────────────────────────────────────────
-   Dos bloques con titular de 28: Entreno (lo que falta por músculo) y Comida
-   (un día por fila, que se despliega). */
-.semana-bloque {
-  margin-top: 1.4rem;
-}
-.semana-bloque-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-.semana-bloque-head h2 {
-  margin: 0;
-  font-family: var(--font);
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.semana-bloque-head span {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.semana-musculos {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px 10px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.semana-musculos li {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.semana-celda {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 52px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--chip-fill) var(--pct), var(--surface-raised));
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-.semana-celda.is-llena {
-  color: var(--tinta);
-}
-.semana-musculo {
-  overflow: hidden;
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ── Hoy: cada comida, una fila (Marcador) ──────────────────────────────────
@@ -7013,22 +6973,6 @@ button:active:not(:disabled) {
   animation: mov-modo 320ms var(--ease-out) backwards;
 }
 
-/* Barras que se llenan: 480 ms, 40 ms entre una y otra; sólo la primera vez
-   del día (`.is-llenando`, que pone Semana). */
-@keyframes mov-llena {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: none;
-  }
-}
-.semana-musculos.is-llenando .semana-celda {
-  transform-origin: bottom;
-  animation: mov-llena 480ms var(--ease) both;
-  animation-delay: calc(var(--i, 0) * 40ms);
-}
-
 /* Avisos que aparecen por algo que hiciste: Deshacer sube, la franja de sin
    conexión baja una vez. */
 @keyframes mov-aviso-sube {
@@ -7285,67 +7229,6 @@ button:active:not(:disabled) {
   font-size: 1.15rem;
 }
 
-/* ── Semana, comida simple (fase 4; lienzo fila Premium · Semana) ───────────
-   La semana de un vistazo: siete filas por cuatro comidas, una casilla cada
-   una. Lleno = comido, gris = previsto, contorno = sin apuntar, nada = sin
-   plan. El estado se dice una vez, con la forma; la leyenda va debajo. */
-.semana-rejilla {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 1.5rem 0 0.5rem;
-}
-.semana-rejilla-fila {
-  display: grid;
-  grid-template-columns: 64px repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  align-items: center;
-  margin: 0 -6px;
-  padding: 2px 6px;
-  border-radius: 12px;
-}
-.semana-rejilla-dia {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-.semana-rejilla-dow {
-  font-family: var(--font);
-  font-size: 1rem;
-  font-weight: 700;
-}
-.semana-rejilla-num {
-  font-family: var(--font);
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.semana-casilla {
-  display: block;
-  height: 28px;
-  border-radius: 8px;
-  box-sizing: border-box;
-}
-.semana-casilla.is-pensando {
-  --hueco: color-mix(in srgb, var(--text) 8%, var(--bg));
-  background: linear-gradient(
-    90deg,
-    var(--hueco) 0%,
-    var(--hueco) 40%,
-    color-mix(in srgb, var(--text) 16%, var(--bg)) 50%,
-    var(--hueco) 60%,
-    var(--hueco) 100%
-  );
-  background-size: 200% 100%;
-  animation: espera-barrido 1.4s linear infinite;
-}
 /* ── Plan semanal: el día (DESIGN.md → «Plan semanal») ──
    Los días arriba y las comidas del elegido debajo, como el día de Comida. */
 .plan-pantalla {
@@ -7419,8 +7302,8 @@ button:active:not(:disabled) {
 }
 .plan-comida {
   position: relative;
-  /* Entre el índice pegado arriba y la barra de pestañas. */
-  scroll-margin: 72px 0 120px;
+  /* Por encima de la barra de pestañas. */
+  scroll-margin: 16px 0 120px;
   border-radius: 28px;
   transition: background-color 200ms var(--ease);
 }
@@ -7620,87 +7503,21 @@ button:active:not(:disabled) {
   font-size: 16px;
   font-weight: 600;
 }
-/* La que viene: sin plan, generar; con plan, «Tu semana, lista» y comprar. */
-.semana-viene {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 1.5rem 0 0;
-}
-.semana-viene-titulo {
-  margin: 0;
-  font-family: var(--font);
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.semana-viene-texto,
-.semana-viene-pista {
-  margin: 0;
-  font-size: 1rem;
-}
-.semana-viene-pista {
-  font-size: 0.85rem;
-  color: var(--muted);
-  text-align: center;
-}
-.semana-viene-cifra,
-.semana-viene-tiendas {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-.semana-viene-tiendas strong {
-  font-weight: 600;
-  color: var(--accent-ink);
-}
-.semana-viene-num {
-  font-family: var(--font);
-  font-size: 1.6rem;
-  font-weight: 600;
-  color: var(--text);
-}
-.semana-viene-cifra {
-  gap: 8px;
-}
-.semana-viene-generar,
-.semana-viene-generar:hover:not(:disabled) {
-  width: 100%;
-  min-height: 60px;
-  border: 0;
-  border-radius: 30px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 1rem;
-  font-weight: 600;
-}
-.semana-viene-generar.is-relieve,
-.semana-viene-generar.is-relieve:hover:not(:disabled) {
-  background: var(--surface-raised);
-  color: var(--text);
-}
 .semana-pauta {
-  margin-top: 1.5rem;
+  margin-top: 0;
 }
 .semana-pauta-abrir,
 .semana-pauta-abrir:hover:not(:disabled) {
-  width: 100%;
-  min-height: 52px;
-  padding: 0;
+  display: block;
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0 8px;
   border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: 1rem;
-  font-weight: 400;
-  text-align: left;
-}
-@media (prefers-reduced-motion: reduce) {
-  .semana-casilla.is-pensando {
-    animation: none !important;
-    background: var(--hueco);
-  }
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
 }
 
 /* ── Cambiar un plato, comida simple (fase 5; lienzo fila 5) ────────────────

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Plan semanal: una semana cada vez, y sólo comida.** `Esta semana` y `La que viene` cambian la pantalla
+  entera, en vez de ir una debajo de la otra. Los músculos ya no salen ahí. Sin plan, un solo botón:
+  `Generar la semana`.
 - **Comida: lo que toca se abre y se cambia antes de apuntarlo.** La cifra de cada ingrediente abre una rueda
   (de 1 en 1 hasta 50 g), `1 plato` pasa a `½ plato`, y el ingrediente o el plato se eligen en la misma
   tarjeta, entre los tuyos. Cambia sólo lo de hoy, no la receta.

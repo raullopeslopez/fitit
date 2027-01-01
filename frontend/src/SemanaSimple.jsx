@@ -6,45 +6,14 @@ import { conMiles } from './food.js'
 import { CLAVE_LO_TENGO, leerIds } from './ListaCompra.jsx'
 import { DIAS, diasDe, motivo } from './Plan.jsx'
 import DiaDelPlan, { TiraDias } from './PlanDia.jsx'
-import { enFrase } from './Tiendas.jsx'
 
 // Una semana del plan: los días arriba, las comidas del elegido debajo y la
-// compra. La que viene se genera de un toque, con su espera.
-
-// La semana pensándose: siete días por cuatro comidas, a punto de llenarse.
-function Pensando({ weekStart }) {
-  return (
-    <div className="semana-rejilla" aria-hidden="true">
-      {diasDe(weekStart).map((iso, i) => (
-        <div key={iso} className="semana-rejilla-fila">
-          <span className="semana-rejilla-dia">
-            <span className="semana-rejilla-dow">{DIAS[i].slice(0, 3)}</span>
-            <span className="semana-rejilla-num">{Number(iso.slice(8, 10))}</span>
-          </span>
-          {[0, 1, 2, 3].map((j) => (
-            <span key={j} className="semana-casilla is-pensando" />
-          ))}
-        </div>
-      ))}
-    </div>
-  )
-}
+// compra. Sin plan, se genera de un toque, con el botón en el mismo sitio.
 
 // Hoy viene elegido si es de esta semana; si no, el lunes.
-export function SemanaComida({ plan, weekStart, hoy, platos, onChanged }) {
+function SemanaComida({ plan, weekStart, hoy, objetivo, platos, onChanged }) {
   const dias = diasDe(weekStart)
   const [elegido, setElegido] = useState(dias.includes(hoy) ? hoy : dias[0])
-  const [objetivo, setObjetivo] = useState(null)
-  useEffect(() => {
-    let vivo = true
-    Promise.resolve()
-      .then(() => getTargetProfile())
-      .then((perfil) => vivo && setObjetivo(perfil?.objetivo_kcal ?? null))
-      .catch(() => {})
-    return () => {
-      vivo = false
-    }
-  }, [])
   return (
     <>
       <TiraDias plan={plan} weekStart={weekStart} elegido={elegido} onElegir={setElegido} />
@@ -54,7 +23,7 @@ export function SemanaComida({ plan, weekStart, hoy, platos, onChanged }) {
         iso={elegido}
         nombre={DIAS[dias.indexOf(elegido)]}
         hoy={hoy}
-        objetivo={objetivo}
+        objetivo={objetivo ?? null}
         platos={platos}
         onChanged={onChanged}
       />
@@ -85,18 +54,11 @@ function useLista(weekStart, plan) {
 
 const articulos = (lista) => (lista?.aisles ?? []).flatMap((a) => a.items ?? [])
 
-// Las tiendas de donde sale de verdad lo de esta semana, las tuyas en tu orden.
-function tiendasDe(lista) {
-  const usadas = new Set(articulos(lista).map((i) => i.shop).filter(Boolean))
-  const mias = (lista?.shops ?? []).filter((t) => usadas.has(t))
-  return [...mias, ...[...usadas].filter((t) => !mias.includes(t))]
-}
-
 const cosas = (n) => `${n} ${n === 1 ? 'cosa' : 'cosas'}`
 
 // La compra: un toque la manda a Taski, sin lo que ya marcaste que tienes en
 // casa. La lista queda al lado, para repasarla antes.
-export function Compra({ weekStart, plan, onLista, onEnviada }) {
+function Compra({ weekStart, plan, onLista, onEnviada }) {
   const lista = useLista(weekStart, plan)
   // null · 'enviando' · 'fallo'
   const [envio, setEnvio] = useState(null)
@@ -155,43 +117,31 @@ const PASOS_GENERAR = (kcal) => [
 ]
 
 /**
- * La que viene: generarla de un toque, y comprar. Sin plan, qué se va a tener
- * en cuenta y un botón; generando, la espera con la cuadrícula a punto de
- * llenarse; con plan, sus días y la compra, como esta semana.
+ * Una semana entera, sea la que sea: con plan, sus días y su compra; sin plan,
+ * el objetivo con que se hará y «Generar la semana».
  */
-// `relieve`: «Generar la semana» baja a relieve porque la pantalla ya tiene su
-// mandarina (el de esta semana, cuando tampoco tiene plan).
-export function QueViene({
-  weekStart,
-  plan,
-  hoy,
-  platos,
-  onChanged,
-  onComprar,
-  generar = generatePlan,
-  pauta = null,
-  relieve = false,
-}) {
+export default function Semana({ weekStart, plan, hoy, platos, onChanged, onLista, pauta = null }) {
+  // `undefined` = no se sabe; `null` = no tiene objetivo.
   const [objetivo, setObjetivo] = useState(undefined)
   const [generando, setGenerando] = useState(false)
   const [error, setError] = useState(null)
-  const tiendas = tiendasDe(useLista(weekStart, plan))
 
   useEffect(() => {
     let vivo = true
-    getTargetProfile()
+    Promise.resolve()
+      .then(() => getTargetProfile())
       .then((perfil) => vivo && setObjetivo(perfil?.objetivo_kcal ?? null))
-      .catch(() => vivo && setObjetivo(undefined))
+      .catch(() => {})
     return () => {
       vivo = false
     }
   }, [])
 
-  async function generarSemana() {
+  async function generar() {
     setGenerando(true)
     setError(null)
     try {
-      await generar(weekStart, null)
+      await generatePlan(weekStart, null)
       await onChanged()
     } catch (err) {
       setError(motivo(err))
@@ -200,55 +150,38 @@ export function QueViene({
     }
   }
 
-  if (generando) {
+  if (plan) {
     return (
-      <div className="semana-viene">
-        <EsperaIA pasos={PASOS_GENERAR(objetivo)} filas={0} retraso={0} />
-        <Pensando weekStart={weekStart} />
-      </div>
-    )
-  }
-
-  if (!plan) {
-    return (
-      <div className="semana-viene">
-        <h3 className="semana-viene-titulo">Aún no hay plan</h3>
-        <p className="semana-viene-texto">Lo hago con tus platos, en cuatro comidas al día y con tu objetivo:</p>
-        {objetivo != null && (
-          <p className="semana-viene-cifra">
-            <span className="semana-viene-num">{conMiles(objetivo)}</span>
-            <span className="semana-viene-unidad">kcal al día</span>
-          </p>
-        )}
-        {objetivo === null && (
-          <p className="hint">Todavía no tienes objetivo de kcal: la semana no se ajustará a ninguno.</p>
-        )}
-        {error && <p className="alert">{error}</p>}
-        <button
-          type="button"
-          className={`semana-viene-generar${relieve ? ' is-relieve' : ''}`}
-          onClick={generarSemana}
-        >
-          Generar la semana
-        </button>
-        <p className="semana-viene-pista">Luego cambias lo que no te apetezca, plato a plato.</p>
+      <>
+        <SemanaComida
+          plan={plan}
+          weekStart={weekStart}
+          hoy={hoy}
+          objetivo={objetivo}
+          platos={platos}
+          onChanged={onChanged}
+        />
+        <Compra weekStart={weekStart} plan={plan} onLista={onLista} onEnviada={onChanged} />
         {pauta}
-      </div>
+      </>
     )
   }
 
   return (
-    <div className="semana-viene">
-      {tiendas.length > 0 && (
-        <p className="semana-viene-tiendas">
-          Con alimentos de <strong>{enFrase(tiendas)}</strong>
-        </p>
-      )}
-      <div>
-        <SemanaComida plan={plan} weekStart={weekStart} hoy={hoy} platos={platos} onChanged={onChanged} />
-        <Compra weekStart={weekStart} plan={plan} onLista={onComprar} onEnviada={onChanged} />
+    <>
+      <div className="semana-vacia">
+        <h2 className="plan-del-dia-nombre">Aún no hay plan</h2>
+        {objetivo != null && <p className="semana-vacia-sub">{conMiles(objetivo)} kcal al día</p>}
+        {objetivo === null && (
+          <p className="semana-vacia-sub">Todavía no tienes objetivo de kcal: la semana no se ajustará a ninguno.</p>
+        )}
+        {generando && <EsperaIA pasos={PASOS_GENERAR(objetivo)} filas={0} retraso={0} />}
+        {error && <p className="alert">{error}</p>}
       </div>
-      {pauta}
-    </div>
+      <button type="button" className="semana-generar" disabled={generando} onClick={generar}>
+        {generando ? 'Generando…' : 'Generar la semana'}
+      </button>
+      {!generando && pauta}
+    </>
   )
 }

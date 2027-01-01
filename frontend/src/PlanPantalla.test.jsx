@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import PlanPantalla, { rangoSemana } from './PlanPantalla.jsx'
+import PlanPantalla from './PlanPantalla.jsx'
 import {
   generatePlan,
   getAdherence,
@@ -57,15 +57,6 @@ beforeEach(() => {
   getShoppingList.mockResolvedValue({ week_start: VIENE, aisles: [{ name: 'Carne', items: [{ food_id: 1, name: 'Pollo', grams: 300 }] }] })
 })
 
-describe('rangoSemana', () => {
-  it('dice los dos días con el mes una vez', () => {
-    expect(rangoSemana('2026-10-05')).toBe('5 – 11 oct')
-  })
-  it('con la semana entre dos meses dice los dos', () => {
-    expect(rangoSemana('2026-09-28')).toBe('28 sep – 4 oct')
-  })
-})
-
 // La pauta del nutricionista va plegada al pie de la que viene (comida simple).
 const esta = () => screen.getByRole('region', { name: 'Esta semana' })
 const viene = () => screen.getByRole('region', { name: 'La que viene' })
@@ -75,11 +66,10 @@ async function abrirPauta() {
 }
 
 describe('la pantalla Plan', () => {
-  it('abre en esta semana, con su rango y sus días', async () => {
+  it('abre en esta semana, con sus días', async () => {
     render(<PlanPantalla hoy={HOY} />)
     expect(screen.getByRole('heading', { level: 1, name: 'Plan semanal' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Esta semana' })).toHaveAttribute('aria-current', 'true')
-    expect(within(esta()).getByText('5 – 11 oct')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Esta semana' })).toHaveAttribute('aria-pressed', 'true')
     // Los días van arriba; el lunes se elige y enseña lo suyo.
     await userEvent.click(await screen.findByRole('button', { name: /^Lunes 5/ }))
     expect(await screen.findByText('Pollo con arroz')).toBeInTheDocument()
@@ -89,17 +79,17 @@ describe('la pantalla Plan', () => {
   it('sin plan esta semana ofrece generarla', async () => {
     getPlan.mockResolvedValue(null)
     render(<PlanPantalla hoy={HOY} />)
-    expect(await screen.findByRole('heading', { name: 'Esta semana no hay plan' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Aún no hay plan' })).toBeInTheDocument()
     await userEvent.click(within(esta()).getByRole('button', { name: 'Generar la semana' }))
     await waitFor(() => expect(generatePlan).toHaveBeenCalledWith(ESTA, null))
   })
 
-  // Las dos semanas van seguidas; la píldora salta a la que viene y la marca.
+  // Una semana cada vez: elegir una quita la otra de la pantalla.
   it('«La que viene» planifica la semana del lunes siguiente', async () => {
     render(<PlanPantalla hoy={HOY} />)
     await userEvent.click(screen.getByRole('button', { name: 'La que viene' }))
-    expect(screen.getByRole('button', { name: 'La que viene' })).toHaveAttribute('aria-current', 'true')
-    expect(within(viene()).getByText('12 – 18 oct')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'La que viene' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('region', { name: 'Esta semana' })).not.toBeInTheDocument()
     await userEvent.click(await within(viene()).findByRole('button', { name: 'Generar la semana' }))
     await waitFor(() => expect(generatePlan).toHaveBeenCalledWith(VIENE, null))
   })
@@ -114,22 +104,11 @@ describe('la pantalla Plan', () => {
 
   // Reorganización del 17 oct: Tus platos es de «Mis cosas», en Perfil. La que
   // viene planifica con ellos, pero no es donde se gestionan.
-  // Un mandarina por pantalla: sin plan en ninguna de las dos, el de esta
-  // semana es la acción; el de la que viene baja a relieve.
-  it('sin plan en las dos semanas, sólo «Generar» de esta va en mandarina', async () => {
+  it('sólo se ve una semana, y con un solo botón principal', async () => {
     getPlan.mockResolvedValue(null)
     render(<PlanPantalla hoy={HOY} />)
-    const deEsta = await within(esta()).findByRole('button', { name: 'Generar la semana' })
-    const deViene = await within(viene()).findByRole('button', { name: 'Generar la semana' })
-    expect(deEsta).not.toHaveClass('is-relieve')
-    expect(deViene).toHaveClass('is-relieve')
-  })
-
-  it('con plan esta semana, «Generar» de la que viene sigue en mandarina', async () => {
-    getPlan.mockImplementation(async (week) => (week === VIENE ? null : plan(week, 'Pollo con arroz')))
-    render(<PlanPantalla hoy={HOY} />)
-    const deViene = await within(viene()).findByRole('button', { name: 'Generar la semana' })
-    expect(deViene).not.toHaveClass('is-relieve')
+    expect(await screen.findAllByRole('button', { name: 'Generar la semana' })).toHaveLength(1)
+    expect(screen.queryByRole('region', { name: 'La que viene' })).not.toBeInTheDocument()
   })
 
   it('«Tus platos» ya no está en la que viene', async () => {

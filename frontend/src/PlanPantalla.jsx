@@ -1,29 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { generatePlan, getPlan, importPlan, importPlanText, listDishes, saveImportedPlan } from './api.js'
 import { foodDayIso } from './food.js'
-import { SemanaEntreno } from './SemanaEntreno.jsx'
 import ImportarPlan from './ImportarPlan.jsx'
 import { lunesDe, lunesSiguiente, motivo } from './Plan.jsx'
 import ListaCompra from './ListaCompra.jsx'
-import { Compra, QueViene, SemanaComida } from './SemanaSimple.jsx'
+import Semana from './SemanaSimple.jsx'
 import TusPlatos from './TusPlatos.jsx'
-import { Indice, ListRow } from './ui'
-
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-
-// «5 – 11 oct», o «28 sep – 4 oct» cuando la semana cruza de mes. En UTC, por
-// lo mismo que `lunesDe`: un `Date` local de un `YYYY-MM-DD` cae el día antes.
-export function rangoSemana(weekStart) {
-  const [y, m, d] = weekStart.split('-').map(Number)
-  const inicio = new Date(Date.UTC(y, m - 1, d))
-  const fin = new Date(Date.UTC(y, m - 1, d + 6))
-  const mesFin = MESES[fin.getUTCMonth()]
-  if (inicio.getUTCMonth() === fin.getUTCMonth()) {
-    return `${inicio.getUTCDate()} – ${fin.getUTCDate()} ${mesFin}`
-  }
-  return `${inicio.getUTCDate()} ${MESES[inicio.getUTCMonth()]} – ${fin.getUTCDate()} ${mesFin}`
-}
+import { ListRow } from './ui'
 
 /**
  * La pestaña Plan: lo que vas a comer, separado de lo que has comido.
@@ -77,11 +61,11 @@ function rehacible(plan) {
   return !plan || plan.entries.every((e) => e.status == null)
 }
 
-// Las dos semanas van seguidas en un scroll (2026-10-23); sus píldoras son el
-// índice. `inicial` abre ya bajada hasta «La que viene» (el aviso de la revisión).
-const SECCIONES = [
-  { id: 'semana-esta', label: 'Esta semana' },
-  { id: 'semana-viene', label: 'La que viene' },
+// Una semana cada vez (2027-01-02): arriba se elige y eso cambia todo lo de
+// debajo. `inicial` abre ya en «La que viene» (el aviso de la revisión).
+const SEMANAS = [
+  { id: 'esta', label: 'Esta semana' },
+  { id: 'viene', label: 'La que viene' },
 ]
 
 export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
@@ -89,6 +73,7 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
   const viene = lunesSiguiente(hoy)
   // `undefined` = cargando; `null` = esa semana no se ha generado.
   const [planes, setPlanes] = useState({ [esta]: undefined, [viene]: undefined })
+  const [cual, setCual] = useState(inicial === 'viene' ? 'viene' : 'esta')
   const [platos, setPlatos] = useState([])
   const [error, setError] = useState(null)
   const [platosOpen, setPlatosOpen] = useState(false)
@@ -96,7 +81,6 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
   const [listaDe, setListaDe] = useState(null)
   // La pauta del nutricionista, plegada al pie de la que viene.
   const [pautaOpen, setPautaOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
   // Subir plan: `leyendo` mientras el PDF va y vuelve; `lectura` es lo leído,
   // y mientras la hay la pantalla es la de revisarlo.
   const [leyendo, setLeyendo] = useState(false)
@@ -134,19 +118,6 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
   useEffect(() => {
     cargarPlatos()
   }, [cargarPlatos])
-
-  async function generarEsta() {
-    setBusy(true)
-    setError(null)
-    try {
-      await generatePlan(esta, null)
-      await cargar()
-    } catch (err) {
-      setError(motivo(err))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function subir(file) {
     if (!file) return
@@ -268,10 +239,7 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
     )
   }
 
-  const planEsta = planes[esta]
-  const planViene = planes[viene]
-
-  // La pauta del nutricionista: la excepción, plegada al pie de la que viene.
+  // La pauta del nutricionista: la excepción, plegada bajo el botón.
   const pauta = (
     <section className="plan-bloque semana-pauta" aria-label="Otras formas de hacer el plan" data-seccion>
       <button
@@ -338,59 +306,65 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
         <h1 className="plan-title">Plan semanal</h1>
       </header>
 
-      <Indice label="Semana" secciones={SECCIONES} inicial={inicial === 'viene' ? 'semana-viene' : undefined} />
+      <div className="seg" role="group" aria-label="Semana" data-cual={cual}>
+        {SEMANAS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className="seg-btn"
+            aria-pressed={s.id === cual}
+            onClick={() => setCual(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
 
       {error && <p className="alert">{error}</p>}
       {aviso && <p className="plan-aviso">{aviso.texto}</p>}
 
-      {/* Esta semana (comida simple): los días arriba, las comidas del elegido,
-          la compra y el entreno. Sin revisión del domingo,
-          sin «cómo va», sin ticket. */}
-      <section id="semana-esta" className="seccion-indice" aria-labelledby="semana-esta-titulo">
-        <div className="seccion-head">
-          <h2 id="semana-esta-titulo" className="seccion-titulo">
-            Esta semana
-          </h2>
-          <span className="card-eyebrow">{rangoSemana(esta)}</span>
-        </div>
-        {planEsta !== undefined &&
-          (planEsta ? (
-            <>
-              <SemanaComida key={esta} plan={planEsta} weekStart={esta} hoy={hoy} platos={platos} onChanged={cargar} />
-              <Compra weekStart={esta} plan={planEsta} onLista={() => setListaDe(esta)} onEnviada={cargar} />
-            </>
-          ) : (
-            <section className="semana-viene" data-seccion>
-              <h3 className="semana-viene-titulo">Esta semana no hay plan</h3>
-              <button type="button" className="semana-viene-generar" disabled={busy} onClick={generarEsta}>
-                Generar la semana
-              </button>
-            </section>
-          ))}
-        <SemanaEntreno />
-      </section>
-
-      <section id="semana-viene" className="seccion-indice" aria-labelledby="semana-viene-titulo">
-        <div className="seccion-head" data-seccion>
-          <h2 id="semana-viene-titulo" className="seccion-titulo">
-            La que viene
-          </h2>
-          <span className="card-eyebrow">{rangoSemana(viene)}</span>
-        </div>
-        {planViene !== undefined && (
-          <QueViene
-            key={viene}
-            weekStart={viene}
-            plan={planViene}
-            hoy={hoy}
-            platos={platos}
-            onChanged={cargar}
-            onComprar={() => setListaDe(viene)}
-            pauta={pauta}
-            relieve={planEsta === null}
-          />
-        )}
-      </section>
+      <div className="semanas">
+        {SEMANAS.map((s) => {
+          const lunes = s.id === 'esta' ? esta : viene
+          const plan = planes[lunes]
+          return (
+            <Panel key={s.id} id={s.id} label={s.label} puesta={s.id === cual}>
+              {plan !== undefined && (
+                <Semana
+                  weekStart={lunes}
+                  plan={plan}
+                  hoy={hoy}
+                  platos={platos}
+                  onChanged={cargar}
+                  onLista={() => setListaDe(lunes)}
+                  // Con la semana en marcha no se sube otra pauta; sin plan, o en
+                  // la que viene, sí. Una sola a la vez: lleva el PDF a medio elegir.
+                  pauta={s.id === cual && (!plan || s.id === 'viene') ? pauta : null}
+                />
+              )}
+            </Panel>
+          )
+        })}
+      </div>
     </div>
+  )
+}
+
+// Las dos semanas están puestas, una al lado de la otra, para que la que sale se
+// vea salir. La que no toca ni se toca ni se lee.
+function Panel({ id, label, puesta, children }) {
+  const el = useRef(null)
+  useLayoutEffect(() => {
+    el.current.toggleAttribute('inert', !puesta)
+  }, [puesta])
+  return (
+    <section
+      ref={el}
+      className={`semana-panel is-${id}${puesta ? ' is-puesta' : ''}`}
+      aria-label={label}
+      aria-hidden={puesta ? undefined : true}
+    >
+      {children}
+    </section>
   )
 }

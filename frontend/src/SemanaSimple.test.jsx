@@ -227,9 +227,13 @@ describe('Esta semana', () => {
     })
   })
 
-  it('el entreno sigue en su sitio', async () => {
+  // Es el plan de comida: los músculos no van aquí (2027-01-02).
+  it('no lleva nada del entreno', async () => {
     render(<PlanPantalla hoy={HOY} />)
-    expect(await screen.findByRole('heading', { name: 'Entreno' })).toBeInTheDocument()
+    await screen.findByRole('group', { name: 'Días de la semana' })
+    expect(screen.queryByText('Entreno')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pecho')).not.toBeInTheDocument()
+    expect(api.listDays).not.toHaveBeenCalled()
   })
 
   it('sin revisión del domingo, ni «cómo va», ni «generar otra»', async () => {
@@ -249,7 +253,7 @@ describe('La que viene', () => {
   it('sin plan: lo dice, con qué objetivo se hará, y un botón', async () => {
     await abrir()
     expect(await screen.findByRole('heading', { name: 'Aún no hay plan' })).toBeInTheDocument()
-    expect(await screen.findByText('2569')).toBeInTheDocument()
+    expect(await screen.findByText('2569 kcal al día')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Generar la semana' })).toBeInTheDocument()
   })
 
@@ -264,30 +268,12 @@ describe('La que viene', () => {
     await abrir()
     await userEvent.click(await screen.findByRole('button', { name: 'Generar la semana' }))
     expect(await screen.findByText('Eligiendo platos…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Generando…' })).toBeDisabled()
     api.getPlan.mockImplementation(async (week) => (week === ESTA ? planEsta() : planViene()))
     soltar(planViene())
     expect(await screen.findByText('Lentejas')).toBeInTheDocument()
     expect(await within(screen.getByRole('region', { name: 'La que viene' })).findByRole('button', { name: /^Enviar/ })).toBeInTheDocument()
     expect(api.generatePlan).toHaveBeenCalledWith(VIENE, null)
-  })
-
-  it('dice de qué tiendas salen los alimentos, la principal delante', async () => {
-    api.getPlan.mockImplementation(async (week) => (week === ESTA ? planEsta() : planViene()))
-    api.getShoppingList.mockResolvedValue({
-      week_start: VIENE,
-      shops: ['Mercadona', 'Aldi', 'Lidl'],
-      aisles: [{ name: 'Carne', items: [{ food_id: 1, shop: 'Lidl' }, { food_id: 2, shop: 'Mercadona' }] }],
-    })
-    await abrir()
-    expect(await screen.findByText('Mercadona y Lidl')).toBeInTheDocument()
-    expect(screen.getByText(/^Con alimentos de/)).toBeInTheDocument()
-  })
-
-  it('sin tiendas no dice nada', async () => {
-    api.getPlan.mockImplementation(async (week) => (week === ESTA ? planEsta() : planViene()))
-    await abrir()
-    await within(screen.getByRole('region', { name: 'La que viene' })).findByText('Lentejas')
-    expect(screen.queryByText(/^Con alimentos de/)).not.toBeInTheDocument()
   })
 
   it('la pauta del nutricionista va plegada al pie', async () => {
