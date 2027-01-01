@@ -13,11 +13,17 @@ const trend = (kg, weigh_ins, up_to = '2026-09-18', last_kg = null) => ({
   last_kg,
 })
 
+// Las fechas de otro año llevan el año detrás: sin fijar el reloj, las de 2026
+// dejan de casar en cuanto cambia el año.
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 8, 21, 12))
   vi.clearAllMocks()
   logBodyWeight.mockResolvedValue({ id: 1, measured_on: '2026-09-21', kg: 78.4 })
   listBodyWeights.mockResolvedValue([])
 })
+
+afterEach(() => vi.useRealTimers())
 
 describe('Peso', () => {
   // La cifra grande es lo que marcó la báscula: tras pesarte, un «—» se leía
