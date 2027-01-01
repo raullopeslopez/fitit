@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Plan semanal: los días arriba y «Cambiar» en cada comida.** Debajo de los siete días salen las comidas
+  del elegido con sus kcal. «Cambiar» abre tus platos ahí mismo, y el que eliges entra ajustado a las kcal
+  del que quitas. La compra se manda a Taski desde la misma pantalla.
 - **Chat: la receta, en su tarjeta antes de guardarla.** Ves la miniatura, las kcal, cómo se cocina, los
   ingredientes y los pasos; `−` y `+` recalculan sin guardar, y `Guardar receta` la guarda con un toque.
 - **Recetas: cómo se cocina.** La receta abierta dice con qué, a cuánto y cuánto rato, en etiquetas como
