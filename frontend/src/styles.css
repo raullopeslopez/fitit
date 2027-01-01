@@ -9526,6 +9526,49 @@ button.tu-fila:active {
   bottom: calc(var(--nav-top) + 70px);
 }
 
+/* Favoritos (#561): la estrella y su palabra, a la derecha de las kcal. Llena o
+   vacía: no depende sólo del color. */
+.estrella {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.favorito-caja {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.favorito,
+.favorito:hover:not(:disabled) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 600;
+}
+.favorito:disabled {
+  opacity: 0.4;
+}
+.favorito-fallo {
+  color: var(--danger);
+  font-size: 15px;
+}
+/* En una lista, pegada al nombre y en su tinta: informa, no se toca. */
+.es-favorito {
+  white-space: nowrap;
+}
+.es-favorito .estrella {
+  width: 13px;
+  height: 13px;
+  margin-left: 6px;
+}
+
 /* La casilla, encima de la barra de pestañas. Detrás, el fondo: lo que se
    desplaza no asoma entre las dos. */
 .comida-casilla {
