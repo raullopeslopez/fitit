@@ -54,7 +54,7 @@ beforeEach(() => {
   listDishes.mockResolvedValue([])
   getTargetProfile.mockResolvedValue({ objetivo_kcal: 2150 })
   generatePlan.mockResolvedValue(plan(VIENE, 'Merluza'))
-  getShoppingList.mockResolvedValue({ week_start: VIENE, aisles: [] })
+  getShoppingList.mockResolvedValue({ week_start: VIENE, aisles: [{ name: 'Carne', items: [{ food_id: 1, name: 'Pollo', grams: 300 }] }] })
 })
 
 describe('rangoSemana', () => {
@@ -77,10 +77,10 @@ async function abrirPauta() {
 describe('la pantalla Plan', () => {
   it('abre en esta semana, con su rango y sus días', async () => {
     render(<PlanPantalla hoy={HOY} />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Semana' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Plan semanal' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Esta semana' })).toHaveAttribute('aria-current', 'true')
     expect(within(esta()).getByText('5 – 11 oct')).toBeInTheDocument()
-    // Comida simple: la semana es una cuadrícula; el lunes se elige y enseña lo suyo.
+    // Los días van arriba; el lunes se elige y enseña lo suyo.
     await userEvent.click(await screen.findByRole('button', { name: /^Lunes 5/ }))
     expect(await screen.findByText('Pollo con arroz')).toBeInTheDocument()
     expect(getPlan).toHaveBeenCalledWith(ESTA)
@@ -108,7 +108,7 @@ describe('la pantalla Plan', () => {
     getPlan.mockImplementation(async (week) => plan(week, week === VIENE ? 'Merluza' : 'Pollo con arroz'))
     render(<PlanPantalla hoy={HOY} inicial="viene" />)
     expect(await screen.findByText('Merluza')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /Preparar la compra/ }))
+    await userEvent.click(await within(viene()).findByRole('button', { name: 'Ver la lista' }))
     expect(screen.getByRole('dialog', { name: 'Lista de la compra' })).toBeInTheDocument()
   })
 
@@ -143,7 +143,7 @@ describe('la pantalla Plan', () => {
   // pauta, la lista, el ticket, tus platos— es de «La que viene».
   it('esta semana no carga con planificar ni comprar', async () => {
     render(<PlanPantalla hoy={HOY} />)
-    await screen.findByRole('table', { name: 'Plan de la semana' })
+    await screen.findByRole('group', { name: 'Días de la semana' })
     for (const nombre of [/Lista de la compra/, /Tus platos/, /Subir plan/, /Pegar plan/, /Subir ticket/]) {
       expect(within(esta()).queryByRole('button', { name: nombre })).not.toBeInTheDocument()
     }
@@ -283,7 +283,7 @@ describe('la pantalla Plan', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Guardar' }))
       await waitFor(() => expect(generatePlan).toHaveBeenCalledWith(VIENE, null))
       expect(generatePlan).not.toHaveBeenCalledWith(ESTA, null)
-      await userEvent.click(await screen.findByRole('button', { name: /Preparar la compra/ }))
+      await userEvent.click(await within(viene()).findByRole('button', { name: 'Ver la lista' }))
       expect(screen.getByRole('dialog', { name: 'Lista de la compra' })).toBeInTheDocument()
       expect(getShoppingList).toHaveBeenCalledWith(VIENE)
     })

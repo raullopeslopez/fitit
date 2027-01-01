@@ -6,7 +6,7 @@ import { SemanaEntreno } from './SemanaEntreno.jsx'
 import ImportarPlan from './ImportarPlan.jsx'
 import { lunesDe, lunesSiguiente, motivo } from './Plan.jsx'
 import ListaCompra from './ListaCompra.jsx'
-import { BandaCompra, QueViene, SemanaComida } from './SemanaSimple.jsx'
+import { Compra, QueViene, SemanaComida } from './SemanaSimple.jsx'
 import TusPlatos from './TusPlatos.jsx'
 import { Indice, ListRow } from './ui'
 
@@ -335,7 +335,7 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
   return (
     <div className="plan-pantalla">
       <header className="plan-head">
-        <h1 className="plan-title">Semana</h1>
+        <h1 className="plan-title">Plan semanal</h1>
       </header>
 
       <Indice label="Semana" secciones={SECCIONES} inicial={inicial === 'viene' ? 'semana-viene' : undefined} />
@@ -343,8 +343,8 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
       {error && <p className="alert">{error}</p>}
       {aviso && <p className="plan-aviso">{aviso.texto}</p>}
 
-      {/* Esta semana (comida simple): el entreno, la cuadrícula de la comida con
-          el día elegido, y la compra en una banda. Sin revisión del domingo,
+      {/* Esta semana (comida simple): los días arriba, las comidas del elegido,
+          la compra y el entreno. Sin revisión del domingo,
           sin «cómo va», sin ticket. */}
       <section id="semana-esta" className="seccion-indice" aria-labelledby="semana-esta-titulo">
         <div className="seccion-head">
@@ -353,12 +353,11 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
           </h2>
           <span className="card-eyebrow">{rangoSemana(esta)}</span>
         </div>
-        <SemanaEntreno />
         {planEsta !== undefined &&
           (planEsta ? (
             <>
               <SemanaComida key={esta} plan={planEsta} weekStart={esta} hoy={hoy} platos={platos} onChanged={cargar} />
-              <BandaCompra weekStart={esta} plan={planEsta} onPreparar={() => setListaDe(esta)} />
+              <Compra weekStart={esta} plan={planEsta} onLista={() => setListaDe(esta)} onEnviada={cargar} />
             </>
           ) : (
             <section className="semana-viene" data-seccion>
@@ -368,6 +367,7 @@ export default function PlanPantalla({ hoy = foodDayIso(), inicial = 'esta' }) {
               </button>
             </section>
           ))}
+        <SemanaEntreno />
       </section>
 
       <section id="semana-viene" className="seccion-indice" aria-labelledby="semana-viene-titulo">

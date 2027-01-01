@@ -91,7 +91,7 @@ function DeLaOlla({ olla, servings, busy, onParte }) {
 
 // Lo que suma una fila del plan. Una comida fuera reservada (fase 4) lo dice
 // con virgulilla y «reservadas»: es una cifra apartada, no una receta pesada.
-function kcalDeFila(entrada) {
+export function kcalDeFila(entrada) {
   if (entrada.kcal == null) return null
   return entrada.place
     ? `~${formatMacro(entrada.kcal)} kcal reservadas`
@@ -110,7 +110,7 @@ export function nombrePlato(entrada) {
 // aquí está para que la lista no dependa de cómo vinieran las filas.
 const HUECOS = ['desayuno', 'comida', 'cena', 'snack']
 
-const NOMBRE = {
+export const NOMBRE = {
   desayuno: 'Desayuno',
   comida: 'Comida',
   cena: 'Cena',
@@ -213,7 +213,7 @@ export function motivo(err) {
 // El nombre del catálogo hasta la primera coma: «Pollo, pechuga, sin piel,
 // cruda» es «Pollo». En una línea de ingredientes lo que hace falta es saber qué
 // coger; el resto del nombre está en el alimento.
-function nombreCorto(nombre) {
+export function nombreCorto(nombre) {
   return nombre.split(',')[0].trim()
 }
 

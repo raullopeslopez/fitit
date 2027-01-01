@@ -774,6 +774,27 @@ un plato, 2 → 1; borrar un alimento, 4 → 3; borrar una comida entera, 2; rep
 día de hace más de una semana, 2, y volver, 1. Sube uno, aprobado: repetir justo la de ayer que toca,
 1 → 3.
 
+### Plan semanal (desde 2027-01-01)
+**Los días arriba y, debajo, las cuatro comidas del elegido.** La app propone algo que cuadra; cambiarlo
+cuesta dos toques y pasa en su sitio. Manda el vídeo aprobado (pieza `plan-semana`). Código:
+`PlanPantalla.jsx`, `SemanaSimple.jsx` y `PlanDia.jsx`; estilos `.plan-*`.
+
+- **Arriba.** `Plan semanal` a 17 / 600, centrado en la línea de «‹ Comida». Siete días de 44 px, la inicial
+  a 14 `--muted` y el número a 17 / 600; el elegido, en círculo `--text`. Abre en hoy.
+- **El día.** Su nombre a 34 / 700 (`Hoy` si lo es) y sus kcal a 15: `2330 de 2350 kcal`. Si se aparta más de
+  un 2 %, lo dice a 600, sin color ni juicio: `60 por encima`. Con algo sin medir, «—» y no compara.
+- **Una comida.** El icono de su momento, el plato a 17 / 600 con «›» y, a 15 `--muted`, `Comida · 760 kcal`.
+  Tocar el nombre enseña los ingredientes. A la derecha, `Cambiar`, en la cápsula de «Apuntar»: 36 px a la
+  vista y 44 al dedo. Lo ya dicho o pasado no lo lleva, y dice `Comido`, `Saltado`…
+- **Cambiar.** La línea pasa a tarjeta `--surface` de radio 28 con cuatro platos tuyos, un buscador si hay más
+  y `Algo nuevo o comer fuera`, que abre la hoja de siempre. El botón dice `Cerrar`. Elegir uno lo pone, sin
+  confirmar: su nombre sube al sitio del otro, y entra con los gramos ajustados a la parte del día que
+  llenaba el de antes.
+- **Rebote** (`REBOTE`, `muelles.js`): la tarjeta se pasa un 7 % de su alto y vuelve, y lo de debajo la sigue.
+  Con «reducir movimiento», no.
+- **La compra.** `Enviar 36 cosas a Taski` a todo lo ancho, sin lo que marcaste que tienes en casa. Enviada,
+  `✓ Compra en Taski` y `Enviar otra vez`. `Ver la lista`, al lado. El entreno de la semana va detrás.
+
 ### Entreno (#526, desde 2026-12-25)
 Tus entrenos a la vista y apuntar siempre a mano. Sustituye a la de E4.4 (Seguir/Empezar arriba,
 por músculo, récords y la lista debajo). Código: `Entreno.jsx`, `useEntrenos.js`, `daysHistory.js` (lo
@@ -1295,6 +1316,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2027-01-01 | Plan semanal: los días arriba y las comidas del elegido debajo; `Cambiar` en cada una, en su sitio y con rebote; fuera la cuadrícula de estados | El usuario aprobó el vídeo de la pieza `plan-semana`. La semana entera en una lista no le gustó, las flechas ⇄ no decían «cambiar» y pidió el rebote de los desplegables de Apple |
 | 2027-01-01 | Comida en línea: fuera la cabecera cobalto y la tarjeta; lo apuntado es un dato y lo que falta, un botón en el mismo sitio; el plato del plan se apunta desde el día | El usuario aprobó el vídeo de la pieza `chef-semana` y pidió que la app quede «tal y como lo has mostrado en vídeo», por encima de las reglas de aquí: *«las guías de diseño van cambiando conforme a lo que voy pidiendo»*. Cambian cuatro: las kcal de cada comida van en gris; Comida abre sin color; la semana se guarda tras la fecha; «Recetas» pasa dentro de «Añadir algo más». |
 | 2026-12-26 | Tú: el objetivo arriba, todo en una pantalla, y la rueda para poner cifras | Usuario: *«quiero abrirla, cambiar una cosa y salir, sin buscar»*. Tres filas abrían la misma hoja, y la cifra propuesta no decía de dónde salía sin abrirla. Entre tres dibujos eligió el del objetivo. La rueda sale de su *«menos de media circunferencia»* y *«que vibre cada punto que se mueva»*; se quitó «Escribirlo» |
 | 2026-12-26 | Recetas: un botón con su nombre junto a la casilla, una sola lista y la receta a pantalla entera | #530, propuesta 1 de tres. Los platos existían sin sitio donde leerlos: abrir una receta era imposible, no difícil. El usuario quitó las etiquetas por comida (*"no hay que etiquetarlo por toma"*). El botón va en letras porque ningún icono dice «recetas» solo, y no es una quinta pestaña porque se llega ya desde Comida, a cenar. Se crean en el chat, que es donde las piensa. Toques: abrir, 2 (antes no se podía); apuntar, 2 desde la lista (los de antes) o 1 con ella abierta. |

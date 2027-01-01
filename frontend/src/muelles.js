@@ -1,6 +1,6 @@
 // El movimiento de Entrenando (DESIGN.md → «Entrenando» → Movimiento): muelles,
-// no curvas. Dos y ninguno más: el que llega y se queda, y el que llega con un
-// poco de vida, para lo que celebra.
+// no curvas. El que llega y se queda, el que llega con un poco de vida, para lo
+// que celebra, y el que rebota, para lo que se despliega en el Plan semanal.
 //
 // Cada animación parte de donde la cosa **está**, no de donde estaba: se puede
 // interrumpir. Con «reducir movimiento» nada se desplaza; lo que aparece o se va
@@ -25,6 +25,8 @@ function muelle(rebote) {
 
 export const CALMA = muelle(0)
 export const VIVO = muelle(0.2)
+// Lo que se despliega en el Plan semanal: se pasa un 7 % y vuelve. Aprobado en vídeo el 2027-01-01.
+export const REBOTE = muelle(0.35)
 
 export const quieto = () =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches

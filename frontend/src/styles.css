@@ -3402,10 +3402,8 @@ button.set-action {
 .plan-title {
   margin: 0;
   font-family: var(--font);
-  font-size: 3.375rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 0.92;
+  font-size: 17px;
+  font-weight: 600;
 }
 
 .food-unknown {
@@ -5910,18 +5908,14 @@ button.set-action {
 .plan-pantalla {
   padding-bottom: 2rem;
 }
+/* En la línea de «‹ Comida», que es la de encima. */
 .plan-head {
   display: flex;
-  flex-direction: row-reverse;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 0.75rem;
-  margin: 0.2rem 0 1rem;
-}
-/* Marcador: la semana en sello a la derecha del titular, a ras de su base. */
-.plan-head .card-eyebrow {
-  margin: 0;
-  padding-bottom: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: -44px 88px 12px;
+  text-align: center;
 }
 /* Dos semanas, un control segmentado: es una elección entre dos vistas de lo
    mismo, no dos filtros sueltos. Marcador: una píldora sobre `--surface`, y la
@@ -7306,25 +7300,7 @@ button:active:not(:disabled) {
   padding: 2px 6px;
   border-radius: 12px;
 }
-.semana-rejilla-fila.is-cabecera {
-  padding-bottom: 0;
-}
-.semana-rejilla-col {
-  font-family: var(--font);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-align: center;
-  color: var(--muted);
-}
-.semana-rejilla-fila.is-hoy {
-  background: var(--surface);
-}
-.semana-rejilla-fila.is-elegido {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-.semana-rejilla-dia,
-.semana-rejilla-dia:hover:not(:disabled) {
+.semana-rejilla-dia {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -7353,15 +7329,6 @@ button:active:not(:disabled) {
   border-radius: 8px;
   box-sizing: border-box;
 }
-.semana-casilla.is-comido {
-  background: var(--text);
-}
-.semana-casilla.is-previsto {
-  background: color-mix(in srgb, var(--text) 22%, var(--bg));
-}
-.semana-casilla.is-sin {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, var(--bg));
-}
 .semana-casilla.is-pensando {
   --hueco: color-mix(in srgb, var(--text) 8%, var(--bg));
   background: linear-gradient(
@@ -7375,94 +7342,278 @@ button:active:not(:disabled) {
   background-size: 200% 100%;
   animation: espera-barrido 1.4s linear infinite;
 }
-@keyframes semana-casilla-llega {
-  from {
-    opacity: 0;
-    transform: scale(0.85);
-  }
+/* ── Plan semanal: el día (DESIGN.md → «Plan semanal») ──
+   Los días arriba y las comidas del elegido debajo, como el día de Comida. */
+.plan-pantalla {
+  --relleno-suave: #edf0f9;
 }
-.semana-casilla.is-llega {
-  animation: semana-casilla-llega 260ms var(--ease) backwards;
+:root[data-theme='dark'] .plan-pantalla {
+  --relleno-suave: #202b5c;
 }
-.semana-leyenda {
+.plan-tira {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0.25rem 0 0;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.semana-leyenda-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.semana-leyenda .semana-casilla {
-  width: 14px;
-  height: 8px;
-  border-radius: 3px;
-}
-.semana-elegido {
-  margin: 1.5rem 0 0;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-.semana-elegido-head {
-  display: flex;
-  align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
 }
-.semana-elegido-nombre {
-  margin: 0;
-  font-family: var(--font);
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.semana-elegido-pista {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-/* La compra: una banda a sangre, con la cifra y «Preparar». */
-.semana-compra {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 1.5rem -1rem 0;
-  padding: 14px 1rem;
-  background: var(--surface);
-}
-.semana-compra-texto {
+.plan-dia,
+.plan-dia:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.semana-compra-titulo {
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
   font-family: var(--font);
-  font-size: 1.15rem;
-  font-weight: 700;
 }
-.semana-compra-pista {
-  font-size: 0.85rem;
+.plan-dia-letra {
+  font-size: 14px;
   color: var(--muted);
 }
-.semana-compra-cifra {
+.plan-dia-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.plan-dia[aria-pressed='true'] .plan-dia-num {
+  background: var(--text);
+  color: var(--bg);
+}
+.plan-del-dia {
+  margin-top: 20px;
+}
+.plan-del-dia-nombre {
+  margin: 0;
   font-family: var(--font);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.plan-del-dia-kcal {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.plan-del-dia-kcal strong {
+  margin-left: 4px;
   font-weight: 600;
   color: var(--text);
 }
-.semana-compra-ir,
-.semana-compra-ir:hover:not(:disabled) {
+.plan-comidas {
+  margin: 12px -8px 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-comida {
+  position: relative;
+  /* Entre el índice pegado arriba y la barra de pestañas. */
+  scroll-margin: 72px 0 120px;
+  border-radius: 28px;
+  transition: background-color 200ms var(--ease);
+}
+.plan-comida.is-abierta {
+  background: var(--surface);
+}
+.plan-comida + .plan-comida::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 48px;
+  right: 8px;
+  height: 1px;
+  background: var(--border);
+}
+.plan-comida.is-abierta::before,
+.plan-comida.is-abierta + .plan-comida::before {
+  display: none;
+}
+.plan-comida-fila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+}
+.plan-comida-abre,
+.plan-comida-abre:hover:not(:disabled) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 80px;
+  padding: 12px 0 12px 8px;
+  border: none;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-family: var(--font);
+}
+.plan-comida .comida-momento {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.plan-comida.is-abierta .comida-momento {
+  color: var(--text);
+}
+.plan-comida-texto {
+  flex: 1;
+  min-width: 0;
+}
+.plan-comida-nombre {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.plan-comida-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.plan-comida-cambiar,
+.plan-comida-cambiar:hover:not(:disabled) {
   flex: none;
+  min-width: 88px;
   min-height: 44px;
-  padding: 0 18px;
-  border: 0;
+  padding: 0 14px;
+  /* Se ven 36 px y se tocan 44. */
+  border: solid transparent;
+  border-width: 4px 0;
   border-radius: 22px;
+  background: var(--relleno-suave);
+  background-clip: padding-box;
+  color: var(--accent-ink);
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
+}
+.plan-dentro,
+.plan-otros-platos ul {
+  margin: 0 16px 0 48px;
+  padding: 0;
+  list-style: none;
+}
+.plan-dentro {
+  padding-bottom: 12px;
+}
+.plan-dentro li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  font-size: 17px;
+}
+.plan-dentro-g {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.plan-otros-platos {
+  padding-bottom: 8px;
+}
+.plan-otros-platos li {
+  border-top: 1px solid var(--border);
+}
+.plan-otros-platos li button,
+.plan-otros-platos li button:hover:not(:disabled),
+.plan-mas,
+.plan-mas:hover:not(:disabled) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 400;
+}
+.plan-mas,
+.plan-mas:hover:not(:disabled) {
+  width: auto;
+  margin: 0 16px 0 48px;
+  color: var(--accent-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.plan-sin-platos {
+  margin: 0 16px 0 48px;
+  padding: 10px 0;
+  font-size: 17px;
+  color: var(--muted);
+}
+.plan-busca {
+  display: block;
+  width: calc(100% - 16px);
+  min-height: 46px;
+  margin: 4px 8px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 23px;
+  background: var(--relleno-suave);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 16px;
+}
+.plan-busca::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.plan-compra {
+  margin-top: 20px;
+}
+.plan-compra-enviar,
+.plan-compra-enviar:hover:not(:disabled),
+.plan-compra-enviada {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  border: none;
+  border-radius: 30px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 1rem;
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 600;
+}
+.plan-compra-enviada {
+  background: var(--relleno-suave);
+  color: var(--text);
+}
+.plan-compra-mas {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+.plan-compra-mas button,
+.plan-compra-mas button:hover:not(:disabled) {
+  min-height: 44px;
+  padding: 0 8px;
+  border: none;
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--font);
+  font-size: 16px;
   font-weight: 600;
 }
 /* La que viene: sin plan, generar; con plan, «Tu semana, lista» y comprar. */
@@ -7499,15 +7650,6 @@ button:active:not(:disabled) {
   font-weight: 600;
   color: var(--accent-ink);
 }
-.semana-viene-cifras {
-  display: flex;
-  align-items: baseline;
-  gap: 8px 24px;
-  flex-wrap: wrap;
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
 .semana-viene-num {
   font-family: var(--font);
   font-size: 1.6rem;
@@ -7532,45 +7674,6 @@ button:active:not(:disabled) {
 .semana-viene-generar.is-relieve:hover:not(:disabled) {
   background: var(--surface-raised);
   color: var(--text);
-}
-.semana-pasos {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: paso;
-  font-size: 0.85rem;
-}
-.semana-pasos li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  counter-increment: paso;
-}
-.semana-pasos li::before {
-  content: counter(paso);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 12px;
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font);
-  font-size: 0.7rem;
-  text-transform: uppercase;
-}
-.semana-pasos li.is-hecho {
-  color: var(--muted);
-}
-.semana-pasos li.is-hecho::before {
-  content: '✓';
-  background: var(--text);
-  box-shadow: none;
-  color: var(--bg);
 }
 .semana-pauta {
   margin-top: 1.5rem;

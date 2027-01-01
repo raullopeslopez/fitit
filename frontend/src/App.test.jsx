@@ -538,7 +538,7 @@ describe('las cuatro pestañas', () => {
     await screen.findByRole('heading', { level: 1, name: /^Hoy/ })
     await userEvent.click(screen.getByRole('button', { name: /^Plan semanal/ }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Semana' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Plan semanal' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Esta semana' })).toHaveAttribute('aria-current', 'true')
     expect(screen.getByRole('button', { name: 'Comida' })).toHaveAttribute('aria-current', 'page')
 
@@ -550,7 +550,7 @@ describe('las cuatro pestañas', () => {
     render(<App />)
     await screen.findByRole('heading', { level: 1, name: /^Hoy/ })
     await userEvent.click(screen.getByRole('button', { name: /^Plan semanal/ }))
-    await screen.findByRole('heading', { level: 1, name: 'Semana' })
+    await screen.findByRole('heading', { level: 1, name: 'Plan semanal' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Comida' }))
     expect(await screen.findByRole('heading', { level: 1, name: /^Hoy/ })).toBeInTheDocument()

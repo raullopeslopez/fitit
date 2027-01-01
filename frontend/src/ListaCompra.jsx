@@ -7,9 +7,9 @@ import { storage } from './platform/storage.js'
 // Lo que se recuerda en este móvil. Una comodidad, no un dato: si se pierde,
 // la lista vuelve a salir entera, que es lo seguro. Lo que tienes en casa va
 // por alimento y para todas las semanas: el aceite no se compra cada lunes.
-const CLAVE_LO_TENGO = 'fitit_ya_lo_tengo'
+export const CLAVE_LO_TENGO = 'fitit_ya_lo_tengo'
 
-function leerIds(clave) {
+export function leerIds(clave) {
   try {
     const ids = JSON.parse(storage.getItem(clave) ?? '[]')
     return new Set(Array.isArray(ids) ? ids : [])

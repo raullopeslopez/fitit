@@ -1390,9 +1390,9 @@ async def replan_entry(
     a comer, así que no escribe nada y la fila sigue **por confirmar**: el día
     que toque se confirma o se salta como cualquier otra.
 
-    Los gramos que se congelan son los de la receta, una ración — los mismos que
-    usa `swapped` con un sustituto. Los que el generador había resuelto eran de
-    **otro plato** y no significan nada para éste.
+    El plato entra ajustado a la parte del día que llenaba el que había
+    (`poner_plato`): los gramos de aquel no significan nada para éste, pero sus
+    kcal sí, y con la receta a secas cada cambio descuadraba el día.
     """
     fila = (
         await session.execute(
@@ -1444,14 +1444,17 @@ async def replan_entry(
 
 
 async def poner_plato(session: AsyncSession, user_id: int, fila: PlanEntry, dish: Dish) -> None:
-    """Pone `dish` en la fila con los gramos de su receta, una ración, y la deja
+    """Pone `dish` en la fila, ajustado a la parte del día que le toca, y la deja
     por confirmar. Quien llama ya ha comprobado que la comida no ha pasado ni
     tiene respuesta, y que el plato es tuyo (con sus ingredientes cargados).
     Lo comparten «Otros platos» y `plan_dish` del chat. No confirma la sesión.
 
     En un hueco de cocina (`reserved_json`) el plato llena la parte del día que
-    el hueco guardaba (`_llenar_hueco`); en cualquier otra comida va tal cual."""
+    el hueco guardaba (`_llenar_hueco`); en cualquier otra comida, la que llenaba
+    el plato de antes (`_parte_de`). Si no se puede ajustar —un plato intocable,
+    algo sin medir, sin objetivo de kcal— entra con su receta, una ración."""
     raciones = dish.servings or 1
+    parte = await _parte_de(session, user_id, fila)
     antes = fila.dish_id
     fila.dish_id = dish.id
     fila.grams_json = json.dumps([round(i.grams / raciones, 2) for i in dish.ingredients])
@@ -1459,6 +1462,19 @@ async def poner_plato(session: AsyncSession, user_id: int, fila: PlanEntry, dish
         await _reservar_fuera(session, user_id, fila)
     elif fila.reserved_json is not None:
         await _llenar_hueco(session, user_id, fila, dish, antes)
+    elif parte and not dish.is_block:
+        await _a_su_parte(session, user_id, fila, dish, parte)
+
+
+async def _parte_de(session: AsyncSession, user_id: int, fila: PlanEntry) -> dict | None:
+    """Lo que suma la fila ahora, en lo que el día tiene objetivo: la parte que
+    ha de llenar el plato que entre. `None` sin kcal medidas o sin objetivo de
+    kcal. Un macro sin medir no aparece: no dirige el ajuste, y no es un cero."""
+    objetivo = (await _objetivos(session, user_id, (fila.log_date,))).get(fila.log_date, {})
+    [(_kcal, _items, macros)] = await nutrientes_de_filas(session, [fila], user_id)
+    if objetivo.get("kcal") is None or not macros or macros.get("kcal") is None:
+        return None
+    return {campo: macros[campo] for campo in objetivo if macros.get(campo) is not None}
 
 
 async def _llenar_hueco(
@@ -1473,7 +1489,8 @@ async def _llenar_hueco(
     intocable, las demás comidas ya habían cedido: se reajustan también, para
     que vuelvan a lo suyo. Los otros días no se mueven nunca.
     """
-    escalado = not dish.is_block and await _a_su_parte(session, user_id, fila, dish)
+    parte = json.loads(fila.reserved_json)
+    escalado = not dish.is_block and await _a_su_parte(session, user_id, fila, dish, parte)
     cedieron = antes is not None and await session.scalar(
         select(Dish.is_block).where(Dish.id == antes)
     )
@@ -1481,11 +1498,12 @@ async def _llenar_hueco(
         await _reservar_fuera(session, user_id, fila)
 
 
-async def _a_su_parte(session: AsyncSession, user_id: int, fila: PlanEntry, dish: Dish) -> bool:
-    """Escala el plato del hueco a la parte del día que el hueco guarda. Falso
+async def _a_su_parte(
+    session: AsyncSession, user_id: int, fila: PlanEntry, dish: Dish, parte: dict
+) -> bool:
+    """Escala el plato a la parte del día que le toca a esa comida. Falso
     si no se puede: un plato sin nada que mover, o una parte sin kcal (sin
     objetivo no hay parte que llenar)."""
-    parte = json.loads(fila.reserved_json)
     repertorio = await _candidatos(session, user_id, frozenset({dish.id}))
     plato = next((p for p in repertorio.candidatos if p.id == dish.id), None)
     if plato is None or not plato.ajustables or parte.get("kcal") is None:

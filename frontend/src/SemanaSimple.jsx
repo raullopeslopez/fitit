@@ -1,157 +1,63 @@
 import { useEffect, useState } from 'react'
 
-import { generatePlan, getShoppingList, getTargetProfile } from './api.js'
+import { generatePlan, getShoppingList, getTargetProfile, sendShoppingToTaski } from './api.js'
 import EsperaIA from './EsperaIA.jsx'
 import { conMiles } from './food.js'
-import { CambiarPlato, DIAS, Fila, delDia, diasDe, motivo } from './Plan.jsx'
-import { slotLabel } from './food.js'
+import { CLAVE_LO_TENGO, leerIds } from './ListaCompra.jsx'
+import { DIAS, diasDe, motivo } from './Plan.jsx'
+import DiaDelPlan, { TiraDias } from './PlanDia.jsx'
 import { enFrase } from './Tiendas.jsx'
 
-// Las cuatro comidas, en el orden en que se comen.
-const HUECOS_HOY = ['desayuno', 'comida', 'snack', 'cena']
+// Una semana del plan: los días arriba, las comidas del elegido debajo y la
+// compra. La que viene se genera de un toque, con su espera.
 
-// Comida simple, fase 4 (lienzo, fila Premium · Semana y El domingo). La semana
-// de un vistazo —siete días por cuatro comidas— y el día elegido debajo, donde
-// se cambia un plato. La compra, una banda. La que viene se genera de un toque,
-// con su espera, y queda «Tu semana, lista».
-
-const CORTA = { desayuno: 'Desay.', comida: 'Comida', snack: 'Snack', cena: 'Cena' }
-
-// El estado de una comida del plan en la cuadrícula. Uno, y dicho una vez:
-// comido (lleno), previsto (gris), sin apuntar (contorno) o sin plan (nada).
-export function estadoCasilla(entrada, hoy) {
-  if (!entrada) return 'vacio'
-  if (entrada.status) return 'comido'
-  return entrada.log_date >= hoy ? 'previsto' : 'sin'
-}
-
-const ESTADO = { comido: 'comido', previsto: 'previsto', sin: 'sin apuntar', vacio: 'sin plan' }
-
-export function Cuadricula({ plan, weekStart, hoy, elegido = null, onElegir = null, llegando = false, pensando = false }) {
-  const dias = diasDe(weekStart)
+// La semana pensándose: siete días por cuatro comidas, a punto de llenarse.
+function Pensando({ weekStart }) {
   return (
-    <div className="semana-rejilla" role="table" aria-label="Plan de la semana" data-seccion>
-      <div className="semana-rejilla-fila is-cabecera" role="row">
-        <span role="columnheader" />
-        {HUECOS_HOY.map((slot) => (
-          <span key={slot} role="columnheader" className="semana-rejilla-col">
-            {CORTA[slot]}
+    <div className="semana-rejilla" aria-hidden="true">
+      {diasDe(weekStart).map((iso, i) => (
+        <div key={iso} className="semana-rejilla-fila">
+          <span className="semana-rejilla-dia">
+            <span className="semana-rejilla-dow">{DIAS[i].slice(0, 3)}</span>
+            <span className="semana-rejilla-num">{Number(iso.slice(8, 10))}</span>
           </span>
-        ))}
-      </div>
-      {dias.map((iso, i) => {
-        const filas = plan ? delDia(plan, iso) : []
-        const porHueco = Object.fromEntries(filas.map((f) => [f.slot, f]))
-        const dichas = filas.filter((f) => f.status).length
-        const num = Number(iso.slice(8, 10))
-        const cuenta = filas.length ? `${dichas} de ${filas.length} comidas` : 'sin comidas planificadas'
-        return (
-          <div
-            key={iso}
-            role="row"
-            className={`semana-rejilla-fila${iso === hoy ? ' is-hoy' : ''}${iso === elegido ? ' is-elegido' : ''}`}
-          >
-            <span role="rowheader">
-              {onElegir ? (
-                <button
-                  type="button"
-                  className="semana-rejilla-dia"
-                  aria-label={`${DIAS[i]} ${num}, ${cuenta}`}
-                  aria-pressed={iso === elegido}
-                  onClick={() => onElegir(iso)}
-                >
-                  <span className="semana-rejilla-dow">{DIAS[i].slice(0, 3)}</span>
-                  <span className="semana-rejilla-num">{num}</span>
-                </button>
-              ) : (
-                <span className="semana-rejilla-dia">
-                  <span className="semana-rejilla-dow">{DIAS[i].slice(0, 3)}</span>
-                  <span className="semana-rejilla-num">{num}</span>
-                </span>
-              )}
-            </span>
-            {HUECOS_HOY.map((slot, j) => {
-              const estado = pensando ? 'pensando' : estadoCasilla(porHueco[slot], hoy)
-              return (
-                <span
-                  key={slot}
-                  role="cell"
-                  data-estado={estado}
-                  aria-label={`${slotLabel(slot)}: ${pensando ? 'pensando' : ESTADO[estado]}`}
-                  className={`semana-casilla is-${estado}${llegando ? ' is-llega' : ''}`}
-                  // Se llenan día a día, de lunes a domingo (lienzo «Mientras piensa»).
-                  style={llegando ? { animationDelay: `${i * 70 + j * 18}ms` } : undefined}
-                />
-              )
-            })}
-          </div>
-        )
-      })}
+          {[0, 1, 2, 3].map((j) => (
+            <span key={j} className="semana-casilla is-pensando" />
+          ))}
+        </div>
+      ))}
     </div>
   )
 }
 
-// El día elegido, con sus comidas: tocar una que no ha pasado la cambia.
-function DiaElegido({ plan, iso, weekStart, hoy, platos, onChanged }) {
-  const [cambiando, setCambiando] = useState(null)
-  const dias = diasDe(weekStart)
-  const nombre = DIAS[dias.indexOf(iso)] ?? ''
-  const filas = delDia(plan, iso).sort((a, b) => HUECOS_HOY.indexOf(a.slot) - HUECOS_HOY.indexOf(b.slot))
-  const cambiable = (e) => Array.isArray(platos) && !e.status && e.log_date >= hoy
-  return (
-    <section className="semana-elegido" aria-label={nombre}>
-      <div className="semana-elegido-head">
-        <h2 className="semana-elegido-nombre">{iso === hoy ? 'Hoy' : nombre}</h2>
-        {filas.some(cambiable) && <span className="semana-elegido-pista">toca un plato para cambiarlo</span>}
-      </div>
-      {filas.length === 0 ? (
-        <p className="hint">Sin comidas planificadas.</p>
-      ) : (
-        <ul className="plan-lista">
-          {filas.map((entrada) => (
-            <Fila key={entrada.id} entrada={entrada} onAbrir={cambiable(entrada) ? setCambiando : null} />
-          ))}
-        </ul>
-      )}
-      {cambiando && (
-        <CambiarPlato
-          entrada={cambiando}
-          dia={nombre}
-          platos={platos}
-          hoy={hoy}
-          ideas={Boolean(plan?.dish_ideas)}
-          onPlatosChanged={() => {}}
-          onClose={() => setCambiando(null)}
-          onCambiado={async () => {
-            setCambiando(null)
-            await onChanged()
-          }}
-        />
-      )}
-    </section>
-  )
-}
-
-// La semana de comida: la cuadrícula y el día elegido. Hoy viene elegido si es
-// de esta semana; si no, el lunes.
+// Hoy viene elegido si es de esta semana; si no, el lunes.
 export function SemanaComida({ plan, weekStart, hoy, platos, onChanged }) {
   const dias = diasDe(weekStart)
   const [elegido, setElegido] = useState(dias.includes(hoy) ? hoy : dias[0])
+  const [objetivo, setObjetivo] = useState(null)
+  useEffect(() => {
+    let vivo = true
+    Promise.resolve()
+      .then(() => getTargetProfile())
+      .then((perfil) => vivo && setObjetivo(perfil?.objetivo_kcal ?? null))
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [])
   return (
     <>
-      <Cuadricula plan={plan} weekStart={weekStart} hoy={hoy} elegido={elegido} onElegir={setElegido} />
-      <p className="semana-leyenda" aria-hidden="true">
-        <span className="semana-leyenda-item">
-          <span className="semana-casilla is-comido" /> Comido
-        </span>
-        <span className="semana-leyenda-item">
-          <span className="semana-casilla is-previsto" /> Previsto
-        </span>
-        <span className="semana-leyenda-item">
-          <span className="semana-casilla is-sin" /> Sin apuntar
-        </span>
-      </p>
-      <DiaElegido plan={plan} iso={elegido} weekStart={weekStart} hoy={hoy} platos={platos} onChanged={onChanged} />
+      <TiraDias plan={plan} weekStart={weekStart} elegido={elegido} onElegir={setElegido} />
+      <DiaDelPlan
+        key={elegido}
+        plan={plan}
+        iso={elegido}
+        nombre={DIAS[dias.indexOf(elegido)]}
+        hoy={hoy}
+        objetivo={objetivo}
+        platos={platos}
+        onChanged={onChanged}
+      />
     </>
   )
 }
@@ -186,25 +92,58 @@ function tiendasDe(lista) {
   return [...mias, ...[...usadas].filter((t) => !mias.includes(t))]
 }
 
-// La compra de esta semana, en una banda: cuántas cosas y si ya se mandó.
-export function BandaCompra({ weekStart, plan, onPreparar }) {
+const cosas = (n) => `${n} ${n === 1 ? 'cosa' : 'cosas'}`
+
+// La compra: un toque la manda a Taski, sin lo que ya marcaste que tienes en
+// casa. La lista queda al lado, para repasarla antes.
+export function Compra({ weekStart, plan, onLista, onEnviada }) {
   const lista = useLista(weekStart, plan)
-  const cuantas = lista && articulos(lista).length
-  if (!plan) return null
+  // null · 'enviando' · 'fallo'
+  const [envio, setEnvio] = useState(null)
+  if (!lista) return null
+  const todo = articulos(lista)
+  const tengo = leerIds(CLAVE_LO_TENGO)
+  const apartados = todo.filter((i) => tengo.has(i.food_id)).map((i) => i.food_id)
+  const n = todo.length - apartados.length
+  if (todo.length === 0) return null
   const mandada = Boolean(plan.shopping?.sent_at)
+
+  async function enviar() {
+    setEnvio('enviando')
+    try {
+      await sendShoppingToTaski(weekStart, apartados)
+      await onEnviada()
+      setEnvio(null)
+    } catch {
+      setEnvio('fallo')
+    }
+  }
+
   return (
-    <section className="semana-compra" aria-label="La compra" data-seccion>
-      <span className="semana-compra-texto">
-        <span className="semana-compra-titulo">La compra</span>
-        <span className="semana-compra-pista">
-          {cuantas != null && <span className="semana-compra-cifra">{cuantas}</span>}
-          {cuantas != null ? ' cosas · ' : ''}
-          {mandada ? 'en Taski' : 'sin mandar'}
-        </span>
-      </span>
-      <button type="button" className="semana-compra-ir" onClick={onPreparar}>
-        Preparar
-      </button>
+    <section className="plan-compra" aria-label="La compra">
+      {mandada ? (
+        <p className="plan-compra-enviada" role="status">
+          <span aria-hidden="true">✓</span> Compra en Taski
+        </p>
+      ) : (
+        n > 0 && (
+          <button type="button" className="plan-compra-enviar" disabled={envio === 'enviando'} onClick={enviar}>
+            {envio === 'enviando' ? 'Enviando a Taski…' : `Enviar ${cosas(n)} a Taski`}
+          </button>
+        )
+      )}
+      {envio === 'enviando' && <p className="hint">Si Taski estaba dormido, tarda hasta un minuto.</p>}
+      {envio === 'fallo' && <p className="alert">Taski no ha contestado. Prueba otra vez en un rato.</p>}
+      <div className="plan-compra-mas">
+        <button type="button" onClick={onLista}>
+          Ver la lista
+        </button>
+        {mandada && n > 0 && (
+          <button type="button" disabled={envio === 'enviando'} onClick={enviar}>
+            Enviar otra vez
+          </button>
+        )}
+      </div>
     </section>
   )
 }
@@ -218,7 +157,7 @@ const PASOS_GENERAR = (kcal) => [
 /**
  * La que viene: generarla de un toque, y comprar. Sin plan, qué se va a tener
  * en cuenta y un botón; generando, la espera con la cuadrícula a punto de
- * llenarse; con plan, «Tu semana, lista» y el paso siguiente, la compra.
+ * llenarse; con plan, sus días y la compra, como esta semana.
  */
 // `relieve`: «Generar la semana» baja a relieve porque la pantalla ya tiene su
 // mandarina (el de esta semana, cuando tampoco tiene plan).
@@ -235,7 +174,6 @@ export function QueViene({
 }) {
   const [objetivo, setObjetivo] = useState(undefined)
   const [generando, setGenerando] = useState(false)
-  const [recien, setRecien] = useState(false)
   const [error, setError] = useState(null)
   const tiendas = tiendasDe(useLista(weekStart, plan))
 
@@ -255,7 +193,6 @@ export function QueViene({
     try {
       await generar(weekStart, null)
       await onChanged()
-      setRecien(true)
     } catch (err) {
       setError(motivo(err))
     } finally {
@@ -267,7 +204,7 @@ export function QueViene({
     return (
       <div className="semana-viene">
         <EsperaIA pasos={PASOS_GENERAR(objetivo)} filas={0} retraso={0} />
-        <Cuadricula weekStart={weekStart} hoy={hoy} pensando />
+        <Pensando weekStart={weekStart} />
       </div>
     )
   }
@@ -300,35 +237,17 @@ export function QueViene({
     )
   }
 
-  const platosDistintos = new Set(plan.entries.map((e) => e.dish_id).filter(Boolean)).size
   return (
     <div className="semana-viene">
-      <h3 className="semana-viene-titulo">Tu semana, lista</h3>
       {tiendas.length > 0 && (
         <p className="semana-viene-tiendas">
           Con alimentos de <strong>{enFrase(tiendas)}</strong>
         </p>
       )}
-      <p className="semana-viene-cifras">
-        <span>
-          <span className="semana-viene-num">{plan.entries.length}</span> comidas
-        </span>
-        <span>
-          <span className="semana-viene-num">{platosDistintos}</span> platos tuyos
-        </span>
-      </p>
-      {recien ? (
-        <Cuadricula plan={plan} weekStart={weekStart} hoy={hoy} llegando />
-      ) : (
+      <div>
         <SemanaComida plan={plan} weekStart={weekStart} hoy={hoy} platos={platos} onChanged={onChanged} />
-      )}
-      <ol className="semana-pasos">
-        <li className="is-hecho">Planificar la semana</li>
-        <li>Hacer la compra</li>
-      </ol>
-      <button type="button" className="semana-viene-generar" onClick={onComprar}>
-        Preparar la compra
-      </button>
+        <Compra weekStart={weekStart} plan={plan} onLista={onComprar} onEnviada={onChanged} />
+      </div>
       {pauta}
     </div>
   )

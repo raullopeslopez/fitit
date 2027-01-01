@@ -531,7 +531,7 @@ export async function mountPlan({ routes = [] } = {}) {
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: /^Comida$/ }, { timeout: 5000 }))
   await user.click(await screen.findByRole('button', { name: /Plan semanal/ }, { timeout: 5000 }))
-  await vi.waitFor(() => expect(document.querySelector('.semana-rejilla-fila')).not.toBeNull(), {
+  await vi.waitFor(() => expect(document.querySelector('.plan-comida')).not.toBeNull(), {
     timeout: 5000,
   })
   await settle()
