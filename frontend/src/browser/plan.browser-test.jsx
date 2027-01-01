@@ -60,7 +60,7 @@ const conPlan = () => {
 describe('Semana y compra', () => {
   // Las dos semanas van seguidas: cada una abre con su titular de sección y su
   // rango en sello a la derecha.
-  it('«Semana» es titular de pantalla, y cada semana lleva su rango a la derecha', async () => {
+  it('«Plan semanal» es titular de pantalla, y cada semana lleva su rango a la derecha', async () => {
     await mountPlan({ routes: conPlan() })
     const titulo = document.querySelector('.plan-title')
     const estilo = getComputedStyle(titulo)
@@ -88,38 +88,47 @@ describe('Semana y compra', () => {
     }
   })
 
-  // Comida simple: la semana es una cuadrícula; cada día, un objetivo de dedo.
-  it('la cuadrícula cabe en el móvil, y cada día se toca', async () => {
+  it('los siete días caben arriba y se tocan, y el elegido va en tinta', async () => {
     await mountPlan({ routes: conPlan() })
-    const dias = [...document.querySelectorAll('#semana-esta .semana-rejilla-dia')]
+    const dias = [...document.querySelectorAll('#semana-esta .plan-dia')]
     expect(dias).toHaveLength(7)
     for (const dia of dias) {
       const box = dia.getBoundingClientRect()
-      expect(box.height, dia.getAttribute('aria-label')).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.right).toBeLessThanOrEqual(window.innerWidth)
     }
-    for (const casilla of document.querySelectorAll('.semana-rejilla .semana-casilla')) {
-      expect(casilla.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
-    }
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
-  })
-
-  it('la compra es una banda a sangre, y «Preparar» es su acción', async () => {
-    await mountPlan({ routes: conPlan() })
-    const banda = await vi.waitFor(() => {
-      const el = document.querySelector('.semana-compra')
-      expect(el).not.toBeNull()
-      return el
-    })
     for (const theme of ['light', 'dark']) {
       forceTheme(theme)
       await settle()
       await new Promise((r) => setTimeout(r, 250))
-      expect(rgb(bg(banda)), theme).toEqual(rgb(token('--surface')))
-      const caja = banda.getBoundingClientRect()
-      expect(Math.round(caja.width), theme).toBe(window.innerWidth)
-      const ir = banda.querySelector('.semana-compra-ir')
-      expect(rgb(bg(ir)), theme).toEqual(rgb(token('--accent')))
-      expect(ir.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+      expect(rgb(bg(document.querySelector('.plan-dia[aria-pressed="true"] .plan-dia-num'))), theme).toEqual(rgb(token('--text')))
     }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+  })
+
+  // Aprobado en vídeo (2027-01-01): la línea crece pasándose un poco, y lo de
+  // debajo la sigue en vez de saltar.
+  it('«Cambiar» abre la línea con rebote y acaba en su alto', async () => {
+    await mountPlan({ routes: conPlan() })
+    const linea = document.querySelector('.plan-comida')
+    const boton = linea.querySelector('.plan-comida-cambiar')
+    expect(boton.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    const cerrada = linea.offsetHeight
+    boton.click()
+    await vi.waitFor(() => expect(linea.getAnimations().some((a) => a.effect.getKeyframes()[0].height)).toBe(true))
+    const mueve = linea.getAnimations().find((a) => a.effect.getKeyframes()[0].height)
+    let pico = 0
+    for (let t = 0; t < 725; t += 25) {
+      mueve.pause()
+      mueve.currentTime = t
+      pico = Math.max(pico, linea.getBoundingClientRect().height)
+    }
+    mueve.finish()
+    await settle()
+    const abierta = linea.getBoundingClientRect().height
+    expect(abierta).toBeGreaterThan(cerrada)
+    expect(pico).toBeGreaterThan(abierta)
+    expect(linea.style.overflow).toBe('')
   })
 })

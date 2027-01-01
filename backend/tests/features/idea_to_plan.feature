@@ -44,3 +44,19 @@ Feature: Putting a dish from an idea into this week's plan
     When I try to put the dish in yesterday's "comida"
     Then it is refused because that day already passed
     And yesterday's "comida" is not "Acelgas esparragadas"
+
+  # «Las cantidades se ajustan solas a tu objetivo» lo dice la app al cambiar.
+  # El plato nuevo llena la parte del día que llenaba el que había: con la
+  # receta a secas, cada cambio descuadraba el día.
+  Scenario: The new dish is scaled to the share of the day the old one filled
+    Given my daily target is 2000 kcal
+    And a plan for this week with a "comida" on Thursday
+    And a dish "Lentejas suaves" with 250 g of a food of 120 kcal
+    When I put "Lentejas suaves" in Thursday's "comida"
+    Then Thursday's "comida" adds up to about the kcal it had before
+
+  Scenario: Without a daily target the recipe goes in as it is
+    Given a plan for this week with a "comida" on Thursday
+    And a dish "Lentejas suaves" with 250 g of a food of 120 kcal
+    When I put "Lentejas suaves" in Thursday's "comida"
+    Then Thursday's "comida" adds up to 300 kcal

@@ -7,7 +7,8 @@ import * as api from './api.js'
 vi.mock('./api.js')
 
 // Comida simple, fase 5 (lienzo fila 5 · Proponme algo nuevo): cambiar un
-// plato es elegir otro tuyo de un toque, o pedir tres nuevos y probar uno.
+// plato es elegir otro tuyo de un toque, o pedir tres nuevos y probar uno. Los
+// tuyos salen en la propia línea (SemanaSimple.test.jsx); la hoja es lo demás.
 
 const HOY = '2026-10-10'
 const ESTA = '2026-10-05'
@@ -46,6 +47,7 @@ beforeEach(() => {
 async function abrirCena() {
   render(<PlanPantalla hoy={HOY} />)
   await userEvent.click(await screen.findByRole('button', { name: 'Cambiar Wrap de pollo' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Algo nuevo o comer fuera' }))
   return screen.findByRole('dialog', { name: 'Cambiar la cena' })
 }
 

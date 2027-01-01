@@ -10,7 +10,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from app.auth import get_current_user
 from app.db import get_session
 from app.main import app
-from app.models import Dish, DishIdea, Food, Plan, PlanEntry
+from app.models import Dish, DishIdea, Food, Plan, PlanEntry, User
 from app.naming import fold_exercise_name
 
 scenarios("../features/idea_to_plan.feature")
@@ -246,3 +246,47 @@ def then_not_offered(ctx, dia, slot):
 @then("it is refused because that day already passed")
 def then_refused(ctx):
     assert ctx["respuesta"].status_code == 422, ctx["respuesta"].text
+
+
+@given(parsers.parse("my daily target is {kcal:d} kcal"))
+def given_target(client, kcal):
+    async def _fijar(session, user_id):
+        (await session.get(User, user_id)).objetivo_kcal = kcal
+
+    _en_la_bd(_fijar)
+
+
+@given(parsers.parse('a dish "{name}" with {grams:d} g of a food of {kcal:d} kcal'))
+def given_dish(client, ctx, name, grams, kcal):
+    resp = client.post("/foods", json={"name": f"{name}, base", "kcal_100g": kcal})
+    assert resp.status_code == 201, resp.text
+    resp = client.post(
+        "/dishes",
+        json={
+            "name": name,
+            "servings": 1,
+            "ingredients": [{"food_id": resp.json()["id"], "grams": grams}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    ctx["dish"] = resp.json()
+
+
+@when(parsers.parse('I put "{name}" in {dia}\'s "{slot}"'))
+def when_put_named(client, ctx, name, dia, slot):
+    assert ctx["dish"]["name"] == name
+    ctx["antes"] = _fila(client, dia, slot)["kcal"]
+    resp = _poner(client, ctx, dia, slot)
+    assert resp.status_code == 200, resp.text
+
+
+@then(parsers.parse('{dia}\'s "{slot}" adds up to about the kcal it had before'))
+def then_same_share(client, ctx, dia, slot):
+    fila = _fila(client, dia, slot)
+    assert fila["dish_name"] == ctx["dish"]["name"]
+    assert fila["kcal"] == pytest.approx(ctx["antes"], rel=0.02)
+
+
+@then(parsers.parse('{dia}\'s "{slot}" adds up to {kcal:d} kcal'))
+def then_kcal(client, dia, slot, kcal):
+    assert _fila(client, dia, slot)["kcal"] == pytest.approx(kcal)

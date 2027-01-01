@@ -291,7 +291,7 @@ function Flecha() {
 }
 
 // Con la última palabra: si no caben las dos, bajan juntas.
-function ConFlecha({ texto }) {
+export function ConFlecha({ texto }) {
   const corte = texto.lastIndexOf(' ') + 1
   return (
     <>
@@ -311,7 +311,7 @@ const MOMENTOS = {
   snack: 'M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.3 2.3 0 0 1 0 4.6H16M8.5 3.5v2M12.5 3.5v2',
   cena: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z',
 }
-function Momento({ slot }) {
+export function Momento({ slot }) {
   return (
     <svg className="comida-momento" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={MOMENTOS[slot] ?? 'M6 12h.01M12 12h.01M18 12h.01'} />
