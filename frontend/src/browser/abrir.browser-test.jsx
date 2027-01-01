@@ -24,6 +24,7 @@ const PLAN = () => ({
   ],
 })
 const MIOS = ['Plátano', 'Pechuga de pollo', 'Arroz cocido', 'Mandarina', 'Aguacate', 'Atún'].map((name, i) => ({ food_id: 50 + i, name, grams: 150, kcal: 195, times: 9 - i }))
+const PLATOS = [{ id: 7, name: 'Wraps de carne', servings: 1, kind: 'casa', slots: ['cena'], pending: [], ingredients: [item(8, 'Carne', 150, 200), item(9, 'Tomate', 80, 20)] }]
 const DIA = { ...FOOD_DAY, entries: FOOD_DAY.entries.filter((e) => ['desayuno', 'comida'].includes(e.meal_slot)) }
 
 const quietas = () => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))).then(settle)
@@ -31,7 +32,7 @@ const tarjeta = () => document.querySelector('.por-apuntar')
 const nav = () => document.querySelector('nav.bottom-nav').getBoundingClientRect()
 async function montar() {
   vi.setSystemTime(new Date(`${foodDayIso()}T21:00:00`))
-  await mountComida({ routes: [[/\/food-log$/, DIA], [/\/plans\/[\d-]+$/, PLAN()], [/\/foods\/mine$/, MIOS], [/\/dishes$/, []]] })
+  await mountComida({ routes: [[/\/food-log$/, DIA], [/\/plans\/[\d-]+$/, PLAN()], [/\/foods\/mine$/, MIOS], [/\/dishes$/, PLATOS]] })
   await waitFor(() => expect(tarjeta()).not.toBeNull())
   await quietas()
 }
@@ -125,23 +126,77 @@ it('la rueda marca la cifra que queda en su banda, y al girarla cambian los gram
   expect(campo.selectionEnd - campo.selectionStart).toBe(2)
 })
 
-it('la lista sale sobre las pestañas, con cuatro tuyos y el buscador', async () => {
+const alto = (el) => el.getBoundingClientRect().height
+// Cuadro a cuadro: entre dos seguidos la tarjeta no da un golpe.
+async function sinGolpe(hacer) {
+  const altos = [alto(tarjeta())]
+  hacer()
+  const hasta = performance.now() + 800
+  while (performance.now() < hasta) {
+    await new Promise(requestAnimationFrame)
+    altos.push(alto(tarjeta()))
+  }
+  const total = Math.max(...altos) - Math.min(...altos)
+  const mayor = Math.max(...altos.slice(1).map((a, i) => Math.abs(a - altos[i])))
+  return { total, mayor, altos }
+}
+const DISTANCIA = 0.6
+
+it('la lista se abre debajo de su fila, dentro de la tarjeta, y todo cabe sobre las pestañas', async () => {
   await abrir()
+  const otra = screen.getByRole('button', { name: 'Cambiar contramuslo' }).closest('li')
   await userEvent.click(screen.getByRole('button', { name: 'Cambiar patata' }))
-  const panel = await screen.findByRole('dialog')
+  const panel = await screen.findByRole('group', { name: 'En vez de patata' })
   await quietas()
+  await new Promise((r) => setTimeout(r, 700))
   expect(within(panel).getAllByRole('listitem')).toHaveLength(4)
-  const r = panel.getBoundingClientRect()
+  expect(tarjeta().contains(panel)).toBe(true)
+  const r = tarjeta().getBoundingClientRect()
+  expect(r.top).toBeGreaterThanOrEqual(0)
   expect(r.bottom).toBeLessThanOrEqual(nav().top)
-  expect(r.height).toBeCloseTo(328, -1)
-  for (const b of panel.querySelectorAll('button, input')) expect(b.getBoundingClientRect().height, b.textContent).toBeGreaterThanOrEqual(44)
+  const filas = [...document.querySelectorAll('.ingredientes > li')].map((li) => li.getBoundingClientRect())
+  filas.slice(1).forEach((f, i) => expect(f.top).toBeGreaterThanOrEqual(filas[i].bottom - 0.5))
+  expect(otra.contains(document.elementFromPoint(40, filas[0].top + 20))).toBe(true)
+  for (const b of panel.querySelectorAll('button, input')) expect(alto(b), b.textContent).toBeGreaterThanOrEqual(44)
   for (const tema of ['light', 'dark']) {
     forceTheme(tema)
     await new Promise((ok) => setTimeout(ok, 300))
     const pastilla = getComputedStyle(panel.querySelector('.elegir-busca')).backgroundColor
-    expect([getComputedStyle(panel).backgroundColor, 'rgba(0, 0, 0, 0)']).not.toContain(pastilla)
-    legible('.elegir h2, .elegir-quitar, .elegir-nombre, .elegir-detalle')
+    expect([getComputedStyle(tarjeta().closest('.toma-grupo')).backgroundColor, 'rgba(0, 0, 0, 0)']).not.toContain(pastilla)
+    legible('.elegir-quitar, .elegir-nombre, .elegir-detalle')
   }
+})
+
+it('abrir, elegir, quitar, añadir y cambiar de plato mueven la tarjeta sin golpes', async () => {
+  await abrir()
+  const boton = (name) => screen.getByRole('button', { name })
+  const pasos = [
+    ['abre patata', () => boton('Cambiar patata').click()],
+    ['elige arroz', () => boton(/^Arroz cocido/).click()],
+    ['abre judía', () => boton('Cambiar judía verde').click()],
+    ['la quita', () => boton('Quitar').click()],
+    ['abre añadir', () => boton('Añadir ingrediente').click()],
+    ['añade', () => boton(/^Mandarina/).click()],
+    ['abre platos', () => boton('Cambiar plato').click()],
+    ['elige wraps', () => boton(/^Wraps/).click()],
+  ]
+  for (const [que, hacer] of pasos) {
+    const { total, mayor, altos } = await sinGolpe(hacer)
+    if (total > 40) expect(mayor / total, `${que}: ${altos.map(Math.round).join(' ')}`).toBeLessThan(DISTANCIA)
+  }
+  expect(screen.getByRole('button', { name: 'Cambiar carne' })).toBeVisible()
+  expect(getComputedStyle(tarjeta()).overflowY).toBe('visible')
+})
+
+it('buscando, el campo no se mueve', async () => {
+  await abrir()
+  await userEvent.click(screen.getByRole('button', { name: 'Cambiar patata' }))
+  await quietas()
+  const busca = screen.getByRole('searchbox')
+  const antes = busca.offsetTop
+  await userEvent.type(busca, 'man')
+  expect(screen.getByRole('button', { name: /^Mandarina/ })).toBeVisible()
+  expect(busca.offsetTop).toBe(antes)
 })
 
 it('de día y de noche se lee, y cada control es de dedo', async () => {
@@ -168,7 +223,7 @@ it('en 360 px y con la letra al 130 %, con la rueda abierta, nada se sale ni se 
     await quietas()
     for (const el of con) expect(el.getBoundingClientRect().right, el.textContent).toBeLessThanOrEqual(360 - 16)
     for (const li of document.querySelectorAll('.ingredientes > li')) {
-      const [nombre, cuanto] = li.children
+      const [nombre, cuanto] = li.firstElementChild.children
       expect(overlap(paintedRect(nombre) ?? new DOMRect(), paintedRect(cuanto) ?? new DOMRect()), li.textContent).toBeNull()
     }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360)

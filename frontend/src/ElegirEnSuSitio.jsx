@@ -1,38 +1,26 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal, flushSync } from 'react-dom'
 
 import { fold } from './format.js'
 import { animar } from './muelles.js'
 import { useAtras } from './useAtras.js'
 
-// Elegir otra cosa en vez de la que has tocado (#559): la línea crece hasta ser un
-// panel con lo tuyo, lo que más repites delante, y un buscador al pie. Nunca sale
-// algo que no sea tuyo.
+// Elegir otra cosa dentro de la tarjeta que se está cambiando (#559): lo tuyo, lo
+// que más repites delante, y un buscador al pie. Nunca sale algo que no sea tuyo.
+// Quien lo pone decide dónde; aquí no hay nada encima de nada.
 const A_LA_VISTA = 4
 const AL_BUSCAR = 20
-const MS = 380
-
-// El hueco del que sale, recortado dentro del panel.
-function recorte(panel, desde) {
-  const p = panel.getBoundingClientRect()
-  const r = desde?.isConnected ? desde.getBoundingClientRect() : null
-  if (!r || !p.height) return 'inset(40% 0 0 0 round 36px)'
-  const entre = (n, max) => Math.min(Math.max(0, n), max)
-  const arriba = entre(r.top - p.top, p.height - 44)
-  const abajo = entre(p.bottom - r.bottom, p.height - arriba - 44)
-  return `inset(${arriba}px ${entre(p.right - r.right, 40)}px ${abajo}px ${entre(r.left - p.left, 40)}px round 14px)`
-}
 
 /**
  * `opciones`: `[{ id, nombre, detalle, dato }]`, o `null` mientras llegan.
- * `onElegir(dato)` y `onQuitar` cambian al momento; el panel se recoge después.
+ * `onElegir(dato, el)`: `el` es el nombre tocado, por si tiene que ir a su sitio.
+ * `aLaVista`: el título y «Cancelar» se ven; sin ello, el título sólo se oye.
  */
-export default function ElegirEnSuSitio({ titulo, busca, vacio, sinNada, opciones, fallo, desde, onReintentar, onElegir, onQuitar = null, onCerrar }) {
-  const capa = useRef(null)
-  const panel = useRef(null)
-  const velo = useRef(null)
-  const saliendo = useRef(false)
+export default function ElegirEnSuSitio({ titulo, aLaVista = false, busca, vacio, sinNada, opciones, fallo, onReintentar, onElegir, onCerrar }) {
+  const raiz = useRef(null)
+  const caja = useRef(null)
   const [texto, setTexto] = useState('')
+  // El alto de la lista al empezar a buscar: no cambia con cada letra.
+  const [alto, setAlto] = useState(null)
 
   const buscado = fold(texto)
   const salen = (opciones ?? [])
@@ -40,38 +28,15 @@ export default function ElegirEnSuSitio({ titulo, busca, vacio, sinNada, opcione
     .slice(0, buscado ? AL_BUSCAR : A_LA_VISTA)
 
   useLayoutEffect(() => {
-    const el = panel.current
-    el.focus({ preventScroll: true })
-    animar(velo.current, [{ opacity: 0 }, { opacity: 1 }], { ms: 200 })
-    animar(el, [{ clipPath: recorte(el, desde) }, { clipPath: 'inset(0 0 0 0 round 36px)' }], { ms: MS })
-  }, [desde])
-
-  // Modal de verdad, como ExerciseEditor: nada de lo de detrás se toca ni se tabula.
-  useLayoutEffect(() => {
-    const detras = [...document.body.children].filter((el) => el !== capa.current && !el.hasAttribute('inert'))
-    for (const el of detras) el.setAttribute('inert', '')
-    return () => {
-      for (const el of detras) el.removeAttribute('inert')
-    }
+    const el = raiz.current
+    // El botón que lo ha abierto ya no está: el foco viene aquí, no se pierde.
+    const foco = document.activeElement
+    if (!foco || foco === document.body || foco.closest('[hidden]')) el.focus({ preventScroll: true })
+    animar(el, [{ opacity: 0 }, { opacity: 1 }], { ms: 260 })
   }, [])
 
-  function cerrar(hacer) {
-    if (saliendo.current) return
-    saliendo.current = true
-    hacer?.()
-    const el = panel.current
-    animar(velo.current, [{ opacity: 1 }, { opacity: 0 }], { ms: 220, sale: true })
-    const a = animar(el, [{ clipPath: 'inset(0 0 0 0 round 36px)', opacity: 1 }, { clipPath: recorte(el, desde), opacity: 0 }], { ms: 220, sale: true })
-    const fin = () => {
-      flushSync(onCerrar)
-      // El foco, a donde estaba, si sigue ahí.
-      if (desde?.isConnected) desde.focus?.({ preventScroll: true })
-    }
-    if (a) a.finished.then(fin, fin)
-    else fin()
-  }
-  const alCerrar = useRef(cerrar)
-  alCerrar.current = cerrar
+  const alCerrar = useRef(onCerrar)
+  alCerrar.current = onCerrar
   useAtras(true, () => alCerrar.current())
   useEffect(() => {
     const tecla = (e) => e.key === 'Escape' && alCerrar.current()
@@ -79,23 +44,22 @@ export default function ElegirEnSuSitio({ titulo, busca, vacio, sinNada, opcione
     return () => document.removeEventListener('keydown', tecla)
   }, [])
 
-  return createPortal(
-    <div ref={capa} className="elegir">
-      <div ref={velo} className="elegir-velo" onClick={() => cerrar()} />
-      <div ref={panel} className="elegir-panel" role="dialog" aria-modal="true" aria-label={titulo} tabIndex={-1}>
+  return (
+    <div ref={raiz} className="elegir" role="group" aria-label={titulo} tabIndex={-1}>
+      {aLaVista && (
         <div className="elegir-arriba">
-          <h2>{titulo}</h2>
-          {onQuitar && (
-            <button type="button" className="elegir-quitar" onClick={() => cerrar(onQuitar)}>
-              Quitar
-            </button>
-          )}
+          <h3>{titulo}</h3>
+          <button type="button" className="elegir-quitar" onClick={onCerrar}>
+            Cancelar
+          </button>
         </div>
+      )}
+      <div ref={caja} className="elegir-caja" style={buscado && alto ? { height: alto } : undefined}>
         {salen.length > 0 && (
           <ul className="elegir-lista">
             {salen.map((o) => (
               <li key={o.id}>
-                <button type="button" onClick={() => cerrar(() => onElegir(o.dato))}>
+                <button type="button" onClick={(e) => onElegir(o.dato, e.currentTarget.firstElementChild)}>
                   <span className="elegir-nombre">{o.nombre}</span>
                   <span className="elegir-detalle">{o.detalle}</span>
                 </button>
@@ -113,17 +77,19 @@ export default function ElegirEnSuSitio({ titulo, busca, vacio, sinNada, opcione
         )}
         {!fallo && opciones == null && <p className="elegir-nota">Cargando…</p>}
         {opciones != null && salen.length === 0 && <p className="elegir-nota">{buscado ? vacio : sinNada}</p>}
-        <input
-          type="search"
-          className="elegir-busca"
-          aria-label={busca}
-          placeholder={busca}
-          autoComplete="off"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-        />
       </div>
-    </div>,
-    document.body,
+      <input
+        type="search"
+        className="elegir-busca"
+        aria-label={busca}
+        placeholder={busca}
+        autoComplete="off"
+        value={texto}
+        onChange={(e) => {
+          if (!buscado) setAlto(caja.current.offsetHeight)
+          setTexto(e.target.value)
+        }}
+      />
+    </div>
   )
 }

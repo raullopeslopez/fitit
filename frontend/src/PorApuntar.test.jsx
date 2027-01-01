@@ -133,14 +133,17 @@ it('borrar lo tecleado no apunta 0: se queda lo que había', async () => {
   expect(screen.getByRole('button', { name: 'Cantidad de patata: 200 g' })).toBeInTheDocument()
 })
 
-it('el nombre cambia qué: cuatro tuyos, sin los que ya lleva, y el plato se pone al día', async () => {
+const lista = (name) => screen.findByRole('group', { name })
+const cerrada = () => waitFor(() => expect(screen.queryByRole('searchbox')).not.toBeInTheDocument())
+
+it('el nombre cambia qué, debajo de su fila: cuatro tuyos, sin los que ya lleva, y el plato se pone al día', async () => {
   await abrir()
   await toca('Cambiar patata')
-  const panel = await screen.findByRole('dialog', { name: 'En vez de patata' })
+  const panel = await lista('En vez de patata')
   await waitFor(() => expect(within(panel).getAllByRole('listitem')).toHaveLength(4))
   expect(within(panel).queryByText('Patata')).not.toBeInTheDocument()
   await userEvent.click(within(panel).getByRole('button', { name: /^Arroz cocido/ }))
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await cerrada()
   expect(fila()).toHaveTextContent('Contramuslo, arroz y judía verde')
   expect(fila()).toHaveTextContent('675 kcal')
   await apuntar()
@@ -149,10 +152,36 @@ it('el nombre cambia qué: cuatro tuyos, sin los que ya lleva, y el plato se pon
   expect(cuerpo.items.map((i) => [i.food_id, i.grams])).toEqual([[1, 200], [50, 150], [3, 200]])
 })
 
+it('se elige dentro de la tarjeta: nada encima, lo demás a la vista y una sola decisión', async () => {
+  await abrir()
+  await toca('Cambiar patata')
+  const panel = await lista('En vez de patata')
+  expect(fila()).toContainElement(panel)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cantidad de judía verde: 200 g' })).toBeVisible()
+  for (const name of ['Apuntar', 'Añadir ingrediente', 'Cambiar plato']) {
+    expect(within(fila()).queryByRole('button', { name })).not.toBeInTheDocument()
+  }
+  // Tocar el nombre otra vez lo deja como estaba.
+  expect(screen.getByRole('button', { name: 'Cambiar patata' })).toHaveAttribute('aria-expanded', 'true')
+  await toca('Cambiar patata')
+  await cerrada()
+  expect(within(fila()).getByRole('button', { name: 'Apuntar' })).toBeEnabled()
+  expect(fila()).toHaveTextContent('640 kcal')
+})
+
+it('tocar otro nombre pasa la lista a su fila', async () => {
+  await abrir()
+  await toca('Cambiar patata')
+  await toca('Cambiar contramuslo')
+  expect(await lista('En vez de contramuslo')).toBeInTheDocument()
+  expect(screen.getAllByRole('searchbox')).toHaveLength(1)
+})
+
 it('se busca sólo en lo tuyo, sin tildes, y dice si no hay', async () => {
   await abrir()
   await toca('Cambiar patata')
-  const panel = await screen.findByRole('dialog')
+  const panel = await lista('En vez de patata')
   const busca = within(panel).getByRole('searchbox', { name: 'Busca en tus alimentos' })
   await userEvent.type(busca, 'platano')
   expect(await within(panel).findByRole('button', { name: /^Plátano/ })).toBeInTheDocument()
@@ -167,7 +196,7 @@ it('«Quitar» lo quita, y sin nada no hay qué apuntar', async () => {
   for (const n of ['contramuslo', 'patata', 'judía verde']) {
     await toca(`Cambiar ${n}`)
     await toca('Quitar')
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await cerrada()
   }
   expect(fila()).toHaveTextContent('— kcal')
   expect(within(fila()).getByRole('button', { name: 'Apuntar' })).toBeDisabled()
@@ -176,42 +205,60 @@ it('«Quitar» lo quita, y sin nada no hay qué apuntar', async () => {
 it('añadir algo sin medir deja las kcal en «—»', async () => {
   await abrir()
   await toca('Añadir ingrediente')
-  const panel = await screen.findByRole('dialog', { name: 'Añadir a la cena' })
+  const panel = await lista('Añadir a la cena')
   expect(within(panel).queryByRole('button', { name: 'Quitar' })).not.toBeInTheDocument()
   await userEvent.click(await within(panel).findByRole('button', { name: /^Mandarina/ }))
   await waitFor(() => expect(fila()).toHaveTextContent('Contramuslo, patata, judía verde y mandarina'))
   expect(fila()).toHaveTextContent('Cena · — kcal')
 })
 
-it('otro plato: sólo los tuyos de esa comida, y dice que se cambió', async () => {
+it('otro plato, donde estaban los ingredientes: sólo los tuyos de esa comida, y dice que se cambió', async () => {
   await abrir()
   await toca('Cambiar plato')
-  const panel = await screen.findByRole('dialog', { name: 'Otra cena' })
+  const panel = await lista('Otra cena')
+  expect(fila()).toContainElement(panel)
+  expect(screen.queryByRole('button', { name: 'Cambiar patata' })).not.toBeInTheDocument()
   expect(within(panel).getAllByRole('listitem')).toHaveLength(1)
   await userEvent.click(within(panel).getByRole('button', { name: /^Wraps de carne/ }))
   await waitFor(() => expect(fila()).toHaveTextContent('Cena · 300 kcal'))
+  expect(screen.getByRole('button', { name: 'Cambiar carne' })).toBeInTheDocument()
   await apuntar()
   expect(api.logPlanEntry).toHaveBeenCalledWith(9, expect.objectContaining({ status: 'swapped', dish_id: 7 }))
 })
 
-it('Escape cierra la lista sin cambiar nada, y mientras está abierta lo de detrás no responde', async () => {
+it.each(['Cambiar plato', 'Añadir ingrediente'])('«%s» se cancela sin cambiar nada, y el foco vuelve', async (name) => {
   await abrir()
-  const detras = fila().closest('body > *')
-  await toca('Cambiar patata')
-  await screen.findByRole('dialog')
-  expect(detras).toHaveAttribute('inert')
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await toca(name)
+  await toca('Cancelar')
+  await cerrada()
   expect(fila()).toHaveTextContent('640 kcal')
-  expect(detras).not.toHaveAttribute('inert')
+  expect(screen.getByRole('button', { name })).toHaveFocus()
+})
+
+it('Escape cierra la lista sin cambiar nada, y el foco vuelve al nombre', async () => {
+  await abrir()
+  await toca('Cambiar patata')
+  await userEvent.click(screen.getByRole('searchbox'))
+  await userEvent.keyboard('{Escape}')
+  await cerrada()
+  expect(fila()).toHaveTextContent('640 kcal')
   expect(screen.getByRole('button', { name: 'Cambiar patata' })).toHaveFocus()
+})
+
+it('cerrar la comida a media elección no la deja eligiendo', async () => {
+  await abrir()
+  await toca('Cambiar plato')
+  await toca(/^Cena, del plan/)
+  await toca(/^Cena, del plan/)
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cambiar patata' })).toBeInTheDocument()
 })
 
 it('si tus alimentos no llegan, lo dice y deja reintentar', async () => {
   api.myFoods.mockRejectedValueOnce(new Error('red'))
   await abrir()
   await toca('Cambiar patata')
-  const panel = await screen.findByRole('dialog')
+  const panel = await lista('En vez de patata')
   await userEvent.click(await within(panel).findByRole('button', { name: 'Reintentar' }))
   expect(await within(panel).findByRole('button', { name: /^Arroz cocido/ })).toBeInTheDocument()
 })

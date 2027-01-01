@@ -58,22 +58,37 @@ export function desplazado(el) {
 
 // Lo que se abre en su sitio crece hasta su alto nuevo, destapando lo de dentro, y
 // lo de debajo lo sigue porque es su propio alto el que cambia: nada se pisa.
-// Devuelve cómo medirlo justo antes, si ha podido crecer por su cuenta.
+// Devuelve cómo medirlo justo antes, si ha podido crecer por su cuenta. Si cambia
+// otra vez a medio camino, sigue desde donde va.
 export function useCrece(ref, estado, opciones) {
   const alto = useRef(null)
   const visto = useRef(estado)
+  const marcha = useRef(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const antes = alto.current
     const cambia = visto.current !== estado
+    // Creciendo, su alto no es el suyo: ya se medirá al llegar.
+    if (!cambia && marcha.current) return
+    let antes = alto.current
+    if (marcha.current) {
+      antes = el.offsetHeight
+      marcha.current.cancel()
+      marcha.current = null
+    }
     visto.current = estado
     alto.current = el.offsetHeight
     if (!cambia || antes == null || Math.abs(antes - alto.current) < 2) return
     const a = animar(el, [{ height: `${antes}px` }, { height: `${alto.current}px` }], opciones)
     if (!a) return
+    marcha.current = a
     el.style.overflow = 'clip'
-    const soltar = () => (el.style.overflow = '')
+    const soltar = () => {
+      if (marcha.current !== a && marcha.current) return
+      marcha.current = null
+      el.style.overflow = ''
+      alto.current = el.offsetHeight
+    }
     a.finished.then(soltar, soltar)
   })
   return () => (alto.current = ref.current?.offsetHeight ?? null)

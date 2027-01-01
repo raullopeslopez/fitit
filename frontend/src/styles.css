@@ -9427,7 +9427,7 @@ button.tu-fila:active {
   padding: 0;
   list-style: none;
 }
-.ingredientes > li {
+.ingrediente-fila {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -9459,6 +9459,10 @@ button.tu-fila:active {
   margin-left: 4px;
   vertical-align: -2px;
   color: var(--muted);
+  transition: rotate 0.25s var(--ease);
+}
+.ingrediente-nombre[aria-expanded='true'] svg {
+  rotate: 90deg;
 }
 .ingrediente-cuanto,
 .ingrediente-cuanto:hover:not(:disabled) {
@@ -9616,45 +9620,19 @@ button.tu-fila:active {
   font: inherit;
 }
 
-/* Elegir en su sitio: un panel sobre la barra de pestañas; con el teclado, sobre él. */
+/* Elegir en su sitio, dentro de la tarjeta (#559): debajo del ingrediente tocado,
+   o donde estaban todos si se cambia el plato. */
 .elegir {
-  --relleno-suave: #edf0f9;
-  --velo: rgba(16, 26, 63, 0.3);
-  position: fixed;
-  inset: 0;
-  z-index: 41;
-  font-family: var(--font);
-}
-:root[data-theme='dark'] .elegir {
-  --relleno-suave: #202b5c;
-  --velo: rgba(0, 0, 0, 0.4);
-}
-.elegir-velo {
-  position: absolute;
-  inset: 0;
-  touch-action: none;
-  background: var(--velo);
-}
-.elegir-panel {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: calc(var(--nav-top) + 12px);
-  display: flex;
-  flex-direction: column;
-  max-width: 464px;
-  max-height: calc(100dvh - var(--nav-top) - 60px);
-  margin: 0 auto;
-  border-radius: 36px;
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background: var(--surface);
-  color: var(--text);
   outline: none;
 }
-.elegir-panel:has(.elegir-busca:focus) {
-  bottom: calc(8px + env(safe-area-inset-bottom));
-  max-height: calc(100dvh - 60px);
+.ingredientes .elegir {
+  padding-left: 16px;
+}
+.ingredientes .elegir-lista {
+  border-top: 1px solid var(--border);
+}
+.ingredientes .elegir {
+  padding-bottom: 10px;
 }
 .elegir-arriba {
   display: flex;
@@ -9662,23 +9640,24 @@ button.tu-fila:active {
   justify-content: space-between;
   gap: 16px;
   min-height: 48px;
-  padding: 4px 24px 0;
 }
-.elegir-arriba h2 {
+.elegir-arriba h3 {
   margin: 0;
+  color: var(--text);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0;
   overflow-wrap: anywhere;
 }
-.elegir-lista {
-  flex: 0 1 auto;
-  min-height: 0;
-  margin: 0;
-  padding: 0 24px;
-  list-style: none;
+/* Buscando, el alto no cambia: el campo no se mueve bajo el dedo. */
+.elegir-caja {
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.elegir-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .elegir-lista li + li {
   border-top: 1px solid var(--border);
@@ -9690,7 +9669,7 @@ button.tu-fila:active {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  min-height: 51px;
+  min-height: 48px;
   padding: 8px 0;
   border: none;
   border-radius: 0;
@@ -9705,6 +9684,9 @@ button.tu-fila:active {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.ingredientes .elegir-nombre {
+  font-weight: 400;
+}
 .elegir-detalle {
   flex: none;
   font-size: 15px;
@@ -9717,24 +9699,24 @@ button.tu-fila:active {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 52px;
+  min-height: 48px;
   margin: 0;
-  padding: 0 24px;
   font-size: 17px;
   color: var(--muted);
 }
 .elegir .elegir-busca {
-  flex: none;
-  width: calc(100% - 16px);
-  min-height: 56px;
-  margin: 8px;
-  padding: 0 24px;
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin: 4px 0 0;
+  padding: 0 20px;
+  box-sizing: border-box;
   border: none;
-  border-radius: 28px;
+  border-radius: 24px;
   background: var(--relleno-suave);
   color: var(--text);
   font-family: var(--font);
-  font-size: 17px;
+  font-size: 16px;
 }
 .elegir .elegir-busca::placeholder {
   color: var(--muted);

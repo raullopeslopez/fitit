@@ -14,6 +14,7 @@ import { conMitad, desdeFila, desdePlato, kcalDe, nombreDe, paraApuntar } from '
 // cuánto, qué o el plato entero. Cambia lo de hoy: ni la receta ni el plan. Lo
 // cambiado se queda al cerrarlo, y es lo que apunta «Apuntar», abierto o cerrado.
 
+const PLATO = 'plato'
 const OTRO = { desayuno: 'Otro desayuno', comida: 'Otra comida', cena: 'Otra cena', snack: 'Otro snack' }
 
 export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onApuntar }) {
@@ -21,9 +22,12 @@ export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onA
   const linea = useRef(null)
   const [ajuste, setAjuste] = useState(() => desdeFila(fila))
   const [abierta, setAbierta] = useState(false)
-  // El botón de «Cambiar plato», mientras se elige otro.
-  const [otroPlato, setOtroPlato] = useState(null)
-  const medir = useCrece(caja, abierta)
+  // Qué se está eligiendo: un ingrediente, uno nuevo (Ingredientes.jsx) o PLATO.
+  const [eligiendo, setEligiendo] = useState(null)
+  const otroPlato = eligiendo === PLATO
+  const medir = useCrece(caja, `${abierta} ${otroPlato}`)
+  const dentro = useRef(null)
+  const cambiaPlato = useRef(null)
 
   // El nombre va a su sitio de dentro, o vuelve; no salta.
   const antes = useRef(abierta)
@@ -36,6 +40,23 @@ export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onA
     const llega = caja.current.querySelector('.por-apuntar-plato, .siempre-apuntar')
     animar(llega, [{ opacity: 0 }, { opacity: 1 }], { ms: 200 })
   }, [abierta])
+
+  // Los ingredientes y los platos se turnan el sitio.
+  const habiaPlatos = useRef(false)
+  useLayoutEffect(() => {
+    if (habiaPlatos.current === otroPlato) return
+    habiaPlatos.current = otroPlato
+    if (otroPlato || !abierta) return
+    animar(dentro.current, [{ opacity: 0 }, { opacity: 1 }], { ms: 260 })
+    if (document.activeElement === document.body) cambiaPlato.current?.focus({ preventScroll: true })
+  }, [otroPlato, abierta])
+
+  // Lo que se abre, a la vista.
+  function elegir(que) {
+    medir()
+    setEligiendo(que)
+    if (que) onAbrir?.()
+  }
 
   function abrir() {
     altoCerrada.current = caja.current.offsetHeight
@@ -51,14 +72,15 @@ export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onA
     if (cerrando.current) return
     const el = caja.current
     const a = animar(el, [{ height: `${el.offsetHeight}px` }, { height: `${altoCerrada.current}px` }], { ms: 240, sale: true })
-    if (!a) {
+    const cerrada = () => {
       setAbierta(false)
-      return
+      setEligiendo(null)
     }
+    if (!a) return cerrada()
     cerrando.current = true
     el.style.overflow = 'clip'
     const fin = () => {
-      flushSync(() => setAbierta(false))
+      flushSync(cerrada)
       cerrando.current = false
       el.style.overflow = ''
       a.cancel()
@@ -128,25 +150,29 @@ export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onA
       </div>
       {abierta && (
         <div className="por-apuntar-dentro">
-          <Ingredientes ajuste={ajuste} slot={fila.slot} onAjuste={setAjuste}>
-            <button type="button" onClick={(e) => setOtroPlato(e.currentTarget)}>
-              Cambiar plato
-            </button>
-          </Ingredientes>
-          {apuntar}
+          <div ref={dentro} hidden={otroPlato}>
+            <Ingredientes ajuste={ajuste} slot={fila.slot} onAjuste={setAjuste} eligiendo={eligiendo} onEligiendo={elegir} pie={apuntar}>
+              <button ref={cambiaPlato} type="button" onClick={() => elegir(PLATO)}>
+                Cambiar plato
+              </button>
+            </Ingredientes>
+          </div>
+          {otroPlato && (
+            <ElegirEnSuSitio
+              titulo={OTRO[fila.slot] ?? 'Otro plato'}
+              aLaVista
+              busca="Busca en tus platos"
+              vacio="Ningún plato tuyo se llama así."
+              sinNada="No tienes otro plato para esta comida."
+              opciones={otros.map((p) => ({ id: p.id, nombre: p.name, detalle: '1 plato', dato: p }))}
+              onElegir={(p) => {
+                setAjuste(desdePlato(p))
+                elegir(null)
+              }}
+              onCerrar={() => elegir(null)}
+            />
+          )}
         </div>
-      )}
-      {otroPlato && (
-        <ElegirEnSuSitio
-          titulo={OTRO[fila.slot] ?? 'Otro plato'}
-          busca="Busca en tus platos"
-          vacio="Ningún plato tuyo se llama así."
-          sinNada="No tienes otro plato para esta comida."
-          opciones={otros.map((p) => ({ id: p.id, nombre: p.name, detalle: '1 plato', dato: p }))}
-          desde={otroPlato}
-          onElegir={(p) => setAjuste(desdePlato(p))}
-          onCerrar={() => setOtroPlato(null)}
-        />
       )}
     </div>
   )

@@ -743,11 +743,16 @@ dos, también de Entreno); estilos `.comida-*`.
   lo cambiado (`Cena · ½ plato · 320 kcal`) y es lo que apunta `Apuntar`.
   - **Cuánto.** Cada cantidad lleva `⌃⌄` en `--accent-ink` y se vuelve la rueda vertical («La rueda»).
     `1 plato` cambia a `½ plato`, y vuelve, en un toque.
-  - **Qué.** El nombre, con `›`, abre `En vez de patata`; `Añadir ingrediente`, `Añadir a la cena`;
-    `Cambiar plato`, `Otra cena`. Es un panel de radio 36 que sale de donde se ha tocado, a 8 del borde
-    y por encima de las pestañas: cuatro tuyos, lo más repetido primero, cada uno con su cantidad de
-    siempre, y al pie `Busca en tus alimentos` (`Busca en tus platos`). `Quitar`, a la derecha del
-    título. Nunca sale el catálogo. Sin resultados, `Ningún alimento tuyo se llama así.`
+  - **Qué.** Se elige **dentro de la tarjeta**, sin velo ni panel encima. Tocar un nombre (`›` pasa a
+    `⌄`) abre debajo de su fila, sangrados 16, cuatro alimentos tuyos, lo más repetido primero, cada uno
+    con su cantidad de siempre, y `Busca en tus alimentos`; `Quitar` ocupa el sitio de la cifra y los
+    demás ingredientes siguen a la vista. `Añadir ingrediente` hace lo mismo bajo la última fila
+    (`Añadir a la cena`). Con `Cambiar plato`, los platos ocupan el sitio de los ingredientes (`Otra
+    cena`, `Busca en tus platos`). Estos dos llevan `Cancelar` a la derecha del título; el ingrediente se
+    cierra tocando su nombre. Nunca sale el catálogo. Sin resultados, `Ningún alimento tuyo se llama así.`
+  - **Una decisión cada vez.** Mientras se elige no están `Apuntar`, `Añadir ingrediente` ni `Cambiar
+    plato`; vuelven al terminar. La tarjeta crece y encoge con muelle, nunca de golpe. Buscando, la
+    lista conserva su alto y se desplaza por dentro.
   - `Apuntar` a lo ancho, 48 px en `--accent`; sin ningún ingrediente, apagado.
   - La edición de ingredientes (`Ingredientes.jsx`, `platoAjustado.js`) no sabe de Comida: se
     reutiliza donde haga falta.
@@ -1342,6 +1347,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2027-01-01 | Comida: el ingrediente y el plato se eligen dentro de la tarjeta, sin panel encima | #559, aprobado en vídeo. El panel sobre la tarjeta era una cosa encima de otra y tapaba el resto del plato. Mismos 4 toques. Con la lista abierta, las kcal que quedan pueden salirse por arriba |
 | 2027-01-01 | Comida: lo que toca se abre para cambiar cantidades, ingredientes o plato antes de apuntarlo; segunda rueda, vertical | #559, aprobado en maqueta (`chef-semana`). Antes, comer la mitad u otra cosa era apuntar y corregir después. La regla «la de arco es la única» se cambia: una hoja por cada ingrediente tapaba el plato y sumaba toques |
 | 2027-01-01 | Plan semanal: los días arriba y las comidas del elegido debajo; `Cambiar` en cada una, en su sitio y con rebote; fuera la cuadrícula de estados | El usuario aprobó el vídeo de la pieza `plan-semana`. La semana entera en una lista no le gustó, las flechas ⇄ no decían «cambiar» y pidió el rebote de los desplegables de Apple |
 | 2027-01-01 | Comida en línea: fuera la cabecera cobalto y la tarjeta; lo apuntado es un dato y lo que falta, un botón en el mismo sitio; el plato del plan se apunta desde el día | El usuario aprobó el vídeo de la pieza `chef-semana` y pidió que la app quede «tal y como lo has mostrado en vídeo», por encima de las reglas de aquí: *«las guías de diseño van cambiando conforme a lo que voy pidiendo»*. Cambian cuatro: las kcal de cada comida van en gris; Comida abre sin color; la semana se guarda tras la fecha; «Recetas» pasa dentro de «Añadir algo más». |
