@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Al tocar, sin el rectángulo celeste de Android.** Y en Comida, al abrir una comida la tarjeta empuja a las
+  de debajo sin pisar sus textos.
 - **Plan semanal: los días arriba y «Cambiar» en cada comida.** Debajo de los siete días salen las comidas
   del elegido con sus kcal. «Cambiar» abre tus platos ahí mismo, y el que eliges entra ajustado a las kcal
   del que quitas. La compra se manda a Taski desde la misma pantalla.

@@ -756,7 +756,7 @@ dos, también de Entreno); estilos `.comida-*`.
   infantil), gris. Un alimento sin grupo (tuyo, OFF) **hereda por nombre** la familia de la
   clave del catálogo más larga contenida en él; un empate entre familias, gris. Se calcula
   al leer, no se guarda.
-- **Movimiento.** Al abrir, los alimentos bajan a su sitio y las demás se apartan; una comida nueva
+- **Movimiento.** Al abrir, la tarjeta crece, descubre sus alimentos y aparta a las demás, sin pisarlas; una comida nueva
   entra desde abajo. Muelle en calma (`muelles.js`); con «reducir movimiento», nada se desplaza.
 - **Detrás de las comidas**, «Sin decir · 2», que se despliega dentro de su tarjeta. La nota
   de lo sin medir («— no es cero…») vive en «Tu día en cifras»; tocar la nota deja las

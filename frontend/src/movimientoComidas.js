@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef } from 'react'
 
 import { animar, quieto } from './muelles.js'
 
-// El día en movimiento (#524, #528): al abrir una comida sus alimentos bajan a
-// su sitio, las de debajo se apartan y la tarjeta crece con ellas; una comida
+// El día en movimiento (#524, #528): al abrir una comida la tarjeta crece,
+// descubre sus alimentos y aparta a las de debajo; una comida
 // nueva entra desde abajo. Compara lo pintado la última vez con lo de ahora.
 //
 // Mide con `offsetTop`, que no ve las animaciones en marcha (useMovimientoLista.js).
@@ -25,7 +25,7 @@ export function useMovimientoComidas(lista) {
     const ahora = { dia: raiz.dataset.dia, alto: raiz.offsetHeight, comidas: new Map() }
     for (const el of raiz.querySelectorAll('[data-comida]')) {
       const dentro = el.querySelector('.comida-nombre-linea + .comida-dentro')
-      ahora.comidas.set(el.dataset.comida, { el, y: altura(el, raiz), dentro })
+      ahora.comidas.set(el.dataset.comida, { el, y: altura(el, raiz), alto: el.offsetHeight, dentro })
     }
     antes.current = ahora
     // Otro día no es el mismo movido: no hay nada que explicar.
@@ -33,7 +33,7 @@ export function useMovimientoComidas(lista) {
     if (Math.abs(previo.alto - ahora.alto) > 1) {
       animar(raiz, [{ height: `${previo.alto}px` }, { height: `${ahora.alto}px` }])
     }
-    for (const [clave, { el, y, dentro }] of ahora.comidas) {
+    for (const [clave, { el, y, alto, dentro }] of ahora.comidas) {
       const estaba = previo.comidas.get(clave)
       if (!estaba) {
         animar(el, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }])
@@ -41,9 +41,10 @@ export function useMovimientoComidas(lista) {
         animar(el, [{ transform: `translateY(${estaba.y - y}px)` }, { transform: 'none' }])
       }
       if (estaba && dentro && !estaba.dentro) {
-        ;[...dentro.children].forEach((li, i) =>
-          animar(li, [{ opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'none' }], { ms: 300, espera: i * 22 }),
-        )
+        // Con la misma curva que aparta a las de debajo: su borde va pegado a la
+        // siguiente, y lo de dentro no la pisa.
+        const falta = Math.max(0, alto - estaba.alto)
+        animar(el, [{ clipPath: `inset(0 0 ${falta}px 0 round 20px)` }, { clipPath: 'inset(0 0 0 0 round 20px)' }])
       }
     }
   })

@@ -171,6 +171,10 @@
   box-sizing: border-box;
 }
 
+/* El celeste que Android pinta sobre lo que tocas. Al pulsar, el botón se hunde. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -9771,7 +9775,6 @@ button.tu-fila:active {
   text-align: left;
   overflow-wrap: anywhere;
   transition: color 240ms;
-  -webkit-tap-highlight-color: transparent;
 }
 .receta-paso > span {
   min-width: 0;

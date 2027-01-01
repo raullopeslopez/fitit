@@ -857,6 +857,31 @@ describe('Comida', () => {
     }
   })
 
+  // Visto en el móvil (2027-01-01): «Borrar desayuno» salía encima de la comida
+  // siguiente, y Android pintaba la fila de celeste al tocarla.
+  it('al abrir una comida, lo de dentro nunca pisa a la de debajo', async () => {
+    await cuatroComidas()
+    const [una, otra] = document.querySelectorAll('.comidas > .toma-grupo')
+    una.querySelector('.comida-abre').click()
+    await vi.waitFor(() => expect(una.querySelector('.comida-dentro')).not.toBeNull())
+    const mueven = document.getAnimations().filter((a) => a.effect.target.closest?.('.comidas'))
+    expect(mueven.length).toBeGreaterThan(0)
+    for (const a of mueven) a.pause()
+    for (let t = 0; t < 320; t += 20) {
+      for (const a of mueven) a.currentTime = t
+      const tapado = Number(getComputedStyle(una).clipPath.match(/^inset\(0px 0px ([\d.-]+)px/)?.[1] ?? 0)
+      const seVeHasta = una.getBoundingClientRect().bottom - tapado
+      expect(seVeHasta, `a los ${t} ms`).toBeLessThanOrEqual(otra.getBoundingClientRect().top + 1)
+    }
+    for (const a of mueven) a.finish()
+  })
+
+  it('tocar no pinta el resalte de Android', async () => {
+    await cuatroComidas()
+    const fila = document.querySelector('.comida-abre')
+    expect(getComputedStyle(fila).webkitTapHighlightColor).toBe('rgba(0, 0, 0, 0)')
+  })
+
   it('lo que «Apuntar» va a registrar se lee entero al tocar la fila', async () => {
     await cuatroComidas()
     await userEvent.setup().click(screen.getByRole('button', { name: /^Snack, lo de siempre/ }))
