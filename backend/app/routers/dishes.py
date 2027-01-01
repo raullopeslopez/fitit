@@ -12,13 +12,14 @@ Dos reglas de la casa gobiernan este fichero:
 """
 
 import json
+from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -26,6 +27,7 @@ from ..auth import get_current_user
 from ..config import settings
 from ..db import get_session
 from ..despensa import alimentos_en_casa
+from ..favorites import favorite_dish_ids, mark_dish, unmark_dish
 from ..gemini import ModelUnavailable, suggest_dishes
 from ..llm_quota import spend_llm_call
 from ..models import Batch, Dish, DishIdea, DishIngredient, Food, LogEntry, User, visible_foods, visible_portions
@@ -54,6 +56,7 @@ from ..schemas import (
 )
 from ..serialization import to_entry_out
 from ..toma import leer_tomas
+from .food_log import _dish_key
 
 router = APIRouter(prefix="/dishes", tags=["dishes"])
 
@@ -114,6 +117,33 @@ async def _ollas(session: AsyncSession, user_id: int, dish_ids) -> dict[int, Bat
     return ollas
 
 
+async def _veces(session: AsyncSession, user_id: int, dishes) -> dict[int, int]:
+    """Cuántas veces has apuntado cada plato (#561). Una por comida y no una por
+    ingrediente, con la misma regla con la que el diario los junta (`_dish_key`).
+
+    Lo que se apunta desde la app —suelto o del plan— dice de qué plato salió
+    (`dish_id`), y eso manda. Lo que el chat dicta o repite por su nombre no: deja
+    un grupo con nombre y nada más, así que se casa por el nombre plegado, que es
+    único entre los tuyos. Si renombras el plato, lo apuntado con el nombre de
+    antes deja de contar.
+    """
+    comidas: dict[tuple, int | str] = {}
+    for toma in await session.execute(
+        select(LogEntry.dish_id, LogEntry.group_id, LogEntry.group_name, LogEntry.logged_at)
+        .where(
+            LogEntry.user_id == user_id,
+            or_(LogEntry.dish_id.is_not(None), LogEntry.group_id.is_not(None)),
+        )
+        .distinct()
+    ):
+        if toma.dish_id is not None:
+            comidas[_dish_key(toma)] = toma.dish_id
+        else:
+            comidas.setdefault(_dish_key(toma), fold(toma.group_name or ""))
+    cuentas = Counter(comidas.values())
+    return {d.id: cuentas[d.id] + cuentas[d.name_folded] for d in dishes}
+
+
 def pieza_de(food: Food, user_id: int) -> PieceOut | None:
     """La ración de pieza de un alimento: la tuya antes que la del catálogo, y la
     marcada por defecto antes que otra. Pide las raciones cargadas."""
@@ -144,6 +174,8 @@ def _to_out(
     en_casa: set[int] = frozenset(),
     apuntado: datetime | None = None,
     tomas: dict[int, tuple[str, str | None]] | None = None,
+    favoritos: set[int] = frozenset(),
+    veces: int = 0,
 ) -> DishOut:
     pares = [(foods[i.food_id], i.grams) for i in dish.ingredients]
     pending = read_pending(dish)
@@ -181,15 +213,31 @@ def _to_out(
         source_url=dish.source_url,
         cooking=json.loads(dish.cooking_json or "[]"),
         last_used_at=max(_utc(dish.created_at), _utc(apuntado or dish.created_at)),
+        favorite=dish.id in favoritos,
+        times=veces,
         per_serving=macros_por_racion(totales, dish.servings),
         unknown=unknown,
     )
 
 
+async def _outs(session: AsyncSession, dishes: list[Dish], user_id: int) -> list[DishOut]:
+    """Los platos de una respuesta, leyendo lo que necesitan una vez para todos."""
+    if not dishes:
+        return []
+    foods = await _foods(session, user_id, [i.food_id for d in dishes for i in d.ingredients])
+    ollas = await _ollas(session, user_id, [d.id for d in dishes])
+    tomas = await leer_tomas(session, foods)
+    favoritos = await favorite_dish_ids(session, user_id)
+    veces = await _veces(session, user_id, dishes)
+    return [
+        _to_out(d, foods, ollas.get(d.id), tomas=tomas, favoritos=favoritos, veces=veces[d.id])
+        for d in dishes
+    ]
+
+
 async def _out(session: AsyncSession, dish: Dish, user_id: int) -> DishOut:
-    foods = await _foods(session, user_id, [i.food_id for i in dish.ingredients])
-    ollas = await _ollas(session, user_id, [dish.id])
-    return _to_out(dish, foods, ollas.get(dish.id), tomas=await leer_tomas(session, foods))
+    (out,) = await _outs(session, [dish], user_id)
+    return out
 
 
 @router.post("", response_model=DishOut, status_code=status.HTTP_201_CREATED)
@@ -312,8 +360,19 @@ async def list_dishes(
         ).all()
     )
     tomas = await leer_tomas(session, foods)
+    favoritos = await favorite_dish_ids(session, user_id)
+    veces = await _veces(session, user_id, dishes)
     return [
-        _to_out(dish, foods, ollas.get(dish.id), en_casa, apuntados.get(dish.id), tomas)
+        _to_out(
+            dish,
+            foods,
+            ollas.get(dish.id),
+            en_casa,
+            apuntados.get(dish.id),
+            tomas,
+            favoritos,
+            veces[dish.id],
+        )
         for dish in dishes
     ]
 
@@ -367,6 +426,28 @@ async def correct_dish(
     await session.commit()
     await session.refresh(dish, ["ingredients"])
     return await _out(session, dish, user_id)
+
+
+@router.put("/{dish_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_favorite(
+    dish_id: int,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Marca un plato tuyo como favorito (#561). Repetirlo no cambia nada."""
+    dish = await _load(session, dish_id, user_id)
+    await mark_dish(session, user_id, dish.id)
+
+
+@router.delete("/{dish_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+async def unmark_favorite(
+    dish_id: int,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Quita la marca. Si no la tenía, ya está como se pide."""
+    dish = await _load(session, dish_id, user_id)
+    await unmark_dish(session, user_id, dish.id)
 
 
 @router.post("/{dish_id}/batches", response_model=BatchOut, status_code=status.HTTP_201_CREATED)
@@ -847,7 +928,7 @@ async def generate_dishes(
             await session.refresh(dish, ["ingredients"])
 
     return DishGenerateOut(
-        created=[await _out(session, dish, user_id) for dish in creados],
+        created=await _outs(session, creados, user_id),
         suggestions=sugerencias,
         discarded=descartados,
     )
