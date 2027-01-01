@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react'
+
 // El movimiento de Entrenando (DESIGN.md → «Entrenando» → Movimiento): muelles,
 // no curvas. El que llega y se queda, el que llega con un poco de vida, para lo
 // que celebra, y el que rebota, para lo que se despliega en el Plan semanal.
@@ -52,4 +54,42 @@ export function animar(el, cuadros, { ms = 320, curva = CALMA, espera = 0, sale 
 export function desplazado(el) {
   const t = getComputedStyle(el).transform
   return t && t !== 'none' && typeof DOMMatrix === 'function' ? new DOMMatrix(t).m42 : 0
+}
+
+// Lo que se abre en su sitio crece hasta su alto nuevo, destapando lo de dentro, y
+// lo de debajo lo sigue porque es su propio alto el que cambia: nada se pisa.
+// Devuelve cómo medirlo justo antes, si ha podido crecer por su cuenta. Si cambia
+// otra vez a medio camino, sigue desde donde va.
+export function useCrece(ref, estado, opciones) {
+  const alto = useRef(null)
+  const visto = useRef(estado)
+  const marcha = useRef(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const cambia = visto.current !== estado
+    // Creciendo, su alto no es el suyo: ya se medirá al llegar.
+    if (!cambia && marcha.current) return
+    let antes = alto.current
+    if (marcha.current) {
+      antes = el.offsetHeight
+      marcha.current.cancel()
+      marcha.current = null
+    }
+    visto.current = estado
+    alto.current = el.offsetHeight
+    if (!cambia || antes == null || Math.abs(antes - alto.current) < 2) return
+    const a = animar(el, [{ height: `${antes}px` }, { height: `${alto.current}px` }], opciones)
+    if (!a) return
+    marcha.current = a
+    el.style.overflow = 'clip'
+    const soltar = () => {
+      if (marcha.current !== a && marcha.current) return
+      marcha.current = null
+      el.style.overflow = ''
+      alto.current = el.offsetHeight
+    }
+    a.finished.then(soltar, soltar)
+  })
+  return () => (alto.current = ref.current?.offsetHeight ?? null)
 }

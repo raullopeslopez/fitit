@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { animar, quieto } from './muelles.js'
 
@@ -13,8 +13,28 @@ function altura(el, raiz) {
   return y
 }
 
+function medir(raiz) {
+  const ahora = { dia: raiz.dataset.dia, alto: raiz.offsetHeight, comidas: new Map() }
+  for (const el of raiz.querySelectorAll('[data-comida]')) {
+    const dentro = el.querySelector('.comida-nombre-linea + .comida-dentro')
+    ahora.comidas.set(el.dataset.comida, { el, y: altura(el, raiz), alto: el.offsetHeight, dentro })
+  }
+  return ahora
+}
+
 export function useMovimientoComidas(lista) {
   const antes = useRef(null)
+  // Lo que se abre y se gira por su cuenta (PorApuntar.jsx) cambia el alto sin
+  // pasar por aquí: se vuelve a medir, para no mover luego lo que no se ha movido.
+  useEffect(() => {
+    const raiz = lista.current
+    if (!raiz || typeof ResizeObserver !== 'function') return undefined
+    const ojo = new ResizeObserver(() => {
+      if (antes.current && lista.current) antes.current = medir(lista.current)
+    })
+    ojo.observe(raiz)
+    return () => ojo.disconnect()
+  })
   useLayoutEffect(() => {
     const raiz = lista.current
     const previo = antes.current
@@ -22,11 +42,7 @@ export function useMovimientoComidas(lista) {
       antes.current = null
       return
     }
-    const ahora = { dia: raiz.dataset.dia, alto: raiz.offsetHeight, comidas: new Map() }
-    for (const el of raiz.querySelectorAll('[data-comida]')) {
-      const dentro = el.querySelector('.comida-nombre-linea + .comida-dentro')
-      ahora.comidas.set(el.dataset.comida, { el, y: altura(el, raiz), alto: el.offsetHeight, dentro })
-    }
+    const ahora = medir(raiz)
     antes.current = ahora
     // Otro día no es el mismo movido: no hay nada que explicar.
     if (!previo || previo.dia !== ahora.dia) return
@@ -62,7 +78,10 @@ export function acercar(el, raiz) {
   window.addEventListener('wheel', soltar, { once: true, passive: true })
   const paso = () => {
     if (suelto || !el.isConnected) return
-    const techo = document.querySelector('.comida-casilla-dentro')?.getBoundingClientRect().top ?? window.innerHeight
+    // Abierta la que toca no hay casilla: llega hasta la barra de pestañas.
+    const casilla = document.querySelector('.comida-casilla-dentro')
+    const pie = casilla && getComputedStyle(casilla).visibility !== 'hidden' ? casilla : document.querySelector('.bottom-nav')
+    const techo = pie?.getBoundingClientRect().top ?? window.innerHeight
     const r = el.getBoundingClientRect()
     const abajo = Math.min(r.bottom, raiz?.getBoundingClientRect().bottom ?? r.bottom) - techo + 12
     // Una comida más alta que la pantalla enseña su principio.

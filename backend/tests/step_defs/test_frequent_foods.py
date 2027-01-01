@@ -117,3 +117,36 @@ def then_not_in(frequent, name):
 @then("the list is empty")
 def then_empty(frequent):
     assert frequent == []
+
+
+@given(parsers.parse('I created "{name}" and never logged it'))
+def given_created(client, name):
+    _food(client, name)
+
+
+@given(parsers.parse('the shared catalogue has "{name}"'))
+def given_catalogue(name):
+    import asyncio
+
+    from app.db import get_session
+    from app.main import app
+    from app.models import Food
+
+    async def guardar():
+        async for session in app.dependency_overrides[get_session]():
+            session.add(Food(name=name, name_folded=name.lower(), user_id=None, kcal_100g=70))
+            await session.commit()
+
+    asyncio.run(guardar())
+
+
+@when("I ask for my foods", target_fixture="frequent")
+def when_ask_mine(client):
+    resp = client.get("/foods/mine")
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+@then(parsers.parse('my foods are "{a}", "{b}" and "{c}"'))
+def then_mine(frequent, a, b, c):
+    assert [f["name"] for f in frequent] == [a, b, c]

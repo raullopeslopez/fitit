@@ -255,6 +255,13 @@ export function frequentFoods(limit = 6, slot = null) {
   return apiFetch(`/foods/frequent?limit=${limit}${slot ? `&slot=${slot}` : ''}`)
 }
 
+// Tus alimentos (#559): los que has apuntado alguna vez, lo más repetido primero, y
+// detrás los que diste de alta. Sin el catálogo compartido. Con la cantidad que
+// repites, como `frequentFoods`.
+export function myFoods() {
+  return apiFetch('/foods/mine')
+}
+
 // Lo de siempre de cada comida (diseño nuevo, #474): lo que tomas en ella al
 // menos el 40 % de los días que la apuntas, y tres días como mínimo. Cada uno
 // trae su comida en `meal_slot`, su nombre corto y su familia de color.
@@ -702,6 +709,15 @@ export function setPlanEntry(
   return apiFetch(`/plans/entries/${entryId}`, {
     method: 'PATCH',
     body: JSON.stringify({ status, dish_id: dishId, logged_at: loggedAt, items, place_name: placeName }),
+  })
+}
+
+// Apuntar una comida del plan con lo que has cambiado antes (#559): `status`
+// (`done`, o `swapped` con otro `dish_id`), `name`, `servings` e `items`.
+export function logPlanEntry(entryId, cambios) {
+  return apiFetch(`/plans/entries/${entryId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ ...cambios, logged_at: foodMomentIso() }),
   })
 }
 

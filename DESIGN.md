@@ -735,7 +735,27 @@ dos, también de Entreno); estilos `.comida-*`.
   de 36 px (se tocan 44). Es **el plato del plan** para esa comida, con los gramos del plan; sin plato,
   lo de siempre (`Cena · lo de siempre`): lo que está en esa comida al menos el 40 % de los días que se
   apunta, y al menos 3, sin lo ya apuntado hoy. Sin ninguno de los dos no sale nada. Un hueco del plan
-  sin plato, en uno de tus sitios o ya confirmado no se ofrece. Tocar la línea enseña lo que lleva.
+  sin plato, en uno de tus sitios o ya confirmado no se ofrece. Tocar la de siempre enseña lo que lleva.
+- **La que toca, abierta** (#559, `PorApuntar.jsx`). La del plan se abre para cambiarla antes de
+  apuntarla; cambia **sólo lo de hoy**, nunca la receta ni el plan. Tarjeta `--surface` de radio 36 con
+  borde `--border`, a 16 del borde; `Añadir algo más` se retira mientras tanto. Las kcal y el nombre
+  van con cada cambio (`Contramuslo, arroz y judía verde`); con algo sin medir, `—`. Cerrarla conserva
+  lo cambiado (`Cena · ½ plato · 320 kcal`) y es lo que apunta `Apuntar`.
+  - **Cuánto.** Cada cantidad lleva `⌃⌄` en `--accent-ink` y se vuelve la rueda vertical («La rueda»).
+    `1 plato` cambia a `½ plato`, y vuelve, en un toque.
+  - **Qué.** Se elige **dentro de la tarjeta**, sin velo ni panel encima. Tocar un nombre (`›` pasa a
+    `⌄`) abre debajo de su fila, sangrados 16, cuatro alimentos tuyos, lo más repetido primero, cada uno
+    con su cantidad de siempre, y `Busca en tus alimentos`; `Quitar` ocupa el sitio de la cifra y los
+    demás ingredientes siguen a la vista. `Añadir ingrediente` hace lo mismo bajo la última fila
+    (`Añadir a la cena`). Con `Cambiar plato`, los platos ocupan el sitio de los ingredientes (`Otra
+    cena`, `Busca en tus platos`). Estos dos llevan `Cancelar` a la derecha del título; el ingrediente se
+    cierra tocando su nombre. Nunca sale el catálogo. Sin resultados, `Ningún alimento tuyo se llama así.`
+  - **Una decisión cada vez.** Mientras se elige no están `Apuntar`, `Añadir ingrediente` ni `Cambiar
+    plato`; vuelven al terminar. La tarjeta crece y encoge con muelle, nunca de golpe. Buscando, la
+    lista conserva su alto y se desplaza por dentro.
+  - `Apuntar` a lo ancho, 48 px en `--accent`; sin ningún ingrediente, apagado.
+  - La edición de ingredientes (`Ingredientes.jsx`, `platoAjustado.js`) no sabe de Comida: se
+    reutiliza donde haga falta.
 - **«Apuntar» se vuelve «Deshacer» en su sitio**, 5 s, y luego sus kcal. La línea encoge de 20 a 17 en
   400 ms. El aviso oscuro de abajo queda para lo borrado, lo repetido y lo de otro día. Tras
   «Apuntar», el botón descansa 600 ms. En un día pasado no hay propuesta.
@@ -767,6 +787,8 @@ dos, también de Entreno); estilos `.comida-*`.
   línea `Sin conexión`. **Si falla el servidor:** `No se ha podido actualizar` y `Reintentar`. Sin
   nada guardado, «No se ha podido cargar el día.» y «Reintentar»; nunca las cifras de otro día.
 
+**Toques** (#559): apuntar sin cambiar nada, 1, como antes. Medio plato, 3; otra cantidad, 3 y girar;
+otro ingrediente u otro plato, 4, contando siempre abrir y `Apuntar`.
 **Toques** (2027-01-01): apuntar lo que toca, 1 (con el plan, antes 2 o más); deshacerlo, 1. Suben uno,
 por dejar la pantalla como el vídeo: ver otro día, 1 → 2, y abrir Recetas, 1 → 2.
 **Toques** (#528): ver cómo voy al volver del chat, 2 → 0; qué comí en todo el día, 4 → 0; qué lleva
@@ -1107,8 +1129,17 @@ Código: `Perfil.jsx`, `useTu.js`, `FaseTu.jsx`, estilos `.tu-*`.
   (antes 2); la altura, 2 y girar (antes 2, borrar y teclear).
 
 ### La rueda (#537, desde 2026-12-26)
-La única forma de poner una cifra girando, en toda la app (`Rueda.jsx`). Pedida por el usuario:
-circular, menos de media circunferencia, y que vibre en cada punto.
+Girar es la forma de poner una cifra, en toda la app, y hay dos. **La de arco** (`Rueda.jsx`), en una
+hoja, para un dato tuyo: el objetivo, la altura. **La vertical** (`RuedaVertical.jsx`, desde 2027-01-01),
+para la cantidad de un alimento, sin salir de su línea. Ninguna otra.
+
+**La vertical.** La línea crece 78 px; la cifra elegida, a 20 / 600 en una banda de 130 × 38
+`--relleno-suave`, y sus vecinas encima y debajo, más pequeñas y tenues cuanto más lejos. La unidad no
+gira. De 1 en 1 g hasta 50 y de 10 en 10 desde ahí, o de media en media pieza si va por piezas; una cifra que no cae en un paso se
+queda entre sus vecinas, sin redondear. Vibra en cada una. Tocar la elegida la deja teclear, con lo
+escrito ya seleccionado. Vacío no es 0: se queda lo que había. Con teclado, las flechas.
+
+**La de arco**, pedida por el usuario: circular, menos de media circunferencia, y que vibre en cada punto.
 - **El arco** de una rueda de radio 260 asoma por abajo, de borde a borde de la hoja; la hoja es loza y
   la rueda `--surface`, que sigue por detrás del botón hasta abajo.
 - **Una raya cada 2,25°**: larga (26) cada diez, media (18) y corta (11). Los números, a 14 en
@@ -1316,6 +1347,8 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2027-01-01 | Comida: el ingrediente y el plato se eligen dentro de la tarjeta, sin panel encima | #559, aprobado en vídeo. El panel sobre la tarjeta era una cosa encima de otra y tapaba el resto del plato. Mismos 4 toques. Con la lista abierta, las kcal que quedan pueden salirse por arriba |
+| 2027-01-01 | Comida: lo que toca se abre para cambiar cantidades, ingredientes o plato antes de apuntarlo; segunda rueda, vertical | #559, aprobado en maqueta (`chef-semana`). Antes, comer la mitad u otra cosa era apuntar y corregir después. La regla «la de arco es la única» se cambia: una hoja por cada ingrediente tapaba el plato y sumaba toques |
 | 2027-01-01 | Plan semanal: los días arriba y las comidas del elegido debajo; `Cambiar` en cada una, en su sitio y con rebote; fuera la cuadrícula de estados | El usuario aprobó el vídeo de la pieza `plan-semana`. La semana entera en una lista no le gustó, las flechas ⇄ no decían «cambiar» y pidió el rebote de los desplegables de Apple |
 | 2027-01-01 | Comida en línea: fuera la cabecera cobalto y la tarjeta; lo apuntado es un dato y lo que falta, un botón en el mismo sitio; el plato del plan se apunta desde el día | El usuario aprobó el vídeo de la pieza `chef-semana` y pidió que la app quede «tal y como lo has mostrado en vídeo», por encima de las reglas de aquí: *«las guías de diseño van cambiando conforme a lo que voy pidiendo»*. Cambian cuatro: las kcal de cada comida van en gris; Comida abre sin color; la semana se guarda tras la fecha; «Recetas» pasa dentro de «Añadir algo más». |
 | 2026-12-26 | Tú: el objetivo arriba, todo en una pantalla, y la rueda para poner cifras | Usuario: *«quiero abrirla, cambiar una cosa y salir, sin buscar»*. Tres filas abrían la misma hoja, y la cifra propuesta no decía de dónde salía sin abrirla. Entre tres dibujos eligió el del objetivo. La rueda sale de su *«menos de media circunferencia»* y *«que vibre cada punto que se mueva»*; se quitó «Escribirlo» |

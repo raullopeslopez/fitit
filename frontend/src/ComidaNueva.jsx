@@ -417,20 +417,19 @@ export function FilaComida({ slot, nombre, kcal: total, sinMedir, nombres, abier
 }
 
 // La comida que toca, todavía sin comer (#524): una línea más del día, en
-// negrita, con «Apuntar» donde las demás llevan sus kcal. Es el plato del plan
-// (`plan`, con sus kcal) o, sin plan, lo de siempre. Tocarla enseña lo que lleva.
-export function FilaPrevista({ slot, nombre, alimentos, plan = false, kcal: total = null, ocupado, onAbrir, onApuntar, children }) {
+// negrita, con «Apuntar» donde las demás llevan sus kcal. Ésta es la de lo de
+// siempre; la del plan es PorApuntar.jsx. Tocarla enseña lo que lleva.
+export function FilaPrevista({ slot, nombre, alimentos, ocupado, onAbrir, onApuntar, children }) {
   const [abierta, setAbierta] = useState(false)
   const que = alimentos.join(', ')
-  const cifra = `${formatMacro(total)} kcal`
   return (
-    <div role="group" aria-label={`${plan ? 'Del plan' : 'Lo de siempre'} en ${nombre.toLowerCase()}`}>
+    <div role="group" aria-label={`Lo de siempre en ${nombre.toLowerCase()}`}>
       <div className="comida-prevista">
         <button
           type="button"
           className="comida-abre"
           aria-expanded={abierta}
-          aria-label={plan ? `${nombre}, del plan: ${que}, ${cifra}` : `${nombre}, lo de siempre: ${que}`}
+          aria-label={`${nombre}, lo de siempre: ${que}`}
           onClick={() => {
             if (!abierta) onAbrir?.()
             setAbierta(!abierta)
@@ -443,7 +442,7 @@ export function FilaPrevista({ slot, nombre, alimentos, plan = false, kcal: tota
                 <ConFlecha texto={que} />
               </span>
               <span className="comida-sub">
-                <span className="comida-nombre">{nombre}</span> · {plan ? cifra : 'lo de siempre'}
+                <span className="comida-nombre">{nombre}</span> · lo de siempre
               </span>
             </span>
           </span>
@@ -454,20 +453,6 @@ export function FilaPrevista({ slot, nombre, alimentos, plan = false, kcal: tota
       </div>
       {abierta && <ul className="toma-lista comida-dentro">{children}</ul>}
     </div>
-  )
-}
-
-// Un ingrediente del plato del plan: lo que se va a apuntar, para leerlo.
-export function PlanItem({ item }) {
-  return (
-    <li>
-      <span className="toma">
-        <span className="toma-texto">
-          <span className="toma-nombre">{item.food_name}</span>
-          <span className="toma-medida">{item.measure ?? formatAmount(item.grams)}</span>
-        </span>
-      </span>
-    </li>
   )
 }
 

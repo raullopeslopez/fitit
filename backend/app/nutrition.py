@@ -579,7 +579,7 @@ _PIEZAS_MAX = 8.0
 _SIN_TILDE = str.maketrans("áéíóú", "aeiou")
 
 
-def _plural(palabra: str) -> str:
+def plural(palabra: str) -> str:
     """El plural de una etiqueta de una palabra: «loncha» → «lonchas»,
     «calabacín» → «calabacines» (la aguda en -n pierde la tilde)."""
     if palabra[-1] in "aeiouáéíóú":
@@ -598,7 +598,7 @@ def medida_de_pieza(gramos: float | None, pieza: float | None, etiqueta: str) ->
         return None
     enteras = int(n)
     cifra = f"{enteras if enteras else ''}{'½' if n - enteras else ''}"
-    return f"{cifra} {etiqueta if n <= 1 else _plural(etiqueta)}"
+    return f"{cifra} {etiqueta if n <= 1 else plural(etiqueta)}"
 
 
 # --- El hidrato sigue al entreno ---------------------------------------------------

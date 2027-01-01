@@ -1131,3 +1131,116 @@ def then_points_by_hand(client, a_mano):
 @then("the plan points to the other food I logged")
 def then_points_other(client, otro_a_mano):
     assert _ahora(client, "comida")["log_entry_id"] == otro_a_mano["id"]
+
+
+# --- abrir lo que toca: cambiarlo antes de apuntarlo (#559) --------------------
+def _id_de(client, name):
+    return next(f["id"] for f in client.get(f"/foods?q={name}").json() if f["name"] == name)
+
+
+def _recetas(client):
+    return {d["id"]: [(i["food_id"], i["grams"]) for i in d["ingredients"]] for d in client.get("/dishes").json()}
+
+
+@given(parsers.parse('a food "{name}" nobody has measured'))
+def given_unmeasured(client, name):
+    _food(client, name)
+
+
+@when(
+    parsers.parse('I log the {slot:w} of today as "{nombre}" with {g1:d} g of "{f1}" and {g2:d} g of "{f2}"'),
+    target_fixture="confirmada",
+)
+def when_log_changed(client, respuesta, slot, nombre, g1, f1, g2, f2):
+    antes = _recetas(client)
+    entrada = _entrada(respuesta, _hoy(), slot)
+    resp = client.patch(
+        f"/plans/entries/{entrada['id']}",
+        json={
+            "status": "done",
+            "name": nombre,
+            "servings": 0.5,
+            "items": [
+                {"food_id": _id_de(client, f1), "grams": g1},
+                {"food_id": _id_de(client, f2), "grams": g2},
+            ],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    return {**resp.json(), "recetas": antes}
+
+
+def _de_la_comida(client, slot):
+    return [e for e in _diario(client)["entries"] if e["meal_slot"] == slot]
+
+
+@then(
+    parsers.parse(
+        'the {slot:w} of today in the diary is one dish "{nombre}" with {g1:d} g of "{f1}" and {g2:d} g of "{f2}"'
+    )
+)
+def then_one_dish(client, slot, nombre, g1, f1, g2, f2):
+    entradas = _de_la_comida(client, slot)
+    assert [(e["food_name"], e["grams"]) for e in entradas] == [(f1, g1), (f2, g2)]
+    assert len({e["group_id"] for e in entradas}) == 1 and entradas[0]["group_id"]
+    assert {(e["group_name"], e["group_servings"]) for e in entradas} == {(nombre, 0.5)}
+
+
+@then("no recipe has changed")
+def then_recipes_same(client, confirmada):
+    assert _recetas(client) == confirmada["recetas"]
+
+
+@then(parsers.parse('"{name}" has no kcal in the diary, not zero'))
+def then_unmeasured(client, name):
+    (entrada,) = [e for e in _diario(client)["entries"] if e["food_name"] == name]
+    assert entrada["kcal"] is None
+
+
+@when(
+    parsers.parse('I swap the {slot:w} of today for another dish with only {gramos:d} g of "{food}"'),
+    target_fixture="cambio",
+)
+def when_swap_changed(client, respuesta, slot, gramos, food):
+    entrada = _entrada(respuesta, _hoy(), slot)
+    otro = _otro_plato(client, entrada["dish_id"])
+    resp = client.patch(
+        f"/plans/entries/{entrada['id']}",
+        json={
+            "status": "swapped",
+            "dish_id": otro["id"],
+            "items": [{"food_id": _id_de(client, food), "grams": gramos}],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    return {"fila": resp.json(), "planeado": entrada["dish_id"], "comido": otro["id"]}
+
+
+@then(parsers.parse('the {slot:w} of today in the diary is only {gramos:d} g of "{food}"'))
+def then_only(client, cambio, slot, gramos, food):
+    (entrada,) = _de_la_comida(client, slot)
+    assert (entrada["food_name"], entrada["grams"], entrada["dish_id"]) == (food, gramos, cambio["comido"])
+
+
+@when(parsers.parse("I try to log in the {slot:w} of today a food that does not exist"))
+def when_log_foreign(client, respuesta, slot):
+    entrada = _entrada(respuesta, _hoy(), slot)
+    resp = client.patch(
+        f"/plans/entries/{entrada['id']}", json={"status": "done", "items": [{"food_id": 99999, "grams": 100}]}
+    )
+    assert resp.status_code == 404, resp.text
+
+
+def _item_de_hoy(client, slot, food):
+    return next(i for i in _ahora(client, slot)["items"] if i["food_name"] == food)
+
+
+@then(parsers.parse('the {slot:w} of today calls "{food}" by its short name, at {kcal:d} kcal per 100 g'))
+def then_short_and_kcal(client, slot, food, kcal):
+    item = _item_de_hoy(client, slot, food)
+    assert (item["short_name"], item["kcal_100g"]) == (food, kcal)
+
+
+@then(parsers.parse('one piece of "{food}" is a "{una}" of {gramos:d} g, and two are "{varias}"'))
+def then_piece(client, food, una, gramos, varias):
+    assert _item_de_hoy(client, "comida", food)["piece"] == {"grams": gramos, "one": una, "many": varias}

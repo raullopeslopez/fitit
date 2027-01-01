@@ -13,7 +13,7 @@ from time import perf_counter
 from typing import Literal, get_args
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -39,7 +39,7 @@ from ..food_provenance import proposal, record_change, snapshot, verify
 from ..models import Food, FoodChange, FoodPackage, LogEntry, Portion, visible_foods
 from ..my_measures import reset_user_portion, set_user_portion
 from ..naming import fold_exercise_name as fold
-from ..nutrition import NUTRIENTS, grams_beyond_100, kcal_disagreement
+from ..nutrition import NUTRIENTS, grams_beyond_100, kcal_disagreement, macros_de
 from .. import food_search
 
 # Lo de buscar vive en `app/food_search.py`, compartido con el chat; estos
@@ -744,6 +744,53 @@ async def frequent_foods(
         if food is None:
             continue
         out.append(_del_repertorio(food, rows))
+    return out
+
+
+# Cuántas entradas se miran para saber qué alimentos son tuyos y con qué cantidad.
+MINE_SCAN = 5000
+
+
+@router.get("/mine", response_model=list[FrequentFoodOut])
+async def my_foods(
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[FrequentFoodOut]:
+    """Tus alimentos (#559): los que has apuntado alguna vez, lo más repetido
+    primero, y detrás los que diste de alta y no has apuntado. Sin el catálogo
+    compartido: aquí se elige entre lo que comes, no se busca algo nuevo.
+
+    Va **antes** de `/{food_id}`, como `/frequent`. Los que nunca has apuntado
+    vienen con 100 g y `times` a 0: no hay cantidad tuya que proponer.
+    """
+    tally: dict[int, list[LogEntry]] = {}
+    for entry in await session.scalars(
+        select(LogEntry)
+        .where(LogEntry.user_id == user_id, LogEntry.food_id.is_not(None))
+        .order_by(LogEntry.logged_at.desc(), LogEntry.id.desc())
+        .limit(MINE_SCAN)
+    ):
+        tally.setdefault(entry.food_id, []).append(entry)
+    foods = {
+        food.id: food
+        for food in await session.scalars(
+            select(Food).where(
+                visible_foods(user_id), or_(Food.id.in_(tally), Food.user_id == user_id)
+            )
+        )
+    }
+    tomas = await leer_tomas(session, foods)
+    ranked = sorted(tally.items(), key=lambda kv: (-len(kv[1]), -kv[1][0].id))
+    out = [_del_repertorio(foods[food_id], rows) for food_id, rows in ranked if food_id in foods]
+    nuevos = sorted((f for f in foods.values() if f.id not in tally), key=lambda f: f.name_folded)
+    out += [
+        FrequentFoodOut(
+            food_id=f.id, name=f.name, brand=f.brand, grams=100, kcal=macros_de(f, 100)["kcal"], times=0
+        )
+        for f in nuevos
+    ]
+    for item in out:
+        item.short_name, item.familia = tomas[item.food_id]
     return out
 
 

@@ -1397,6 +1397,9 @@ class DishIngredientOut(BaseModel):
     estimated: bool = False
     # Cómo se lee, como en el diario (`app/toma.py`).
     short_name: str | None = None
+    # Lo mismo que en `PlanItemOut`: para cambiarlo antes de apuntarlo.
+    kcal_100g: float | None = None
+    piece: "PieceOut | None" = None
 
 
 class DishPendingOut(BaseModel):
@@ -1753,6 +1756,15 @@ class PlanIn(BaseModel):
     seed: int | None = None
 
 
+class PieceOut(BaseModel):
+    """Lo que pesa una pieza del alimento y cómo se dice una y varias: lo que
+    hace falta para cambiar la cantidad de media en media («1½ huevos»)."""
+
+    grams: float
+    one: str
+    many: str
+
+
 class PlanItemOut(BaseModel):
     # El alimento, para quien lo tenga que volver a nombrar (la vista previa de
     # la pauta del chat devuelve cada ingrediente con su id).
@@ -1762,6 +1774,11 @@ class PlanItemOut(BaseModel):
     # Lo mismo en piezas, si el alimento tiene una ración: «2½ rebanadas».
     # `None` es que no tiene, o que en piezas no ayuda (`medida_de_pieza`).
     measure: str | None = None
+    # Para cambiarlo antes de apuntarlo (#559): cómo lo nombra la fila, sus kcal
+    # por 100 g —`None`, sin medir, nunca 0— y su pieza, si tiene.
+    short_name: str | None = None
+    kcal_100g: float | None = None
+    piece: PieceOut | None = None
 
 
 class PlanEntryOut(BaseModel):
@@ -1853,9 +1870,14 @@ class PlanEntryPatch(BaseModel):
     # `out` y `unknown` (registro sin huecos, fase 2): comí fuera, con las líneas
     # que revisaste en `items`; y «no sé», que dice la comida sin dar dato.
     status: Literal["done", "skipped", "swapped", "out", "unknown"]
-    # Lo que comiste fuera, ya revisado: alimento y gramos por línea. Sólo con
-    # `out`, y entonces obligatorio.
-    items: list["OutItemIn"] | None = None
+    # Lo que comiste, alimento y gramos por línea. Con `out`, obligatorio: lo de
+    # fuera, ya revisado. Con `done` o `swapped` (#559), lo que cambiaste antes de
+    # apuntar: se escribe esto y no los gramos del plan, y la receta no se toca.
+    items: list["OutItemIn"] | None = Field(default=None, max_length=60)
+    # Cómo se llama en el diario lo que cambiaste («Contramuslo, arroz y judía
+    # verde») y cuántas raciones son. Sólo con `items`; sin nombre, el del plato.
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    servings: float = Field(default=1, gt=0, le=20)
     # Dónde, para la próxima (fase 3): con `out` e `items`, guarda las líneas
     # como uno de tus sitios. Para apuntar uno que ya tienes, su `dish_id`.
     place_name: str | None = Field(default=None, min_length=1, max_length=160)
@@ -1875,6 +1897,9 @@ class PlanEntryPatch(BaseModel):
 class OutItemIn(BaseModel):
     food_id: int
     grams: float = Field(gt=0)
+    # Se pesó con hueso, como la última vez (`FrequentFoodOut.with_bone`). Sólo lo
+    # mira lo que se apunta desde el plan.
+    with_bone: bool = False
 
 
 class OutEstimateIn(BaseModel):
