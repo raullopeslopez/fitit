@@ -856,6 +856,7 @@ export default function Comida({ onSemana = null }) {
                     filas={filas}
                     todas={filtrando ? agrupar(comida.entries) : filas}
                     provisionales={provisionales}
+                    platos={platos}
                     reciente={
                       avisoEnFila && aviso.clave === clave ? { ...aviso, key: undefined, onDeshacer: deshacerToma, onFin: acabarAviso } : null
                     }

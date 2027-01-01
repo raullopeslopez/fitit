@@ -87,7 +87,7 @@ describe('la fila dice qué comiste', () => {
     render(<Comida />)
     await userEvent.click(await comida('Cena'))
     const plato = screen.getByText('Fajitas de carne').closest('li')
-    expect(within(plato).getAllByRole('button', { name: /^Cambiar / }).map((b) => b.textContent)).toEqual(['Aceite', 'Relleno de carne'])
+    expect(within(plato).getAllByRole('button', { name: /^Cambiar / }).map((b) => b.textContent)).toEqual(['Fajitas de carne', 'Aceite', 'Relleno de carne'])
     expect(document.querySelector('.comidas .toma-icono')).toBeNull()
   })
 })

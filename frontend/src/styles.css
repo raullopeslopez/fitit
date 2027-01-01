@@ -9022,19 +9022,11 @@ button.tu-fila:active {
   color: var(--muted);
 }
 /* Un plato entre otras cosas: su nombre manda, y lo suyo va debajo y hacia dentro. */
-.apuntado-plato-nombre {
-  flex: 1;
-  min-width: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
 .apuntado-plato .ingredientes {
   padding-left: 16px;
 }
-.apuntado-plato .ingrediente-nombre,
-.apuntado-plato .ingrediente-nombre:hover:not(:disabled) {
+.apuntado-plato .ingredientes .ingrediente-nombre,
+.apuntado-plato .ingredientes .ingrediente-nombre:hover:not(:disabled) {
   font-weight: 400;
 }
 .apuntado-toma {
@@ -9095,6 +9087,10 @@ button.tu-fila:active {
 }
 :root[data-theme='dark'] .mover-a button[aria-pressed='true'] {
   background-color: #59648a;
+}
+/* Cuatro comidas en 360 px piden todo el ancho. */
+.apuntado-plato .mover-a {
+  margin-left: -16px;
 }
 /* Lo que se acaba de hacer, en vez de lo que llevaba. */
 .dice .comida-linea {
