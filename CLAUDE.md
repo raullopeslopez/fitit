@@ -10,6 +10,20 @@ All font choices, colors, spacing, and aesthetic direction are defined there.
 Do not deviate without explicit user approval.
 In QA/review mode, flag any code that doesn't match `DESIGN.md`.
 
+## Skills
+Las skills se cargan **antes** de empezar, no como repaso al final. Abrir a mano los archivos de
+una skill no es usarla.
+
+- **Diseñar, construir o revisar una pantalla:** `diseno-producto`. Si ya hay una maqueta
+  aprobada, se revisa contra ella; no se rediseña.
+- **Dibujar o animar una pantalla:** `artcraft`.
+- **Escribir HTML, CSS o JavaScript de la app:** `modern-web-guidance`.
+- **Una función nueva o un arreglo:** `tdd`. Lo que ya está aprobado en la issue no se vuelve a
+  preguntar.
+- **Publicar:** `deploy`, sólo cuando yo diga que sí.
+- **Si chocan, mandan** este archivo y `DESIGN.md`.
+- **Al entregar,** di en una línea qué skills has usado, qué han cambiado y cuál te has saltado.
+
 ## Principio de producto: los mínimos toques
 Regla de toda la app, por encima de cualquier pantalla: **minimizar los toques que hacen
 falta para conseguir lo que el usuario venía a hacer.** Se cuentan, no se intuyen.
