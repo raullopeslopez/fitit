@@ -89,6 +89,9 @@ export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onA
   }
 
   const que = nombreDe(ajuste)
+  // Una línea más, o menos, en el nombre tampoco da un salto.
+  const titulo = useRef(null)
+  useCrece(titulo, que)
   const cifra = `${formatMacro(redondas(kcalDe(ajuste)))} kcal`
   const medio = ajuste.parte !== 1
   const apuntar = (
@@ -124,7 +127,7 @@ export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onA
           <span ref={linea} className="comida-linea">
             <Momento slot={fila.slot} />
             <span className="comida-texto">
-              <span className="comida-que">
+              <span ref={titulo} className="comida-que">
                 <ConFlecha texto={que} />
               </span>
               <span className="comida-sub">

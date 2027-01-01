@@ -127,20 +127,23 @@ it('la rueda marca la cifra que queda en su banda, y al girarla cambian los gram
 })
 
 const alto = (el) => el.getBoundingClientRect().height
-// Cuadro a cuadro: entre dos seguidos la tarjeta no da un golpe.
-async function sinGolpe(hacer) {
-  const altos = [alto(tarjeta())]
+// En el instante del cambio la tarjeta mide lo que medía: lo que crece o encoge lo
+// hace desde ahí. Con las animaciones paradas en su primer cuadro, sin contar cuadros.
+async function sinGolpe(que, hacer) {
+  await quietas()
+  const antes = alto(tarjeta())
   hacer()
-  const hasta = performance.now() + 800
-  while (performance.now() < hasta) {
-    await new Promise(requestAnimationFrame)
-    altos.push(alto(tarjeta()))
+  await Promise.resolve()
+  const mueven = document.getAnimations().filter((a) => tarjeta().contains(a.effect.target))
+  for (const a of mueven) {
+    a.pause()
+    a.currentTime = 0
   }
-  const total = Math.max(...altos) - Math.min(...altos)
-  const mayor = Math.max(...altos.slice(1).map((a, i) => Math.abs(a - altos[i])))
-  return { total, mayor, altos }
+  expect(mueven.length, que).toBeGreaterThan(0)
+  expect(Math.abs(alto(tarjeta()) - antes), que).toBeLessThanOrEqual(2)
+  for (const a of mueven) a.play()
+  await quietas()
 }
-const DISTANCIA = 0.6
 
 it('la lista se abre debajo de su fila, dentro de la tarjeta, y todo cabe sobre las pestañas', async () => {
   await abrir()
@@ -180,10 +183,7 @@ it('abrir, elegir, quitar, añadir y cambiar de plato mueven la tarjeta sin golp
     ['abre platos', () => boton('Cambiar plato').click()],
     ['elige wraps', () => boton(/^Wraps/).click()],
   ]
-  for (const [que, hacer] of pasos) {
-    const { total, mayor, altos } = await sinGolpe(hacer)
-    if (total > 40) expect(mayor / total, `${que}: ${altos.map(Math.round).join(' ')}`).toBeLessThan(DISTANCIA)
-  }
+  for (const [que, hacer] of pasos) await sinGolpe(que, hacer)
   expect(screen.getByRole('button', { name: 'Cambiar carne' })).toBeVisible()
   expect(getComputedStyle(tarjeta()).overflowY).toBe('visible')
 })
