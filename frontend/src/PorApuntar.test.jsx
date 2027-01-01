@@ -99,6 +99,20 @@ it('la cifra abre la rueda, de 10 en 10, y las kcal van con ella', async () => {
   expect(fila()).toHaveTextContent('632 kcal')
 })
 
+it('hasta 50 g va de 1 en 1, y desde ahí de 10 en 10', async () => {
+  api.getPlan.mockResolvedValue({
+    week_start: '2026-08-10',
+    entries: [{ ...FILA, items: [...FILA.items, { food_id: 4, food_name: 'Aceite', short_name: 'Aceite', grams: 13, kcal_100g: 900 }] }],
+  })
+  await abrir()
+  await toca('Cantidad de aceite: 13 g')
+  const rueda = screen.getByRole('spinbutton')
+  fireEvent.keyDown(rueda, { key: 'ArrowDown' })
+  expect(rueda).toHaveAttribute('aria-valuetext', '14 g')
+  for (let i = 0; i < 37; i += 1) fireEvent.keyDown(rueda, { key: 'ArrowDown' })
+  expect(rueda).toHaveAttribute('aria-valuetext', '60 g')
+})
+
 it('tocar la cifra elegida deja teclearla', async () => {
   await abrir()
   await toca('Cantidad de patata: 200 g')
@@ -180,13 +194,17 @@ it('otro plato: sólo los tuyos de esa comida, y dice que se cambió', async () 
   expect(api.logPlanEntry).toHaveBeenCalledWith(9, expect.objectContaining({ status: 'swapped', dish_id: 7 }))
 })
 
-it('Escape cierra la lista sin cambiar nada', async () => {
+it('Escape cierra la lista sin cambiar nada, y mientras está abierta lo de detrás no responde', async () => {
   await abrir()
+  const detras = fila().closest('body > *')
   await toca('Cambiar patata')
   await screen.findByRole('dialog')
+  expect(detras).toHaveAttribute('inert')
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(fila()).toHaveTextContent('640 kcal')
+  expect(detras).not.toHaveAttribute('inert')
+  expect(screen.getByRole('button', { name: 'Cambiar patata' })).toHaveFocus()
 })
 
 it('si tus alimentos no llegan, lo dice y deja reintentar', async () => {

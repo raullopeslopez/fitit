@@ -9,12 +9,16 @@ import { cifraDe } from './platoAjustado.js'
 const ALTO = 34
 const CABEN = 5000
 
+// Hasta aquí, los gramos van de 1 en 1: en el aceite o el queso, 10 son muchos.
+const FINO = 50
+
 // De paso en paso, con la cifra de ahora en su sitio aunque no caiga en un paso:
 // 125 g se queda entre 120 y 130, no se redondea.
 function escalera(valor, paso) {
   const tope = Math.max(valor + paso * 20, paso * 100)
   const lista = []
-  for (let v = paso; v <= tope; v += paso) lista.push(v)
+  const enGramos = paso > 1
+  for (let v = enGramos ? 1 : paso; v <= tope; v += enGramos && v < FINO ? 1 : paso) lista.push(v)
   if (!lista.includes(valor)) lista.push(valor)
   return lista.sort((a, b) => a - b)
 }

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 
 import { fold } from './format.js'
 import { animar } from './muelles.js'
@@ -28,6 +28,7 @@ function recorte(panel, desde) {
  * `onElegir(dato)` y `onQuitar` cambian al momento; el panel se recoge después.
  */
 export default function ElegirEnSuSitio({ titulo, busca, vacio, sinNada, opciones, fallo, desde, onReintentar, onElegir, onQuitar = null, onCerrar }) {
+  const capa = useRef(null)
   const panel = useRef(null)
   const velo = useRef(null)
   const saliendo = useRef(false)
@@ -45,6 +46,15 @@ export default function ElegirEnSuSitio({ titulo, busca, vacio, sinNada, opcione
     animar(el, [{ clipPath: recorte(el, desde) }, { clipPath: 'inset(0 0 0 0 round 36px)' }], { ms: MS })
   }, [desde])
 
+  // Modal de verdad, como ExerciseEditor: nada de lo de detrás se toca ni se tabula.
+  useLayoutEffect(() => {
+    const detras = [...document.body.children].filter((el) => el !== capa.current && !el.hasAttribute('inert'))
+    for (const el of detras) el.setAttribute('inert', '')
+    return () => {
+      for (const el of detras) el.removeAttribute('inert')
+    }
+  }, [])
+
   function cerrar(hacer) {
     if (saliendo.current) return
     saliendo.current = true
@@ -53,7 +63,7 @@ export default function ElegirEnSuSitio({ titulo, busca, vacio, sinNada, opcione
     animar(velo.current, [{ opacity: 1 }, { opacity: 0 }], { ms: 220, sale: true })
     const a = animar(el, [{ clipPath: 'inset(0 0 0 0 round 36px)', opacity: 1 }, { clipPath: recorte(el, desde), opacity: 0 }], { ms: 220, sale: true })
     const fin = () => {
-      onCerrar()
+      flushSync(onCerrar)
       // El foco, a donde estaba, si sigue ahí.
       if (desde?.isConnected) desde.focus?.({ preventScroll: true })
     }
@@ -70,7 +80,7 @@ export default function ElegirEnSuSitio({ titulo, busca, vacio, sinNada, opcione
   }, [])
 
   return createPortal(
-    <div className="elegir">
+    <div ref={capa} className="elegir">
       <div ref={velo} className="elegir-velo" onClick={() => cerrar()} />
       <div ref={panel} className="elegir-panel" role="dialog" aria-modal="true" aria-label={titulo} tabIndex={-1}>
         <div className="elegir-arriba">

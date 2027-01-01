@@ -9408,6 +9408,10 @@ button.tu-fila:active {
   opacity: 0;
   visibility: hidden;
 }
+.por-apuntar .comida-que {
+  display: block;
+  text-wrap: balance;
+}
 .por-apuntar.is-abierta .comida-prevista {
   align-items: flex-start;
 }
@@ -9628,6 +9632,7 @@ button.tu-fila:active {
 .elegir-velo {
   position: absolute;
   inset: 0;
+  touch-action: none;
   background: var(--velo);
 }
 .elegir-panel {
@@ -9641,6 +9646,8 @@ button.tu-fila:active {
   max-height: calc(100dvh - var(--nav-top) - 60px);
   margin: 0 auto;
   border-radius: 36px;
+  overflow: hidden;
+  overscroll-behavior: contain;
   background: var(--surface);
   color: var(--text);
   outline: none;

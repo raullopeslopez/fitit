@@ -1130,7 +1130,7 @@ para la cantidad de un alimento, sin salir de su línea. Ninguna otra.
 
 **La vertical.** La línea crece 78 px; la cifra elegida, a 20 / 600 en una banda de 130 × 38
 `--relleno-suave`, y sus vecinas encima y debajo, más pequeñas y tenues cuanto más lejos. La unidad no
-gira. De 10 en 10 g, o de media en media pieza si va por piezas; una cifra que no cae en un paso se
+gira. De 1 en 1 g hasta 50 y de 10 en 10 desde ahí, o de media en media pieza si va por piezas; una cifra que no cae en un paso se
 queda entre sus vecinas, sin redondear. Vibra en cada una. Tocar la elegida la deja teclear, con lo
 escrito ya seleccionado. Vacío no es 0: se queda lo que había. Con teclado, las flechas.
 
