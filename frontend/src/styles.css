@@ -9393,6 +9393,347 @@ button.tu-fila:active {
   color: var(--accent-ink);
   font-size: 16px;
 }
+/* Abrir lo que toca (#559). La tarjeta es la comida; lo de dentro va directo sobre ella. */
+.comidas > .toma-grupo:has(> .por-apuntar.is-abierta) {
+  margin-inline: 4px;
+  border-radius: 36px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.comida-nueva .comida-casilla {
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
+}
+.comida-nueva:has(.por-apuntar.is-abierta) .comida-casilla {
+  opacity: 0;
+  visibility: hidden;
+}
+.por-apuntar.is-abierta .comida-prevista {
+  align-items: flex-start;
+}
+.por-apuntar.is-abierta .comida-abre,
+.por-apuntar.is-abierta .comida-abre:hover:not(:disabled) {
+  padding: 20px 0 12px 16px;
+}
+.por-apuntar-dentro {
+  padding: 0 14px 14px;
+}
+.ingredientes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ingredientes > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+.ingredientes > li + li {
+  border-top: 1px solid var(--border);
+}
+.ingrediente-nombre,
+.ingrediente-nombre:hover:not(:disabled) {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.ingrediente-nombre svg {
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  vertical-align: -2px;
+  color: var(--muted);
+}
+.ingrediente-cuanto,
+.ingrediente-cuanto:hover:not(:disabled) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  min-width: 64px;
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.dos-puntas {
+  flex: none;
+  width: 10px;
+  height: 16px;
+  color: var(--accent-ink);
+}
+.por-apuntar-plato,
+.por-apuntar-plato:hover:not(:disabled) {
+  margin: 8px 14px 0 8px;
+}
+.ingredientes-mas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 16px;
+}
+.ingredientes-mas button,
+.ingredientes-mas button:hover:not(:disabled),
+.elegir-quitar,
+.elegir-quitar:hover:not(:disabled) {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent-ink);
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
+}
+.por-apuntar-boton,
+.por-apuntar-boton:hover:not(:disabled) {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 4px;
+  border: none;
+  border-radius: 24px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
+}
+.por-apuntar-boton:disabled {
+  opacity: 0.4;
+}
+
+/* La rueda vertical: 126 de alto, la elegida en su banda de 38. */
+.giro {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 130px;
+  height: 126px;
+  padding-right: 14px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  outline: none;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.giro-elegida {
+  position: absolute;
+  inset: 44px 0;
+  border-radius: 12px;
+  background: var(--relleno-suave);
+}
+.giro:focus-visible .giro-elegida {
+  box-shadow: 0 0 0 2px var(--accent-ink);
+}
+.giro-tira {
+  position: relative;
+  width: 69px;
+  height: 126px;
+  padding: 46px 0;
+  box-sizing: border-box;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+.giro-tira::-webkit-scrollbar {
+  display: none;
+}
+.giro-cifra {
+  display: block;
+  height: 34px;
+  line-height: 34px;
+  text-align: right;
+  scroll-snap-align: center;
+  transform-origin: 100% 50%;
+  color: var(--muted);
+  font-weight: 400;
+  cursor: pointer;
+}
+.giro-cifra.is-elegida {
+  color: var(--text);
+  font-weight: 600;
+}
+.giro-cursor {
+  position: relative;
+  width: 2px;
+  height: 22px;
+  margin: 0 7px 0 2px;
+  border-radius: 1px;
+  background: var(--accent-ink);
+}
+.giro-unidad {
+  position: relative;
+}
+.giro.es-campo {
+  height: 38px;
+  margin: 5px 0;
+  background: var(--relleno-suave);
+}
+/* La banda es su campo, con lo escrito ya elegido: sin otro recuadro dentro. */
+.giro .giro-campo,
+.giro .giro-campo:focus {
+  width: 71px;
+  min-height: 38px;
+  margin: 0 7px 0 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  color: var(--text);
+  text-align: right;
+  font: inherit;
+}
+
+/* Elegir en su sitio: un panel sobre la barra de pestañas; con el teclado, sobre él. */
+.elegir {
+  --relleno-suave: #edf0f9;
+  --velo: rgba(16, 26, 63, 0.3);
+  position: fixed;
+  inset: 0;
+  z-index: 41;
+  font-family: var(--font);
+}
+:root[data-theme='dark'] .elegir {
+  --relleno-suave: #202b5c;
+  --velo: rgba(0, 0, 0, 0.4);
+}
+.elegir-velo {
+  position: absolute;
+  inset: 0;
+  background: var(--velo);
+}
+.elegir-panel {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(var(--nav-top) + 12px);
+  display: flex;
+  flex-direction: column;
+  max-width: 464px;
+  max-height: calc(100dvh - var(--nav-top) - 60px);
+  margin: 0 auto;
+  border-radius: 36px;
+  background: var(--surface);
+  color: var(--text);
+  outline: none;
+}
+.elegir-panel:has(.elegir-busca:focus) {
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 60px);
+}
+.elegir-arriba {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  padding: 4px 24px 0;
+}
+.elegir-arriba h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.elegir-lista {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 24px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.elegir-lista li + li {
+  border-top: 1px solid var(--border);
+}
+.elegir-lista button,
+.elegir-lista button:hover:not(:disabled) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 51px;
+  padding: 8px 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-family: var(--font);
+}
+.elegir-nombre {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.elegir-detalle {
+  flex: none;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.elegir-nota {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 24px;
+  font-size: 17px;
+  color: var(--muted);
+}
+.elegir .elegir-busca {
+  flex: none;
+  width: calc(100% - 16px);
+  min-height: 56px;
+  margin: 8px;
+  padding: 0 24px;
+  border: none;
+  border-radius: 28px;
+  background: var(--relleno-suave);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+}
+.elegir .elegir-busca::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 /* El aviso, encima de la casilla: nunca la tapa. */
 .comida-nueva .aviso-deshacer {
   bottom: calc(var(--nav-top) + 70px);

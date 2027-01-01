@@ -7,7 +7,6 @@ import {
   FilaComida,
   ComidaCerrada,
   FilaPrevista,
-  PlanItem,
   SemanaNueva,
   fechaDia,
   SiempreItem,
@@ -37,6 +36,7 @@ import {
   habitualFoods,
   logDish,
   logFood,
+  logPlanEntry,
   readLabel,
   recomputeFoodDay,
   repeatMeal,
@@ -49,6 +49,7 @@ import {
   weighLeftoverBone,
 } from './api.js'
 import { lunesDe, nombrePlato, planDelDia } from './Plan.jsx'
+import PorApuntar from './PorApuntar.jsx'
 import { ComidaSkeleton, ComidaSkeletonCabecera } from './Skeleton.jsx'
 import Recetas from './Recetas.jsx'
 import SinDecir from './SinDecir.jsx'
@@ -613,9 +614,10 @@ export default function Comida({ onSemana = null }) {
 
   // El plato del plan, con los gramos que el plan congeló. El servidor sólo
   // contesta su fila: lo escrito son las tomas de esa comida que antes no estaban.
-  const apuntarPlan = (fila) => async () => {
+  // `cambios`, lo que se ha cambiado antes de apuntar, o `null` (platoAjustado.js).
+  const apuntarPlan = (fila, cambios) => async () => {
     const estaban = new Set((day?.entries ?? []).map((e) => e.id))
-    await setPlanEntry(fila.id, 'done')
+    await (cambios ? logPlanEntry(fila.id, cambios) : setPlanEntry(fila.id, 'done'))
     const ahora = await getFoodDay(dayIso)
     return ahora.entries.filter((e) => e.meal_slot === fila.slot && !estaban.has(e.id))
   }
@@ -934,26 +936,28 @@ export default function Comida({ onSemana = null }) {
                 data-comida={clave}
                 data-slot={key ?? undefined}
               >
-                {prevista && (
+                {prevista && platoAhora && (
+                  <PorApuntar
+                    // Otro plato, u otros gramos, desde el Plan: se empieza de nuevo.
+                    key={`${platoAhora.id}-${platoAhora.dish_id}-${platoAhora.grams}`}
+                    fila={platoAhora}
+                    nombre={slotLabel(key)}
+                    platos={platos}
+                    ocupado={apuntando}
+                    onAbrir={() => acercar(lista.current?.querySelector(`[data-comida="${clave}"]`), lista.current)}
+                    onApuntar={(cambios) => apuntarPrevisto(conSlot(key, 'apuntado'), apuntarPlan(platoAhora, cambios), key)}
+                  />
+                )}
+                {prevista && !platoAhora && (
                   <FilaPrevista
                     slot={key}
                     nombre={slotLabel(key)}
-                    plan={platoAhora != null}
-                    kcal={platoAhora?.kcal}
-                    alimentos={platoAhora ? [nombrePlato(platoAhora)] : siempreAhora.map((i) => i.short_name ?? i.name)}
+                    alimentos={siempreAhora.map((i) => i.short_name ?? i.name)}
                     ocupado={apuntando}
                     onAbrir={() => acercar(lista.current?.querySelector(`[data-comida="${clave}"]`), lista.current)}
-                    onApuntar={() =>
-                      apuntarPrevisto(
-                        conSlot(key, 'apuntado'),
-                        platoAhora ? apuntarPlan(platoAhora) : apuntarSiempre(key, siempreAhora),
-                        key,
-                      )
-                    }
+                    onApuntar={() => apuntarPrevisto(conSlot(key, 'apuntado'), apuntarSiempre(key, siempreAhora), key)}
                   >
-                    {platoAhora
-                      ? (platoAhora.items ?? []).map((i, n) => <PlanItem key={n} item={i} />)
-                      : siempreAhora.map((i) => (
+                    {siempreAhora.map((i) => (
                       <SiempreItem
                         key={i.food_id}
                         item={i}

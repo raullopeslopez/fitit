@@ -28,12 +28,12 @@ from ..db import get_session
 from ..despensa import alimentos_en_casa
 from ..gemini import ModelUnavailable, suggest_dishes
 from ..llm_quota import spend_llm_call
-from ..models import Batch, Dish, DishIdea, DishIngredient, Food, LogEntry, User, visible_foods
+from ..models import Batch, Dish, DishIdea, DishIngredient, Food, LogEntry, User, visible_foods, visible_portions
 from ..naming import fold_exercise_name as fold
 from ..pending import line_estimated, read_pending
 from ..quantity import ESTIMATED, Quantity, stamp
 from ..nutrition import calcular_nutrientes, dump_nutrients, food_log_date, macros_de_plato
-from ..nutrition import macros_por_racion, proteina_minima
+from ..nutrition import macros_por_racion, plural, proteina_minima
 from ..repertoire import ProposalRefused, read_proposals
 from ..schemas import (
     BatchIn,
@@ -50,6 +50,7 @@ from ..schemas import (
     DishPreviewOut,
     DishSuggestionOut,
     LogEntryOut,
+    PieceOut,
 )
 from ..serialization import to_entry_out
 from ..toma import leer_tomas
@@ -78,7 +79,11 @@ async def _foods(session: AsyncSession, user_id: int, ids: list[int]) -> dict[in
     alguien es una sola y vive en `models.py`.
     """
     rows = (
-        await session.execute(select(Food).where(Food.id.in_(ids), visible_foods(user_id)))
+        await session.execute(
+            select(Food)
+            .options(selectinload(Food.portions))
+            .where(Food.id.in_(ids), visible_foods(user_id))
+        )
     ).scalars().all()
     found = {food.id: food for food in rows}
     missing = [i for i in ids if i not in found]
@@ -107,6 +112,18 @@ async def _ollas(session: AsyncSession, user_id: int, dish_ids) -> dict[int, Bat
     ).scalars():
         ollas[olla.dish_id] = olla
     return ollas
+
+
+def pieza_de(food: Food, user_id: int) -> PieceOut | None:
+    """La ración de pieza de un alimento: la tuya antes que la del catálogo, y la
+    marcada por defecto antes que otra. Pide las raciones cargadas."""
+    raciones = sorted(
+        visible_portions(food, user_id), key=lambda p: (p.user_id is None, not p.is_default)
+    )
+    if not raciones or not raciones[0].label or not raciones[0].grams:
+        return None
+    una = raciones[0]
+    return PieceOut(grams=una.grams, one=una.label, many=plural(una.label))
 
 
 def _utc(moment: datetime) -> datetime:
@@ -154,6 +171,8 @@ def _to_out(
                 "max_grams": i.max_grams,
                 "estimated": line_estimated(dish, i),
                 "short_name": (tomas or {}).get(i.food_id, (None, None))[0],
+                "kcal_100g": foods[i.food_id].kcal_100g,
+                "piece": pieza_de(foods[i.food_id], dish.user_id),
             }
             for i in dish.ingredients
         ],

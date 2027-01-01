@@ -433,3 +433,49 @@ Feature: The week, generated
     And I delete from the diary what I logged by hand
     Then the plan now says the comida of today is swapped
     And the plan points to the other food I logged
+
+  # Abrir lo que toca (#559): lo que se apunta se cambia antes, y sólo hoy.
+  Scenario: Confirming with other amounts logs those, and the recipe stays
+    Given a repertoire of 12 dishes of two ingredients
+    When I generate this week
+    And I log the comida of today as "Medio pollo" with 80 g of "Pollo" and 5 g of "Aceite"
+    Then the plan now says the comida of today is done
+    And the comida of today in the diary is one dish "Medio pollo" with 80 g of "Pollo" and 5 g of "Aceite"
+    And no recipe has changed
+
+  Scenario: Confirming with another ingredient logs it in the same dish
+    Given a repertoire of 12 dishes of two ingredients
+    And a food "Arroz" nobody has measured
+    When I generate this week
+    And I log the comida of today as "Arroz con aceite" with 150 g of "Arroz" and 10 g of "Aceite"
+    Then the comida of today in the diary is one dish "Arroz con aceite" with 150 g of "Arroz" and 10 g of "Aceite"
+    And "Arroz" has no kcal in the diary, not zero
+    And no recipe has changed
+
+  Scenario: What I log changed is undone whole, whatever it had
+    Given a repertoire of 12 dishes of two ingredients
+    When I generate this week
+    And I log the comida of today as "Medio pollo" with 80 g of "Pollo" and 5 g of "Aceite"
+    And I delete from the diary everything that meal wrote
+    Then the plan now says nothing for the comida of today
+
+  Scenario: Another dish, with its amounts changed, says it was swapped
+    Given a repertoire of 12 dishes of two ingredients
+    When I generate this week
+    And I swap the comida of today for another dish with only 90 g of "Pollo"
+    Then the plan now says the comida of today is swapped
+    And the plan still says the dish it planned
+    And the comida of today in the diary is only 90 g of "Pollo"
+
+  Scenario: A food that is not mine cannot be logged in a planned meal
+    Given a repertoire of 12 dishes of two ingredients
+    When I generate this week
+    And I try to log in the comida of today a food that does not exist
+    Then the diary of today is empty
+
+  Scenario: The plan says what each ingredient is called and its kcal per 100 g
+    Given a repertoire of 12 dishes of two ingredients
+    And one "filete" of "Pollo" weighs 150 g
+    When I generate this week
+    Then the comida of today calls "Pollo" by its short name, at 165 kcal per 100 g
+    And one piece of "Pollo" is a "filete" of 150 g, and two are "filetes"

@@ -16,6 +16,7 @@ import logging
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -40,7 +41,7 @@ from ..models import (
     PlanEntry,
     Rule,
     User,
-    visible_portions,
+    visible_foods,
 )
 from ..nutrition import NUTRIENTS, Ajustable, calcular_nutrientes, dump_nutrients, food_log_date, macros_de_plato
 from ..nutrition import gramos_de_fraccion, hidrato_del_entreno, medida_de_pieza
@@ -59,7 +60,11 @@ from ..shopping import lista
 from ..shops import shops_of
 from ..taski import Taski, get_taski, pendientes
 from ..taski import Unreachable as TaskiUnreachable
-from .dishes import registrar_plato
+from ..pending import line_estimated
+from ..quantity import ESTIMATED, Quantity
+from ..toma import leer_tomas
+from .dishes import pieza_de, registrar_plato
+from .food_log import new_entry
 from .ideas import ideas_available
 from ..config import settings
 from ..cooking import fat_left_out
@@ -432,25 +437,17 @@ async def nutrientes_de_filas(
                         food_id=food.id,
                         food_name=food.name,
                         grams=g,
-                        measure=_en_piezas(food, g, user_id),
+                        measure=medida_de_pieza(g, pieza.grams, pieza.one) if pieza else None,
+                        kcal_100g=food.kcal_100g,
+                        piece=pieza,
                     )
                     for food, g in pares
+                    for pieza in (pieza_de(food, user_id),)
                 ],
                 macros,
             )
         )
     return out
-
-
-def _en_piezas(food: Food, gramos: float, user_id: int) -> str | None:
-    """«2 huevos»: la ración de pieza del alimento —la tuya antes que la del
-    catálogo, y la marcada por defecto antes que otra—, o `None`."""
-    raciones = sorted(
-        visible_portions(food, user_id), key=lambda p: (p.user_id is None, not p.is_default)
-    )
-    if not raciones:
-        return None
-    return medida_de_pieza(gramos, raciones[0].grams, raciones[0].label)
 
 
 def _desvios(plan: Plan, macros: dict[int, dict | None], objetivos: dict) -> list[PlanDesvioOut]:
@@ -773,6 +770,10 @@ async def read_plan(
             if kind == "fuera":
                 sitios.add(dish_id)
     kcal, items, macros = await _congelado(session, plan)
+    # Cómo se nombra cada ingrediente en la pantalla, como en el diario.
+    cortos = await leer_tomas(session, {i.food_id for lista_ in items.values() for i in lista_})
+    for item in (i for lista_ in items.values() for i in lista_):
+        item.short_name = cortos.get(item.food_id, (None, None))[0]
     return _to_out(
         plan,
         nombres,
@@ -929,6 +930,93 @@ async def _registrar_fuera(session, user_id, items, moment, slot) -> list[LogEnt
         entries.append(entry)
     await session.flush()
     return entries
+
+
+async def _registrar_cambiado(
+    session, user_id, dish, gramos_plato, payload, moment, slot
+) -> list[LogEntry]:
+    """Un plato cambiado antes de apuntarlo (#559): otras cantidades, otro
+    ingrediente, medio plato. Se escriben las líneas que mandó la pantalla y **la
+    receta no se toca**: es lo que has comido hoy, no cómo se hace el plato.
+
+    Van como un plato del diario, con su nombre y sus raciones, y con `dish_id`:
+    por él se sabe qué queda de la comida si se borra una toma. `gramos_plato` es
+    el plato entero sin cambiar.
+    """
+    ids = {i.food_id for i in payload.items}
+    foods = {
+        f.id: f
+        for f in (
+            await session.execute(select(Food).where(Food.id.in_(ids), visible_foods(user_id)))
+        ).scalars()
+    }
+    if ids - foods.keys():
+        raise HTTPException(status_code=404, detail="food not found")
+    # Lo que en la receta era estimado lo sigue siendo: nadie lo ha pesado. Lo que
+    # has puesto tú, no.
+    estimados = {
+        (i.food_id, round(g * payload.servings, 2))
+        for i, g in zip(dish.ingredients, gramos_plato)
+        if line_estimated(dish, i)
+    }
+    grupo = uuid4().hex
+    entries = []
+    for item in payload.items:
+        gramos = round(item.grams, 2)
+        entry = new_entry(
+            foods[item.food_id],
+            gramos,
+            user_id=user_id,
+            moment=moment,
+            meal_slot=slot,
+            entry_source="dish",
+            with_bone=item.with_bone,
+            quantity=Quantity(ESTIMATED, True) if (item.food_id, gramos) in estimados else None,
+        )
+        entry.dish_id = dish.id
+        entry.group_id = grupo
+        entry.group_name = payload.name or dish.name
+        entry.group_servings = payload.servings
+        session.add(entry)
+        entries.append(entry)
+    return entries
+
+
+async def _registrar_lo_previsto(session, user_id, fila, payload, moment) -> list[LogEntry]:
+    """Escribe en el diario el plato de la comida, o el que va en su lugar: con
+    los gramos del plan, o con lo que se ha cambiado antes de apuntar."""
+    cual = payload.dish_id or fila.dish_id
+    dish = (
+        await session.execute(
+            select(Dish)
+            .options(selectinload(Dish.ingredients))
+            .where(Dish.id == cual, Dish.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    if dish is None:
+        raise HTTPException(status_code=404, detail="dish not found")
+    _entera(dish)
+    gramos = _gramos_a_congelar(fila, dish, payload)
+    if payload.items:
+        return await _registrar_cambiado(
+            session, user_id, dish, gramos, payload, moment, fila.slot
+        )
+    ids = [i.food_id for i in dish.ingredients]
+    foods = {
+        food.id: food
+        for food in (
+            await session.execute(select(Food).where(Food.id.in_(ids)))
+        ).scalars().all()
+    }
+    return await registrar_plato(
+        session,
+        dish=dish,
+        foods=foods,
+        user_id=user_id,
+        moment=moment,
+        meal_slot=fila.slot,
+        gramos=gramos,
+    )
 
 
 async def _cerrar_fuera(session, user_id, fila: PlanEntry, payload: PlanEntryPatch) -> None:
@@ -1148,34 +1236,7 @@ async def correct_entry(
                 status_code=422,
                 detail={"motivo": "sólo se confirma el día de hoy", "log_date": str(fila.log_date)},
             )
-        cual = payload.dish_id or fila.dish_id
-        dish = (
-            await session.execute(
-                select(Dish)
-                .options(selectinload(Dish.ingredients))
-                .where(Dish.id == cual, Dish.user_id == user_id)
-            )
-        ).scalar_one_or_none()
-        if dish is None:
-            raise HTTPException(status_code=404, detail="dish not found")
-        _entera(dish)
-        ids = [i.food_id for i in dish.ingredients]
-        foods = {
-            food.id: food
-            for food in (
-                await session.execute(select(Food).where(Food.id.in_(ids)))
-            ).scalars().all()
-        }
-        gramos = _gramos_a_congelar(fila, dish, payload)
-        entries = await registrar_plato(
-            session,
-            dish=dish,
-            foods=foods,
-            user_id=user_id,
-            moment=moment,
-            meal_slot=fila.slot,
-            gramos=gramos,
-        )
+        entries = await _registrar_lo_previsto(session, user_id, fila, payload, moment)
         await session.flush()
         # La primera de las filas que escribió esta confirmación. Es el asa de
         # lo registrado: el grupo entero se reconoce por `dish_id` y el día,
