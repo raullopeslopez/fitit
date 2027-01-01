@@ -282,6 +282,20 @@ Correcciones mías que no quiero repetir (2027-01-01):
   probado en un Android, dilo al entregar el APK.
 - **Suelo estar en el móvil:** las capturas y los vídeos van por el chat.
 
+### Cómo se saca el APK
+No se compila a mano: lo hace GitHub (`.github/workflows/android.yml`) al llegar a `main` una **versión nueva**.
+1. En la rama del cambio sube la versión en cuatro sitios: `version` en `frontend/package.json`, las dos del
+   principio de `frontend/package-lock.json`, y `versionName` y `versionCode` (+1) en
+   `frontend/android/app/build.gradle`. Apúntalo en `CHANGELOG.md`.
+   Algo nuevo sube el número de en medio (0.57.1 → 0.58.0); un arreglo, el último.
+2. Commit `Versión 0.58.0: <qué trae>`, PR y espera a CI y a «Android APK»: en el PR pasa los tests nativos.
+3. Con mi sí, fusiona ff-only. En `main` sale la Release `android-v0.58.0` con `fitit-0.58.0.apk`, en unos 2 min.
+4. Comprueba que está (`gh release view android-v0.58.0`) y pásame el enlace:
+   `https://github.com/raullopeslopez/fitit/releases/latest`. Se instala encima de la anterior.
+
+Sin versión nueva no hay APK, aunque cambie la web. Si la Release salió mal, lánzalo a mano
+(`gh workflow run android.yml --ref main`): reemplaza el APK de esa versión.
+
 ### Prod va con la extensión; localhost NO
 La extensión de Chrome no inyecta en `localhost` — falla con `Script injection timed out
 after 5000ms` y reintentar no arregla nada. No es un problema de permisos y no hace falta
