@@ -7,7 +7,7 @@ import Favorito, { favoritosPrimero } from './Favorito.jsx'
 
 vi.mock('./api.js', () => ({ ponFavorito: vi.fn() }))
 const red = vi.hoisted(() => ({ fuera: false }))
-vi.mock('./offline.js', async (real) => ({ ...(await real()), isKnownOffline: () => red.fuera }))
+vi.mock('./platform/network.js', async (real) => ({ ...(await real()), isKnownOffline: () => red.fuera }))
 
 beforeEach(() => {
   red.fuera = false

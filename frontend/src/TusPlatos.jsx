@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { correctDish, listDishes, weighBatch } from './api.js'
 import { amountWithMeasure, foodDayIso, formatMacro } from './food.js'
+import ConEstrella from './ConEstrella.jsx'
 import { NewDish, ProposeDishes } from './Dish.jsx'
+import { favoritosPrimero } from './Favorito.jsx'
 import { Chip, Sheet } from './ui'
 
 // Los cuatro huecos en el orden del día, con su nombre. El mismo orden que el
@@ -24,8 +26,9 @@ const NOMBRE = Object.fromEntries(COMIDAS)
  * porque es ahí donde importa qué platos hay: justo antes de generar.
  *
  * Un plato sin comidas (`slots` a null) **no es uno que no va en ninguna**: el
- * planificador lo lee como «vale para cualquiera». Por eso se enseña así y va
- * primero: es lo que hay que arreglar.
+ * planificador lo lee como «vale para cualquiera». Por eso se enseña así, y la
+ * nota de arriba dice cuántos hay. El orden es el de todas las listas de platos:
+ * tus favoritos, lo que más repites y, a igualdad, por nombre (#561).
  */
 export default function TusPlatos({
   onClose,
@@ -70,7 +73,7 @@ export default function TusPlatos({
     )
   }
 
-  const todos = ordenados(platos ?? [])
+  const todos = favoritosPrimero([...(platos ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'es')))
   const lista = filtro ? todos.filter((p) => !p.slots?.length || p.slots.includes(filtro)) : todos
   const sinAsignar = todos.filter((p) => !p.slots?.length).length
 
@@ -125,7 +128,9 @@ export default function TusPlatos({
             <li key={p.id}>
               <button type="button" className="platos-fila" onClick={() => setAbierto(p)}>
                 <span className="platos-fila-main">
-                  <span className="platos-nombre">{p.name}</span>
+                  <span className="platos-nombre">
+                    <ConEstrella texto={p.name} si={p.favorite} />
+                  </span>
                   <span className="platos-comidas">{comidas(p)}</span>
                 </span>
                 <span className="platos-cifras">
@@ -286,14 +291,6 @@ function Olla({ plato, pesar, onSaved }) {
       {error && <p className="alert">No se ha podido guardar.</p>}
     </>
   )
-}
-
-function ordenados(platos) {
-  return [...platos].sort((a, b) => {
-    const sinA = a.slots?.length ? 1 : 0
-    const sinB = b.slots?.length ? 1 : 0
-    return sinA - sinB || a.name.localeCompare(b.name, 'es')
-  })
 }
 
 function comidas(plato) {

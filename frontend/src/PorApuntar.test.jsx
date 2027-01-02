@@ -262,3 +262,30 @@ it('si tus alimentos no llegan, lo dice y deja reintentar', async () => {
   await userEvent.click(await within(panel).findByRole('button', { name: 'Reintentar' }))
   expect(await within(panel).findByRole('button', { name: /^Arroz cocido/ })).toBeInTheDocument()
 })
+
+// Favoritos (#561): delante, con su estrella, y también entre lo que coincide al buscar.
+const nombres = (panel) => within(panel).getAllByRole('listitem').map((li) => li.querySelector('button').firstChild.textContent)
+
+it('otro plato: tus favoritos primero, luego lo que más repites, y siguen siendo cuatro', async () => {
+  const de = (id, name, over) => ({ id, name, servings: 1, kind: 'casa', slots: ['cena'], ingredients: [], pending: [], ...over })
+  api.listDishes.mockResolvedValue([
+    de(20, 'Ramen'), de(21, 'Lentejas', { times: 4 }), de(22, 'Tortilla', { times: 1 }), de(23, 'Lubina'), de(24, 'Lentejas con arroz', { favorite: true }),
+  ])
+  await abrir()
+  await toca('Cambiar plato')
+  const panel = await lista('Otra cena')
+  expect(nombres(panel)).toEqual(['Lentejas con arroz, favorito', 'Lentejas', 'Tortilla', 'Ramen'])
+  await userEvent.type(within(panel).getByRole('searchbox'), 'lent')
+  expect(nombres(panel)).toEqual(['Lentejas con arroz, favorito', 'Lentejas'])
+})
+
+it('otro ingrediente: los favoritos, como los manda el servidor, llevan su estrella', async () => {
+  api.myFoods.mockResolvedValue([{ ...MIOS[5], favorite: true }, ...MIOS.slice(0, 5)])
+  await abrir()
+  await toca('Cambiar patata')
+  const panel = await lista('En vez de patata')
+  await waitFor(() => expect(nombres(panel)).toEqual(['Aguacate, favorito', 'Plátano', 'Arroz cocido', 'Pan']))
+  await userEvent.click(within(panel).getByRole('button', { name: /^Aguacate/ }))
+  await cerrada()
+  expect(screen.getByRole('button', { name: 'Cambiar aguacate' })).toBeInTheDocument()
+})

@@ -167,7 +167,7 @@ export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onA
               busca="Busca en tus platos"
               vacio="Ningún plato tuyo se llama así."
               sinNada="No tienes otro plato para esta comida."
-              opciones={otros.map((p) => ({ id: p.id, nombre: p.name, detalle: '1 plato', dato: p }))}
+              opciones={otros.map((p) => ({ id: p.id, nombre: p.name, detalle: '1 plato', favorito: p.favorite, dato: p }))}
               onElegir={(p) => {
                 setAjuste(desdePlato(p))
                 elegir(null)

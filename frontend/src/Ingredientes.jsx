@@ -164,7 +164,7 @@ export default function Ingredientes({ ajuste, slot, onAjuste, eligiendo, onElig
     mios &&
     mios
       .filter((f) => !yaLleva.has(f.food_id))
-      .map((f) => ({ id: f.food_id, nombre: f.short_name ?? f.name, detalle: medidaDe(f), dato: f }))
+      .map((f) => ({ id: f.food_id, nombre: f.short_name ?? f.name, detalle: medidaDe(f), favorito: f.favorite, dato: f }))
   const enFila = ajuste.items.some((i) => i.uid === eligiendo)
   useCrece(abajo, enFila ? 'nada' : eligiendo === NUEVO ? `nuevo ${opciones == null}` : 'todo')
   const elegir = {

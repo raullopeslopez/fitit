@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { acceptTarget, saveTargetProfile } from './api.js'
+import { acceptTarget, listDishes, saveTargetProfile } from './api.js'
+import { guardarRecetas, leerRecetas } from './comidaGuardada.js'
 import { currentWeek, isDeload, toggleDeload } from './deload.js'
 import FaseTu from './FaseTu.jsx'
 import { formatRange } from './format.js'
 import { conMiles } from './food.js'
+import { onResume } from './platform/lifecycle.js'
 import { REST_OPTIONS, getRestSeconds, setRestSeconds } from './prefs.js'
+import Recetas from './Recetas.jsx'
 import { HojaRueda } from './Rueda.jsx'
 import { miles } from './steps.js'
 import HojaTiendas, { enCorto } from './Tiendas.jsx'
@@ -70,7 +73,8 @@ function macros(yo) {
  */
 export default function Perfil({ onLogout }) {
   const { perfil, yo, fases, estado, pedir, pon } = useTu()
-  // 'anio', 'tiendas', 'fuentes' o una clave de `RUEDAS`.
+  const recetas = useRecetas()
+  // 'anio', 'recetas', 'tiendas', 'fuentes' o una clave de `RUEDAS`.
   const [hoja, setHoja] = useState(null)
   // Lo último que no se pudo hacer: { donde, texto }.
   const [fallo, setFallo] = useState(null)
@@ -176,6 +180,10 @@ export default function Perfil({ onLogout }) {
         {deRueda('pasos')}
       </Grupo>
 
+      <Grupo nombre="Tu comida">
+        <Fila nombre="Recetas" valor={recetas.cuantas} abrir={() => setHoja('recetas')} />
+      </Grupo>
+
       <Ajustes fallo={fallo?.donde === 'ajustes' && fallo.texto}>
         <Fila
           nombre="Dónde compras"
@@ -230,6 +238,17 @@ export default function Perfil({ onLogout }) {
           }}
         />
       )}
+      {hoja === 'recetas' && (
+        <Recetas
+          recetas={recetas.recetas}
+          estado={recetas.estado}
+          dia="Tú"
+          sinRed={sinRed}
+          onReintentar={recetas.pedir}
+          onFavorito={recetas.marcar}
+          onCerrar={cerrar}
+        />
+      )}
       {hoja === 'fuentes' && (
         // La ODbL de Open Food Facts y la Licence Ouverte de Ciqual piden citar
         // la fuente (DATA_LICENSES.md). A un toque, al pie.
@@ -250,6 +269,61 @@ export default function Perfil({ onLogout }) {
       )}
     </section>
   )
+}
+
+// Tus recetas, como en Comida: lo último guardado desde el primer instante y encima
+// lo que conteste el servidor. Sin red, se consultan las guardadas.
+function useRecetas() {
+  const [recetas, setRecetas] = useState(leerRecetas)
+  // null · 'cargando' · 'fallo'
+  const [estado, setEstado] = useState('cargando')
+  const vivo = useRef(true)
+  const pedido = useRef(0)
+  const ultimas = useRef(recetas)
+
+  function poner(lista) {
+    ultimas.current = lista
+    setRecetas(lista)
+    guardarRecetas(lista)
+  }
+
+  async function pedir() {
+    const n = (pedido.current += 1)
+    const vale = () => vivo.current && n === pedido.current
+    setEstado('cargando')
+    try {
+      const llegadas = (await listDishes()) ?? []
+      if (!vale()) return
+      poner(llegadas)
+      setEstado(null)
+    } catch {
+      if (vale()) setEstado('fallo')
+    }
+  }
+
+  // Lo que acabas de marcar. Una lista que venía de camino ya no lo pisa.
+  function marcar(id, favorite) {
+    if (!vivo.current) return
+    pedido.current += 1
+    poner(ultimas.current.map((r) => (r.id === id ? { ...r, favorite } : r)))
+  }
+
+  useEffect(() => {
+    vivo.current = true
+    pedir()
+    const deja = onResume(pedir)
+    window.addEventListener('online', pedir)
+    return () => {
+      vivo.current = false
+      deja()
+      window.removeEventListener('online', pedir)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Un sitio de comer fuera no es una receta. Sin saberlas no son cero: «—».
+  const cuantas = recetas ? recetas.filter((r) => r.kind !== 'fuera').length : estado === 'fallo' ? '—' : null
+  return { recetas, estado, cuantas, pedir, marcar }
 }
 
 const Fallo = ({ children }) => (

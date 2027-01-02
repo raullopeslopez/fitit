@@ -94,13 +94,23 @@ describe('Tus platos', () => {
     expect(screen.queryByText(/sin comida asignada/)).not.toBeInTheDocument()
   })
 
-  it('los sin asignar van primero, que son los que hay que arreglar', async () => {
-    montar([plato(), PIZZA])
+  // Como en todas las listas de platos (#561). De los sin asignar ya avisa la nota.
+  it('los favoritos van primero y lo dicen; luego lo más repetido y, a igualdad, por nombre', async () => {
+    montar([
+      PIZZA,
+      plato(),
+      plato({ id: 3, name: 'Avena con fruta' }),
+      plato({ id: 4, name: 'Lentejas', times: 6 }),
+      plato({ id: 5, name: 'Wok de ternera', favorite: true }),
+    ])
     await screen.findByText('Pizza casera')
-    const nombres = screen.getAllByRole('button').map((b) => b.textContent)
-    expect(nombres.findIndex((t) => t.includes('Pizza casera'))).toBeLessThan(
-      nombres.findIndex((t) => t.includes('Pollo con arroz')),
-    )
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent.split(/Comida|Cualquier/)[0])).toEqual([
+      'Wok de ternera, favorito',
+      'Lentejas',
+      'Avena con fruta',
+      'Pizza casera',
+      'Pollo con arroz y brócoli',
+    ])
   })
 
   it('sin platos lo dice', async () => {

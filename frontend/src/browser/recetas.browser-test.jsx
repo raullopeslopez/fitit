@@ -98,6 +98,73 @@ describe.each(['light', 'dark'])('Recetas, %s', (tema) => {
   })
 })
 
+// Favoritos (#561). El botón va en la línea de las kcal: 44 de dedo sin que la
+// línea crezca ni pise los pasos de las raciones.
+describe.each(['light', 'dark'])('Favoritos, %s', (tema) => {
+  const centro = (r) => (r.top + r.bottom) / 2
+
+  it('en la receta, a la derecha de las kcal y sin sumar alto', async () => {
+    forceTheme(tema)
+    await mountComida({ routes: [[/\/dishes$/, RECETAS]] })
+    await userEvent.click(document.querySelector('.comida-casilla-texto'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Recetas' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Pizza casera/ }))
+    const abierta = await screen.findByRole('dialog', { name: 'Pizza casera' })
+    await settle()
+    const boton = within(abierta).getByRole('button', { name: 'Favorito' })
+    const linea = abierta.querySelector('.receta-linea')
+    const caja = boton.getBoundingClientRect()
+    const kcal = abierta.querySelector('.receta-kcal').getBoundingClientRect()
+    const raciones = abierta.querySelector('.receta-raciones').getBoundingClientRect()
+    expect(caja.height).toBeGreaterThanOrEqual(44)
+    expect(centro(caja)).toBeCloseTo(centro(kcal), 0)
+    expect(caja.right).toBeCloseTo(raciones.right, 0)
+    expect(linea.offsetHeight).toBe(Math.round(kcal.height))
+    for (const b of within(abierta).getAllByRole('button', { name: /^Una ración/ })) {
+      expect(b.getBoundingClientRect().bottom).toBeLessThanOrEqual(caja.top)
+    }
+    // Todo el botón contesta al dedo, también sus bordes.
+    for (const y of [caja.top + 1, centro(caja), caja.bottom - 1]) {
+      expect(boton.contains(document.elementFromPoint(caja.left + caja.width / 2, y))).toBe(true)
+    }
+    await userEvent.click(boton)
+    await settle()
+    expect(boton).toHaveAttribute('aria-pressed', 'true')
+    expect(textContrastReport(abierta).filter((r) => r.ratio < r.floor)).toEqual([])
+
+    // Si no se guarda, el aviso cabe en la línea y nada se mueve de sitio.
+    const debajo = () => abierta.querySelector('.receta-cocina').getBoundingClientRect().top
+    const antes = debajo()
+    window.fetch = () => Promise.reject(new TypeError('Failed to fetch'))
+    await userEvent.click(boton)
+    const aviso = await within(abierta).findByRole('alert')
+    await settle()
+    expect(debajo()).toBe(antes)
+    expect(aviso.getBoundingClientRect().left).toBeGreaterThan(abierta.querySelector('.receta-kcal').getBoundingClientRect().right)
+    expect(textContrastReport(abierta).filter((r) => r.ratio < r.floor)).toEqual([])
+  })
+
+  it('en la lista, la estrella no se separa del nombre por largo que sea', async () => {
+    forceTheme(tema)
+    await mountComida({ routes: [[/\/dishes$/, RECETAS.map((r) => ({ ...r, favorite: true }))]] })
+    await userEvent.click(document.querySelector('.comida-casilla-texto'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Recetas' }))
+    const lista = await screen.findByRole('region', { name: 'Recetas' })
+    await settle()
+    const wok = within(lista).getByRole('button', { name: /^Wok/ }).querySelector('.recetas-nombre')
+    // En todos los anchos en que el nombre parte por un sitio distinto.
+    for (let ancho = 300; ancho > 120; ancho -= 3) {
+      wok.style.width = `${ancho}px`
+      const palabra = document.createRange()
+      palabra.setStart(wok.querySelector('.con-estrella').firstChild, 0)
+      palabra.setEnd(wok.querySelector('.con-estrella').firstChild, 4)
+      const estrella = wok.querySelector('.estrella').getBoundingClientRect()
+      expect(Math.abs(centro(estrella) - centro(palabra.getBoundingClientRect())), `a ${ancho}`).toBeLessThan(6)
+    }
+    expect(textContrastReport(lista).filter((r) => r.ratio < r.floor)).toEqual([])
+  })
+})
+
 it('en un móvil estrecho y en otro día, la casilla se lee entera', async () => {
   await page.viewport(360, 780)
   await mountComida({ routes: [[/\/dishes$/, RECETAS]] })
