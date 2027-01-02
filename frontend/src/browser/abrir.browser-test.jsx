@@ -30,14 +30,14 @@ const DIA = { ...FOOD_DAY, entries: FOOD_DAY.entries.filter((e) => ['desayuno', 
 const quietas = () => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))).then(settle)
 const tarjeta = () => document.querySelector('.por-apuntar')
 const nav = () => document.querySelector('nav.bottom-nav').getBoundingClientRect()
-async function montar() {
+async function montar(extra = []) {
   vi.setSystemTime(new Date(`${foodDayIso()}T21:00:00`))
-  await mountComida({ routes: [[/\/food-log$/, DIA], [/\/plans\/[\d-]+$/, PLAN()], [/\/foods\/mine$/, MIOS], [/\/dishes$/, PLATOS]] })
+  await mountComida({ routes: [...extra, [/\/food-log$/, DIA], [/\/plans\/[\d-]+$/, PLAN()], [/\/foods\/mine$/, MIOS], [/\/dishes$/, PLATOS]] })
   await waitFor(() => expect(tarjeta()).not.toBeNull())
   await quietas()
 }
-async function abrir() {
-  await montar()
+async function abrir(extra) {
+  await montar(extra)
   tarjeta().querySelector('.comida-abre').click()
   await waitFor(() => expect(tarjeta().querySelector('.ingredientes')).not.toBeNull())
   await quietas()
@@ -167,6 +167,32 @@ it('la lista se abre debajo de su fila, dentro de la tarjeta, y todo cabe sobre 
     const pastilla = getComputedStyle(panel.querySelector('.elegir-busca')).backgroundColor
     expect([getComputedStyle(tarjeta().closest('.toma-grupo')).backgroundColor, 'rgba(0, 0, 0, 0)']).not.toContain(pastilla)
     legible('.elegir-quitar, .elegir-nombre, .elegir-detalle')
+  }
+})
+
+// #561: la estrella va con la última palabra y no llega a la cantidad, parta donde parta.
+it.each([
+  ['Cambiar patata', 'En vez de patata'],
+  ['Cambiar plato', 'Otra cena'],
+])('«%s»: la estrella de un nombre largo no se queda sola ni pisa la cantidad', async (name, titulo) => {
+  const largo = 'Yogur natural desnatado edulcorado con fresas de bosque y pepitas'
+  await abrir([
+    [/\/foods\/mine$/, [{ ...MIOS[0], name: largo, favorite: true }, ...MIOS.slice(1)]],
+    [/\/dishes$/, [{ ...PLATOS[0], name: largo, favorite: true }]],
+  ])
+  await userEvent.click(screen.getByRole('button', { name }))
+  const panel = await screen.findByRole('group', { name: titulo })
+  await quietas()
+  const fila = await within(panel).findByRole('button', { name: /^Yogur natural/ })
+  const nombre = fila.querySelector('.elegir-nombre')
+  const medio = (r) => (r.top + r.bottom) / 2
+  for (let ancho = fila.offsetWidth; ancho > 220; ancho -= 3) {
+    fila.style.width = `${ancho}px`
+    const palabra = document.createRange()
+    palabra.selectNodeContents(nombre.querySelector('.con-estrella').firstChild)
+    const estrella = nombre.querySelector('.estrella').getBoundingClientRect()
+    expect(Math.abs(medio(estrella) - medio(palabra.getBoundingClientRect())), `a ${ancho}`).toBeLessThan(6)
+    expect(estrella.right, `a ${ancho}`).toBeLessThanOrEqual(fila.querySelector('.elegir-detalle').getBoundingClientRect().left)
   }
 })
 

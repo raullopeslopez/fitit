@@ -90,8 +90,8 @@ describe('Esta semana', () => {
     const plato = (id, name) => ({ id, name, kind: 'casa', slots: ['cena'], per_serving: { kcal: 500 } })
     const SUYOS = ['Ramen', 'Pavo con calabaza', 'Lubina', 'Tortilla', 'Crema de calabacín'].map((n, i) => plato(20 + i, n))
 
-    async function abrir() {
-      api.listDishes.mockResolvedValue(SUYOS)
+    async function abrir(platos = SUYOS) {
+      api.listDishes.mockResolvedValue(platos)
       render(<PlanPantalla hoy={HOY} />)
       await userEvent.click(await screen.findByRole('button', { name: 'Cambiar Wrap de pollo' }))
       return screen.getByRole('region', { name: 'Sábado' })
@@ -106,6 +106,21 @@ describe('Esta semana', () => {
       await userEvent.click(within(otros).getByRole('button', { name: 'Pavo con calabaza' }))
       expect(api.replanEntry).toHaveBeenCalledWith(expect.any(Number), 21, HOY)
       await waitFor(() => expect(within(dia).queryByRole('list', { name: 'Tus otros platos' })).not.toBeInTheDocument())
+    })
+
+    // #561: lo marcado delante, luego lo que más repites; siguen siendo cuatro.
+    it('tus favoritos van primero y lo dicen, también en la hoja de «Algo nuevo»', async () => {
+      const marcados = SUYOS.map((p) => ({ ...p, favorite: p.name === 'Crema de calabacín', times: p.name === 'Lubina' ? 3 : 0 }))
+      const dia = await abrir(marcados)
+      const otros = within(dia).getByRole('list', { name: 'Tus otros platos' })
+      expect(within(otros).getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'Crema de calabacín, favorito', 'Lubina', 'Ramen', 'Pavo con calabaza',
+      ])
+      await userEvent.click(within(dia).getByRole('button', { name: 'Algo nuevo o comer fuera' }))
+      const tuyas = within(await screen.findByRole('dialog')).getByRole('list', { name: 'Tuyas' })
+      expect(within(tuyas).getAllByRole('button').slice(0, 2).map((b) => b.textContent)).toEqual([
+        'Crema de calabacín, favorito500 kcal', 'Lubina500 kcal',
+      ])
     })
 
     it('se busca sin tildes entre todos los tuyos', async () => {

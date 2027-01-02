@@ -1,17 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import ConEstrella from './ConEstrella.jsx'
 import { fold } from './format.js'
 import { animar } from './muelles.js'
 import { useAtras } from './useAtras.js'
 
-// Elegir otra cosa dentro de la tarjeta que se está cambiando (#559): lo tuyo, lo
-// que más repites delante, y un buscador al pie. Nunca sale algo que no sea tuyo.
+// Elegir otra cosa dentro de la tarjeta que se está cambiando (#559): lo tuyo, tus
+// favoritos y lo que más repites delante, y un buscador al pie. Nunca sale algo que
+// no sea tuyo.
 // Quien lo pone decide dónde; aquí no hay nada encima de nada.
 const A_LA_VISTA = 4
 const AL_BUSCAR = 20
 
 /**
- * `opciones`: `[{ id, nombre, detalle, dato }]`, o `null` mientras llegan.
+ * `opciones`: `[{ id, nombre, detalle, dato, favorito }]`, ya en orden, o `null`
+ * mientras llegan. Buscar no lo cambia. `favorito` es opcional.
  * `onElegir(dato, el)`: `el` es el nombre tocado, por si tiene que ir a su sitio.
  * `aLaVista`: el título y «Cancelar» se ven; sin ello, el título sólo se oye.
  */
@@ -60,7 +63,9 @@ export default function ElegirEnSuSitio({ titulo, aLaVista = false, busca, vacio
             {salen.map((o) => (
               <li key={o.id}>
                 <button type="button" onClick={(e) => onElegir(o.dato, e.currentTarget.firstElementChild)}>
-                  <span className="elegir-nombre">{o.nombre}</span>
+                  <span className="elegir-nombre">
+                    <ConEstrella texto={o.nombre} si={o.favorito} />
+                  </span>
                   <span className="elegir-detalle">{o.detalle}</span>
                 </button>
               </li>

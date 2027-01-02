@@ -9643,6 +9643,12 @@ button.tu-fila:active {
   font-weight: 600;
 }
 
+/* La última palabra de un nombre, con su estrella (#561): bajan juntas. */
+.con-estrella {
+  display: inline-block;
+  max-width: 100%;
+}
+
 /* Recetas: una página sobre Comida, bajo la barra de pestañas; la receta
    abierta tapa también la barra, para cocinar con ella delante. */
 .recetas,
@@ -9675,6 +9681,10 @@ button.tu-fila:active {
 }
 .receta .recetas-rueda {
   padding-bottom: calc(104px + env(safe-area-inset-bottom));
+}
+/* Abierta desde Tú, sin pie: no hay nada que dejar libre debajo. */
+.receta:not(:has(.receta-pie)) .recetas-rueda {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
 }
 .recetas-volver,
 .recetas-volver:hover:not(:disabled) {
@@ -9742,6 +9752,11 @@ button.tu-fila:active {
   text-align: left;
   font-weight: 400;
 }
+/* Sin «+» detrás, el mismo margen que por delante. */
+.recetas-abre:last-child,
+.recetas-abre:last-child:hover:not(:disabled) {
+  padding-right: 16px;
+}
 .recetas-nombre,
 .recetas-que {
   display: block;
@@ -9789,6 +9804,10 @@ button.tu-fila:active {
 }
 .recetas-mas:disabled {
   opacity: 0.4;
+}
+/* Fuera de Comida no llega su relleno: el mismo gris, del sistema. */
+.recetas .comida-casilla-dentro {
+  background: var(--gris);
 }
 .recetas-busca,
 .recetas-busca:focus {
@@ -9866,6 +9885,27 @@ button.tu-fila:active {
 }
 .receta-raciones button:disabled {
   opacity: 0.4;
+}
+/* Las kcal y, a su derecha, «Favorito»: sus 44 px de dedo no suman alto. */
+.receta-linea {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.receta-linea .receta-kcal {
+  margin: 0;
+}
+/* Si sale el aviso de que no se ha guardado, es él quien parte. */
+@media (min-width: 390px) {
+  .receta-linea .receta-kcal {
+    flex: none;
+  }
+}
+.receta-linea .favorito-caja {
+  margin-block: -13px;
+  text-align: right;
 }
 .receta-kcal,
 .receta-nota {

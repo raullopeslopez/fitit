@@ -944,6 +944,7 @@ export default function Comida({ onSemana = null }) {
             loadRecetas()
           }}
           onApuntar={(receta) => apuntarReceta(receta, destino)}
+          onFavorito={loadRecetas}
           onCerrar={() => setVerRecetas(false)}
         />
       )}
