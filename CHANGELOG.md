@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- **Comida: fuera `Sin decir`.** Debajo de hoy ya no sale la lista de comidas del plan sin apuntar de ayer y
+  anteayer. Para apuntar algo de ayer, se abre ayer desde la fecha. En la 0.63.1.
+
 ### Added
 - **Comida: la ficha de un alimento, con la rueda.** En `Añadir algo más`, tocar un nombre hace crecer el panel:
   la cantidad se gira o se teclea, debajo sus kcal y su proteína, y la comida a la que va cambia de un toque.
