@@ -41,6 +41,18 @@ const foto = async (nombre) => {
   if (import.meta.env.VITE_FOTOS) await page.screenshot({ path: `${import.meta.env.VITE_FOTOS}/${nombre}.png` })
 }
 
+// Al quedarse sin red, y la conexión vuelve con ellas abiertas.
+async function abreSinRed() {
+  const red = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  window.dispatchEvent(new Event('offline'))
+  const boton = await screen.findByRole('button', { name: 'Recetas' })
+  await settle()
+  expect(encima(boton)).toBe(true)
+  await userEvent.click(boton)
+  red.mockRestore()
+  window.dispatchEvent(new Event('online'))
+}
+
 describe.each(['light', 'dark'])('Recetas, %s', (tema) => {
   it('se encuentra, se abre y se apunta sin que nada tape nada', async () => {
     forceTheme(tema)
@@ -49,14 +61,7 @@ describe.each(['light', 'dark'])('Recetas, %s', (tema) => {
     expect(texto.scrollWidth).toBeLessThanOrEqual(texto.clientWidth)
     await foto(`${tema}-1-comida`)
     // En Comida salen sin conexión, junto a la casilla apagada (con ella, en Tú).
-    const red = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
-    window.dispatchEvent(new Event('offline'))
-    const boton = await screen.findByRole('button', { name: 'Recetas' })
-    await settle()
-    expect(encima(boton)).toBe(true)
-    await userEvent.click(boton)
-    red.mockRestore()
-    window.dispatchEvent(new Event('online'))
+    await abreSinRed()
     const lista = await screen.findByRole('region', { name: 'Recetas' })
     await settle()
     for (const el of within(lista).getAllByRole('button').slice(0, 5)) expect(encima(el)).toBe(true)
@@ -109,8 +114,7 @@ describe.each(['light', 'dark'])('Favoritos, %s', (tema) => {
   it('en la receta, a la derecha de las kcal y sin sumar alto', async () => {
     forceTheme(tema)
     await mountComida({ routes: [[/\/dishes$/, RECETAS]] })
-    await userEvent.click(document.querySelector('.comida-casilla-texto'))
-    await userEvent.click(await screen.findByRole('button', { name: 'Recetas' }))
+    await abreSinRed()
     await userEvent.click(await screen.findByRole('button', { name: /^Pizza casera/ }))
     const abierta = await screen.findByRole('dialog', { name: 'Pizza casera' })
     await settle()
@@ -150,8 +154,7 @@ describe.each(['light', 'dark'])('Favoritos, %s', (tema) => {
   it('en la lista, la estrella no se separa del nombre por largo que sea', async () => {
     forceTheme(tema)
     await mountComida({ routes: [[/\/dishes$/, RECETAS.map((r) => ({ ...r, favorite: true }))]] })
-    await userEvent.click(document.querySelector('.comida-casilla-texto'))
-    await userEvent.click(await screen.findByRole('button', { name: 'Recetas' }))
+    await abreSinRed()
     const lista = await screen.findByRole('region', { name: 'Recetas' })
     await settle()
     const wok = within(lista).getByRole('button', { name: /^Wok/ }).querySelector('.recetas-nombre')
