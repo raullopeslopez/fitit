@@ -21,7 +21,7 @@ export default function Login({ onAuthenticated, onSwitchToRegister, caducada = 
     setSinAcceso(false)
   }
 
-  // Si entra, la espera no se apaga: el disco sigue rodando hasta que lo tapa la app.
+  // Si entra, la espera no se apaga: los puntos siguen botando hasta que los tapa la app.
   async function pide(entrar, siDiceQueNo) {
     limpia()
     setEsperando(true)

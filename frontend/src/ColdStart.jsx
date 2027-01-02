@@ -1,17 +1,21 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
-import { CENTRO_Y, escena, escenaQuieta, FUNDIDO, preparaViajes, QUIETO } from './arranque.js'
+import { ESCALA, escena, escenaQuieta, FUNDIDO, QUIETO } from './arranque.js'
 import { cardsForBoot, ESCAPE_AFTER_MS, FICHA_AFTER_MS, progressPct, ROTATE_MS } from './coldstart.js'
 import Letra from './Letra.jsx'
-import { ANCHO, DISCO, LETRAS, PUNTO } from './marca.js'
+import { ANCHO, LETRAS, PUNTOS } from './marca.js'
 import { muscleColor } from './muscles.js'
+import { pintaLetras, pintaPuntos } from './pintaLogo.js'
 import { getRestSeconds } from './prefs.js'
 import { ponTono } from './theme.js'
 
 // Fine enough for a 4px bar to move without a repaint per frame.
 const TICK_MS = 250
-// Lo que ocupa la palabra con el disco a los lados, en px.
-const ANCHO_ESCENA = 372
+// Lo que ocupa el nombre con un poco de aire a los lados, en px.
+const ANCHO_ESCENA = ANCHO * ESCALA + 32
+// Con algo que leer debajo, el nombre se encoge para que los puntos no se salgan
+// por arriba al botar.
+const ENCOGE = 0.8
 // Lo que baja el logo por debajo de su centro, más aire hasta la tarjeta.
 const BAJO_LOGO = 84
 
@@ -25,11 +29,11 @@ const alturaLogo = () => Math.max(window.innerHeight * 0.2, 140)
 
 // La pantalla de arranque (DESIGN.md → Marca → Arranque). Tapa la app desde el
 // primer instante y se quita sola:
-//   probing  el disco, quieto: casi siempre no se ve más que esto
-//   waiting  el servidor tarda: el disco rueda por «fitit» y, si sigue, tu
-//            última sesión y tus marcas debajo
-//   failed   se acabó la paciencia: el logo quieto y las dos salidas
-//   ready / local   hay app debajo: se abre desde el agujero, y `onFin`
+//   probing  la F del icono, quieta: casi siempre no se ve más que esto
+//   waiting  el servidor tarda: sale el nombre, sus dos puntos se pasan el
+//            turno y, si sigue, tu última sesión y tus marcas debajo
+//   failed   se acabó la paciencia: el nombre quieto y las dos salidas
+//   ready / local   hay app debajo: se abre desde un punto, y `onFin`
 export default function ColdStart({ phase, attempt, onRetry, onLocal, onFin }) {
   const [elapsed, setElapsed] = useState(0)
   const raiz = useRef(null)
@@ -48,14 +52,14 @@ export default function ColdStart({ phase, attempt, onRetry, onLocal, onFin }) {
   const cards = useMemo(() => cardsForBoot({ restSeconds: getRestSeconds() }), [attempt])
   const conFicha = elapsed >= FICHA_AFTER_MS
 
-  // index.html deja la página en cobalto para que no haya un fogonazo antes de
+  // index.html deja la página en naranja para que no haya un fogonazo antes de
   // esta capa. Ya está puesta: el fondo vuelve a ser el de la app.
   useLayoutEffect(() => {
     document.documentElement.style.background = ''
   }, [])
 
-  // La hora y la batería, legibles sobre cobalto también con el tema claro.
-  useEffect(() => ponTono('cobalto'), [])
+  // La hora y la batería, legibles sobre naranja también con el tema oscuro.
+  useEffect(() => ponTono('naranja'), [])
 
   // El bucle lee el estado de aquí: así no se reinicia con cada render.
   const estado = useRef({})
@@ -75,7 +79,7 @@ export default function ColdStart({ phase, attempt, onRetry, onLocal, onFin }) {
   return (
     <div
       ref={raiz}
-      className={`arranque sobre-cobalto${lista ? ' is-saliendo' : ''}`}
+      className={`arranque sobre-naranja${lista ? ' is-saliendo' : ''}`}
       // Not a live region: the cards turn every 4.5 s and a screen reader that
       // announced each one would talk over the user for a minute.
       aria-busy={lista || fallo ? undefined : 'true'}
@@ -92,33 +96,16 @@ export default function ColdStart({ phase, attempt, onRetry, onLocal, onFin }) {
 }
 
 function Escena() {
-  const id = useId()
-  const letras = (parte) => LETRAS.map((letra) => <Letra key={letra.x} letra={letra} data-letra={parte} opacity="0" />)
   return (
     <svg className="arranque-escena" role="img" aria-label="fitit">
-      <defs>
-        {/* La luz del disco: limón hasta donde va, y se deshace en 380 unidades. */}
-        <linearGradient id={`${id}g`}>
-          <stop offset="0" stopColor="#fff" />
-          <stop offset=".9367" stopColor="#fff" />
-          <stop offset=".95" stopColor="#fff" stopOpacity=".85" />
-          <stop offset=".9683" stopColor="#fff" stopOpacity=".5" />
-          <stop offset=".9866" stopColor="#fff" stopOpacity=".15" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-        <mask id={`${id}m`} maskUnits="userSpaceOnUse" x="-2000" y="-500" width="6000" height="2000">
-          <rect data-luz x="-9000" y="-500" width="6000" height="2000" fill={`url(#${id}g)`} />
-        </mask>
-      </defs>
-      <g data-palabra>
-        <g fill="var(--loza)">{letras('loza')}</g>
-        <g fill="var(--limon)" mask={`url(#${id}m)`}>
-          {letras('limon')}
-        </g>
+      <g data-palabra fill="var(--tinta)">
+        {LETRAS.map((letra) => (
+          <Letra key={letra.x} letra={letra} data-letra="" />
+        ))}
+        {PUNTOS.map((x) => (
+          <circle key={x} data-punto="" r="0" />
+        ))}
       </g>
-      {/* Detrás del disco, para que no se vean las letras por el plato. */}
-      <circle data-tapa r=".98" fill="var(--cobalto)" />
-      <path data-disco d={DISCO} fill="var(--limon)" fillRule="evenodd" transform="scale(.46)" />
     </svg>
   )
 }
@@ -127,36 +114,21 @@ function useAnimacion(raiz, estado, attempt) {
   useLayoutEffect(() => {
     const capa = raiz.current
     if (!capa || !animable()) return undefined
-    const uno = (q) => capa.querySelector(q)
-    const [svg, palabra, luz, tapa, disco] = ['svg', '[data-palabra]', '[data-luz]', '[data-tapa]', '[data-disco]'].map(uno)
-    const letras = [...capa.querySelectorAll('[data-letra]')]
+    const [svg, palabra] = ['svg', '[data-palabra]'].map((q) => capa.querySelector(q))
+    const [letras, puntos] = ['[data-letra]', '[data-punto]'].map((q) => [...capa.querySelectorAll(q)])
     const quieta = quiereQuieto()
-    // Los viajes se simulan con el disco aún quieto, y no si la app ya está.
-    const prepara = quieta ? 0 : setTimeout(() => !estado.current.lista && preparaViajes(), 300)
 
-    const pinta = (e, { ancho, alto, dy }) => {
+    const pinta = (e, { ancho, alto, k, dy }) => {
       const cy = alto / 2 + dy * (1 - e.recogido)
       svg.style.transform = `translateY(${cy - alto / 2}px)`
-      palabra.setAttribute('transform', `translate(${(-ANCHO / 2) * e.k} ${CENTRO_Y * e.k}) scale(${e.k} ${-e.k})`)
-      luz.setAttribute('x', e.luz + 190 - 6000)
-      const sitio = `translate(${e.disco.x} ${e.disco.y})`
-      disco.setAttribute('transform', `${sitio} rotate(${e.disco.giro}) scale(${e.disco.r / 100})`)
-      tapa.setAttribute('transform', `${sitio} scale(${e.disco.r})`)
-      tapa.setAttribute('opacity', e.agujero > 0 ? 0 : 1)
-      letras.forEach((g, i) => {
-        const n = i % LETRAS.length
-        const { y, alto: h, opacidad } = e.letras[n]
-        g.setAttribute('transform', `translate(${LETRAS[n].x} ${y}) scale(1 ${h})`)
-        g.setAttribute('opacity', opacidad)
-        // El punto de la i baja con su letra, pero sigue redondo.
-        g.querySelector('circle')?.setAttribute('transform', `translate(0 ${PUNTO.y}) scale(1 ${1 / h}) translate(0 ${-PUNTO.y})`)
-      })
+      palabra.setAttribute('transform', `scale(${k}) translate(${-ANCHO / 2} 0)`)
+      pintaLetras(letras, e.letras)
+      pintaPuntos(puntos, e.puntos)
       // La capa se abre: todo menos el círculo por el que ya se ve la app.
-      const a = e.agujero
-      capa.style.clipPath =
-        a > 0
-          ? `path(evenodd, "M0 0H${ancho}V${alto}H0Z M${ancho / 2 - a} ${cy}a${a} ${a} 0 1 0 ${2 * a} 0a${a} ${a} 0 1 0 ${-2 * a} 0Z")`
-          : ''
+      const a = e.agujero && e.agujero.r * k
+      capa.style.clipPath = a
+        ? `path(evenodd, "M0 0H${ancho}V${alto}H0Z M${ancho / 2 - a} ${cy + e.agujero.y * k}a${a} ${a} 0 1 0 ${2 * a} 0a${a} ${a} 0 1 0 ${-2 * a} 0Z")`
+        : ''
     }
 
     const t0 = performance.now()
@@ -166,30 +138,28 @@ function useAnimacion(raiz, estado, attempt) {
     let parado = false
     const cuadro = (ahora) => {
       const { lista, fallo, conFicha, onFin } = estado.current
-      // Un segundo intento sigue por donde rueda, sin volver a esperar quieto.
+      // Un segundo intento sigue por donde iba, sin volver a esperar quieto.
       const t = (ahora - t0) / 1000 + (attempt > 0 ? QUIETO : 0)
       if (lista && listo === Infinity) listo = Math.max(0, t)
       if (conFicha && ficha === Infinity) ficha = t
       // Al entrar sin conexión desde el error, el logo sigue quieto mientras se va.
       parado = quieta || fallo || (parado && lista)
       const [ancho, alto] = [capa.clientWidth, capa.clientHeight]
-      const escala = Math.min(1, ancho / ANCHO_ESCENA)
       const sube = ficha === Infinity ? 0 : parado ? 1 : (1 - Math.cos(Math.PI * Math.min(1, (t - ficha) / 0.6))) / 2
-      const medidas = { ancho, alto, dy: (alturaLogo() - alto / 2) * sube }
+      const k = ESCALA * Math.min(1, ancho / ANCHO_ESCENA) * (1 - (1 - ENCOGE) * sube)
+      const medidas = { ancho, alto, k, dy: (alturaLogo() - alto / 2) * sube }
+      const radio = (Math.hypot(ancho, alto) * 1.1) / k
 
       // Si no dio tiempo a moverse, o no hay que moverse, un fundido corto.
       const funde = parado || listo < QUIETO
-      pinta(parado ? escenaQuieta(escala) : escena(t, funde ? Infinity : listo, { alto, escala }), medidas)
+      const e = parado ? escenaQuieta() : escena(t, funde ? Infinity : listo, radio)
+      pinta(e, medidas)
       if (lista && funde) capa.style.opacity = Math.max(0, 1 - (t - listo) / FUNDIDO)
-      const fin = lista && (funde ? t - listo >= FUNDIDO : escena(t, listo, { alto, escala }).fin)
-      if (fin) onFin?.()
+      if (lista && (funde ? t - listo >= FUNDIDO : e.fin)) onFin?.()
       else id = requestAnimationFrame(cuadro)
     }
     cuadro(performance.now())
-    return () => {
-      clearTimeout(prepara)
-      cancelAnimationFrame(id)
-    }
+    return () => cancelAnimationFrame(id)
   }, [raiz, estado, attempt])
 }
 

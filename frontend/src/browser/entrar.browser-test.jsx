@@ -10,12 +10,13 @@ import EntradaCapa from '../EntradaCapa.jsx'
 import Login from '../Login.jsx'
 import { clearForcedTheme, contrastFloor, forceTheme, parseColor, settle, textContrastReport } from './geometry.js'
 
-const [COBALTO, LIMON, TOMATE, LOZA] = [[29, 58, 158], [243, 218, 78], [255, 127, 97], [244, 246, 251]]
+const COLORES = [['light', [33, 29, 25], [255, 141, 40]], ['dark', [248, 240, 232], [255, 146, 48]]]
 const uno = (q) => document.querySelector(q)
 const caja = (q) => uno(q).getBoundingClientRect()
 const relleno = (q) => parseColor(getComputedStyle(uno(q)).fill).slice(0, 3).map(Math.round)
 const espera = (ms) => new Promise((r) => setTimeout(r, ms))
-const logo = () => ({ arriba: Math.min(caja('[data-base]').top, caja('[data-disco]').top), abajo: Math.max(caja('[data-base]').bottom, caja('[data-disco]').bottom), izquierda: caja('[data-disco]').left, derecha: caja('[data-base]').right })
+const logo = () => caja('[data-palabra]')
+const puntos = () => [...document.querySelectorAll('[data-punto]')].map((p) => p.getBoundingClientRect())
 
 let fetchDeVerdad
 beforeEach(() => {
@@ -28,25 +29,24 @@ afterEach(async () => {
 })
 
 describe('entrar', () => {
-  it('el logo, grande y centrado: cada mitad del disco con su color', async () => {
+  it('el logo, grande y centrado: letras en tinta y los dos puntos en naranja', async () => {
     render(<Login onAuthenticated={() => {}} />)
     await espera(500)
-    for (const [tema, letras] of [['light', COBALTO], ['dark', LOZA]]) {
+    for (const [tema, letras, punto] of COLORES) {
       forceTheme(tema)
-      expect(relleno('.entrar-pesa'), tema).toEqual(TOMATE)
-      expect(relleno('.entrar-plato'), tema).toEqual(LIMON)
+      expect(relleno('.entrar-punto'), tema).toEqual(punto)
       expect(relleno('.entrar-letras'), tema).toEqual(letras)
     }
-    const { izquierda, derecha } = logo()
-    expect(izquierda + derecha).toBeCloseTo(window.innerWidth, -1)
+    const { left, right } = logo()
+    expect(left + right).toBeCloseTo(window.innerWidth, -1)
   })
 
   it.each([[430, 932], [360, 640], [320, 568]])('a %d×%d el logo no pisa el formulario y todo se puede tocar', async (ancho, alto) => {
     await page.viewport(ancho, alto)
     render(<Login onAuthenticated={() => {}} caducada />)
     await espera(500)
-    expect(caja('.entrar-dice').top).toBeGreaterThan(logo().abajo)
-    expect(caja('.entrar-form').top).toBeGreaterThan(logo().abajo)
+    expect(caja('.entrar-dice').top).toBeGreaterThan(logo().bottom)
+    expect(caja('.entrar-form').top).toBeGreaterThan(logo().bottom)
     expect(uno('.entrar').scrollWidth).toBeLessThanOrEqual(ancho)
     for (const nombre of ['Entrar', 'Ver la contraseña', 'Crear cuenta']) {
       expect(screen.getByRole('button', { name: nombre }).getBoundingClientRect().height, nombre).toBeGreaterThanOrEqual(48)
@@ -67,25 +67,27 @@ describe('entrar', () => {
     }
   })
 
-  it('mientras contesta, el disco rueda; si dice que no, vuelve a su sitio', async () => {
+  it('mientras contesta, los puntos botan; si dice que no, vuelven a su sitio', async () => {
     let contesta
     window.fetch = () => new Promise((r) => (contesta = r))
     render(<Login onAuthenticated={() => {}} />)
     await espera(500)
-    const antes = caja('[data-disco]')
     await userEvent.type(screen.getByLabelText('Usuario'), 'raul')
     await userEvent.type(screen.getByLabelText('Contraseña'), 'mal')
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
-    await waitFor(() => expect(caja('[data-disco]').left).toBeGreaterThan(antes.left + 60), { timeout: 3000 })
+    const arriba = () => Math.min(...puntos().map((p) => p.top))
+    await waitFor(() => expect(arriba()).toBeLessThan(logo().bottom - 90), { timeout: 3000 })
+    expect(arriba()).toBeGreaterThan(0)
     contesta(new Response('{}', { status: 401 }))
     await screen.findByRole('alert')
     await espera(600)
-    const ahora = caja('[data-disco]')
-    expect(ahora.left).toBeCloseTo(antes.left, 0)
-    expect(ahora.top).toBeCloseTo(antes.top, 0)
+    // Uno en cada i, sea cual sea el que vuelva a cada una.
+    const sitios = (lista) => lista.map((p) => p.left).sort((a, b) => a - b)
+    expect(new Set(puntos().map((p) => Math.round(p.top))).size).toBe(1)
+    expect(sitios(puntos())[1] - sitios(puntos())[0]).toBeCloseTo((182 / 48) * puntos()[0].width, 0)
   })
 
-  it('al entrar, el cobalto crece desde el botón y se quita solo', async () => {
+  it('al entrar, el naranja crece desde el botón y se quita solo', async () => {
     const [onTapada, onFin] = [vi.fn(), vi.fn()]
     render(<EntradaCapa desde={new DOMRect(24, 800, 382, 60)} onTapada={onTapada} onFin={onFin} />)
     expect(getComputedStyle(uno('.entrada-capa')).clipPath).toMatch(/^inset\(/)

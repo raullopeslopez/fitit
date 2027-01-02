@@ -107,7 +107,7 @@ describe.each(['light', 'dark'])('Tú, %s', (tema) => {
     expect(paintedRect(abre).right).toBe(paintedRect(lista.querySelector('.recetas-lista')).right)
     // El buscador es la misma píldora que en Comida.
     const pildora = getComputedStyle(lista.querySelector('.comida-casilla-dentro')).backgroundColor
-    expect(pildora).toBe(tema === 'light' ? 'rgb(237, 240, 249)' : 'rgb(32, 43, 92)')
+    expect(pildora).toBe(tema === 'light' ? 'rgb(238, 234, 229)' : 'rgb(70, 53, 42)')
     const pestana = document.querySelector('.bottom-nav .tab')
     const t = pestana.getBoundingClientRect()
     expect(pestana.contains(document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2))).toBe(true)

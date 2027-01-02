@@ -1,34 +1,34 @@
 // El dibujo de la marca (DESIGN.md → Marca). Un solo sitio: de aquí beben el
 // logo de las pantallas y la animación de arranque, y `marca.test.js` comprueba
-// que los iconos del kit, la web y Android llevan exactamente este disco.
+// que los iconos del kit, la web y Android llevan exactamente este símbolo.
 
-// Medio disco de pesas, con sus dos asas, y medio plato. Radio 100, centro en
-// 0,0 y la y hacia abajo; se pinta con `fill-rule: evenodd`.
-export const DISCO =
-  'M0 -100A100 100 0 0 0 0 100V13A13 13 0 0 1 0 -13ZM-33.97 -69.66A77.5 77.5 0 0 0 -64.25 -43.34A12.5 12.5 0 0 0 -43.52 -29.36A52.5 52.5 0 0 1 -23.01 -47.19A12.5 12.5 0 0 0 -33.97 -69.66ZM-64.25 43.34A77.5 77.5 0 0 0 -33.97 69.66A12.5 12.5 0 0 0 -23.01 47.19A52.5 52.5 0 0 1 -43.52 29.36A12.5 12.5 0 0 0 -64.25 43.34ZM0 -100A100 100 0 0 1 0 100V89.19A89.19 89.19 0 0 0 0 -89.19ZM0 -63.85A63.85 63.85 0 0 1 0 63.85V56.08A56.08 56.08 0 0 0 0 -56.08Z'
+// La F: dos piezas macizas, entreno y comida, y un corte limpio entre ellas.
+// Mide 200 de alto y la y va hacia abajo. El 0,0 no es el centro de su caja sino
+// el de su peso: la masa está a la izquierda, así que va 8 a la derecha.
+export const SIMBOLO =
+  'M-78 -100H94A86 86 0 0 1 8 -14H-78ZM-78 0H48A72 72 0 0 1 -24 72H-30V100H-78Z'
+// Lo que va el centro de la caja a la derecha del 0,0.
+export const DESCENTRE = 8
+// La misma para 32 px o menos: el corte y el pie, más anchos, o se cierran.
+export const SIMBOLO_PEQUENO =
+  'M-82 -104H98A86 86 0 0 1 12 -18H-82ZM-82 4H54A72 72 0 0 1 -18 76H-24V104H-82Z'
 
-// Sus dos mitades por separado, para cuando cada una lleva su color (la pantalla
-// de entrar): la pesa con sus asas, y el plato entero en vez de sus dos bordes.
-export const PESA = DISCO.slice(0, DISCO.indexOf('M0 -100', 1))
-export const PLATO = 'M0 -100A100 100 0 0 1 0 100Z'
-export const BORDE_PLATO = 'M0 -83A83 83 0 0 1 0 83'
+// «Fitit», dibujado con las piezas de la F: palo de 48, corte de 14 y cuartos de
+// círculo. No es una fuente. La base está en 100 y cada letra empieza en su 0.
+const F = 'M0 -100H172A86 86 0 0 1 86 -14H0ZM0 0H126A72 72 0 0 1 54 72H48V100H0Z'
+const I = 'M0 -44H48V100H0Z'
+const T = 'M0 -86H48V-44H96A44 44 0 0 1 52 0H48V44A14 14 0 0 0 62 58H96V100H54A54 54 0 0 1 0 46Z'
 
-// Host Grotesk en curvas: así el logo no espera a la letra. La y va hacia
-// arriba desde la línea de base. La i va sin punto, que es un círculo aparte.
-const F = 'M94.4 0V582.6Q94.4 637.7 108.4 667.5Q122.4 697.3 153.9 708.6Q185.3 720 237.3 720H291V643.1H253.1Q211 643.1 197.7 630.7Q184.4 618.3 184.4 576V0ZM21 419.7V496H291V419.7Z'
-const I = 'M61.7 0V496H151.7V0Z'
-const T = 'M226.3 0Q184.3 0 155.2 10.6Q126.1 21.1 111.4 49.9Q96.6 78.7 96.6 132.3V419.7H10.9V496H96.6V617H186.6V496H327.1V419.7H186.6V146.4Q186.6 114.1 191.9 99.3Q197.3 84.4 212.9 80.6Q228.6 76.9 259.4 76.9H319.9V0Z'
-
-// `x`: dónde empieza la letra. `izq`, `der` y `alto`: la parte de arriba en la
-// que se apoya el disco al rodar por encima, dentro de la letra.
+export const BASE = 100
+// `x`: dónde empieza. `pisa`: el centro de su palo, donde botan los puntos.
 export const LETRAS = [
-  { d: F, x: 0, izq: 171.00018, der: 286.00018, alto: 716 },
-  { d: I, x: 348, izq: 106.71429, der: 106.71429, alto: 711, punto: 106.7 },
-  { d: T, x: 574, izq: 97.85724, der: 187.85724, alto: 615 },
-  { d: I, x: 943, izq: 106.71429, der: 106.71429, alto: 711, punto: 106.7 },
-  { d: T, x: 1169, izq: 97.85724, der: 187.85724, alto: 615 },
+  { d: F, x: 0, ancho: 172, alto: 200 },
+  { d: I, x: 190, ancho: 48, alto: 144, pisa: 214 },
+  { d: T, x: 257, ancho: 96, alto: 186, pisa: 281 },
+  { d: I, x: 372, ancho: 48, alto: 144, pisa: 396 },
+  { d: T, x: 439, ancho: 96, alto: 186, pisa: 463 },
 ]
-export const ANCHO = 1524
-// El disco del logo mide lo que la i sin su punto.
-export const RADIO = 248
-export const PUNTO = { y: 648, r: 63 }
+export const ANCHO = 535
+// Los puntos de las dos íes van aparte: son los que se mueven al arrancar.
+export const PUNTO = { y: -82, r: 24 }
+export const PUNTOS = [LETRAS[1].pisa, LETRAS[3].pisa]

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- La barra de los pasos: accent sobre border, 6 dp, radio 3. Escalada
+<!-- La barra de los pasos: text sobre border, 6 dp, radio 3. Escalada
      y no recortada, para que el extremo lleno también sea redondo. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
@@ -11,7 +11,7 @@
     <item android:id="@android:id/progress">
         <scale android:scaleWidth="100%">
             <shape android:shape="rectangle">
-                <solid android:color="@color/widget_accent" />
+                <solid android:color="@color/widget_text" />
                 <corners android:radius="3dp" />
             </shape>
         </scale>

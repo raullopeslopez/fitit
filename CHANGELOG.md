@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Marca nueva: tinta y naranja.** Fondos en blanco cálido de día y marrón tostado de noche, y el naranja sólo en la
+  acción principal: `Entrar`, `Apuntar`, `Apuntar entreno`, `Apuntar serie`. Icono nuevo, una F de dos piezas, y
+  «Fitit» hecho con ellas. Si el arranque tarda, los dos puntos de las íes se pasan el turno y la app se abre desde
+  uno. Entreno ya no abre con cabecera de color. También en el widget y en las tarjetas del chat. En la 0.66.0.
+
 ### Removed
 - **Comida: fuera `Sin decir`.** Debajo de hoy ya no sale la lista de comidas del plan sin apuntar de ayer y
   anteayer. Para apuntar algo de ayer, se abre ayer desde la fecha. En la 0.63.1.

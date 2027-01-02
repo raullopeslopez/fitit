@@ -14,14 +14,14 @@ const THEME_KEY = 'fitit_theme'
 export const THEME_OPTIONS = ['system', 'light', 'dark']
 
 // El color de la barra del navegador / del sistema, uno por tema: `--bg`.
-const BAR_COLOR = { light: '#f4f6fb', dark: '#0e1430' }
+const BAR_COLOR = { light: '#f8f6f3', dark: '#2a1f18' }
 
-// Cuando lo que hay arriba del todo es un bloque de color de la marca, la barra
-// va con él y no con el tema: la hora en blanco sobre cobalto y en negro sobre
-// tomate, sea de día o de noche. Manda el último que se puso.
+// Cuando lo que hay arriba del todo es un bloque de color, la barra va con él:
+// la hora en negro sobre el naranja, sea de día o de noche, y con el tema sobre
+// el gris de las cabeceras entrenando. Manda el último que se puso.
 const TONOS = {
-  cobalto: { color: '#1d3a9e', barras: 'dark' },
-  tomate: { color: '#ff7f61', barras: 'light' },
+  naranja: { light: '#ff8d28', dark: '#ff9230', barras: 'light' },
+  gris: { light: '#eeeae5', dark: '#46352a' },
 }
 const puestos = []
 
@@ -64,7 +64,7 @@ function pintaBarras(pref = getThemePref()) {
   const tono = TONOS[puestos.at(-1)]
   for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
     const own = meta.media?.includes('dark') ? 'dark' : 'light'
-    meta.setAttribute('content', tono?.color ?? BAR_COLOR[pref === 'system' ? own : theme])
+    meta.setAttribute('content', (tono ?? BAR_COLOR)[pref === 'system' ? own : theme])
   }
   setSystemBarsTheme(tono?.barras ?? theme)
 }

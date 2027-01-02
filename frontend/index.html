@@ -21,8 +21,8 @@
          una página suya de "application loading", y sin marca no hay forma de
          distinguirla de nosotros. Si desaparece, sw.js deja de cachear el shell. -->
     <meta name="fitit-shell" content="1" />
-    <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0e1430" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f8f6f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#2a1f18" media="(prefers-color-scheme: dark)" />
     <!-- El tema antes del primer pintado, o la app parpadea en claro antes de
          ponerse en oscuro. Repite `applyTheme` de src/theme.js en pequeño
          (misma clave, mismos valores); main.jsx lo vuelve a aplicar al cargar. -->
@@ -36,10 +36,10 @@
           pref === 'dark' ||
           (pref !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
-        // Con sesión, lo primero que se ve es el arranque: cobalto ya, antes de
+        // Con sesión, lo primero que se ve es el arranque: naranja ya, antes de
         // que llegue la app, o hay un fogonazo del fondo entre los dos.
         try {
-          if (localStorage.getItem('fitit_token')) document.documentElement.style.background = '#1d3a9e'
+          if (localStorage.getItem('fitit_token')) document.documentElement.style.background = '#ff8d28'
         } catch (e) {}
       })()
     </script>

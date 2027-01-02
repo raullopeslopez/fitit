@@ -89,7 +89,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit, d
   const escribiendo = texto.trim() !== ''
   const leido = useMemo(() => leerEntreno(texto, mios), [texto, mios])
 
-  useEffect(() => ponTono('tomate'), [])
+  useEffect(() => ponTono('gris'), [])
   useMovimientoLista(lista, cabecera)
 
   // Lo de detrás no se toca ni se lee mientras el marcador está encima.
@@ -141,7 +141,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit, d
   if (!workout) {
     return (
       <section className="ent">
-        <header className="ent-cabecera sobre-tomate">
+        <header className="ent-cabecera sobre-gris">
           <button type="button" className="ent-volver" aria-label="Volver" onClick={onExit}>
             <Atras />
           </button>
@@ -378,7 +378,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit, d
   return (
     <section ref={raiz} className="ent">
       <div ref={fondo} className="ent-fondo">
-        <header ref={cabecera} className={`ent-cabecera sobre-tomate${chica ? ' es-chica' : ''}`} data-chica={chica}>
+        <header ref={cabecera} className={`ent-cabecera sobre-gris${chica ? ' es-chica' : ''}`} data-chica={chica}>
           <button type="button" className="ent-volver" aria-label="Volver" onClick={e.salir}>
             <Atras />
           </button>
@@ -490,7 +490,7 @@ export default function Entrenando({ workoutId, initialWorkout = null, onExit, d
             }}
           >
             {oyendo ? (
-              <p className="ent-oyendo sobre-tomate" role="status">
+              <p className="ent-oyendo sobre-gris" role="status">
                 {dictado.fase === 'oyendo' ? `Escuchando… ${reloj(Math.floor(dictado.ms / 1000))}` : 'Entendiendo…'}
               </p>
             ) : (

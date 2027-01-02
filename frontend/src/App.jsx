@@ -282,7 +282,7 @@ export default function App() {
     setView(target)
   }
 
-  // La única pantalla entera en cobalto además del arranque. Una versión que
+  // La única pantalla entera en naranja además del arranque. Una versión que
   // el servidor ya no acepta no puede hacer nada útil, así que no se finge.
   if (updateRequired) {
     return (

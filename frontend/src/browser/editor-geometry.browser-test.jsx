@@ -158,7 +158,7 @@ for (const [screenName, mount, deleteLabel, hasGroups] of [
 //
 // La invariante no nombra ningún selector, así que no se queda vieja: **si un
 // botón acaba pintado con el relleno de la marca, su letra tiene que ser la
-// tinta que se lee encima de él** (`--on-accent`, que DESIGN.md fija en casi
+// tinta que se lee encima de él** (`--on-accion`, que DESIGN.md fija en casi
 // negro precisamente porque el blanco sobre ámbar no pasa AA). Un CTA nuevo lo
 // cumple sin enterarse; un control de texto que hereda el relleno por accidente
 // no puede cumplirlo, porque su letra es `--text`, `--muted` o `--danger`.
@@ -219,8 +219,8 @@ describe('Ningún botón hereda un relleno que no pidió', () => {
       }
       await settle()
       seen += 1
-      const fills = [tokenRgb('--accent', b), tokenRgb('--accent-hover', b)]
-      const ink = tokenRgb('--on-accent', b)
+      const fills = [tokenRgb('--accion', b), tokenRgb('--accion-hover', b)]
+      const ink = tokenRgb('--on-accion', b)
       const bg = backdropOf(b)
       if (!fills.some((f) => near(f, bg))) continue
       amber += 1

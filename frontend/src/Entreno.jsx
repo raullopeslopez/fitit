@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import Aviso, { botonDe } from './Aviso.jsx'
-import CabeceraColor from './CabeceraColor.jsx'
 import Menu from './Menu.jsx'
 import { cifraDe, cuantos, detalleDe, fechaDe, haceCuanto, historial, nombreEntreno } from './daysHistory.js'
 import { foodDayIso } from './food.js'
@@ -147,7 +146,7 @@ export default function Entreno({ onAbrir, onApuntar, onRepetir, onIr }) {
   return (
     <>
       <section ref={raiz} className="rep entreno">
-        <CabeceraColor tono="tomate" className="entreno-cab">
+        <div className="entreno-cab">
           <div ref={cabecera} className="entreno-titulo">
             <h1>Entreno</h1>
             <button type="button" className="entreno-enlace" onClick={() => onIr('ejercicio')}>
@@ -155,7 +154,7 @@ export default function Entreno({ onAbrir, onApuntar, onRepetir, onIr }) {
             </button>
           </div>
           <Cuanto dias={haceCuanto(entrenos ?? [], hoy)} onAbrir={() => onIr('musculos')} />
-        </CabeceraColor>
+        </div>
 
         <div ref={lista} className="entreno-lista">
           {entrenos && estado === 'sinred' && <p className="entreno-estado">Sin conexión</p>}

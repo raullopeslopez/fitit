@@ -1,333 +1,198 @@
-// La animación de arranque (DESIGN.md → Marca → Arranque): el disco espera
-// quieto, rueda a su sitio delante de «fitit» y, mientras el servidor despierta,
-// salta a la primera letra, rueda por encima de todas y cae por la última; luego
-// vuelve. Al llegar la app se recoge en el centro y se abre desde su agujero.
+// La animación de arranque (DESIGN.md → Marca → Arranque): la F del icono espera
+// quieta, se aparta y sale el nombre. Mientras el servidor despierta, el punto de
+// una i salta, toca al de la otra y le pasa el turno; ese vuelve por el aire,
+// rueda por la F y cae en la primera. Al llegar la app, uno sube y se abre.
 //
 // Aquí sólo hay cuentas: `escena(t)` dice dónde va cada cosa en cada instante y
 // `ColdStart.jsx` lo pinta. Las medidas van en las unidades de la letra
-// (`marca.js`): la y hacia arriba desde la línea de base.
-import { ANCHO, LETRAS, PUNTO, RADIO } from './marca.js'
+// (`marca.js`): la y hacia abajo, con la base en 100.
+import { ANCHO, BASE, DESCENTRE, LETRAS, PUNTO, PUNTOS } from './marca.js'
 
 const limita = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 const mezcla = (a, b, t) => a + (b - a) * t
-const suave = (t) => (1 - Math.cos(Math.PI * t)) / 2
-const muySuave = (t) => t * t * t * (t * (6 * t - 15) + 10)
-// De 0 a 1 entre `desde` y `desde + dura` segundos.
-const tramo = (t, desde, dura) => suave(limita((t - desde) / dura))
+const suave = (t) => ((v) => v * v * (3 - 2 * v))(limita(t))
+// Llega, se pasa un poco y vuelve.
+const muelle = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.exp(-7 * t) * Math.cos(9 * t) * (1 - t))
 
-// Segundos. El disco no se mueve hasta que la espera merece contarse: es el
-// mismo plazo que `COLD_AFTER_MS`.
+// Segundos. La F no se mueve hasta que la espera merece contarse: es el mismo
+// plazo que `COLD_AFTER_MS`.
 export const QUIETO = 0.8
-const EMPIEZA_VIAJE = 1.75
-const PAUSA = 0.65
-const RECOGE = 0.34
-const ABRE = 0.6
+const APARTA = 0.38
+const EMPIEZA = 2.4
+const CAEN = [QUIETO + 0.72, QUIETO + 0.86]
+const RECOGE = 0.42
+const ABRE = 0.7
 export const FUNDIDO = 0.2
 
-const RADIO_QUIETO = 46 // px, el del disco solo en el centro
-const ESCALA = 0.118 // px por unidad de letra
-export const CENTRO_Y = 358 // la mitad del alto de las letras
-const HUECO = 215 // del disco a la primera letra, y de la última al disco
-const ORILLA = -HUECO - RADIO
-const AGUJERO = 0.13 // el del disco, sobre su radio
+export const ESCALA = 0.6 // px por unidad: la F mide 120, como la de Android
+// Dónde se abre la app: por encima del nombre, en el centro.
+const SALIDA = { x: ANCHO / 2, y: -330 }
 
-const R = RADIO
-const CON_PUNTO = PUNTO.y + PUNTO.r
-// Donde se apoya el disco en cada letra, en la palabra entera.
-const APOYOS = LETRAS.map((l) => ({ izq: l.x + l.izq, der: l.x + l.der, alto: l.alto }))
-const centro = (a) => (a.izq + a.der) / 2
-const PRIMERA = centro(APOYOS[0])
-const ULTIMA = centro(APOYOS[APOYOS.length - 1])
-// El punto de la i es redondo: el disco lo rodea, no lo pisa como a un palo.
-const contacto = (a) => (a.alto === CON_PUNTO ? { radio: R + PUNTO.r, alto: PUNTO.y } : { radio: R, alto: a.alto })
-const lejos = (x, a) => Math.max(0, a.izq - x, x - a.der)
+const R = PUNTO.r
+const GRAVEDAD = 3200
+const TOCA = 0.1 // lo que un punto aprieta una letra antes de soltarse
+const [F, I1, T1, I2, T2] = [0, 1, 2, 3, 4]
 
-const perfil = (x) =>
-  Math.max(
-    ...APOYOS.map((a) => {
-      const { radio, alto } = contacto(a)
-      const d = lejos(x, a)
-      return d < radio ? alto + Math.sqrt(radio * radio - d * d) : 0
-    }),
-  )
+// --- El turno ----------------------------------------------------------------
+// Una vuelta entera. Al acabar hay un punto en cada i, como al empezar: la
+// siguiente es la misma con los papeles cambiados, y no se nota.
+const golpes = []
+const arriba = (n) => ({ x: LETRAS[n].pisa, y: BASE - LETRAS[n].alto - R })
 
-// La línea que sigue el centro del disco sobre las letras: su perfil suavizado
-// y un poco hundido, para que se vea que pesa.
-const HUNDE = 80
-const VENTANA = 140
-function linea(x) {
-  let suma = 0
-  let peso = 0
-  for (let k = -VENTANA; k <= VENTANA; k += 14) {
-    const p = 1 + Math.cos((Math.PI * k) / VENTANA)
-    suma += p * perfil(limita(x + k, PRIMERA, ULTIMA))
-    peso += p
-  }
-  return suma / peso - HUNDE
+// Cuánto cede una letra: se hunde mientras la pisan y luego se pasa un poco.
+function hunde({ t: t0, fuerza, rueda }, t) {
+  const u = t - t0
+  if (u < 0) return 0
+  if (rueda) return 0.07 * suave(u / 0.1) * (1 - suave((u - rueda) / 0.14))
+  if (u < TOCA) return fuerza * Math.sin((Math.PI * u) / TOCA)
+  return u < TOCA + 0.16 ? -0.3 * fuerza * Math.sin((Math.PI * (u - TOCA)) / 0.16) : 0
 }
+const cedeEn = (lista, n, t) => lista.reduce((suma, g) => (g.n === n ? suma + hunde(g, t) : suma), 0)
+const encima = (n, t) => BASE - LETRAS[n].alto * (1 - cedeEn(golpes, n, t)) - R
 
-// Un viaje, simulado con gravedad: se recoge, salta, rueda por las letras, se
-// vence por el borde de la última, cae, bota una vez y rueda hasta pararse.
-// Siempre hacia la derecha; el de vuelta es la palabra en espejo.
-const GRAVEDAD = 10500
-const DT = 1 / 1200
-const GRABA_CADA = 5
-const BARRA = 495 // el travesaño de la f y de la t, por donde resbala al caer
-const [RECOGIDA, SALTO, RODANDO, CAIDA, SUELO, FIN] = [0, 1, 2, 3, 4, 7]
-
-function viaje(espejo) {
-  const alReves = (x) => (espejo ? ANCHO - x : x)
-  const apoyos = APOYOS.map((a) => (espejo ? { izq: ANCHO - a.der, der: ANCHO - a.izq, alto: a.alto } : a))
-  if (espejo) apoyos.reverse()
-  const primera = apoyos[0]
-  const ultima = apoyos[apoyos.length - 1]
-  const xPrimera = centro(primera)
-  const xUltima = centro(ultima)
-  const cede = (linea(alReves(xUltima)) - R) / ultima.alto
-  const arco = (d) => (d < R ? Math.sqrt(R * R - d * d) : -1e4)
-  const suelo = (x) => {
-    if (x <= xUltima) return linea(alReves(Math.max(xPrimera, x)))
-    const s = mezcla(cede, 1, suave(limita((x - ultima.der - 90) / 230)))
-    return Math.max(
-      ultima.alto * s + arco(Math.max(0, x - ultima.der)),
-      BARRA * s + arco(Math.max(0, x - ANCHO)),
-      R,
-    )
-  }
-  const pendiente = (x) => (suelo(x + 1) - suelo(x - 1)) / 2
-
-  const meta = ANCHO + HUECO + R
-  const pasos = []
-  let [x, y, vx, vy, giro, w, t, n, fase] = [ORILLA, R, 0, 0, 0, 0, 0, 0, RECOGIDA]
-  const graba = () => {
-    if (n++ % GRABA_CADA === 0) pasos.push([x, y, giro, fase])
-  }
-
-  // Se recoge: un poco hacia atrás y otra vez adelante.
-  const dura = 0.42
-  for (; t < dura; t += DT) {
-    const nx = ORILLA - 46 * Math.sin(Math.PI * Math.min(1, t / dura)) ** 2
-    w = (nx - x) / DT / R
-    giro += (nx - x) / R
-    x = nx
-    graba()
-  }
-
-  const cima = primera.alto + R + 38
-  vy = Math.sqrt(2 * GRAVEDAD * (cima - R))
-  const alSalto = (xPrimera - x) / (vy / GRAVEDAD + Math.sqrt((2 * 38) / GRAVEDAD))
-  vx = alSalto
-  w = 0
-  fase = SALTO
-  let caeEn = 0
-  let caeA = 0
-  let queda = 0
-  let frena = 0
-  for (let k = 0; k < 20000 && fase < FIN; k++, t += DT) {
-    graba()
-    if (fase === SALTO) {
-      vy -= GRAVEDAD * DT
-      x += vx * DT
-      y += vy * DT
-      w += (alSalto / R - w) * DT * 14
-      if (vy < 0 && y <= primera.alto + R) fase = RODANDO
-    } else if (fase === RODANDO) {
-      // Un muelle lo asienta en la línea; va perdiendo prisa.
-      const v = mezcla(1, espejo ? 0.3 : 0.4, suave(limita((x - xPrimera) / (xUltima - xPrimera)))) * alSalto * 0.98
-      vy += (-(26 * 26) * (y - suelo(x)) - 2 * 0.62 * 26 * (vy - pendiente(x) * v)) * DT
-      x += v * DT
-      y += vy * DT
-      w = v / R
-      if (x >= xUltima) {
-        fase = CAIDA
-        vx = v
-      }
-    } else if (fase === CAIDA) {
-      // Apoyado en el borde o en el aire, manda la gravedad.
-      vy -= GRAVEDAD * DT
-      x += vx * DT
-      y += vy * DT
-      const e = suelo(x)
-      if (y <= e && e > R) {
-        const m = pendiente(x)
-        const q = 1 / Math.hypot(1, m)
-        const s = (vx + vy * m) * q
-        vx = s * q
-        vy = s * m * q
-        y = e
-        w += (s / R - w) * Math.min(1, DT * 60)
-      }
-      if (y <= R) {
-        y = R
-        fase = SUELO
-        vy = -vy * 0.26
-        vx *= 0.62
-        caeEn = x
-      }
-    } else if (fase === SUELO) {
-      vy -= GRAVEDAD * DT
-      y += vy * DT
-      if (y <= R) {
-        y = R
-        vy = vy < -160 ? -vy * 0.26 : 0
-      }
-      if (!queda) {
-        queda = meta - x
-        caeA = t
-        frena = queda / vx
-      }
-      const nx = caeEn + queda * (1 - Math.exp(-(t - caeA) / frena))
-      w += ((nx - x) / DT / R - w) * Math.min(1, DT * 40)
-      x = nx
-      if (meta - x < 0.6 && y <= R) fase = FIN
-    }
-    giro += w * DT
-  }
-
-  // Se liman los quiebros de rodar y caer, sin tocar el salto ni el bote.
-  const crudos = pasos.map((p) => [p[0], p[1]])
-  pasos.forEach((p, i) => {
-    let ancho = 0
-    while (
-      ancho < 11 &&
-      pasos[i - ancho - 1]?.[3] > SALTO &&
-      pasos[i + ancho + 1]?.[3] < SUELO
-    )
-      ancho++
-    if (p[3] < RODANDO || p[3] > CAIDA || !ancho) return
-    let [a, b, z] = [0, 0, 0]
-    for (let k = -ancho; k <= ancho; k++) {
-      const q = 1 + Math.cos((Math.PI * k) / (ancho + 1))
-      a += q * crudos[i + k][0]
-      b += q * crudos[i + k][1]
-      z += q
-    }
-    p[0] = a / z
-    p[1] = b / z
+const tramo = (desde, dura, donde) => ({ desde, hasta: desde + dura, donde })
+// Un salto de `a` a `b` en `dura` segundos, con gravedad.
+function salto(desde, dura, a, b) {
+  const v = (b.y - a.y - (GRAVEDAD * dura * dura) / 2) / dura
+  return tramo(desde, dura, (t) => {
+    const u = t - desde
+    return { x: mezcla(a.x, b.x, u / dura), y: a.y + v * u + (GRAVEDAD * u * u) / 2 }
   })
-  pasos.push([meta, R, giro, FIN])
+}
+function pisa(n, desde) {
+  golpes.push({ n, t: desde, fuerza: 0.13 })
+  return tramo(desde, TOCA, (t) => ({ x: LETRAS[n].pisa, y: encima(n, t) }))
+}
+// Se queda en su sitio, un poco por encima del palo.
+const posa = (n, desde) =>
+  tramo(desde, 0.3, (t) => ({ x: LETRAS[n].pisa, y: mezcla(arriba(n).y, PUNTO.y, muelle((t - desde) / 0.3)) }))
 
-  // Acaba siempre con el disco derecho: vuelta y media justa.
-  const ultimo = pasos.length - 1
-  const falta = 3 * Math.PI - giro
-  const signo = espejo ? -1 : 1
+function vuelta() {
+  const casa = { x: PUNTOS[1], y: PUNTO.y }
+  const baja = tramo(0, 0.1, (t) => ({ x: PUNTOS[0], y: mezcla(PUNTO.y, arriba(I1).y, suave(t / 0.1)) }))
+  const llega = salto(0.64, 0.38, arriba(T1), arriba(I2))
+  const sale = [
+    baja,
+    pisa(I1, 0.1),
+    salto(0.2, 0.34, arriba(I1), arriba(T1)),
+    pisa(T1, 0.54),
+    llega,
+    pisa(I2, llega.hasta),
+    posa(I2, llega.hasta + TOCA),
+  ]
+  // El otro se va lo más tarde que puede sin que se pisen: se tocan y ya.
+  const roce = (h) => {
+    const huye = salto(h, 0.34, casa, arriba(T2))
+    let junto = Infinity
+    for (let t = llega.desde; t < llega.hasta + 0.3; t += 0.004) {
+      const a = t < llega.hasta ? llega.donde(t) : arriba(I2)
+      const b = t < h ? casa : huye.donde(Math.min(t, huye.hasta))
+      junto = Math.min(junto, Math.hypot(a.x - b.x, a.y - b.y))
+    }
+    return junto
+  }
+  let h = llega.hasta
+  while (h > llega.desde && roce(h) < 2 * R) h -= 0.004
+
+  const huye = salto(h, 0.34, casa, arriba(T2))
+  const techo = BASE - LETRAS[F].alto - R
+  const vuela = salto(huye.hasta + TOCA, 0.66, arriba(T2), { x: 26, y: techo })
+  golpes.push({ n: F, t: vuela.hasta, rueda: 0.5 })
+  const rueda = tramo(vuela.hasta, 0.5, (t) => ({ x: mezcla(26, 162, (t - vuela.hasta) / 0.5), y: encima(F, t) }))
+  const cae = salto(rueda.hasta, 0.2, { x: 162, y: techo }, arriba(I1))
+  const vuelve = [huye, pisa(T2, huye.hasta), vuela, rueda, cae, pisa(I1, cae.hasta), posa(I1, cae.hasta + TOCA)]
+  return { sale, vuelve, casa, dura: cae.hasta + TOCA + 0.3 }
+}
+const VUELTA = vuelta()
+
+const enTramo = (tramos, t, antes) => {
+  const ya = tramos.filter((a) => t >= a.desde).at(-1)
+  return ya ? ya.donde(Math.min(t, ya.hasta)) : antes
+}
+
+// Quietos, cada uno en su i.
+export const REPOSO = {
+  puntos: PUNTOS.map((x) => ({ x, y: PUNTO.y, r: R })),
+  cede: LETRAS.map(() => 0),
+}
+// Dónde van los dos puntos, y cuánto cede cada letra, tras `t` segundos botando.
+export function espera(t) {
+  const u = Math.max(0, t) % VUELTA.dura
   return {
-    dura: ultimo * DT * GRABA_CADA,
-    pasos: pasos.map((p, i) => [
-      alReves(p[0]),
-      p[1],
-      (signo * (p[2] + falta * muySuave(i / ultimo)) * 180) / Math.PI,
-    ]),
+    puntos: [enTramo(VUELTA.sale, u), enTramo(VUELTA.vuelve, u, VUELTA.casa)].map((p) => ({ ...p, r: R })),
+    cede: LETRAS.map((_, n) => cedeEn(golpes, n, u)),
   }
 }
 
-function lee({ dura, pasos }, t) {
-  const i = limita(t / dura) * (pasos.length - 1)
-  const a = Math.min(pasos.length - 2, Math.floor(i))
-  const [p, q] = [pasos[a], pasos[a + 1]]
-  return { x: mezcla(p[0], q[0], i - a), y: mezcla(p[1], q[1], i - a), giro: mezcla(p[2], q[2], i - a) }
+// --- La escena ---------------------------------------------------------------
+// Al principio los puntos caen cada uno sobre su i.
+const ENTRAN = CAEN.map((t, j) => ({ n: [I1, I2][j], t, fuerza: 0.13 }))
+function entrada(t) {
+  const puntos = ENTRAN.map(({ n, t: toca }) => {
+    const x = LETRAS[n].pisa
+    const y = arriba(n).y
+    const cede = cedeEn(ENTRAN, n, t)
+    if (t < toca - 0.3) return { x, y: -420, r: 0 }
+    if (t < toca) return { x, y: mezcla(-420, y, ((t - toca + 0.3) / 0.3) ** 2), r: R }
+    if (t < toca + TOCA) return { x, y: y + LETRAS[n].alto * cede, r: R }
+    return { x, y: mezcla(y, PUNTO.y, muelle((t - toca - TOCA) / 0.3)), r: R }
+  })
+  return { puntos, cede: LETRAS.map((_, n) => cedeEn(ENTRAN, n, t)) }
 }
 
-// Simular los dos viajes cuesta unos milisegundos: sólo la primera vez que
-// hacen falta, que en un arranque rápido es nunca.
-let viajes = null
-export function preparaViajes() {
-  viajes ??= [viaje(false), viaje(true)]
-  return viajes
-}
+// Una letra, al ceder, baja desde la base y se ensancha un poco.
+export const forma = (cede) => ({ ancho: 1 + 0.25 * cede, alto: 1 - cede })
 
-function rueda(t) {
-  const [ida, vuelta] = preparaViajes()
-  let u = t % (2 * PAUSA + ida.dura + vuelta.dura)
-  if (u < PAUSA + ida.dura) return lee(ida, Math.max(0, u - PAUSA))
-  u -= PAUSA + ida.dura
-  const p = lee(vuelta, Math.max(0, u - PAUSA))
-  return { ...p, giro: p.giro + 540 }
-}
-
-// Cuánto se aplasta una letra: lo que el disco la empuja, con la entrada y la
-// salida blandas.
-function aplasta(n, x, y) {
-  const a = APOYOS[n]
-  const { radio, alto } = contacto(a)
-  const d = lejos(x, a)
-  let m = d < radio ? 1 - (y - Math.sqrt(radio * radio - d * d)) / alto : 0
-  // Al caer resbala también por el travesaño de la f o de la t.
-  const b = n === 0 ? Math.max(0, -x, x - a.izq) : n === LETRAS.length - 1 ? Math.max(0, x - ANCHO, a.der - x) : Infinity
-  if (b < R) m = Math.max(m, 1 - (y - Math.sqrt(R * R - b * b)) / BARRA)
-  const cerca = limita((y - R * 2.2) / 180) * limita((a.alto + R + 70 - y) / 70)
-  return Math.max(limita(m, 0, 0.4), 0.115 * cerca * Math.exp(-(((x - centro(a)) / 200) ** 2)))
-}
-
-// Lo mismo para la pantalla de entrar, que mueve el logo a su manera: dónde está
-// el disco parado delante de «fitit», dónde va tras `t` segundos rodando, y
-// cuánto queda de alta cada letra con él encima. En unidades de la letra.
-export const PARADO = { x: ORILLA, y: R, giro: 0 }
-export const rodando = (t) => rueda(Math.max(0, t) + PAUSA - 0.1)
-export const altoLetra = (n, disco) => 1 - aplasta(n, disco.x, disco.y)
-
-// La palabra y el disco quietos en su sitio: «reducir movimiento», y el error.
-export function escenaQuieta(escala = 1) {
-  const k = ESCALA * escala
-  return {
-    k,
-    disco: { x: (ORILLA - ANCHO / 2) * k, y: (CENTRO_Y - R) * k, giro: 0, r: R * k },
-    letras: LETRAS.map(() => ({ y: 0, alto: 1, opacidad: 1 })),
-    luz: -3000,
-    agujero: 0,
-    recogido: 0,
-    fin: false,
-  }
-}
+// El nombre quieto en su sitio: «reducir movimiento», y el error.
+export const escenaQuieta = () => ({
+  letras: LETRAS.map(() => ({ dx: 0, ancho: 1, alto: 1 })),
+  puntos: REPOSO.puntos,
+  agujero: null,
+  recogido: 0,
+  fin: false,
+})
 
 // Qué se ve en el segundo `t`, si la app estuvo lista en `listo` (Infinity si
-// aún no). `alto` son los píxeles de la pantalla y `escala` encoge la palabra
-// en un móvil estrecho. x e y, en px desde el centro.
-export function escena(t, listo, { alto, escala = 1 }) {
-  const k = ESCALA * escala
-  const px = (x) => (x - ANCHO / 2) * k
-  const py = (y) => (CENTRO_Y - y) * k
+// aún no). `radio` es lo que tiene que llegar a medir el agujero para que no
+// quede nada de la capa. Todo, en unidades de la letra.
+export function escena(t, listo, radio) {
   const s = Math.min(t, listo)
   const fuera = Math.max(0, t - listo)
+  const { puntos, cede } = s >= EMPIEZA ? espera(s - EMPIEZA) : entrada(s)
 
-  const llega = tramo(s, QUIETO, 0.95)
-  const p = s >= EMPIEZA_VIAJE ? rueda(s - EMPIEZA_VIAJE) : null
-  const disco = p
-    ? { x: px(p.x), y: py(p.y), giro: p.giro, r: R * k }
-    : {
-        x: mezcla(0, px(ORILLA), llega),
-        y: mezcla(0, py(R), llega),
-        giro: 360 - 360 * llega,
-        r: mezcla(RADIO_QUIETO, R * k, llega),
-      }
-
-  const abre = fuera - RECOGE
-  let recogido = 0
-  let agujero = 0
-  if (fuera > 0) {
-    recogido = tramo(fuera, 0, RECOGE + 0.02)
-    const g = ((disco.giro % 360) + 360) % 360
-    disco.giro = mezcla(g, g < 180 ? 0 : 360, recogido)
-    disco.x *= 1 - recogido
-    disco.y *= 1 - recogido
-    disco.r = mezcla(disco.r, RADIO_QUIETO, recogido)
-    if (abre > 0) {
-      const crece = Math.exp(Math.log((alto * 1.2) / (AGUJERO * RADIO_QUIETO)) * limita(abre / ABRE) ** 1.25)
-      agujero = AGUJERO * disco.r * crece * 0.99
-      disco.r *= 1 + 0.12 * tramo(abre, 0, ABRE)
-    }
-  }
-
-  // Las letras aparecen al apartarse el disco, de dentro afuera.
-  const retraso = [0.5, 0.36, 0.2, 0.28, 0.36]
+  // La F empieza en el centro, donde la deja Android, y se aparta. Las demás
+  // crecen desde la base, de dentro afuera.
+  const lejos = ANCHO / 2 + DESCENTRE - LETRAS[F].ancho / 2
+  const suelta = 1 - suave(fuera / 0.2)
   const letras = LETRAS.map((_, n) => {
-    const v = tramo(s, QUIETO + retraso[n], 0.5)
-    const suelta = fuera > 0 ? 1 - tramo(fuera, 0, 0.25) : 1
-    return {
-      y: -(1 - v) * 46,
-      alto: p ? 1 - aplasta(n, p.x, p.y) * suelta : 1,
-      opacidad: v * (fuera > 0 ? 1 - tramo(fuera, 0, 0.2) : 1),
-    }
+    const f = forma(cede[n] * suelta)
+    if (n === F) return { ...f, dx: lejos * (1 - suave((t - QUIETO) / APARTA)) }
+    const sale = muelle((t - QUIETO - 0.3 - n * 0.05) / 0.45)
+    return { dx: 0, ancho: f.ancho * Math.min(1, sale), alto: f.alto * sale }
   })
-  return { k, disco, letras, luz: p ? p.x : -3000, agujero, recogido, fin: abre > ABRE }
+  if (!fuera) return { letras, puntos, agujero: null, recogido: 0, fin: false }
+
+  // El que va más alto sube a la salida; el otro vuelve a la i que tiene cerca.
+  const alto = puntos[1].y < puntos[0].y ? 1 : 0
+  const q = limita(fuera / RECOGE)
+  const abre = fuera - RECOGE
+  const u = limita(abre / ABRE)
+  const sitios = puntos.map((p, j) => {
+    if (j === alto) {
+      // Si aún no había salido, nace allí mismo.
+      const de = p.r ? p : SALIDA
+      return { x: mezcla(de.x, SALIDA.x, suave(q)), y: mezcla(de.y, SALIDA.y, 1 - (1 - q) ** 2), r: R * (p.r ? 1 : q) * (1 + 5 * suave(abre / 0.4)) }
+    }
+    const casa = p.x < (PUNTOS[0] + PUNTOS[1]) / 2 ? PUNTOS[0] : PUNTOS[1]
+    const v = suave(fuera / 0.3)
+    return { x: mezcla(p.x, casa, v), y: mezcla(p.y, PUNTO.y, v), r: mezcla(p.r, R, v) }
+  })
+  const NACE = 7
+  return {
+    letras,
+    puntos: sitios,
+    agujero: abre > 0 ? { ...SALIDA, r: NACE * (radio / NACE) ** (u ** 1.1) } : null,
+    recogido: suave(q),
+    fin: abre >= ABRE,
+  }
 }

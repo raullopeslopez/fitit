@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generado por frontend/tools/make_icons.mjs. Pantalla de inicio: la F mide lo mismo que la de la app al arrancar (ESCALA en src/arranque.js). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:translateX="144"
+        android:translateY="144"
+        android:scaleX="0.6"
+        android:scaleY="0.6">
+        <path
+            android:fillColor="#211D19"
+            android:pathData="M-78 -100H94A86 86 0 0 1 8 -14H-78ZM-78 0H48A72 72 0 0 1 -24 72H-30V100H-78Z"/>
+    </group>
+</vector>

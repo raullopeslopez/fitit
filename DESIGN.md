@@ -28,28 +28,27 @@
   CTAs, no decorative blobs, no generic "health green" as identity.
 
 ## Marca
-> **La marca nueva, 2026-12-25** (epic #517, tarea #516). Sustituye a «la celda», al
-> mandarina y a Geist Mono. Donde algo de más abajo la contradiga, manda esto.
+> **«Tinta y naranja», 2027-01-02** (#565, epic #568). Sustituye a cobalto, limón, tomate y loza
+> y al medio disco y medio plato. Donde algo de más abajo la contradiga, manda esto.
 
-### Color: cuatro, y un trabajo para cada uno
+### Color: neutros cálidos y uno solo
 | Color | Token | Trabajo |
 |---|---|---|
-| Cobalto `#1D3A9E` | `--cobalto` | **lo que se toca**: botones, enlaces, pestaña activa |
-| Limón `#F3DA4E` | `--limon` | **la comida** y sus cifras: lo comido, tu objetivo |
-| Tomate `#FF7F61` | `--tomate` | **el entreno**: descanso, serie que toca, ejercicio en pantalla, récords |
-| Loza `#F4F6FB` | `--loza` | **el fondo**, y la letra sobre cobalto |
+| Naranja `#FF8D28` (noche `#FF9230`) | `--naranja` | **la acción principal** de la pantalla, el arranque y el icono |
+| Tinta `#211D19` | `--tinta` | la letra, y la letra sobre naranja |
+| Claro `#F8F6F3` | `--claro` | el fondo de día, y la letra sobre tinta |
 
-- Sobre limón y tomate se escribe en tinta `#101A3F` (12,0 y 6,8 a 1); sobre cobalto, en
-  loza (9,0) o en limón (6,9). El cobalto nunca va de letra sobre tomate.
-- El tomate y el limón son superficies, no texto. El récord escrito va en `--pr`.
-- **`--danger` no es tomate**: `#B3122A` de día, `#FF6680` de noche. Rojo es error o borrar.
-- De noche el cobalto no se ve sobre el fondo: lo que se toca pasa a loza con letra cobalto.
-  Los bloques de color no cambian con el tema.
-- **Bloques de color**: `.sobre-cobalto`, `.sobre-tomate` y el limón cambian los *tokens* de lo que
-  llevan dentro; un botón, un hueco de carga o el foco salen bien sin regla propia.
-- **Cabeceras** (`CabeceraColor.jsx`): sólo Entreno abre con color, en tomate, a sangre y por
-  debajo de la hora; la barra de estado va con ella (`ponTono`) mientras está arriba. Comida
-  (desde 2027-01-01), Resumen y Tú abren sobre el fondo.
+- **Naranja es «esto es lo siguiente»**: `Apuntar`, `Apuntar entreno`, `Entrar`. Sólo rellena: nunca es
+  letra, borde ni adorno (sobre claro da 2,1 a 1). Encima va tinta (7,2). Excepción única: los dos
+  puntos del logo.
+- **Lo demás que se toca va en tinta** (`--accent`): enlaces, pestaña activa, lo elegido. Se distingue
+  por peso y forma, no por color.
+- **Ningún apartado tiene color propio.** Comida y entreno se distinguen por su nombre y su icono. Los
+  colores de los músculos y de las familias de alimento siguen: son datos.
+- **El récord** se dice con la palabra y el peso de la letra, en tinta. **Rojo** es sólo error o borrar.
+- **Bloques** (`.sobre-naranja`, `.sobre-gris`): cambian los *tokens* de lo que llevan dentro, así que un
+  botón, un hueco de carga o el foco salen bien sin regla propia. Naranja: arranque y «actualiza».
+  Gris: la cabecera de entrenar y del marcador. La barra de estado va con ellos (`ponTono`).
 
 ### Letra
 **Host Grotesk** para todo, cifras incluidas (`--font`). Va dentro de la app
@@ -58,38 +57,36 @@
 mismo, así que las columnas cuadran.
 
 ### Icono y logo
-- **Medio disco y medio plato**: a la izquierda un disco de pesas con dos agarres, a la derecha
-  un plato. Entreno y comida, en un círculo. **Un solo dibujo** a todos los tamaños.
-- App, favicon y PWA: limón sobre cobalto. Aviso de Android: la silueta en blanco.
-- **Logo**: el icono delante y «fitit» detrás. Sobre claro, todo cobalto; de noche o sobre
-  cobalto, el disco en limón y las letras en loza. Una sola excepción: la pantalla de
-  **Entrar**, con el disco en sus dos colores.
+- **La F**, en dos piezas macizas. Hay un segundo dibujo, con el corte y el pie más anchos, para 32 px
+  o menos (favicon y aviso de Android).
+- App, favicon y PWA: F en tinta sobre naranja. Aviso de Android: la silueta en blanco.
+- **El nombre**, «Fitit», hecho con las piezas de la F, que es su primera letra. Los puntos de las dos
+  íes son redondos: entreno y comida. Sobre el fondo de la app, letras en `--text` y puntos en
+  naranja; sobre naranja, todo en tinta. No se escribe con Host Grotesk ni con la F delante.
 - El dibujo sale de `frontend/src/marca.js`. `npm run icons` (en `frontend/`) genera desde
   ahí `brand/`, `public/` y los de Android; no se editan a mano. Los iconos de dentro de la
   app (`icons.jsx`) son otra cosa y no cambian.
 
 ### Arranque
-`ColdStart.jsx` pinta, `arranque.js` hace la cuenta. Sobre cobalto, desde el primer instante.
-- **Abre pronto** (menos de 0,8 s): el disco quieto y un fundido corto. Es lo normal.
-- **Tarda**: salen las letras y el disco rueda por encima, de lado a lado, aplastando un
-  poco la que pisa y dejándola del otro color; al caer rebota apenas.
-- **Sigue tardando** (3,8 s de espera): el logo sube y debajo pasan las tarjetas. A los 12 s,
+`ColdStart.jsx` pinta, `arranque.js` hace la cuenta (la prueba `arranque.test.js`). Sobre naranja,
+desde el primer instante.
+- **Abre pronto** (menos de 0,8 s): la F quieta y un fundido corto. Es lo normal.
+- **Tarda**: la F deja sitio, sale el nombre y los dos puntos caen en sus íes; mientras se espera, botan
+  y se pasan el turno. Se tocan, nunca se pisan.
+- **Sigue tardando** (3,8 s de espera): el nombre sube y debajo pasan las tarjetas. A los 12 s,
   «Empezar a registrar ya».
-- **Listo**: el disco va al centro y la app se abre desde su agujero. No bloquea: mientras se
-  abre ya se puede tocar.
+- **Listo**: un punto sube, crece y la app se abre desde él. No bloquea: mientras se abre ya se puede
+  tocar.
 - **Con «reducir movimiento»**: el logo quieto y un fundido.
 
 ### Entrar
 `Login.jsx`, sobre `PantallaEntrar.jsx`. El logo del arranque sobre el fondo de la app, y debajo
 lo mínimo. Lienzo «Fitit: entrar».
-- **El disco, en dos colores**: la pesa en tomate y el plato en limón, también sobre claro. Es la
-  única pantalla que lo hace: sin él sería toda azul, y así dice lo que es la app sin una frase.
-  Las letras, en cobalto de día y en loza de noche. `LogoEntrada.jsx` lo coloca y lo mueve con
-  la cuenta de `arranque.js`.
+- **El nombre**, letras en `--text` y los dos puntos en naranja. `LogoEntrada.jsx` lo coloca y lo mueve
+  con la cuenta de `arranque.js`.
 - **Google delante** (`Continuar con Google`) y `Entrar con contraseña` detrás, que abre con el
   cursor ya en `Usuario`. En el APK el botón es nuestro; en la web lo pinta Google, blanco.
-- **Mientras contesta**: `Entrando…`, y el disco rueda por las letras pintándolas a su paso, de
-  tomate de día y de limón de noche. A los 4 s, `Puede tardar un minuto.`
+- **Mientras contesta**: `Entrando…`, y los puntos botan hasta que hay respuesta. A los 4 s, `Puede tardar un minuto.`
 - **Al entrar**: el botón crece hasta llenar la pantalla y sube (`EntradaCapa.jsx`). La app ya
   está montada debajo: no espera a la animación.
 - **Cuando no se puede, dice por qué**: `Usuario o contraseña incorrectos`, `Sin conexión. Inténtalo
@@ -525,8 +522,8 @@ Cómo funciona por dentro: `docs/widgets-entreno.md`.
 - **Un solo relleno** por superficie, `Empezar entreno`: lo que se busca de reojo.
 - **Tamaños.** 4×2 (358 dp de ancho) y 3×2 (≈253 × 176 dp medidos en el launcher del Xiaomi),
   con el mismo diseño; el 4×1 tiene el suyo. Toques de 44 dp como mínimo.
-- **Tipos y color.** Aún con las letras y los colores de antes de la marca (`widget_colors.xml`):
-  pasarlos a Host Grotesk y cobalto es otra tarea de #517. Los grupos musculares tienen los
+- **Tipos y color.** Los colores son los de la marca (`widget_colors.xml`); la letra, aún la de antes:
+  pasarla a Host Grotesk es otra tarea de #517. Los grupos musculares tienen los
   suyos, **sólo para marcar, nunca para texto**. Claro y oscuro los elige el sistema.
 - **Nada que se deslice a los lados.** El launcher se queda ese gesto para cambiar de página;
   lo que cambia de pantalla se **toca**.
@@ -543,7 +540,7 @@ desaparece `Pasos`, quien estaba en Entreno sigue en Entreno. Sin pasos de hoy n
 filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
 - **Pasos:** `8.432` en Mono 44sp y, a su línea base y 10 dp detrás, `faltan 1.568`
   (Geist 13sp `--muted`, la cifra en Mono `--text`); una barra de 6 dp, radio 3,
-  `--accent` sobre `--border`; y `Media semanal 7.910` en 12sp `--muted` (cifra en Mono).
+  `--text` sobre `--border`; y `Media semanal 7.910` en 12sp `--muted` (cifra en Mono).
   Sin objetivo no hay `faltan` ni barra; cumplido, `faltan` desaparece y la barra se
   queda llena. La barra dibuja un dato, no un tiempo: se repinta cuando cambian los
   pasos, nunca cada segundo. Tocarla abre Fitit.
@@ -551,8 +548,8 @@ filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
   bloques a 14 dp: el sello `PROTEÍNA` (Mono 600 11sp, espaciado 0,1, `--muted`) y
   `118` Mono 24sp + `/202` Mono 15sp + ` G` Mono 600 11sp, todo en `--accent-ink`; y el
   sello `KCAL` con `1460/2569 KCAL` igual, en `--text`. A la derecha, los anillos
-  (`FoodRings`, un bitmap) de **136 dp**: fuera, 20 dp de `--accent` sobre un carril del
-  mismo ámbar al 22 %; 3 dp de hueco; dentro, 20 dp de `--text` sobre la tinta al 14 %.
+  (`FoodRings`, un bitmap) de **136 dp**: fuera, la proteína, 20 dp de `--text` sobre un
+  carril del mismo color al 22 %; 3 dp de hueco; dentro, las kcal, 20 dp de `--muted` sobre el suyo al 14 %.
   Extremos redondos y **nada en el centro: cada cifra sale una vez** (antes, lo que
   faltaba iba en el centro y las cifras otra vez a la derecha). Cerrada la proteína,
   su anillo y su cifra pasan a `--pr`. Sin objetivo de kcal, ni anillo de dentro ni
@@ -575,7 +572,7 @@ filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
   sólo el principal y la franja sigue con los dos colores. `1 día`; hoy, `Hoy` en Geist
   600 en lugar del número, sin `días`, y debajo `último entreno · Pierna`. Cardio o un
   grupo sin color: franja en `--border-strong`. Sin último entreno, sólo el botón.
-  Debajo, `Empezar entreno`, 44 dp a lo ancho, radio 12, `--accent`: el único relleno.
+  Debajo, `Empezar entreno`, 44 dp a lo ancho, radio 12, en naranja: es lo único naranja del widget.
 
 ### El 4×1
 `Entreno` y el día (`jueves 25`), con `Empezar entreno` a la derecha: abre el de hoy, o lo
@@ -638,21 +635,22 @@ Valen para toda pantalla nueva y para revisar las que hay (docs/rediseno.md §2 
 ### Color
 | Token | Claro | Oscuro | Uso |
 |---|---|---|---|
-| `--bg` | `#F4F6FB` | `#0E1430` | fondo |
-| `--surface` | `#FFFFFF` | `#172048` | grupos y hojas |
-| `--text` | `#101A3F` | `#F4F6FB` | tinta y cifras |
-| `--muted` | `#59648A` | `#A9B3D3` | cabeceras y segundas líneas; y las kcal de cada comida, que acompañan a la del día |
-| `--border` | `#DFE4F1` | `#2C386B` | la raya entre filas |
-| `--gris` | `#EDF0F9` | `#202B5C` | botones y huecos sin acento |
-| `--accent` / `--on-accent` | `#1D3A9E` / `#F4F6FB` | `#F4F6FB` / `#1D3A9E` | lo que se toca |
-| `--pr` | `#A8401C` | `#FF7F61` | récord, como texto |
-| `--danger` | `#B3122A` | `#FF6680` | error y borrar |
+| `--bg` | `#F8F6F3` | `#2A1F18` | fondo |
+| `--surface` | `#FFFFFF` | `#35271E` | grupos y hojas |
+| `--text` | `#211D19` | `#F8F0E8` | tinta y cifras |
+| `--muted` | `#6D665F` | `#C6B6A7` | cabeceras y segundas líneas; y las kcal de cada comida, que acompañan a la del día |
+| `--border` | `#E6E1DB` | `#534033` | la raya entre filas |
+| `--gris` | `#EEEAE5` | `#46352A` | botones y huecos sin acento |
+| `--accion` / `--on-accion` | `#FF8D28` / `#211D19` | `#FF9230` / `#211D19` | la acción principal, sólo de relleno |
+| `--accent` / `--on-accent` | `#211D19` / `#F8F6F3` | `#F8F0E8` / `#211D19` | lo demás que se toca, y lo elegido |
+| `--pr` | `#211D19` | `#F8F0E8` | récord: se dice con la palabra |
+| `--danger` | `#B3122A` | `#FF8095` | error y borrar |
 
-Toda la letra pasa AA sobre `--bg`, `--surface` y `--surface-raised` en los dos temas (peor
-caso: `--danger` de noche, 4,78). `src/marca.test.js` y `browser/marca.browser-test.jsx` lo miden.
+Toda la letra pasa AA sobre `--bg`, `--surface` y `--gris` en los dos temas (peor caso: `--muted` de
+día sobre `--gris`, 4,72). `src/marca.test.js` y `browser/marca.browser-test.jsx` lo miden.
 
-- **El acento es lo que se toca para hacer lo previsto**, no un adorno. La pestaña activa lo
-  lleva como tinte. El tomate y el limón dicen de qué apartado es algo y no se pulsan solos.
+- **El naranja es lo que se toca para hacer lo previsto**, no un adorno. La pestaña activa lleva la
+  tinta al 12 %.
 - **Iconos con color por familia**: tercera excepción deliberada a «un acento», tras los
   músculos (la de comidas sigue retirada). Círculo de 40 px con el fondo de la familia y el
   dibujo en trazo de 1,8 px del tono hondo:
@@ -889,7 +887,7 @@ por músculo, récords y la lista debajo). Código: `Entreno.jsx`, `useEntrenos.
 que dice cada fila), `entrenosGuardados.js`, `pasoEntreno.js`, `Menu.jsx`; estilos `.entreno-*` y
 `.menu`. La pantalla de apuntar es otra: **Entrenando**, abajo.
 
-- **Cabecera tomate.** `Entreno` y, a la derecha, `Ejercicios` (evolución, marcas, renombrar). Debajo,
+- **Arriba, sobre el fondo.** `Entreno` y, a la derecha, `Ejercicios` (evolución, marcas, renombrar). Debajo,
   un solo botón con tres cifras a 24: `Pull, hace` / `11 días`, `Push, hace`, `Pierna, hace`; `hoy`,
   `ayer` o `—` si no consta. Abre «Por músculo». Un entreno cuenta para **los músculos que le dan
   nombre**, no para la serie suelta del final: Pull es espalda y bíceps; Push, pecho, hombro y
@@ -930,7 +928,7 @@ anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.js
 `HojaEntreno.jsx`, `HojaEjercicio.jsx`; estilos `.ent-*` y `.marc-*`, al final de `styles.css`.
 
 **La lista del día**
-- Cabecera tomate con el nombre del entreno y una línea: fecha, series y duración. Tocarla
+- Cabecera gris con el nombre del entreno y una línea: fecha, series y duración. Tocarla
   abre `Este entreno`: `Fecha`, `Duración` (`Sin dato` si no se sabe), `Repetir hoy` si es
   de otro día y tiene series (#526) y `Borrar entreno`.
   `Hecho` y cerrarla de cualquier forma hacen lo mismo: guardar.
@@ -976,7 +974,7 @@ anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.js
   en la lista, que es el único camino del cardio. Se pone encima de lo que hubiera: el
   descanso sigue y lo puesto para la serie siguiente no se pierde.
 - **Casi sin rótulos.** El nombre es el título y se toca para cambiarlo; debajo, la nota
-  (`Nota` si está vacía) y las diez fichas de músculo, sin su color: aquí manda el cobalto.
+  (`Nota` si está vacía) y las diez fichas de músculo, sin su color: aquí manda la tinta.
   Las fichas y no un desplegable, que en la APK parpadeaba (2026-09-27). Al final,
   `Borrar ejercicio`. Lo largo se lee entero: los campos crecen.
 - **Cerrarla guarda**, por cualquier salida, y dice `Cambiado` con `Deshacer`.
@@ -997,8 +995,8 @@ anillo de descanso). Código: `Entrenando.jsx`, `EntrenoLinea.jsx`, `Marcador.js
 **Letra**: 34/700, 24/500, 17/600, 17/400, 14/400, 14/600 y 13/500 en mayúsculas, y la cifra
 del marcador. Ninguna más; lo vigila `typeScale.test.js`.
 
-**Color**: tomate en la cabecera (es entreno), cobalto en lo que se toca, `--pr` en el récord.
-Nada más.
+**Color**: la cabecera en `--gris` y lo que llevas descansado en `--border`; naranja sólo `Apuntar
+serie`. El récord, con su palabra.
 
 **Movimiento** (`muelles.js`): dos muelles, uno que llega y se queda y otro con un poco de vida.
 El marcador sale de la fila tocada y vuelve a ella; la serie apuntada vuela a su sitio; lo que
@@ -1014,9 +1012,9 @@ cambiarle el músculo, juntarlo con su repetido o borrarlo: 3. La nota desde la 
 (desde el marcador, 2; antes no se podía).
 
 ### El aviso con «Deshacer» (8A, desde 2026-12-12)
-`frontend/src/AvisoDeshacer.jsx`, estilos `.aviso-deshacer`. Oscuro (`#1C1C1E`; `#2C2C2E` en oscuro),
-radio 14, 16 px a los lados, justo encima de la casilla de Comida; el texto en blanco y «Deshacer» en
-limón 600. Se va a los 5 s. La hoja de editar una toma, con la que nació, se retiró en #562.
+`frontend/src/AvisoDeshacer.jsx`, estilos `.aviso-deshacer`. Tinta de día y `--elegida` de noche,
+radio 14, 16 px a los lados, justo encima de la casilla de Comida; el texto en claro y «Deshacer» igual,
+a 600. Se va a los 5 s. La hoja de editar una toma, con la que nació, se retiró en #562.
 
 ### Recetas (#530, desde 2026-12-26)
 Encontrar una tuya, cocinar con ella y apuntarla. Nacen en el chat («guárdala»); aquí se leen. Código:
@@ -1057,7 +1055,7 @@ Lo apuntado y la receta guardada, dentro de Claude o ChatGPT (`backend/app/mcp_c
 - **La miniatura del vídeo**, 64 × 114 y radio 12, a la derecha del nombre: abre el vídeo. Sólo en las
   recetas de YouTube; nunca una foto genérica.
 - **La receta sin guardar** es la misma y acaba en su única acción, `Guardar receta`: píldora de 48 px a
-  todo el ancho, en `--accent`, como `Apuntar 1 ración` en la app. Guardada, el botón desaparece.
+  todo el ancho, en naranja, como `Apuntar 1 ración` en la app. Guardada, el botón desaparece.
 - La letra es la del sistema: el marco no deja cargar otra.
 
 ### Resumen y la fase (E4.5, desde 2026-12-12)
@@ -1111,7 +1109,7 @@ Fitit», tableros `ResumenPuertasB`, `ResumenConocerteB`, `TuFaseC`).
 ### Tú (#537, desde 2026-12-26)
 Elegido por el usuario: «A · El objetivo», entre tres. Sustituye a la banda amarilla y a sus filas.
 Código: `Perfil.jsx`, `useTu.js`, `FaseTu.jsx`, estilos `.tu-*`.
-- **Sin color de la comida.** Sobre loza, y el cobalto sólo en lo que se toca.
+- **Sin color.** Sobre el fondo, y en tinta lo que se toca.
 - **La fase**, una línea de 17 / 600 en `--accent-ink`: `Bajar · desde el 27 de julio` (`desde hoy`,
   `Elegir fase`). Abre el menú 19C.
 - **El objetivo**: la cifra a 54 / 600, `kcal al día` a 22 y `Proteína 202 g · Hidratos 280 g · Grasa
@@ -1167,7 +1165,7 @@ queda entre sus vecinas, sin redondear. Vibra en cada una. Tocar la elegida la d
 escrito ya seleccionado. Vacío no es 0: se queda lo que había. Con teclado, las flechas.
 
 **La de arco**, pedida por el usuario: circular, menos de media circunferencia, y que vibre en cada punto.
-- **El arco** de una rueda de radio 260 asoma por abajo, de borde a borde de la hoja; la hoja es loza y
+- **El arco** de una rueda de radio 260 asoma por abajo, de borde a borde de la hoja; la hoja es `--bg` y
   la rueda `--surface`, que sigue por detrás del botón hasta abajo.
 - **Una raya cada 2,25°**: larga (26) cada diez, media (18) y corta (11). Los números, a 14 en
   `--muted`, no giran con ella. Fuera de los extremos no hay rayas.
@@ -1373,6 +1371,7 @@ The current implicit system is competent but generic. To adopt this:
 | 2027-01-02 | Comida: fuera `Sin decir`, la lista de lo del plan sin apuntar de ayer y anteayer | Usuario: *«Lo de sin decir quítalo»*. Debajo de hoy pedía cuentas de otros días. Lo de ayer se apunta abriendo ayer |
 | 2027-01-02 | Comida: la ficha de un alimento va dentro del panel de añadir, con la rueda vertical en grande; fuera la hoja de antes, `Tus cantidades`, la tabla de macros y `Sin asignar` | #560, aprobada en vídeo. `Corregir`, `Favorito` y cambiar de unidad no estaban en la maqueta: se quedan para no perder lo que ya se podía hacer, y la unidad se cambia donde se lee |
 | 2027-01-02 | Comida: `Añadir algo más` crece en su sitio con cuatro filas de lo de siempre, y busca primero en lo tuyo; favoritos con estrella; fuera la pantalla de añadir, sus botones de comida y «en vez de …»; `Recetas`, en Tú | #560 y #561, aprobado en vídeo (`chef-semana`). El usuario: *«Me lío, no sé cómo usar la app»* y, al buscar, *«¿sale todo ese churro de lista larga?»*. Añadir abría otra pantalla con cinco comidas, dos listas y el catálogo entero. La estrella lleva su palabra porque un icono solo no se ve como acción. Un alimento nuevo cuesta un toque más, la primera vez, a cambio de no ver nunca el catálogo sin pedirlo |
+| 2027-01-02 | La marca «Tinta y naranja»: neutros cálidos, un solo color para la acción principal, la F de dos piezas y el nombre hecho con ellas | #565. El usuario no la quería fría e impersonal, pero tampoco como un videojuego. Descartó una paleta berenjena, los discos y las pesas (*«tosco»*, *«parece de coches»*) y eligió la F; pidió que el nombre no se despegara de ella y aprobó el vídeo del arranque |
 | 2027-01-02 | Comida: lo apuntado se corrige en su tarjeta; fuera las hojas de la toma y del plato, las tallas, la ⓘ, renombrar el plato y deslizar para borrar | #562, aprobado en maqueta y vídeo (`chef-semana`). Corregir una cantidad costaba 4 o 5 toques y se hacía en otra hoja con otro estilo; ahora 2 y girar, y la línea dice qué se deshace |
 | 2027-01-01 | Comida: el ingrediente y el plato se eligen dentro de la tarjeta, sin panel encima | #559, aprobado en vídeo. El panel sobre la tarjeta era una cosa encima de otra y tapaba el resto del plato. Mismos 4 toques. Con la lista abierta, las kcal que quedan pueden salirse por arriba |
 | 2027-01-01 | Comida: lo que toca se abre para cambiar cantidades, ingredientes o plato antes de apuntarlo; segunda rueda, vertical | #559, aprobado en maqueta (`chef-semana`). Antes, comer la mitad u otra cosa era apuntar y corregir después. La regla «la de arco es la única» se cambia: una hoja por cada ingrediente tapaba el plato y sumaba toques |

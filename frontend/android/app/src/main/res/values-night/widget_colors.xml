@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Los widgets, tema oscuro (DESIGN.md). -->
 <resources>
-    <color name="widget_bg">#15171A</color>
-    <color name="widget_border">#24272C</color>
-    <color name="widget_border_strong">#3A3F46</color>
-    <color name="widget_text">#F2F3F5</color>
-    <color name="widget_muted">#9BA1A9</color>
-    <color name="widget_accent">#FF6A2C</color>
-    <color name="widget_accent_ink">#FF6A2C</color>
-    <color name="widget_on_accent">#16181B</color>
-    <color name="widget_pr">#FFA733</color>
+    <color name="widget_bg">#35271E</color>
+    <color name="widget_border">#534033</color>
+    <color name="widget_border_strong">#6E5644</color>
+    <color name="widget_text">#F8F0E8</color>
+    <color name="widget_muted">#C6B6A7</color>
+    <color name="widget_accent">#FF9230</color>
+    <color name="widget_accent_ink">#F8F0E8</color>
+    <color name="widget_on_accent">#211D19</color>
+    <color name="widget_pr">#F8F0E8</color>
     <!-- Los grupos musculares, pasos oscuros (los m-* de styles.css). Sólo marca. -->
     <color name="widget_m_pecho">#3987E5</color>
     <color name="widget_m_espalda">#008300</color>

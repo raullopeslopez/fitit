@@ -300,7 +300,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: /^Hoy/ })).toBeInTheDocument()
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
-    // Ni el logo de arranque: con la app puesta, la capa cobalto ya no está.
+    // Ni el logo de arranque: con la app puesta, la capa naranja ya no está.
     expect(document.querySelector('.arranque')).toBeNull()
   })
 
@@ -326,7 +326,7 @@ describe('App', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(700)
     })
-    // Desde el primer instante hay algo: el disco sobre cobalto, sin una palabra.
+    // Desde el primer instante hay algo: la F sobre naranja, sin una palabra.
     expect(document.querySelector('.arranque')).not.toBeNull()
     expect(screen.queryByText('Tu primera sesión')).not.toBeInTheDocument()
 

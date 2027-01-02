@@ -5,9 +5,9 @@
      Corre en un marco aislado: habla con el chat por `postMessage` y de fuera sólo puede
      cargar la miniatura del vídeo, no la letra de Fitit. Va sin fondo: lo pone el chat. Aquí no se calcula ninguna caloría: las dice Fitit. -->
 <style>
-:root{color-scheme:light dark;--text:#101A3F;--muted:#59648A;--border:rgba(16,26,63,.13);--accent:#1D3A9E;--sobre:#F4F6FB;--etiqueta:rgba(29,58,158,.1)}
-:root[data-theme=dark]{color-scheme:dark;--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB;--sobre:#1D3A9E;--etiqueta:rgba(244,246,251,.13)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--text:#F4F6FB;--muted:#A9B3D3;--border:rgba(244,246,251,.13);--accent:#F4F6FB;--sobre:#1D3A9E;--etiqueta:rgba(244,246,251,.13)}}
+:root{color-scheme:light dark;--text:#211D19;--muted:#6D665F;--border:rgba(33,29,25,.13);--accent:#211D19;--accion:#FF8D28;--sobre:#211D19;--etiqueta:rgba(33,29,25,.08)}
+:root[data-theme=dark]{color-scheme:dark;--text:#F8F0E8;--muted:#C6B6A7;--border:rgba(248,240,232,.13);--accent:#F8F0E8;--accion:#FF9230;--sobre:#211D19;--etiqueta:rgba(248,240,232,.13)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--text:#F8F0E8;--muted:#C6B6A7;--border:rgba(248,240,232,.13);--accent:#F8F0E8;--accion:#FF9230;--sobre:#211D19;--etiqueta:rgba(248,240,232,.13)}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:transparent}
 main{color:var(--text);padding:4px 20px 8px;font:17px/1.35 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -34,7 +34,7 @@ details{border-top:1px solid var(--border);font-size:16px}
 summary{display:flex;align-items:center;min-height:48px;font-weight:600;color:var(--accent);cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
 ol{margin:0 0 8px;padding:0 0 0 24px}ol li{display:list-item;min-height:0;padding:4px 0 4px 4px;border:0}ol li::marker{color:var(--muted)}
-.guarda{width:100%;min-height:48px;margin:12px 0 4px;border-radius:24px;background:var(--accent);color:var(--sobre)}
+.guarda{width:100%;min-height:48px;margin:12px 0 4px;border-radius:24px;background:var(--accion);color:var(--sobre)}
 .guarda:focus-visible{outline-offset:2px}
 [role=alert]{color:var(--text)}
 .quitado ul{opacity:.5;text-decoration:line-through}
