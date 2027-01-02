@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Comida: lo apuntado se corrige en su tarjeta.** Una comida apuntada se abre como la que toca: la cifra
+  gira la rueda y el nombre cambia el alimento por otro tuyo, lo mueve o lo quita. También `Añadir
+  ingrediente`, `Cambiar plato`, `Mover` y `Borrar`. Cerrar guarda, y la línea dice qué ha cambiado con
+  `Deshacer`. Ya no están las hojas de antes, las tallas ni deslizar para borrar.
 - **Plan semanal: una semana cada vez, y sólo comida.** `Esta semana` y `La que viene` cambian la pantalla
   entera, en vez de ir una debajo de la otra. Los músculos ya no salen ahí. Sin plan, un solo botón:
   `Generar la semana`.
