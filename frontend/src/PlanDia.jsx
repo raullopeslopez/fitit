@@ -1,15 +1,20 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { replanEntry } from './api.js'
 import { ConFlecha, Momento } from './ComidaNueva.jsx'
 import ConEstrella from './ConEstrella.jsx'
 import { conMiles, formatAmount } from './food.js'
 import { fold } from './format.js'
-import { animar, quieto, REBOTE } from './muelles.js'
+import Ingredientes from './Ingredientes.jsx'
+import { acercar } from './movimientoComidas.js'
+import { animar, CALMA, quieto, REBOTE, useCrece } from './muelles.js'
 import { CambiarPlato, candidatos, DIAS, delDia, diasDe, kcalDeFila, nombreCorto, NOMBRE, nombrePlato } from './Plan.jsx'
+import { desdeFila, kcalDe, nombreDe } from './platoAjustado.js'
+import { usePlanCambiado } from './usePlanCambiado.js'
 
 // El Plan semanal (DESIGN.md → «Plan semanal»): los días arriba y debajo las
-// comidas del elegido. Cambiar un plato son dos toques y pasa en su sitio.
+// comidas del elegido. Cambiar un plato son dos toques y pasa en su sitio. Tocar su
+// nombre abre lo que lleva, para cambiar cuánto y qué (#563), y se guarda solo.
 
 // En el orden en que se comen.
 const ORDEN = ['desayuno', 'comida', 'snack', 'cena']
@@ -98,25 +103,69 @@ function OtrosPlatos({ entrada, platos, busy, onElegir, onMas }) {
   )
 }
 
-function Comida({ entrada, abierta, cambiable, platos, busy, error, onAbrir, onElegir, onMas }) {
+function Comida({
+  entrada,
+  ajuste,
+  abierta,
+  cambiable,
+  editable,
+  platos,
+  busy,
+  error,
+  fallo,
+  onAjuste,
+  onReintentar,
+  onAbrir,
+  onElegir,
+  onMas,
+}) {
   const li = useRef(null)
   const alto = useRef(null)
+  const marcha = useRef(null)
+  // Qué ingrediente se está eligiendo (Ingredientes.jsx), o `null`.
+  const [eligiendo, setEligiendo] = useState(null)
   const nombre = nombrePlato(entrada)
   const items = entrada.items ?? []
   const dentro = abierta === 'dentro'
   const cambiando = abierta === 'platos'
+  useEffect(() => setEligiendo(null), [abierta])
+  // La lista y su buscador, por encima de la barra de pestañas.
+  useEffect(() => {
+    if (eligiendo) acercar(li.current.querySelector('.elegir'))
+  }, [eligiendo])
+  // Otro ingrediente puede alargar el nombre una línea: crece, no salta.
+  const titulado = useRef(null)
+  useCrece(titulado, nombre)
 
-  // Crece y encoge con un rebote, y lo de debajo la sigue.
+  // Lo que mide ahora: lo de dentro también crece y encoge por su cuenta.
+  useEffect(() => {
+    if (typeof ResizeObserver !== 'function') return undefined
+    const mira = new ResizeObserver(() => (alto.current = li.current?.offsetHeight ?? null))
+    mira.observe(li.current)
+    return () => mira.disconnect()
+  }, [])
+
+  // Crece con un rebote, encoge sin él, y lo de debajo la sigue.
   useLayoutEffect(() => {
     const el = li.current
     const antes = alto.current
+    marcha.current?.cancel()
+    marcha.current = null
+    el.style.overflow = ''
     alto.current = el.offsetHeight
     if (antes == null || Math.abs(antes - alto.current) < 2) return
     // Antes de encogerla para animar: así se acerca hasta donde va a acabar.
     if (abierta) el.scrollIntoView?.({ block: 'nearest', behavior: quieto() ? 'auto' : 'smooth' })
     el.style.overflow = 'clip'
-    const a = animar(el, [{ height: `${antes}px` }, { height: `${alto.current}px` }], { ms: 725, curva: REBOTE })
-    const soltar = () => (el.style.overflow = '')
+    const a = animar(el, [{ height: `${antes}px` }, { height: `${alto.current}px` }], {
+      ms: 725,
+      // Encoger de más cortaría el texto: sólo rebota lo que crece.
+      curva: alto.current > antes ? REBOTE : CALMA,
+    })
+    marcha.current = a
+    const soltar = () => {
+      if (marcha.current === a) el.style.overflow = ''
+    }
     if (a) a.finished.then(soltar, soltar)
     else soltar()
   }, [abierta])
@@ -125,7 +174,7 @@ function Comida({ entrada, abierta, cambiable, platos, busy, error, onAbrir, onE
     <>
       <Momento slot={entrada.slot} />
       <span className="plan-comida-texto">
-        <span className="plan-comida-nombre">
+        <span ref={titulado} className="plan-comida-nombre">
           {items.length > 0 ? <ConFlecha texto={nombre} /> : nombre}
         </span>
         <span className="plan-comida-sub">
@@ -161,7 +210,20 @@ function Comida({ entrada, abierta, cambiable, platos, busy, error, onAbrir, onE
           </button>
         )}
       </div>
-      {dentro && (
+      {dentro && editable && (
+        <div className="plan-dentro">
+          <Ingredientes
+            ajuste={ajuste}
+            slot={entrada.slot}
+            onAjuste={onAjuste}
+            eligiendo={eligiendo}
+            onEligiendo={setEligiendo}
+            marcar
+            alMenosUno
+          />
+        </div>
+      )}
+      {dentro && !editable && (
         <ul className="plan-dentro" aria-label="Ingredientes">
           {items.map((item, i) => (
             <li key={i}>
@@ -175,6 +237,14 @@ function Comida({ entrada, abierta, cambiable, platos, busy, error, onAbrir, onE
         <OtrosPlatos entrada={entrada} platos={platos} busy={busy} onElegir={onElegir} onMas={onMas} />
       )}
       {error && <p className="alert">{error}</p>}
+      {fallo && (
+        <p className="plan-dentro-fallo" role="alert">
+          {fallo}
+          <button type="button" className="elegir-quitar" onClick={onReintentar}>
+            Reintentar
+          </button>
+        </p>
+      )}
     </li>
   )
 }
@@ -187,8 +257,16 @@ export default function DiaDelPlan({ plan, iso, nombre, hoy, objetivo, platos, o
   const [hoja, setHoja] = useState(null)
   const lista = useRef(null)
   const viaje = useRef(null)
-  const filas = delDia(plan, iso).sort((a, b) => ORDEN.indexOf(a.slot) - ORDEN.indexOf(b.slot))
-  const cambiable = (e) => Array.isArray(platos) && !e.status && e.log_date >= hoy
+  const cambios = usePlanCambiado(hoy, onChanged)
+  // Cada comida como la has dejado, aunque aún no se haya guardado.
+  const filas = delDia(plan, iso)
+    .sort((a, b) => ORDEN.indexOf(a.slot) - ORDEN.indexOf(b.slot))
+    .map((e) => {
+      const ajuste = cambios.ajustes[e.id]
+      return ajuste ? { ...e, dish_name: nombreDe(ajuste), kcal: kcalDe(ajuste) } : e
+    })
+  const porVenir = (e) => !e.status && e.log_date >= hoy
+  const cambiable = (e) => Array.isArray(platos) && porVenir(e)
   const { texto, aviso } = resumenDelDia(filas, objetivo)
 
   // El nombre elegido sube desde la lista hasta su sitio.
@@ -206,8 +284,10 @@ export default function DiaDelPlan({ plan, iso, nombre, hoy, objetivo, platos, o
     setBusy(true)
     setError(null)
     try {
+      await cambios.guardarYa()
       await replanEntry(entrada.id, plato.id, hoy)
       await onChanged()
+      cambios.olvidar(entrada.id)
       viaje.current = { fila: filas.indexOf(entrada), y: boton.getBoundingClientRect().top }
       setAbierta(null)
     } catch (err) {
@@ -236,11 +316,17 @@ export default function DiaDelPlan({ plan, iso, nombre, hoy, objetivo, platos, o
                 entrada={entrada}
                 abierta={abierta?.id === entrada.id ? abierta.que : null}
                 cambiable={cambiable(entrada)}
+                editable={porVenir(entrada) && !entrada.place}
+                ajuste={cambios.ajustes[entrada.id] ?? desdeFila(entrada)}
+                fallo={cambios.fallo?.id === entrada.id ? cambios.fallo.texto : null}
+                onAjuste={(a) => cambios.cambiar(entrada.id, a)}
+                onReintentar={() => cambios.reintentar(entrada.id)}
                 platos={platos}
                 busy={busy}
                 error={abierta?.id === entrada.id ? error : null}
                 onAbrir={(que) => {
                   setError(null)
+                  cambios.guardarYa()
                   setAbierta(que && { id: entrada.id, que })
                 }}
                 onElegir={(plato, boton) => elegir(entrada, plato, boton)}
@@ -263,6 +349,7 @@ export default function DiaDelPlan({ plan, iso, nombre, hoy, objetivo, platos, o
             setHoja(null)
             setAbierta(null)
             await onChanged()
+            cambios.olvidar(hoja.id)
           }}
         />
       )}

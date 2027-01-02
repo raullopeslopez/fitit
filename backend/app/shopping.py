@@ -117,16 +117,23 @@ def pasillo(food) -> str:
 
 
 def lista(entradas, platos: dict, foods: dict, shops: Sequence[str] = ()) -> dict[str, list[Articulo]]:
-    """`entradas`: filas del plan (`dish_id`, `grams_json`). `platos`: id → plato
+    """`entradas`: filas del plan (`dish_id`, `grams_json`, `changed_json`). `platos`: id → plato
     con sus ingredientes en orden. `foods`: id → alimento. Devuelve pasillo →
     artículos, en el orden de `PASILLOS` y por nombre dentro de cada uno.
 
     `shops`: tus tiendas, la principal delante. La marca de una cadena se compra en
     ella; lo demás, en la principal."""
     comidos: dict[int, float] = defaultdict(float)
+    # Lo pesado con hueso ya es lo que se compra: no se le suma otra vez.
+    con_hueso: dict[int, float] = defaultdict(float)
     for entrada in entradas:
         plato = platos.get(entrada.dish_id)
         if plato is None:
+            continue
+        # Lo que cambiaste en el plan (#563) es lo que se compra.
+        if entrada.changed_json:
+            for linea in json.loads(entrada.changed_json)["items"]:
+                (con_hueso if linea["with_bone"] else comidos)[linea["food_id"]] += linea["grams"]
             continue
         gramos = json.loads(entrada.grams_json) if entrada.grams_json else []
         for i, ingrediente in enumerate(plato.ingredients):
@@ -134,7 +141,8 @@ def lista(entradas, platos: dict, foods: dict, shops: Sequence[str] = ()) -> dic
             comidos[ingrediente.food_id] += g
 
     por_pasillo: dict[str, list[Articulo]] = defaultdict(list)
-    for food_id, g in comidos.items():
+    for food_id in dict.fromkeys([*comidos, *con_hueso]):
+        g = comidos.get(food_id, 0.0)
         food = foods[food_id]
         hueso = hueso_de(food)
         # Lo que pesa una comida es la parte que se come; el hueso se compra.
@@ -142,6 +150,7 @@ def lista(entradas, platos: dict, foods: dict, shops: Sequence[str] = ()) -> dic
         # se apuntó «tal cual se vende», el hueso va dentro del peso.
         if hueso is not None and hueso.basis == "edible":
             g = gramos_de_compra(g, hueso.refuse_pct)
+        g += con_hueso.get(food_id, 0.0)
         envase = getattr(food, "package_grams", None)
         packs = math.ceil(g / envase) if envase else None
         por_pasillo[pasillo(food)].append(

@@ -5,12 +5,13 @@ import { myFoods } from './api.js'
 import { medidaDe } from './ComidaNueva.jsx'
 import ElegirEnSuSitio from './ElegirEnSuSitio.jsx'
 import { animar, useCrece } from './muelles.js'
-import { anadir, cambiar, cantidadDe, ponCantidad, quitar } from './platoAjustado.js'
+import { anadir, cambiar, cantidadDe, esCambiado, ponCantidad, quitar } from './platoAjustado.js'
 import RuedaVertical from './RuedaVertical.jsx'
 
 // Lo que lleva una comida, para cambiarlo (#559): la cifra cambia cuánto, el
 // nombre cambia qué. No sabe de dónde sale ni qué se hace con ello: recibe un
-// `ajuste` (platoAjustado.js) y devuelve otro. Hoy lo usa Comida.
+// `ajuste` (platoAjustado.js) y devuelve otro. Lo usan Comida y el Plan semanal (#563),
+// que marca lo cambiado (`marcar`) y no deja la comida sin nada (`alMenosUno`).
 //
 // `eligiendo` lo lleva quien lo usa, porque mientras se elige no hay otra decisión
 // en pantalla: el `uid` de un ingrediente, NUEVO, o `null`. Elegir es aquí mismo,
@@ -80,7 +81,7 @@ export function useMisAlimentos(yaLleva, activo = true) {
   }
 }
 
-function Linea({ ajuste, item, girando, llega, eligiendo, elegir, onGirar, onFin, onCantidad, onCambiar, onQuitar }) {
+function Linea({ ajuste, item, marcar, girando, llega, eligiendo, elegir, onGirar, onFin, onCantidad, onCambiar, onQuitar }) {
   const li = useRef(null)
   const boton = useRef(null)
   useCrece(li, girando ? 'gira' : eligiendo ? `elige ${elegir.opciones == null}` : '')
@@ -125,9 +126,11 @@ function Linea({ ajuste, item, girando, llega, eligiendo, elegir, onGirar, onFin
           </svg>
         </button>
         {eligiendo ? (
-          <button type="button" className="elegir-quitar" onClick={irse}>
-            Quitar
-          </button>
+          onQuitar && (
+            <button type="button" className="elegir-quitar" onClick={irse}>
+              Quitar
+            </button>
+          )
         ) : girando ? (
           <RuedaVertical
             nombre={`Cantidad de ${nombre}`}
@@ -140,7 +143,7 @@ function Linea({ ajuste, item, girando, llega, eligiendo, elegir, onGirar, onFin
         ) : (
           <button
             type="button"
-            className="ingrediente-cuanto"
+            className={`ingrediente-cuanto${marcar && esCambiado(ajuste, item) ? ' es-cambiado' : ''}`}
             aria-label={`Cantidad de ${nombre}: ${ahora.texto}`}
             onClick={() => {
               setUnidad(ahora)
@@ -166,7 +169,7 @@ function Linea({ ajuste, item, girando, llega, eligiendo, elegir, onGirar, onFin
   )
 }
 
-export default function Ingredientes({ ajuste, slot, onAjuste, eligiendo, onEligiendo, pie = null, children = null }) {
+export default function Ingredientes({ ajuste, slot, onAjuste, eligiendo, onEligiendo, pie = null, children = null, marcar = false, alMenosUno = false }) {
   const [girando, setGirando] = useState(null)
   const [recien, setRecien] = useState(null)
   const abajo = useRef(null)
@@ -199,6 +202,7 @@ export default function Ingredientes({ ajuste, slot, onAjuste, eligiendo, onElig
               key={i.uid}
               ajuste={ajuste}
               item={i}
+              marcar={marcar}
               girando={girando === i.uid}
               onGirar={() => {
                 setGirando(i.uid)
@@ -213,7 +217,7 @@ export default function Ingredientes({ ajuste, slot, onAjuste, eligiendo, onElig
                 setGirando(null)
                 onEligiendo(eligiendo === i.uid ? null : i.uid)
               }}
-              onQuitar={() => acaba(quitar(ajuste, i.uid))}
+              onQuitar={alMenosUno && ajuste.items.length === 1 ? null : () => acaba(quitar(ajuste, i.uid))}
             />
           ))}
         </ul>

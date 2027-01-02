@@ -1244,3 +1244,135 @@ def then_short_and_kcal(client, slot, food, kcal):
 @then(parsers.parse('one piece of "{food}" is a "{una}" of {gramos:d} g, and two are "{varias}"'))
 def then_piece(client, food, una, gramos, varias):
     assert _item_de_hoy(client, "comida", food)["piece"] == {"grams": gramos, "one": una, "many": varias}
+
+
+# --- cambiar cantidades e ingredientes en el plan (#563) ----------------------
+def _cambiar(client, respuesta, slot, items, name=None):
+    entrada = _entrada(respuesta, _hoy(), slot)
+    return client.put(f"/plans/entries/{entrada['id']}/items", json={"name": name, "items": items, "date": _hoy()})
+
+
+@when(
+    parsers.parse(
+        'I change the {slot:w} of today in the plan to "{nombre}" with {g1:d} g of "{f1}" and {g2:d} g of "{f2}"'
+    ),
+    target_fixture="cambiada",
+)
+def when_change_planned(client, respuesta, slot, nombre, g1, f1, g2, f2):
+    antes = {"recetas": _recetas(client), "plan": _plan_de_hoy(client), "slot": slot}
+    resp = _cambiar(
+        client,
+        respuesta,
+        slot,
+        [{"food_id": _id_de(client, f1), "grams": g1}, {"food_id": _id_de(client, f2), "grams": g2}],
+        nombre,
+    )
+    assert resp.status_code == 200, resp.text
+    return antes
+
+
+@then(
+    parsers.parse('the plan of today has in the {slot:w} "{nombre}" with {g1:d} g of "{f1}" and {g2:d} g of "{f2}"')
+)
+def then_planned_changed(client, slot, nombre, g1, f1, g2, f2):
+    fila = _ahora(client, slot)
+    assert fila["dish_name"] == nombre
+    assert [(i["food_name"], i["grams"]) for i in fila["items"]] == [(f1, g1), (f2, g2)]
+
+
+@then(parsers.parse("the {slot:w} of today has no kcal, not zero"))
+def then_planned_unmeasured(client, slot):
+    assert _ahora(client, slot)["kcal"] is None
+
+
+@then("the other meals of the plan are as they were")
+def then_others_same(client, cambiada):
+    def otras(plan):
+        return [e for e in plan if e["slot"] != cambiada["slot"]]
+
+    assert otras(_plan_de_hoy(client)) == otras(cambiada["plan"])
+
+
+@then("the recipes are as they were")
+def then_recipes_untouched(client, cambiada):
+    assert _recetas(client) == cambiada["recetas"]
+
+
+@then(parsers.parse('the shopping list of this week has {gramos:d} g of "{food}"'))
+def then_shopping_has(client, gramos, food):
+    lista = client.get(f"/plans/{_lunes().isoformat()}/shopping").json()
+    assert {i["name"]: i["grams"] for a in lista["aisles"] for i in a["items"]}.get(food) == gramos
+
+
+@then(
+    parsers.parse(
+        'the {slot:w} of today in the diary is a whole dish "{nombre}" with {g1:d} g of "{f1}" and {g2:d} g of "{f2}"'
+    )
+)
+def then_whole_dish(client, slot, nombre, g1, f1, g2, f2):
+    entradas = _de_la_comida(client, slot)
+    assert [(e["food_name"], e["grams"]) for e in entradas] == [(f1, g1), (f2, g2)]
+    assert {(e["group_name"], e["group_servings"]) for e in entradas} == {(nombre, 1)}
+
+
+@when(parsers.parse('I change only the grams of "{food}" in the {slot:w} of today to {gramos:d}'), target_fixture="original")
+def when_change_one(client, respuesta, food, slot, gramos):
+    items = _ahora(client, slot)["items"]
+    resp = _cambiar(
+        client,
+        respuesta,
+        slot,
+        [{"food_id": i["food_id"], "grams": gramos if i["food_name"] == food else i["grams"]} for i in items],
+    )
+    assert resp.status_code == 200, resp.text
+    return items
+
+
+@when(parsers.parse("I put the {slot:w} of today back as it was"))
+def when_put_back(client, respuesta, slot, original):
+    resp = _cambiar(client, respuesta, slot, [{"food_id": i["food_id"], "grams": i["grams"]} for i in original])
+    assert resp.status_code == 200, resp.text
+
+
+@then(parsers.parse('in the {slot:w} of today only "{food}" is changed'))
+def then_only_changed(client, slot, food):
+    fila = _ahora(client, slot)
+    assert [i["food_name"] for i in fila["items"] if i["changed"]] == [food]
+    assert fila["dish_name"].startswith("Plato ")
+
+
+@then(parsers.parse("in the {slot:w} of today nothing is changed"))
+def then_nothing_changed(client, slot):
+    assert not any(i["changed"] for i in _ahora(client, slot)["items"])
+
+
+@when(parsers.parse("I put another dish in the {slot:w} of today"), target_fixture="puesto")
+def when_replan(client, respuesta, slot):
+    entrada = _entrada(respuesta, _hoy(), slot)
+    otro = _otro_plato(client, entrada["dish_id"])
+    resp = client.put(f"/plans/entries/{entrada['id']}/dish", json={"dish_id": otro["id"], "date": _hoy()})
+    assert resp.status_code == 200, resp.text
+    return otro
+
+
+@then(parsers.parse("the {slot:w} of today is that dish, with nothing changed"))
+def then_is_that_dish(client, slot, puesto):
+    fila = _ahora(client, slot)
+    assert fila["dish_name"] == puesto["name"]
+    assert [(i["food_name"], i["changed"]) for i in fila["items"]] == [("Pollo", False), ("Aceite", False)]
+
+
+@then(parsers.parse("changing the {slot:w} of today in the plan is refused with {codigo:d}"))
+def then_change_refused(client, respuesta, slot, codigo):
+    resp = _cambiar(client, respuesta, slot, [{"food_id": _id_de(client, "Pollo"), "grams": 90}])
+    assert resp.status_code == codigo, resp.text
+
+
+@then(parsers.parse("the {slot:w} of today cannot be left empty"))
+def then_not_empty(client, respuesta, slot):
+    assert _cambiar(client, respuesta, slot, []).status_code == 422
+
+
+@then(parsers.parse("the {slot:w} of today cannot take a food that does not exist"))
+def then_not_foreign(client, respuesta, slot):
+    assert _cambiar(client, respuesta, slot, [{"food_id": 99999, "grams": 90}]).status_code == 404

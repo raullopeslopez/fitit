@@ -858,13 +858,20 @@ cuesta dos toques y pasa en su sitio. Mandan los vídeos aprobados (piezas `plan
 - **El día.** Su nombre a 34 / 700 (`Hoy` si lo es) y sus kcal a 15: `2330 de 2350 kcal`. Si se aparta más de
   un 2 %, lo dice a 600, sin color ni juicio: `60 por encima`. Con algo sin medir, «—» y no compara.
 - **Una comida.** El icono de su momento, el plato a 17 / 600 con «›» y, a 15 `--muted`, `Comida · 760 kcal`.
-  Tocar el nombre enseña los ingredientes. A la derecha, `Cambiar`, en la cápsula de «Apuntar»: 36 px a la
+  Tocar el nombre enseña lo que lleva. A la derecha, `Cambiar`, en la cápsula de «Apuntar»: 36 px a la
   vista y 44 al dedo. Lo ya dicho o pasado no lo lleva, y dice `Comido`, `Saltado`…
+- **Lo que lleva (#563).** Las líneas de «Abrir la que toca», con el nombre a 400: la cifra (⌃⌄) abre la rueda y
+  cambia cuánto; el nombre (›) cambia qué, entre los tuyos, o lo quita, salvo si es el único; y `Añadir
+  ingrediente`. Lo cambiado, a 700. Las kcal de la comida y del día van al momento. **Se guarda solo**, sin
+  botón, y cambia esa comida, no la receta ni el resto del día: la compra y «Apuntar» la leen ya cambiada.
+  `Cambiar` el plato olvida lo cambiado. Si falla, `No se ha podido guardar.` y `Reintentar`. Lo dicho o pasado
+  sólo se lee.
 - **Cambiar.** La línea pasa a tarjeta `--surface` de radio 28 con cuatro platos tuyos, un buscador si hay más
   y `Algo nuevo o comer fuera`, que abre la hoja de siempre. El botón dice `Cerrar`. Elegir uno lo pone, sin
   confirmar: su nombre sube al sitio del otro, y entra con los gramos ajustados a la parte del día que
   llenaba el de antes.
-- **Rebote** (`REBOTE`, `muelles.js`): la tarjeta se pasa un 7 % de su alto y vuelve, y lo de debajo la sigue.
+- **Rebote** (`REBOTE`, `muelles.js`): al abrirse, la tarjeta se pasa un 7 % de su alto y vuelve, y lo de debajo la sigue.
+  Al cerrarse no rebota: encoger de más cortaba su texto.
   Con «reducir movimiento», no.
 - **La compra.** `Enviar 36 cosas a Taski` a todo lo ancho, sin lo que marcaste que tienes en casa. Enviada,
   `✓ Compra en Taski` y `Enviar otra vez`. `Ver la lista`, debajo; es

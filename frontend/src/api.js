@@ -771,6 +771,15 @@ export function replanEntry(entryId, dishId, dayIso) {
   })
 }
 
+// Cuánto o qué lleva una comida del plan (#563): todas sus líneas. Ni la receta ni
+// el diario cambian. `dayIso` es el día alimentario del móvil.
+export function changePlanItems(entryId, { name, items }, dayIso) {
+  return apiFetch(`/plans/entries/${entryId}/items`, {
+    method: 'PUT',
+    body: JSON.stringify({ name, items, date: dayIso }),
+  })
+}
+
 // Cómo fue la semana, en las dos métricas. Un 404 es «esa semana no se
 // planificó», que no es un fallo: es que no hay nada que medir.
 export async function getAdherence(weekStart) {

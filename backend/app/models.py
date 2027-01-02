@@ -1138,6 +1138,10 @@ class PlanEntry(Base):
     # congelada como los gramos: es lo que cuenta mientras no tiene plato y a lo
     # que se ajusta el plato que lo rellena. NULL en una comida que nació con plato.
     reserved_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Lo que has cambiado de esta comida (#563): `{"name": …, "items": [{"food_id",
+    # "grams", "with_bone"}]}`. Manda sobre el plato y `grams_json`, que se quedan
+    # con lo que propuso el plan. NULL es «como la puso el plan».
+    changed_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     # 'done' | 'swapped' | 'skipped' | NULL.
     status: Mapped[str | None] = mapped_column(String(12), nullable=True)
     log_entry_id: Mapped[int | None] = mapped_column(

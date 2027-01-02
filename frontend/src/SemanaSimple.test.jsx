@@ -166,6 +166,117 @@ describe('Esta semana', () => {
     expect(screen.getByRole('list', { name: 'Ingredientes' })).toHaveTextContent('Pasta90 g')
   })
 
+  // #563: cuánto y qué lleva una comida del plan, sin botón de guardar.
+  describe('cambiar lo que lleva', () => {
+    const PASTA = { food_id: 1, food_name: 'Pasta, seca', grams: 100, kcal_100g: 350 }
+    const ATUN = { food_id: 2, food_name: 'Atún', grams: 100, kcal_100g: 250 }
+    const ARROZ = { food_id: 3, name: 'Arroz', grams: 80, kcal: 280 }
+
+    async function abrir(items = [PASTA, ATUN], status = null) {
+      // El mismo plan al recargar, con sus ids: guardar no cambia de comida.
+      const plan = planEsta()
+      Object.assign(plan.entries.find((e) => e.dish_name === 'Macarrones'), { dish_name: 'Pasta con atún', items, status })
+      api.getPlan.mockImplementation(async (week) => (week === ESTA ? plan : null))
+      api.myFoods.mockResolvedValue([ARROZ])
+      api.changePlanItems.mockResolvedValue({})
+      const vista = render(<PlanPantalla hoy={HOY} />)
+      await userEvent.click(await screen.findByRole('button', { name: /^Pasta con atún/ }))
+      return { ...vista, dia: screen.getByRole('region', { name: 'Sábado' }) }
+    }
+    const girar = async (nombre, tecla) => {
+      await userEvent.click(screen.getByRole('button', { name: nombre }))
+      await userEvent.keyboard(tecla)
+    }
+
+    it('girar la cifra cambia las kcal del plato y del día, y se guarda solo, una vez', async () => {
+      const { dia } = await abrir()
+      await girar('Cantidad de pasta: 100 g', '{ArrowDown}{ArrowDown}')
+      expect(within(dia).getByText('Comida · 670 kcal')).toBeInTheDocument()
+      expect(within(dia).getByText(/1870 de 2569 kcal/)).toBeInTheDocument()
+      await waitFor(() => expect(api.changePlanItems).toHaveBeenCalledTimes(1))
+      expect(api.changePlanItems).toHaveBeenCalledWith(
+        expect.any(Number),
+        {
+          name: 'Pasta con atún',
+          items: [
+            { food_id: 1, grams: 120, with_bone: false },
+            { food_id: 2, grams: 100, with_bone: false },
+          ],
+        },
+        HOY,
+      )
+    })
+
+    it('cerrarla guarda ya, sin esperar', async () => {
+      const { dia } = await abrir()
+      await girar('Cantidad de pasta: 100 g', '{ArrowDown}')
+      await userEvent.click(within(dia).getByRole('button', { name: /^Pasta con atún/ }))
+      expect(api.changePlanItems).toHaveBeenCalledTimes(1)
+      expect(within(dia).getByText('Comida · 635 kcal')).toBeInTheDocument()
+    })
+
+    it('irse a otro día también', async () => {
+      await abrir()
+      await girar('Cantidad de pasta: 100 g', '{ArrowDown}')
+      await userEvent.click(screen.getByRole('button', { name: /^Domingo 11/ }))
+      expect(api.changePlanItems).toHaveBeenCalledTimes(1)
+    })
+
+    it('tocar el nombre lo cambia por otro tuyo, y el plato se llama como toca', async () => {
+      const { dia } = await abrir()
+      await userEvent.click(screen.getByRole('button', { name: 'Cambiar pasta' }))
+      await userEvent.click(await screen.findByRole('button', { name: /^Arroz/ }))
+      expect(within(dia).getByRole('button', { name: /^Arroz con atún/ })).toBeInTheDocument()
+      await waitFor(() => expect(api.changePlanItems.mock.calls[0]?.[1]).toMatchObject({ name: 'Arroz con atún' }))
+    })
+
+    it('«Añadir ingrediente» lo suma', async () => {
+      const { dia } = await abrir()
+      await userEvent.click(screen.getByRole('button', { name: 'Añadir ingrediente' }))
+      await userEvent.click(await screen.findByRole('button', { name: /^Arroz/ }))
+      expect(within(dia).getByText('Comida · 880 kcal')).toBeInTheDocument()
+    })
+
+    it('el último no se puede quitar: no queda una comida vacía', async () => {
+      await abrir()
+      await userEvent.click(screen.getByRole('button', { name: 'Cambiar pasta' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Quitar' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Cambiar atún' }))
+      expect(screen.queryByRole('button', { name: 'Quitar' })).not.toBeInTheDocument()
+    })
+
+    it('si no se guarda, lo dice y se reintenta con lo que se ve', async () => {
+      const { dia } = await abrir()
+      api.changePlanItems.mockRejectedValueOnce(new Error('red'))
+      await girar('Cantidad de pasta: 100 g', '{ArrowDown}')
+      await userEvent.click(await within(dia).findByRole('button', { name: 'Reintentar' }))
+      await waitFor(() => expect(api.changePlanItems).toHaveBeenCalledTimes(2))
+      expect(api.changePlanItems.mock.calls[1][1].items[0].grams).toBe(110)
+      await waitFor(() => expect(within(dia).queryByText(/No se ha podido guardar/)).not.toBeInTheDocument())
+    })
+
+    it('otro plato entra con lo suyo, no con lo cambiado', async () => {
+      api.listDishes.mockResolvedValue([{ id: 21, name: 'Lubina', kind: 'casa', slots: ['comida'], per_serving: { kcal: 500 } }])
+      const { dia } = await abrir()
+      await girar('Cantidad de pasta: 100 g', '{ArrowDown}')
+      await userEvent.click(within(dia).getByRole('button', { name: 'Cambiar Pasta con atún' }))
+      api.replanEntry.mockImplementation(async () => {
+        // Lo cambiado se guarda antes: si llegara después, caería sobre el plato nuevo.
+        expect(api.changePlanItems).toHaveBeenCalledTimes(1)
+        api.getPlan.mockImplementation(async (week) => (week === ESTA ? planEsta() : null))
+      })
+      await userEvent.click(within(dia).getByRole('button', { name: 'Lubina' }))
+      expect(await within(dia).findByText('Macarrones')).toBeInTheDocument()
+      expect(within(dia).getByText('Comida · 600 kcal')).toBeInTheDocument()
+    })
+
+    it('lo ya comido sólo se lee', async () => {
+      await abrir([PASTA, ATUN], 'done')
+      expect(screen.getByRole('list', { name: 'Ingredientes' })).toHaveTextContent('Pasta100 g')
+      expect(screen.queryByRole('button', { name: 'Añadir ingrediente' })).not.toBeInTheDocument()
+    })
+  })
+
   it('hoy viene elegido, con sus platos debajo para cambiarlos', async () => {
     render(<PlanPantalla hoy={HOY} />)
     const dia = await screen.findByRole('region', { name: 'Sábado' })

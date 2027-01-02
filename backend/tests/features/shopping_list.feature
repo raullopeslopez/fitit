@@ -25,3 +25,10 @@ Feature: The shopping list comes out of the planned week
   Scenario: A week never planned has no list
     When I ask for the shopping list of a week never planned
     Then there is no list
+
+  # #563: lo que cambias en el plan y pesas con hueso ya es lo que se compra.
+  Scenario: A planned meal changed to a weight with bone is not boned twice
+    Given a planned week of 12 dishes with 150 g of "Muslo de pollo" with 25 % bone
+    When I change one meal of that week to 300 g of "Muslo de pollo" with its bone
+    And I ask for the shopping list of that week
+    Then "Muslo de pollo" is on the list with 5700 g

@@ -45,7 +45,7 @@ from ..models import (
 )
 from ..nutrition import NUTRIENTS, Ajustable, calcular_nutrientes, dump_nutrients, food_log_date, macros_de_plato
 from ..nutrition import gramos_de_fraccion, hidrato_del_entreno, medida_de_pieza
-from ..nutrition import repartir_por_hueco
+from ..nutrition import repartir_por_hueco, sumar_nutrientes
 from ..planner import Plan as PlanPropuesto
 from ..planner import (
     HUECOS,
@@ -64,7 +64,8 @@ from ..pending import line_estimated
 from ..quantity import ESTIMATED, Quantity
 from ..toma import leer_tomas
 from .dishes import pieza_de, registrar_plato
-from .food_log import new_entry
+from .food_log import NO_SE_SABE_EL_HUESO, new_entry
+from ..refuse import nutrientes_de_lo_pesado
 from .ideas import ideas_available
 from ..config import settings
 from ..cooking import fat_left_out
@@ -88,6 +89,8 @@ from ..schemas import (
     DraftLineOut,
     OutEstimateIn,
     OutEstimateOut,
+    OutItemIn,
+    PlanEntryItems,
     PlanEntryReplan,
     PlanIn,
     PlanOut,
@@ -386,6 +389,49 @@ async def _congelado(
     return kcal, items, macros
 
 
+def cambio_de(fila: PlanEntry) -> dict | None:
+    """Lo que has cambiado de una comida del plan (#563), o `None` si está como
+    la puso el plan."""
+    return json.loads(fila.changed_json) if fila.changed_json else None
+
+
+def _pesado(food: Food, gramos: float, hueso: bool) -> dict:
+    """Lo que aporta una línea; `{}`, no se sabe, si el alimento se corrigió después
+    y ya no consta qué hacer con el hueso."""
+    try:
+        return nutrientes_de_lo_pesado(food, gramos, hueso)[0]
+    except ValueError:
+        return {}
+
+
+def _lo_cambiado(
+    lineas: list[dict], dish: Dish | None, gramos: list[float], foods: dict[int, Food], user_id: int
+) -> tuple[float | None, list[PlanItemOut], dict | None]:
+    """Lo que suma y lleva una comida cambiada: sus líneas, no las del plato."""
+    del_plan = {
+        (i.food_id, round(g, 2)) for i, g in zip(dish.ingredients if dish else [], gramos)
+    }
+    filas, items = [], []
+    for linea in lineas:
+        food, g, hueso = foods[linea["food_id"]], linea["grams"], linea["with_bone"]
+        filas.append(_pesado(food, g, hueso))
+        pieza = pieza_de(food, user_id)
+        items.append(
+            PlanItemOut(
+                food_id=food.id,
+                food_name=food.name,
+                grams=g,
+                measure=medida_de_pieza(g, pieza.grams, pieza.one) if pieza else None,
+                kcal_100g=_pesado(food, 100, hueso).get("kcal"),
+                piece=pieza,
+                changed=hueso or (food.id, round(g, 2)) not in del_plan,
+                with_bone=hueso,
+            )
+        )
+    macros = sumar_nutrientes(filas)[0]
+    return macros.get("kcal"), items, macros
+
+
 async def nutrientes_de_filas(
     session: AsyncSession, filas, user_id: int
 ) -> list[tuple[float | None, list[PlanItemOut], dict | None]]:
@@ -402,6 +448,7 @@ async def nutrientes_de_filas(
         ).scalars().all()
     }
     food_ids = {i.food_id for dish in dishes.values() for i in dish.ingredients}
+    food_ids |= {i["food_id"] for fila in filas if (c := cambio_de(fila)) for i in c["items"]}
     foods = {
         food.id: food
         for food in (
@@ -420,6 +467,9 @@ async def nutrientes_de_filas(
             continue
         dish = dishes.get(fila.dish_id)
         gramos = json.loads(fila.grams_json) if fila.grams_json else []
+        if cambio := cambio_de(fila):
+            out.append(_lo_cambiado(cambio["items"], dish, gramos, foods, user_id))
+            continue
         if dish is None or not gramos:
             out.append((None, [], None))
             continue
@@ -635,6 +685,11 @@ async def planificar_desde(
     return plan, semana
 
 
+def _nombre(fila: PlanEntry, del_plato: str | None) -> str:
+    """Cómo se llama la comida: como la dejaste, o como su plato."""
+    return (cambio_de(fila) or {}).get("name") or del_plato or ""
+
+
 def _to_out(
     plan: Plan,
     nombres: dict[int, str],
@@ -662,7 +717,7 @@ def _to_out(
                 log_date=fila.log_date,
                 slot=fila.slot,
                 dish_id=fila.dish_id,
-                dish_name=nombres.get(fila.dish_id, ""),
+                dish_name=_nombre(fila, nombres.get(fila.dish_id)),
                 grams=json.loads(fila.grams_json) if fila.grams_json else [],
                 kcal=(kcal or {}).get(fila.id),
                 items=(items or {}).get(fila.id, []),
@@ -823,6 +878,7 @@ async def lista_de_la_semana(session: AsyncSession, user_id: int, week_start: da
         ).scalars()
     } if ids else {}
     food_ids = {i.food_id for dish in platos.values() for i in dish.ingredients}
+    food_ids |= {i["food_id"] for fila in plan.entries if (c := cambio_de(fila)) for i in c["items"]}
     foods = {
         food.id: food
         for food in (await session.execute(select(Food).where(Food.id.in_(food_ids)))).scalars()
@@ -997,6 +1053,13 @@ async def _registrar_lo_previsto(session, user_id, fila, payload, moment) -> lis
         raise HTTPException(status_code=404, detail="dish not found")
     _entera(dish)
     gramos = _gramos_a_congelar(fila, dish, payload)
+    # Lo que cambiaste en el plan (#563) es lo que se apunta, salvo que al apuntar
+    # digas otra cosa: otras líneas, otro plato o una parte de la olla.
+    cambio = cambio_de(fila)
+    if cambio and not payload.items and not payload.dish_id and payload.fraction is None:
+        payload = payload.model_copy(
+            update={"items": [OutItemIn(**i) for i in cambio["items"]], "name": cambio["name"], "servings": 1}
+        )
     if payload.items:
         return await _registrar_cambiado(
             session, user_id, dish, gramos, payload, moment, fila.slot
@@ -1255,7 +1318,7 @@ async def correct_entry(
         log_date=fila.log_date,
         slot=fila.slot,
         dish_id=fila.dish_id,
-        dish_name=nombre or "",
+        dish_name=_nombre(fila, nombre),
         grams=json.loads(fila.grams_json) if fila.grams_json else [],
         status=fila.status,
         log_entry_id=fila.log_entry_id,
@@ -1309,7 +1372,7 @@ async def entries_ahead(
                 log_date=f.log_date,
                 slot=f.slot,
                 dish_id=f.dish_id,
-                dish_name=nombres.get(f.dish_id, ""),
+                dish_name=_nombre(f, nombres.get(f.dish_id)),
             )
             for f in filas
         ],
@@ -1344,7 +1407,7 @@ async def _reservar_fuera(session: AsyncSession, user_id: int, fila: PlanEntry) 
     fijas: list[dict] = []
     for f in dia:
         candidato = por_id.get(f.dish_id)
-        if f.status is None and f.id != fila.id and candidato is not None:
+        if f.status is None and f.id != fila.id and candidato is not None and not f.changed_json:
             elegidos.append((f.slot, candidato))
             movidas.add(f.id)
             continue
@@ -1403,7 +1466,7 @@ async def hidrato_al_entreno(session: AsyncSession, user_id: int, momento: datet
     movibles = {
         f.slot: f
         for f in dia
-        if f.status is None and f.dish_id in por_id and (macros.get(f.id) or {}).get("carbs") is not None
+        if f.status is None and not f.changed_json and f.dish_id in por_id and (macros.get(f.id) or {}).get("carbs") is not None
     }
     cambios = hidrato_del_entreno(
         [(slot, macros[f.id]["carbs"]) for slot, f in movibles.items()],
@@ -1437,6 +1500,100 @@ async def hidrato_al_entreno(session: AsyncSession, user_id: int, momento: datet
     await session.commit()
 
 
+async def _por_venir(
+    session: AsyncSession, user_id: int, entry_id: int, hoy: date | None
+) -> PlanEntry:
+    """Una comida del plan que todavía se puede cambiar: tuya, de hoy en adelante
+    y sin respuesta."""
+    fila = (
+        await session.execute(
+            select(PlanEntry)
+            .join(Plan, Plan.id == PlanEntry.plan_id)
+            .where(PlanEntry.id == entry_id, Plan.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    if fila is None:
+        raise HTTPException(status_code=404, detail="plan entry not found")
+    if fila.log_date < (hoy or food_log_date(datetime.now(UTC))):
+        raise HTTPException(
+            status_code=422,
+            detail={"motivo": "ese día ya pasó", "log_date": str(fila.log_date)},
+        )
+    if fila.status is not None:
+        raise HTTPException(
+            status_code=409,
+            detail={"motivo": "esa comida ya tiene respuesta", "status": fila.status},
+        )
+    return fila
+
+
+@router.put("/entries/{entry_id}/items", response_model=PlanEntryOut)
+async def change_entry_items(
+    entry_id: int,
+    payload: PlanEntryItems,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> PlanEntryOut:
+    """Cambiar cuánto o qué lleva una comida del plan (#563).
+
+    Sólo esa comida: ni la receta, ni el resto del día, que no se reajusta —la
+    pantalla dice cuánto se aparta—. No escribe el diario; al confirmarla se
+    apunta lo que quedó aquí. Dejarla como la puso el plan borra el cambio.
+    """
+    fila = await _por_venir(session, user_id, entry_id, payload.date)
+    dish = (
+        await session.execute(
+            select(Dish).options(selectinload(Dish.ingredients)).where(Dish.id == fila.dish_id)
+        )
+    ).scalar_one_or_none()
+    if dish is None:
+        raise HTTPException(
+            status_code=422, detail={"motivo": "un hueco de cocina se cambia poniéndole un plato"}
+        )
+    ids = {i.food_id for i in payload.items}
+    foods = {
+        f.id: f
+        for f in (
+            await session.execute(select(Food).where(Food.id.in_(ids), visible_foods(user_id)))
+        ).scalars()
+    }
+    if ids - foods.keys():
+        raise HTTPException(status_code=404, detail="food not found")
+    lineas = [
+        {"food_id": i.food_id, "grams": round(i.grams, 2), "with_bone": i.with_bone}
+        for i in payload.items
+    ]
+    for linea in lineas:
+        try:
+            nutrientes_de_lo_pesado(foods[linea["food_id"]], linea["grams"], linea["with_bone"])
+        except ValueError:
+            raise HTTPException(status_code=422, detail=NO_SE_SABE_EL_HUESO) from None
+
+    gramos = json.loads(fila.grams_json) if fila.grams_json else []
+    del_plan = [
+        {"food_id": i.food_id, "grams": round(g, 2), "with_bone": False}
+        for i, g in zip(dish.ingredients, gramos)
+        if g > 0
+    ]
+    fila.changed_json = (
+        None if lineas == del_plan else json.dumps({"name": payload.name, "items": lineas})
+    )
+    await session.commit()
+    await session.refresh(fila)
+    [(kcal, items, _)] = await nutrientes_de_filas(session, [fila], user_id)
+    return PlanEntryOut(
+        id=fila.id,
+        log_date=fila.log_date,
+        slot=fila.slot,
+        dish_id=fila.dish_id,
+        dish_name=_nombre(fila, dish.name),
+        grams=gramos,
+        items=items,
+        kcal=kcal,
+        status=fila.status,
+    )
+
+
 @router.put("/entries/{entry_id}/dish", response_model=PlanEntryOut)
 async def replan_entry(
     entry_id: int,
@@ -1455,27 +1612,7 @@ async def replan_entry(
     (`poner_plato`): los gramos de aquel no significan nada para éste, pero sus
     kcal sí, y con la receta a secas cada cambio descuadraba el día.
     """
-    fila = (
-        await session.execute(
-            select(PlanEntry)
-            .join(Plan, Plan.id == PlanEntry.plan_id)
-            .where(PlanEntry.id == entry_id, Plan.user_id == user_id)
-        )
-    ).scalar_one_or_none()
-    if fila is None:
-        raise HTTPException(status_code=404, detail="plan entry not found")
-
-    hoy = payload.date or food_log_date(datetime.now(UTC))
-    if fila.log_date < hoy:
-        raise HTTPException(
-            status_code=422,
-            detail={"motivo": "ese día ya pasó", "log_date": str(fila.log_date)},
-        )
-    if fila.status is not None:
-        raise HTTPException(
-            status_code=409,
-            detail={"motivo": "esa comida ya tiene respuesta", "status": fila.status},
-        )
+    fila = await _por_venir(session, user_id, entry_id, payload.date)
 
     dish = (
         await session.execute(
@@ -1518,6 +1655,7 @@ async def poner_plato(session: AsyncSession, user_id: int, fila: PlanEntry, dish
     parte = await _parte_de(session, user_id, fila)
     antes = fila.dish_id
     fila.dish_id = dish.id
+    fila.changed_json = None
     fila.grams_json = json.dumps([round(i.grams / raciones, 2) for i in dish.ingredients])
     if dish.kind == "fuera":
         await _reservar_fuera(session, user_id, fila)
@@ -1528,11 +1666,15 @@ async def poner_plato(session: AsyncSession, user_id: int, fila: PlanEntry, dish
 
 
 async def _parte_de(session: AsyncSession, user_id: int, fila: PlanEntry) -> dict | None:
-    """Lo que suma la fila ahora, en lo que el día tiene objetivo: la parte que
-    ha de llenar el plato que entre. `None` sin kcal medidas o sin objetivo de
+    """Lo que el plan le dio a la fila, en lo que el día tiene objetivo: la parte
+    que ha de llenar el plato que entre. Sin lo que cambiaste tú (#563): eso era de
+    aquel plato, y otro vuelve a cuadrar el día. `None` sin kcal medidas o sin objetivo de
     kcal. Un macro sin medir no aparece: no dirige el ajuste, y no es un cero."""
     objetivo = (await _objetivos(session, user_id, (fila.log_date,))).get(fila.log_date, {})
-    [(_kcal, _items, macros)] = await nutrientes_de_filas(session, [fila], user_id)
+    del_plan = PlanEntry(
+        dish_id=fila.dish_id, grams_json=fila.grams_json, reserved_json=fila.reserved_json
+    )
+    [(_kcal, _items, macros)] = await nutrientes_de_filas(session, [del_plan], user_id)
     if objetivo.get("kcal") is None or not macros or macros.get("kcal") is None:
         return None
     return {campo: macros[campo] for campo in objetivo if macros.get(campo) is not None}
