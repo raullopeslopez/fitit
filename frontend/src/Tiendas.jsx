@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
-import { getNearbyShops } from './api.js'
+import { CADENAS, tiendasCerca } from './cerca.js'
 import { canLocate, locate } from './platform/location.js'
 import { Sheet } from './ui'
 
@@ -14,9 +14,6 @@ const PAIS = { lat: 40.2, lon: -3.7, zoom: 4.6 }
 // sería inventada: no se dice.
 const MARGEN_MAXIMO = 500
 
-// Las cadenas que salen de partida, por comodidad: cualquier otra se escribe y
-// vale igual (docs/super-cercanos.md).
-const CADENAS = ['Mercadona', 'Carrefour', 'Lidl', 'Dia', 'Aldi', 'Alcampo', 'Eroski', 'Consum']
 const MAXIMO = 8
 // Lo que miden los nombres que aún no han llegado.
 const HUECOS = [32, 82, 142, 28, 36]
@@ -60,15 +57,19 @@ export function useTiendas(tiendas, { delDiario = false, buscaSola = false } = {
   const [sinMapa, setSinMapa] = useState(false)
   // Sólo vale la última búsqueda, y ninguna después de cerrar.
   const turno = useRef(0)
+  const mias = useRef(tiendas)
+  useEffect(() => {
+    mias.current = elegidas
+  })
 
   const buscarEn = useCallback(async (mio, sitio) => {
     setLugar(sitio)
     setCerca([])
     setBusca('buscando')
     try {
-      const { shops } = await getNearbyShops(sitio.centro.lat, sitio.centro.lon)
+      const halladas = await tiendasCerca(sitio.centro, mias.current)
       if (turno.current !== mio) return
-      setCerca(shops)
+      setCerca(halladas)
       setBusca('lista')
     } catch {
       if (turno.current === mio) setBusca('fallo')

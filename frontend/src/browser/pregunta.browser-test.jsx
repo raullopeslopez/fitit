@@ -7,6 +7,7 @@ import { page } from '@vitest/browser/context'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { mapaCon } from '../cerca.fixture.js'
 import { mountApp } from './screen.jsx'
 import { clearForcedTheme, forceTheme, settle, textContrastReport } from './geometry.js'
 
@@ -17,9 +18,11 @@ const CERCA = [
   { name: 'Dia', metres: 900, lat: 40.4165, lon: -3.694 },
   { name: 'Aldi', metres: 1200, lat: 40.409, lon: -3.701 },
 ]
+const enElMapa = (tiendas) => {
+  window.fetch = mapaCon(tiendas.map(({ name: nombre, lat, lon }) => ({ nombre, lat, lon })), window.fetch)
+}
 const routes = [
   [/\/targets$/, { shops: [], shops_from_diary: false, ask_shops: true }],
-  [/\/shops\/nearby$/, { shops: CERCA }],
 ]
 
 beforeEach(() => {
@@ -62,6 +65,7 @@ describe.each([
     document.documentElement.style.fontSize = letra
     forceTheme(tema)
     await mountApp({ routes })
+    enElMapa(CERCA)
     const hoja = await screen.findByRole('dialog', { name: '¿Dónde sueles comprar?' }, { timeout: 5000 })
     // Ni un instante con Comida asomando por debajo de las letras.
     expect(hoja.getAnimations()).toEqual([])

@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   anteayer. Para apuntar algo de ayer, se abre ayer desde la fecha. En la 0.63.1.
 
 ### Fixed
+- **Dónde compras: el mapa salía en blanco y la búsqueda seguía fallando en la app publicada.** El plano se rompía
+  al compilar la app. Y los dos servicios de la 0.65.0 también rechazan a nuestro servidor: ahora las tiendas las
+  lee el móvil del propio mapa, y dónde estás no llega a Fitit. En la 0.65.1.
 - **Dónde compras: `Buscar sitios cerca` fallaba siempre en la app publicada.** El servicio de mapas rechazaba a
   nuestro servidor. Ahora se pregunta a otro que admite apps y, si está lleno, a un segundo. En la 0.65.0.
 

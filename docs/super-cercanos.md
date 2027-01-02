@@ -64,7 +64,7 @@ Comprobado el 2026-12-31. Hay que volver a mirar las condiciones al construir.
 |---|---|---|
 | Dibujar el mapa | MapLibre GL JS | Código abierto (BSD-3), sin clave |
 | Fondo del mapa | OpenFreeMap | Gratis, sin clave y con uso comercial; [sin garantías](https://openfreemap.org/tos/) |
-| Qué tiendas hay | OpenStreetMap, por [Private.coffee](https://overpass.private.coffee/) y, si no contesta, [Photon](https://photon.komoot.io/) | Gratis y sin clave, para cualquier proyecto, con uso razonable y sin garantías |
+| Qué tiendas hay | OpenStreetMap, en los mismos trozos de OpenFreeMap (`frontend/src/cerca.js`) | No dicen la marca: es cadena el nombre conocido o el súper que se repite |
 
 **Por qué no Google Places.** No deja guardar los nombres de las tiendas, sólo su identificador, y
 aquí guardar la elección es justo lo que hace falta. Además pide clave y facturación: 5.000
@@ -90,10 +90,9 @@ compartir.
 
 ## Cómo se construye
 
-- **Las tiendas las pide el servidor**, no el móvil, y guarda la respuesta por zona un tiempo para
-  no repetir consultas. Si ninguno de los dos servicios contesta, quedan «No está mi tienda» y volver a intentarlo.
-- **La ubicación se usa y se olvida:** redondeada antes de salir del servidor, en el cuerpo de la
-  petición y nunca en la base ni en los logs. Se guarda la cadena, no dónde estás.
+- **Las tiendas las lee el móvil del propio mapa.** Cada trozo trae sus comercios con nombre. Se mira a 1,5 km y,
+  con menos de tres, a 10 km. Vale en cualquier país y se renueva solo.
+- **Dónde estás no llega a nuestro servidor.** Se guarda la cadena, no el sitio.
 - **El fondo del mapa lo pide el móvil**, así que su proveedor ve la zona que se mira. Se dice en
   la política de privacidad.
 - **Las cadenas se agrupan por su identificador** (`brand:wikidata`) y, si no lo tienen, por el
@@ -111,7 +110,7 @@ Cada paso sirve por sí solo.
 
 1. **La elección guardada, sin mapa.** *Hecho.* Fila en Ajustes, con una lista corta de cadenas y
    sitio para escribir otra. La semana, la lista, la voz y el chat la usan.
-2. **El mapa y la búsqueda cerca**, en esa misma fila. *Hecho*: `backend/app/nearby.py`,
+2. **El mapa y la búsqueda cerca**, en esa misma fila. *Hecho*: `frontend/src/cerca.js`,
    `frontend/src/Mapa.jsx`. En el móvil hace falta una APK nueva, por el permiso.
 3. **La pregunta al empezar.** *Hecho*: `frontend/src/PreguntaTiendas.jsx`.
 
@@ -174,17 +173,15 @@ calles principales y del barrio. Se abre bajo el título y la lista baja con él
 tienda queda fuera, el mapa va hasta ella; al tocar una tienda, la lista se desliza hasta su fila. Toques,
 los mismos: 3 con una tienda, 0 si ya la dice el diario.
 
-## Por qué fallaba la búsqueda en producción (2027-01-02)
+## Por qué no se pregunta a otro servicio (2027-01-02)
 
-Las tres búsquedas hechas desde Render fallaron, en unos 0,3 s; el mismo código contestaba bien en local. El
-servidor principal de Overpass, `overpass-api.de`, [desaconseja las apps](https://wiki.openstreetmap.org/wiki/Overpass_API)
-y, según [una guía ajena](https://overspan.dev/blog/overpass-cloud-ip-blocks), bloquea plataformas como Render.
+Todas las búsquedas hechas desde Render fallaron, con tres servicios que desde casa contestaban:
+`overpass-api.de` (hasta la 0.64), Private.coffee (429, demasiadas peticiones) y Photon (ni acepta la conexión).
+Se descartó guardar una lista de España en Fitit: envejece y hay que renovarla.
 
-- **Private.coffee** admite cualquier proyecto y da las marcas, pero se llena: en una prueba de 8 zonas falló al
-  menos una vez en 3. Se le esperan 5 s.
-- **Photon** contesta en un segundo, pero sólo las 50 más cercanas al centro de la zona, y sin marca: es cadena el
-  nombre que se repite o que ya conocemos. En un centro muy denso puede faltar una tienda.
-- **El motivo de cada fallo queda en el log**, sin la zona.
+- **Límites:** una tienda nueva sale cuando alguien la apunta en OpenStreetMap. En un pueblo puede salir poco o nada.
+- **El plano en blanco** de la 0.64 y la 0.65.0 era otro fallo: la compilación rompía el hilo de MapLibre que lee
+  las calles. Lo vigila `npm run test:mapa-compilado`, que hay que pasar al tocar el mapa o subir MapLibre.
 
 ## Por decidir
 

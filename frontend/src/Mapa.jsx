@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { LngLatBounds, Map as MapLibre, Marker, setWorkerUrl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
+// Tal cual viene: ya está compilado, y volver a hacerlo lo rompe sin avisar y deja el
+// plano en blanco. Sólo se ve en la app publicada (`npm run test:mapa-compilado`).
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+
+import { MAPA } from './cerca.js'
 
 setWorkerUrl(workerUrl)
 
@@ -53,7 +57,7 @@ function estilo(color) {
   return {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources: { osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+    sources: { osm: { type: 'vector', url: MAPA } },
     layers: [
       { id: 'suelo', type: 'background', paint: { 'background-color': color('suelo') } },
       mancha('verde', 'landcover', 'verde', ['in', ['get', 'class'], ['literal', ['grass', 'wood']]]),

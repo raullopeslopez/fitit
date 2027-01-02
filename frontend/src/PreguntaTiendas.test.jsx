@@ -6,11 +6,13 @@ import userEvent from '@testing-library/user-event'
 import App from './App.jsx'
 import * as api from './api.js'
 import { setToken } from './auth.js'
+import { tiendasCerca } from './cerca.js'
 import { canLocate, locate } from './platform/location.js'
 import { setOpenWorkout } from './prefs.js'
 import { leerTu } from './tuGuardado.js'
 
 vi.mock('./api.js')
+vi.mock('./cerca.js', async (real) => ({ ...(await real()), tiendasCerca: vi.fn() }))
 vi.mock('./platform/location.js', () => ({ canLocate: vi.fn(), locate: vi.fn() }))
 vi.mock('./Mapa.jsx', () => ({
   default: ({ tiendas, onAlternar }) => (
@@ -57,7 +59,7 @@ describe('La pregunta al empezar', () => {
     api.getPlan.mockResolvedValue(null)
     api.getTargetProfile.mockResolvedValue(SIN_SABER)
     api.saveTargetProfile.mockResolvedValue({})
-    api.getNearbyShops.mockResolvedValue({ shops: CERCA })
+    tiendasCerca.mockResolvedValue(CERCA)
     canLocate.mockResolvedValue(false)
     locate.mockResolvedValue(AQUI)
     setToken('tok')
@@ -113,12 +115,12 @@ describe('La pregunta al empezar', () => {
 
   it('mientras busca no hay tiendas que tocar', async () => {
     let llega
-    api.getNearbyShops.mockReturnValue(new Promise((r) => (llega = r)))
+    tiendasCerca.mockReturnValue(new Promise((r) => (llega = r)))
     render(<App />)
     await buscar()
     expect(await screen.findByText('Buscando sitios cerca…')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Carrefour' })).not.toBeInTheDocument()
-    llega({ shops: CERCA })
+    llega(CERCA)
     expect(await screen.findByText('350 m')).toBeInTheDocument()
   })
 

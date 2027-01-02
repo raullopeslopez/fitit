@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event'
 import Perfil from './Perfil.jsx'
 import * as api from './api.js'
 import { guardarRecetas, leerRecetas } from './comidaGuardada.js'
+import { tiendasCerca } from './cerca.js'
 import { canLocate, locate } from './platform/location.js'
 import { guardarTu, leerTu } from './tuGuardado.js'
 import { publishStepsGoal } from './widgetSummary.js'
 
 vi.mock('./api.js')
+vi.mock('./cerca.js', async (real) => ({ ...(await real()), tiendasCerca: vi.fn() }))
 vi.mock('./platform/location.js', () => ({ canLocate: vi.fn(), locate: vi.fn() }))
 // El mapa de verdad necesita WebGL (`src/browser/mapa.browser-test.jsx`).
 vi.mock('./Mapa.jsx', () => ({
@@ -451,7 +453,7 @@ describe('Tú', () => {
 
       beforeEach(() => {
         locate.mockResolvedValue(AQUI)
-        api.getNearbyShops.mockResolvedValue({ shops: CERCA })
+        tiendasCerca.mockResolvedValue(CERCA)
       })
 
       it('buscar cambia la lista por lo que hay cerca, con su distancia', async () => {
@@ -459,19 +461,19 @@ describe('Tú', () => {
         expect(locate).not.toHaveBeenCalled()
         await buscar()
         expect(await within(hoja()).findByTestId('mapa')).toBeInTheDocument()
-        expect(api.getNearbyShops).toHaveBeenCalledExactlyOnceWith(AQUI.lat, AQUI.lon)
+        expect(tiendasCerca).toHaveBeenCalledExactlyOnceWith(AQUI, [])
         expect(filas()).toEqual(['Lidl350 m', 'Mercadona600 m', 'Mercado de abastos1,2 km'])
       })
 
       it('mientras busca, la lista guarda el sitio de las que van a salir', async () => {
         let llega
-        api.getNearbyShops.mockReturnValue(new Promise((r) => (llega = r)))
+        tiendasCerca.mockReturnValue(new Promise((r) => (llega = r)))
         await abrir()
         await buscar()
         await within(hoja()).findByTestId('mapa')
         expect(filas()).toEqual([])
         expect(hoja().querySelectorAll('.tu-tiendas-hueco')).toHaveLength(5)
-        llega({ shops: CERCA })
+        llega(CERCA)
         expect(await within(hoja()).findByText('350 m')).toBeInTheDocument()
         expect(hoja().querySelectorAll('.tu-tiendas-hueco')).toHaveLength(0)
       })
@@ -515,12 +517,12 @@ describe('Tú', () => {
         expect(await within(hoja()).findByText('Sin tu ubicación, acerca el mapa a tu zona o elige de la lista.')).toBeInTheDocument()
         expect(tienda('Carrefour')).toBeInTheDocument()
         await userEvent.click(await within(hoja()).findByRole('button', { name: 'Buscar en esta zona' }))
-        expect(api.getNearbyShops).toHaveBeenCalledExactlyOnceWith(40, -2)
+        expect(tiendasCerca).toHaveBeenCalledExactlyOnceWith({ lat: 40, lon: -2 }, [])
         await waitFor(() => expect(filas()).toEqual(['Lidl', 'Mercadona', 'Mercado de abastos']))
       })
 
       it('si la búsqueda falla, se dice, queda la lista y se puede reintentar', async () => {
-        api.getNearbyShops.mockRejectedValueOnce(new Error('503'))
+        tiendasCerca.mockRejectedValueOnce(new Error('503'))
         await abrir()
         await buscar()
         expect(await within(hoja()).findByText('No se ha podido buscar cerca. Puedes elegir de la lista.')).toBeInTheDocument()
@@ -538,7 +540,7 @@ describe('Tú', () => {
       })
 
       it('si no hay nada cerca, lo dice y deja la lista de partida', async () => {
-        api.getNearbyShops.mockResolvedValue({ shops: [] })
+        tiendasCerca.mockResolvedValue([])
         await abrir()
         await buscar()
         expect(

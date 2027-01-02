@@ -6,6 +6,7 @@ import { page } from '@vitest/browser/context'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { mapaCon } from '../cerca.fixture.js'
 import { mountTu } from './screen.jsx'
 import { clearForcedTheme, forceTheme, overlap, paintedRect, settle, textContrastReport } from './geometry.js'
 
@@ -17,6 +18,10 @@ beforeEach(() => {
   )
 })
 
+// Después de montar: la app de prueba pone su propio `fetch`.
+const enElMapa = (tiendas) => {
+  window.fetch = mapaCon(tiendas.map(({ name: nombre, lat, lon }) => ({ nombre, lat, lon })), window.fetch)
+}
 const tienda = (name, metres, lat, lon) => ({ name, metres, lat, lon })
 const CERCA = [
   tienda('Lidl', 150, 40.418, -3.7035),
@@ -35,7 +40,8 @@ afterEach(async () => {
 describe.each(['light', 'dark'])('El mapa, %s', (tema) => {
   it('cabe, los nombres no se tapan y tocar uno lo marca en la lista', async () => {
     forceTheme(tema)
-    await mountTu({ routes: [[/\/shops\/nearby$/, { shops: CERCA }]] })
+    await mountTu()
+    enElMapa(CERCA)
     await userEvent.click(screen.getByRole('button', { name: /^Dónde compras/ }))
     await waitFor(() => expect(document.querySelectorAll('.mapa-tienda')).toHaveLength(CERCA.length), { timeout: 8000 })
     // La cámara llega volando a su sitio, y ahí se decide qué nombres caben.
@@ -68,7 +74,8 @@ const foto = async (nombre) => {
   if (import.meta.env.VITE_FOTOS) await page.screenshot({ path: `${import.meta.env.VITE_FOTOS}/${nombre}.png` })
 }
 const abre = async (tiendas) => {
-  await mountTu({ routes: [[/\/shops\/nearby$/, { shops: tiendas }]] })
+  await mountTu()
+  enElMapa(tiendas)
   await userEvent.click(screen.getByRole('button', { name: /^Dónde compras/ }))
   await waitFor(() => expect(document.querySelectorAll('.mapa-tienda')).toHaveLength(tiendas.length), { timeout: 8000 })
   await new Promise((r) => setTimeout(r, 1500))
@@ -85,9 +92,10 @@ const dentro = (el, caja) => {
 // Doce filas: no caben a la vez, y la última tienda queda fuera del mapa.
 const MUCHAS = [
   ...CERCA,
-  ...['Aldi', 'Consum', 'Eroski', 'Alcampo', 'Ahorramás', 'BM', 'Covirán'].map((n, i) =>
+  ...['Aldi', 'Consum', 'Eroski', 'Alcampo', 'Ahorramás', 'BM'].map((n, i) =>
     tienda(n, 950 + i * 10, 40.4168 + Math.sin(i) * 0.004, -3.7038 + Math.cos(i) * 0.005),
   ),
+  tienda('Covirán', 1200, 40.4276, -3.7038),
   tienda('Carrefour', 1400, 40.4168, -3.6873),
 ]
 
