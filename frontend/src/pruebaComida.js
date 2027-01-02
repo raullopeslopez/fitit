@@ -38,3 +38,14 @@ export async function abreComidas() {
     fireEvent.click(boton)
   }
 }
+
+// La cantidad de la ficha de un alimento (#560): lo que dice la rueda («150 g»), y
+// teclear otra en ella.
+export const rueda = () => screen.getByRole('spinbutton', { name: 'Cantidad' })
+export const cantidad = () => rueda().getAttribute('aria-valuetext')
+export function ponCantidad(texto) {
+  fireEvent.keyDown(rueda(), { key: 'Enter' })
+  const campo = screen.getByLabelText(/^Cantidad, en /)
+  fireEvent.change(campo, { target: { value: texto } })
+  fireEvent.blur(campo)
+}

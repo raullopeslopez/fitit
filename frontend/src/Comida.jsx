@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Desglose } from './Desglose.jsx'
-import Favorito from './Favorito.jsx'
+import FichaAlimento, { BASIS_OPTIONS, BASIS_QUESTION } from './FichaAlimento.jsx'
 import {
   CabeceraNueva,
   Casilla,
@@ -41,7 +41,6 @@ import {
   scanBarcode,
   searchFoods,
   setPlanEntry,
-  usualAmounts,
 } from './api.js'
 import { lunesDe, planDelDia } from './Plan.jsx'
 import PorApuntar from './PorApuntar.jsx'
@@ -58,17 +57,11 @@ import {
   MEAL_SLOTS,
   enOrden,
   foodDayIso,
-  formatAmount,
   formatMacro,
   momentForDay,
-  previewNutrients,
   shiftDay,
   slotLabel,
   droppedNote,
-  edibleGrams,
-  gramsOfMeasure,
-  measureLabel,
-  MEASURE_KEYS,
   unknownNote,
 } from './food.js'
 import { takePhoto, usesNativeCamera } from './platform/camera.js'
@@ -953,16 +946,6 @@ export default function Comida({ onSemana = null }) {
   )
 }
 
-// El asa de una hoja: 38×4 px, centrada, y nada más.
-//
-// Dice dos cosas sin una palabra: que esto es una hoja y no una pantalla, y que
-// se puede echar hacia abajo. Vive aquí y no en `.sheet` a propósito — esa clase
-// la comparten las hojas de Entreno, y cambiarla las tocaría todas sin que nadie
-// lo haya pedido. Si convence, subirla es una línea.
-function Asa() {
-  return <span className="sheet-grip" aria-hidden="true" />
-}
-
 // El micrófono de dictar: trazo, sin relleno, en la tinta del botón.
 function MicIcon() {
   return (
@@ -1087,6 +1070,8 @@ function AddFood({
   // El plato cuya receta se está leyendo.
   const [leyendo, setLeyendo] = useState(null)
   const [chosen, setChosen] = useState(null)
+  // La fila de la que sale `chosen`: su nombre y la cantidad que repites.
+  const [tocada, setTocada] = useState(null)
   const [creating, setCreating] = useState(false)
   // Lo que devolvió la foto. Es una **propuesta** para el formulario, no un
   // alimento: sigue haciendo falta que alguien mire lo que hay escrito y le dé
@@ -1317,6 +1302,7 @@ function AddFood({
   const conocido = scan?.food ?? resolved
   const cerrarDetalle = () => {
     setChosen(null)
+    setTocada(null)
     setScan(null)
     setResolved(null)
   }
@@ -1373,13 +1359,15 @@ function AddFood({
 
   // Su hoja, o su receta. Tus alimentos no traen porciones ni nutrientes, que la
   // hoja necesita; los de la búsqueda, sí.
-  async function abrir({ plato, alimento }) {
+  async function abrir(fila) {
+    const { plato, alimento } = fila
     if (plato) return setLeyendo(plato.id)
-    if (alimento.id != null) return setChosen(alimento)
     try {
-      setChosen(await getFood(alimento.food_id))
+      const food = alimento.id != null ? alimento : await getFood(alimento.food_id)
+      setTocada(fila)
+      setChosen(food)
     } catch {
-      // Sin el alimento no hay hoja: el toque se queda en nada, sin romper.
+      // Sin el alimento no hay ficha: el toque se queda en nada, sin romper.
     }
     return undefined
   }
@@ -1391,7 +1379,10 @@ function AddFood({
     mirando.current = true
     try {
       const food = alimento.id != null ? alimento : await getFood(alimento.food_id)
-      if (food?.refuse_pct != null) return setChosen(food)
+      if (food?.refuse_pct != null) {
+        setTocada(fila)
+        return setChosen(food)
+      }
     } catch {
       // Sin la ficha no se sabe si lleva hueso: se apunta tal cual.
     } finally {
@@ -1401,6 +1392,27 @@ function AddFood({
   }
   const receta = leyendo != null && platos.find((d) => d.id === leyendo)
 
+  // Corregir el alimento es otra cosa, y va en su hoja, encima de la ficha.
+  const corregir = (food, { onSaved, onCancel: cerrar }) => (
+    <div className="sheet-scrim" onClick={cerrar}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label="Corregir alimento" onClick={(e) => e.stopPropagation()}>
+        <FoodEditor
+          food={food}
+          dayIso={dayIso}
+          // Cuántas entradas de este alimento hay en el día que se mira: las mismas
+          // que rehará `recompute`.
+          affected={entries.filter((e) => e.food_id === food.id).length}
+          onSaved={async (saved, { recomputed = false } = {}) => {
+            onSaved(saved)
+            // Rehacer el día reescribe entradas que ya están pintadas.
+            if (recomputed) await onDayChanged?.()
+          }}
+          onCancel={cerrar}
+        />
+      </div>
+    </div>
+  )
+
   return (
     <>
       <PanelAnadir
@@ -1409,7 +1421,26 @@ function AddFood({
         modo={modo}
         filas={filas}
         fallo={modo === 'todos' ? sinBuscar : sinMios && !filas?.length}
-        tapado={abierta || Boolean(receta)}
+        tapado={Boolean(receta)}
+        // El alimento, en el mismo panel: cuánto y a qué comida.
+        ficha={
+          abierta && (
+            <FichaAlimento
+              key={(chosen ?? conocido).id}
+              food={chosen ?? conocido}
+              nombre={tocada?.nombre}
+              suyo={tocada?.alimento.times > 0 ? tocada.alimento : null}
+              slot={slot}
+              dayIso={dayIso}
+              source={chosen ? null : scan?.food ? 'catalogo' : 'codigo'}
+              corregir={corregir}
+              onFavorito={onRecargar}
+              onCerrar={cerrarDetalle}
+              onDone={onDone}
+            />
+          )
+        }
+        onCerrarFicha={cerrarDetalle}
         onReintentar={modo === 'todos' ? () => setOtraVez((n) => n + 1) : onRecargar}
         onAbrir={abrir}
         onApuntar={apuntar}
@@ -1474,40 +1505,6 @@ function AddFood({
           onFavorito={onRecargar}
           onCerrar={() => setLeyendo(null)}
         />
-      )}
-
-      {/* El detalle es una **hoja** sobre esta pantalla, no otra pantalla.
-          Es corto —una cantidad, un destino— y edita algo concreto, así que la
-          regla de forma del rediseño lo manda a una hoja; y dejar el buscador
-          detrás es lo que hace que cerrarla te devuelva a la lista en vez de al
-          día, que es donde estabas.
-
-          `conocido` cubre los dos caminos que llegan aquí sin pasar por un
-          formulario: el que ya era tuyo y el que la ficha pública acaba de
-          guardar. Los dos son la misma situación —producto identificado, sólo
-          falta la cantidad—, así que se pintan igual. */}
-      {(chosen || conocido) && (
-        <div className="sheet-scrim" onClick={cerrarDetalle}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Detalle del alimento"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Amount
-              food={chosen ?? conocido}
-              initialSlot={slot}
-              dayIso={dayIso}
-              entries={entries}
-              source={chosen ? null : scan?.food ? 'catalogo' : 'codigo'}
-              onDone={onDone}
-              onFavorito={onRecargar}
-              onDayChanged={onDayChanged}
-              onCancel={cerrarDetalle}
-            />
-          </div>
-        </div>
       )}
     </>
   )
@@ -1735,507 +1732,6 @@ function Escalada({ reason, slot, busy, onShoot, onType, onCancel }) {
     </div>
   )
 }
-
-// Cuánto, y a qué comida. La porción por defecto llega ya elegida cuando el
-// alimento tiene una: registrar "una rebanada" no puede obligarte a pensar en
-// gramos.
-// Una cantidad tuya, dicha como la dirías: «2 × rebanada» si son raciones
-// exactas del alimento, sus gramos si no. El diario sólo guarda gramos, así que
-// la ración se deduce dividiendo; con decimales sueltos no lo es.
-function usualChoice({ grams, times, measure = null, measure_count: count = null }, portions = []) {
-  // Una medida casera se dice como se apuntó, aunque pese lo que una ración.
-  if (measure) return { grams, times, portion: null, measure, count, label: measureLabel(measure, count) }
-  for (const portion of portions ?? []) {
-    const count = grams / portion.grams
-    const whole = Math.round(count)
-    if (whole >= 1 && Math.abs(count - whole) < 0.01) {
-      return { grams, times, portion, measure: null, count: whole, label: `${whole} × ${portion.label}` }
-    }
-  }
-  return { grams, times, portion: null, measure: null, count: null, label: formatAmount(grams) }
-}
-
-// Con qué cantidad se abre la hoja: la que más repites **en la unidad de tu
-// última entrada**. Si la última fue en cucharadas, se abre en cucharadas
-// aunque en gramos lo hayas apuntado más veces: volver a hacer lo de la última
-// vez es lo probable (docs/medidas-caseras.md, pregunta 8).
-function openingChoice(found) {
-  const latest = found.find((u) => u.latest)
-  if (!latest) return found[0]
-  return found.find((u) => (u.measure ?? null) === (latest.measure ?? null)) ?? latest
-}
-
-function Amount({
-  food: initialFood,
-  initialSlot = null,
-  dayIso,
-  entries = [],
-  source = null,
-  onDone,
-  onFavorito,
-  onDayChanged,
-  onCancel,
-}) {
-  // El alimento que se está registrando, que la corrección puede reescribir sin
-  // salir de aquí: corriges las kcal y sigues con «cuánto», que es lo que
-  // estabas haciendo cuando te diste cuenta de que estaban mal.
-  const [food, setFood] = useState(initialFood)
-  const [correcting, setCorrecting] = useState(false)
-  const preset = food.portions?.find((p) => p.is_default) ?? null
-  const [portionId, setPortionId] = useState(preset?.id ?? null)
-  // Una medida casera («cda»), o `null` para gramos. Con ella, `quantity` es
-  // cuántas, como con una ración.
-  const [measure, setMeasure] = useState(null)
-  const [quantity, setQuantity] = useState('1')
-  const [grams, setGrams] = useState(preset ? '' : '100')
-  // Ya contestado por el raíl del que vienes. Sigue siendo cambiable: la
-  // pregunta desaparece, la libertad no.
-  const [slot, setSlot] = useState(initialSlot ?? '')
-  const [busy, setBusy] = useState(false)
-  // Con hueso por defecto cuando el alimento lo lleva: lo que tienes en la mano
-  // es la bandeja, y es lo que pesa la báscula.
-  const hasBone = food.refuse_pct != null
-  const [withBone, setWithBone] = useState(hasBone)
-  const portion = food.portions?.find((p) => p.id === portionId) ?? null
-  // Tus cantidades de este alimento. Llegan después de abrir la hoja —se piden
-  // al abrirla, no en cada resultado de búsqueda—, así que sólo rellenan el
-  // campo si todavía no has tocado nada: lo que llega tarde no pisa lo escrito.
-  const [usual, setUsual] = useState([])
-  const touched = useRef(false)
-  const choices = usual.map((u) => usualChoice(u, food.portions))
-
-  useEffect(() => {
-    let alive = true
-    ;(async () => {
-      try {
-        const found = (await usualAmounts(food.id)) ?? []
-        if (!alive) return
-        setUsual(found)
-        if (found.length > 0 && !touched.current) apply(usualChoice(openingChoice(found), food.portions))
-      } catch {
-        // Sin red no hay memoria, y la hoja sigue como siempre.
-      }
-    })()
-    return () => {
-      alive = false
-    }
-    // Una vez por alimento: corregirlo en la hoja no cambia lo que comiste.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [food.id])
-
-  function apply(choice) {
-    if (choice.measure) {
-      setPortionId(null)
-      setMeasure(choice.measure)
-      setQuantity(String(choice.count))
-    } else if (choice.portion) {
-      setMeasure(null)
-      setPortionId(choice.portion.id)
-      setQuantity(String(choice.count))
-    } else {
-      setMeasure(null)
-      setPortionId(null)
-      setGrams(String(choice.grams))
-    }
-  }
-
-  function isCurrent(choice) {
-    if (choice.measure) return measure === choice.measure && number(quantity) === choice.count
-    if (choice.portion) return portionId === choice.portion.id && number(quantity) === choice.count
-    return !portionId && !measure && number(grams) === choice.grams
-  }
-
-  // Cambiar a una medida empieza en una: «1 cda». Volver a gramos deja los que
-  // hubiera escritos.
-  function chooseUnit(value) {
-    touched.current = true
-    if (value === 'g') {
-      setMeasure(null)
-      return
-    }
-    setPortionId(null)
-    setMeasure(value)
-    setQuantity('1')
-  }
-
-  const number = (raw) => {
-    const value = Number(String(raw).replace(',', '.'))
-    return Number.isFinite(value) ? value : null
-  }
-
-  // El paso del stepper: de diez en diez para gramos, de uno en uno para
-  // raciones. Media rebanada de pan existe; media unidad de «diez gramos» no
-  // significa nada, y diez raciones de golpe tampoco.
-  //
-  // El suelo es lo que hay, no cero: bajar de cinco gramos a menos cinco no es
-  // una cantidad más pequeña, es otra cosa.
-  function step(delta) {
-    touched.current = true
-    // Las cucharadas, de media en media, y nunca por debajo de media.
-    if (measure) {
-      const next = Math.max(0.5, (number(quantity) ?? 1) + delta * 0.5)
-      setQuantity(String(next))
-      return
-    }
-    if (portionId) {
-      const next = Math.max(1, (number(quantity) ?? 1) + delta)
-      setQuantity(String(next))
-      return
-    }
-    const current = number(grams) ?? 0
-    const next = current + delta * 10
-    if (next <= 0) return
-    setGrams(String(next))
-  }
-
-  async function submit(event) {
-    event.preventDefault()
-    const written = number(grams)
-    const counted = portionId || measure
-    if (!counted && !(written > 0)) return
-    setBusy(true)
-    const entry = await logFood({
-      foodId: food.id,
-      // Gramos, porción o medida, nunca dos: son cantidades distintas y
-      // adivinar cuál se quiso decir es como un diario se estropea en silencio.
-      grams: counted ? null : written,
-      portionId,
-      measure,
-      quantity: counted ? number(quantity) || 1 : 1,
-      mealSlot: slot || null,
-      // El día que estás mirando, no el que marca el móvil. Sin esto, lo que
-      // apuntabas en un día pasado se guardaba en hoy: las kcal faltaban en la
-      // pantalla que tenías delante y sobraban en otra que no.
-      loggedAt: momentForDay(dayIso),
-      withBone: bone.on,
-    })
-    await onDone(entry)
-  }
-
-  // Decir a qué se refieren las kcal de un alimento tuyo. Se guarda en el
-  // alimento —es un dato suyo, no de esta comida— y la hoja sigue donde estaba.
-  async function setBasis(basis) {
-    setBusy(true)
-    try {
-      setFood(await correctFood(food.id, { kcal_basis: basis }))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (correcting) {
-    return (
-      <FoodEditor
-        food={food}
-        dayIso={dayIso}
-        // Cuántas entradas de este alimento hay en el día que se está mirando.
-        // Se cuenta aquí y no se pregunta al servidor: la pantalla ya tiene el
-        // día cargado, y es exactamente el mismo conjunto que rehará
-        // `recompute`.
-        affected={entries.filter((e) => e.food_id === food.id).length}
-        onSaved={async (saved, { recomputed = false } = {}) => {
-          setFood(saved)
-          setCorrecting(false)
-          // Rehacer el día reescribe entradas que la pantalla ya tiene pintadas,
-          // así que hay que volver a pedirlo o se queda enseñando lo viejo.
-          if (recomputed) await onDayChanged?.()
-        }}
-        onCancel={() => setCorrecting(false)}
-      />
-    )
-  }
-
-
-  // Lo que se va a registrar, calculado a cada tecla. Con una ración elegida, la
-  // cantidad son sus gramos por cuántas; sin ella, los gramos que escribes.
-  const amount = measure
-    ? gramsOfMeasure(measure, number(quantity) ?? 0)
-    : number(portionId ? (portion?.grams ?? 0) * (number(quantity) ?? 0) : grams)
-  const bone = {
-    on: hasBone && withBone,
-    edible: hasBone && withBone && food.kcal_basis === 'edible' ? edibleGrams(amount, food.refuse_pct) : null,
-    // Sin saber a qué son las kcal no hay cifra honesta: la diferencia entre
-    // las dos lecturas es justo el hueso.
-    blocked: hasBone && withBone && food.kcal_basis === 'unknown',
-  }
-  const preview = bone.blocked ? null : previewNutrients(food, bone.edible ?? amount)
-
-  return (
-    <form className="sheet-body food-detail" onSubmit={submit}>
-      <Asa />
-      <header className="food-detail-head">
-        <h2 className="food-detail-name">{food.name}</h2>
-        <button type="button" className="link-btn" onClick={onCancel} disabled={busy}>
-          Cerrar
-        </button>
-      </header>
-      {/* Lo que rinde el alimento, antes de que decidas cuánto: es la cifra con
-          la que se compara mentalmente todo lo demás. */}
-      <div className="food-detail-linea">
-        <p className="food-detail-per">
-          {formatMacro(food.protein_100g)} P · {formatMacro(food.kcal_100g)} kcal / 100 g
-        </p>
-        <Favorito
-          que="alimento"
-          id={food.id}
-          favorito={food.favorite}
-          onCambio={(favorite) => {
-            setFood((f) => ({ ...f, favorite }))
-            onFavorito?.()
-          }}
-        />
-      </div>
-      <Procedencia source={source} />
-
-      {/* Las raciones primero: registrar «una rebanada» no puede obligarte a
-          pensar en gramos, y si el alimento trae una por defecto ya viene puesta. */}
-      {food.portions?.length > 0 && (
-        <div className="food-portions">
-          {food.portions.map((p) => (
-            <button
-              type="button"
-              key={p.id}
-              className={`chip${portionId === p.id ? ' is-active' : ''}`}
-              aria-pressed={portionId === p.id}
-              onClick={() => {
-                touched.current = true
-                setMeasure(null)
-                setPortionId(portionId === p.id ? null : p.id)
-              }}
-            >
-              {p.label} · {formatAmount(p.grams)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Lo que tú repites, después de las raciones del alimento y antes del
-          campo: son una respuesta a «cuánto», no una propiedad del alimento. */}
-      {choices.length > 0 && (
-        <div className="food-usual">
-          <p className="food-usual-label">Tus cantidades</p>
-          <div className="food-usual-chips">
-            {choices.map((choice) => (
-              <button
-                type="button"
-                key={choice.label}
-                className={`chip${isCurrent(choice) ? ' is-active' : ''}`}
-                aria-pressed={isCurrent(choice)}
-                onClick={() => {
-                  touched.current = true
-                  apply(choice)
-                }}
-              >
-                {choice.label} <span className="food-usual-times">· {choice.times === 1 ? '1 vez' : `${choice.times} veces`}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="field">
-        <label htmlFor="food-qty">{portionId || measure ? 'Cuántas' : 'Cantidad'}</label>
-        <div className="stepper">
-          <button
-            type="button"
-            className="stepper-btn"
-            aria-label={portionId ? 'Menos raciones' : 'Menos cantidad'}
-            onClick={() => step(-1)}
-          >
-            −
-          </button>
-          <input
-            id="food-qty"
-            className="stepper-input"
-            inputMode="decimal"
-            value={portionId || measure ? quantity : grams}
-            onChange={(e) => {
-              touched.current = true
-              if (portionId || measure) setQuantity(e.target.value)
-              else setGrams(e.target.value)
-            }}
-          />
-          <button
-            type="button"
-            className="stepper-btn"
-            aria-label={portionId ? 'Más raciones' : 'Más cantidad'}
-            onClick={() => step(1)}
-          >
-            +
-          </button>
-          {/* La unidad, junto a la cifra a la que da sentido. Con una ración
-              del alimento elegida no hay unidad que escoger: ya son raciones. */}
-          {!portionId && (
-            <select
-              className="food-unit"
-              aria-label="Unidad"
-              value={measure ?? 'g'}
-              onChange={(e) => chooseUnit(e.target.value)}
-            >
-              <option value="g">g</option>
-              {MEASURE_KEYS.map((key) => (
-                <option key={key} value={key}>
-                  {key}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        {/* Lo que pesa la medida según la tabla: aproximado, y se dice. */}
-        {measure && <p className="hint food-unit-grams">≈ {formatAmount(amount)}</p>}
-      </div>
-
-      {/* Debajo de la cantidad, porque habla de ella: cuánto de lo que pesas se
-          come. Sólo en alimentos con hueso. */}
-      {hasBone && (
-        <BoneNote
-          food={food}
-          amount={amount}
-          bone={bone}
-          busy={busy}
-          onToggle={() => setWithBone(!withBone)}
-          onBasis={setBasis}
-        />
-      )}
-
-      {/* Los macros de **esta** cantidad, no los del alimento. La proteína en
-          acento porque es la que la pantalla persigue; las otras tres en tinta,
-          que el color de esta app codifica progreso y no categoría. */}
-      <div className="card food-detail-macros">
-        {DETAIL_ROWS.map((row) => (
-          <p className={`food-detail-row${row.key === 'protein' ? ' is-lead' : ''}`} key={row.key}>
-            <span className="food-detail-label">{row.label}</span>
-            <span className="food-detail-value">
-              {formatMacro(preview?.[row.key], { decimals: row.decimals })} g
-            </span>
-          </p>
-        ))}
-        <p className="food-detail-row food-detail-total">
-          <span className="food-detail-label">Total</span>
-          <span className="food-detail-value">{formatMacro(preview?.kcal)} kcal</span>
-        </p>
-      </div>
-
-      <div className="food-detail-slot">
-        <span className="hint">Se añade a</span>
-        <div className="food-slots">
-          {MEAL_SLOTS.map((s) => (
-            <button
-              type="button"
-              key={s.key}
-              className={`chip${slot === s.key ? ' is-active' : ''}`}
-              aria-pressed={slot === s.key}
-              onClick={() => setSlot(slot === s.key ? '' : s.key)}
-            >
-              {s.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            className={`chip${slot === '' ? ' is-active' : ''}`}
-            aria-pressed={slot === ''}
-            onClick={() => setSlot('')}
-          >
-            Sin asignar
-          </button>
-        </div>
-      </div>
-
-      {/* La cantidad dentro del botón: sin ella hay que mirar arriba para saber
-          qué se está a punto de hacer, y el pulgar ya está abajo. */}
-      <button type="submit" className="primary btn-full" disabled={busy || !preview}>
-        Añadir {measure ? measureLabel(measure, number(quantity) ?? 0) : formatAmount(amount)} ·{' '}
-        {formatMacro(preview?.protein)} P
-      </button>
-
-      {/* Corregir es un acto raro y registrar es el de cada comida, así que no
-          compite con el botón: enlace, al pie, y sólo donde funcionaría — el
-          catálogo compartido no es tuyo para corregirlo. */}
-      {food.is_mine && (
-        <button
-          type="button"
-          className="link-btn food-detail-correct"
-          onClick={() => setCorrecting(true)}
-          disabled={busy}
-        >
-          Corregir este alimento
-        </button>
-      )}
-
-      {/* Las ideas de recetas vivían aquí, y desde aquí se planificaba. Desde
-          el 17 oct salen en Plan → «Cambiar este plato»: planificar es de Plan. */}
-    </form>
-  )
-}
-
-// El hueso de lo que se va a registrar: si se pesa con él, cuánto se come, y
-// —cuando hace falta— a qué se refieren las kcal de la etiqueta.
-//
-// Tres casos, según `kcal_basis`:
-//   edible   — «300 g con hueso → 210 g comestibles»: los números salen de ahí.
-//   as_sold  — la etiqueta ya cuenta el hueso; se calcula con lo pesado.
-//   unknown  — se pregunta, y no se deja añadir hasta tener respuesta.
-// Nadie lo supone a partir del número de la etiqueta: lo dice quien dio de alta
-// el alimento. La base del catálogo no se discute: CIQUAL es comestible.
-function BoneNote({ food, amount, bone, busy, onToggle, onBasis }) {
-  const typical = food.refuse_source === 'referencia' ? 'típico' : 'medido'
-  const canAnswer = food.is_mine && food.kcal_basis === 'unknown'
-  return (
-    <div className="food-bone">
-      <button
-        type="button"
-        className={`chip${bone.on ? ' is-active' : ''}`}
-        aria-pressed={bone.on}
-        onClick={onToggle}
-        disabled={busy}
-      >
-        Pesado con hueso
-      </button>
-      {bone.on && bone.edible != null && (
-        <p className="hint food-bone-note">
-          {formatAmount(amount)} con hueso → {formatAmount(bone.edible)} comestibles ·{' '}
-          {formatMacro(food.refuse_pct)} % de hueso, {typical}
-        </p>
-      )}
-      {bone.on && food.kcal_basis === 'as_sold' && (
-        <p className="hint food-bone-note">
-          Las kcal de la etiqueta ya cuentan el hueso: se calcula con lo que pesas.
-        </p>
-      )}
-      {bone.on && canAnswer && (
-        <div className="food-bone-basis">
-          <p className="hint">{BASIS_QUESTION}</p>
-          <div className="food-slots">
-            {BASIS_OPTIONS.map((option) => (
-              <button
-                type="button"
-                key={option.key}
-                className={`chip${food.kcal_basis === option.key ? ' is-active' : ''}`}
-                aria-pressed={food.kcal_basis === option.key}
-                onClick={() => onBasis(option.key)}
-                disabled={busy}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// La pregunta que decide la cuenta de un alimento con hueso, y sus respuestas.
-// Una etiqueta de 190 kcal por 100 g en una bandeja de muslos puede ser de la
-// bandeja (1 kg = 1.900 kcal) o de la carne limpia (700 g = 1.330 kcal), y no lo
-// dice. Antes se suponía comparando la cifra con una tabla; ahora se pregunta,
-// en palabras de quien tiene la bandeja en la mano.
-const BASIS_QUESTION = '¿Las kcal de la etiqueta cuentan el hueso?'
-const BASIS_OPTIONS = [
-  { key: 'edible', label: 'No, son solo de la carne' },
-  { key: 'as_sold', label: 'Sí, son de la pieza entera' },
-]
-
 const pctNumber = (raw) => {
   const text = String(raw ?? '').trim()
   const value = Number(text.replace(',', '.'))
@@ -2306,40 +1802,6 @@ function BoneFields({ id, value, onChange, disabled, strict = true }) {
       )}
       {problem && <p className="hint food-bone-note">{problem}</p>}
     </div>
-  )
-}
-
-// Las cuatro filas de macros de la hoja de detalle, en el orden en que se leen.
-const DETAIL_ROWS = [
-  { key: 'protein', label: 'Proteína', decimals: 1 },
-  { key: 'carbs', label: 'Hidratos', decimals: 1 },
-  { key: 'fat', label: 'Grasa', decimals: 1 },
-  { key: 'fiber', label: 'Fibra', decimals: 1 },
-]
-
-// De dónde ha salido este alimento, contado **después** de resolverlo.
-//
-// El orden importa: un menú por adelantado —«¿escaneo o leo la etiqueta?»— te
-// hace elegir una tecnología antes de saber cuál funciona. Contarlo después es
-// una explicación, no una pregunta, y es lo que deja que el peldaño barato pase
-// desapercibido cuando acierta.
-//
-// Sólo aparece cuando la cámara ha hecho algo. Si has elegido el alimento en la
-// lista no hay nada que contar: ya sabes de dónde salió, lo has tocado tú.
-function Procedencia({ source }) {
-  if (source === 'catalogo') {
-    return (
-      <p className="hint food-source">
-        Leído del código de barras. Ya lo tenías en tus alimentos.
-      </p>
-    )
-  }
-  if (source !== 'codigo') return null
-  return (
-    <>
-      <p className="hint food-source">Leído del código de barras. No ha hecho falta la tabla.</p>
-      <p className="hint food-source">Se guarda en tus alimentos, con su código.</p>
-    </>
   )
 }
 

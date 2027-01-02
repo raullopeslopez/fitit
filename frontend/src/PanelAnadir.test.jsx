@@ -176,6 +176,20 @@ it('el nombre de un alimento abre su hoja, con «Favorito», y quitarlo lo baja 
   await waitFor(() => expect(filas().indexOf('Abrir Plátano')).toBe(6))
 })
 
+it('la ficha se abre con tu cantidad, sin preguntarla, y atrás vuelve a la lista', async () => {
+  api.getFood.mockResolvedValue(alimento(1, 'Leche semidesnatada', { protein_100g: 3 }))
+  await abrir()
+  await userEvent.click(within(panel()).getByRole('button', { name: 'Abrir Leche semidesnatada' }))
+  expect(await screen.findByRole('button', { name: 'Añadir 1 vaso' })).toBeInTheDocument()
+  expect(api.usualAmounts).not.toHaveBeenCalled()
+  await userEvent.keyboard('{Escape}')
+  expect(panel()).toBeInTheDocument()
+  await userEvent.click(within(panel()).getByRole('button', { name: 'Abrir Leche semidesnatada' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Añadir 1 vaso' }))
+  expect(api.logFood).toHaveBeenCalledWith(expect.objectContaining({ foodId: 1, grams: null, measure: 'vaso', quantity: 1, mealSlot: 'snack' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
 it('el nombre de un plato abre su receta y de ella se vuelve a Añadir', async () => {
   await abrir()
   await userEvent.click(within(panel()).getByRole('button', { name: 'Abrir Merluza con patata' }))

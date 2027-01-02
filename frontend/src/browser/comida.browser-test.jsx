@@ -815,3 +815,103 @@ describe('Comida', () => {
     expect(m.bottom).toBeLessThanOrEqual(window.innerHeight)
   })
 })
+
+// La ficha de un alimento (#560): en el mismo panel, con la rueda en grande.
+describe('la ficha de un alimento', () => {
+  const PAN_LARGO = { ...HUEVOS[0], name: 'Queso fresco batido desnatado con frutos rojos', kcal_100g: 265, is_mine: true, portions: [{ id: 3, label: 'rebanada', grams: 30, is_default: false }] }
+  const quieto = () => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+  async function abreFicha(food = PAN_LARGO) {
+    await mountComida({ catalogue: [food] })
+    await buscaEnTodos('queso')
+    await userEvent.setup().click(await screen.findByRole('button', { name: `Abrir ${food.name}` }))
+    await waitFor(() => expect(document.querySelector('.ficha')).not.toBeNull())
+    await settle()
+    await quieto()
+    // El foco, en el panel: la rueda llega sin el anillo de quien va con teclado.
+    expect(document.activeElement).toBe(document.querySelector('.anadir'))
+    return document.querySelector('.anadir')
+  }
+
+  it.each([
+    ['light', 430, 932],
+    ['dark', 430, 932],
+    ['light', 360, 640],
+    ['dark', 360, 640],
+  ])('cabe entera, se lee y se toca: %s, %i×%i', async (tema, ancho, alto) => {
+    forceTheme(tema)
+    await page.viewport(ancho, alto)
+    try {
+      const panel = await abreFicha()
+      const caja = paintedRect(panel)
+      expect(caja.top).toBeGreaterThanOrEqual(0)
+      expect(caja.bottom).toBeLessThanOrEqual(paintedRect(document.querySelector('nav.bottom-nav')).top + 0.5)
+      for (const el of panel.querySelectorAll('button, select')) {
+        const r = el.getBoundingClientRect()
+        const nombre = el.getAttribute('aria-label') ?? el.textContent
+        expect(r.height, nombre).toBeGreaterThanOrEqual(44)
+        expect(r.left, nombre).toBeGreaterThanOrEqual(caja.left)
+        expect(r.right, nombre).toBeLessThanOrEqual(caja.right + 0.5)
+      }
+      const anadir = screen.getByRole('button', { name: 'Añadir 100 g' })
+      const r = paintedRect(anadir)
+      expect(anadir.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))).toBe(true)
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+      // Las cifras vecinas se apagan a propósito: lo demás se lee.
+      const mal = textContrastReport(panel).filter((x) => x.ratio < x.floor && !/^\d+$/.test((x.text ?? '').trim()))
+      expect(mal).toEqual([])
+      if (import.meta.env.VITE_FOTOS) await page.screenshot({ path: `${import.meta.env.VITE_FOTOS}/ficha-${tema}-${ancho}.png` })
+    } finally {
+      await page.viewport(430, 932)
+    }
+  })
+
+  it('la cifra elegida cae centrada en su banda, y girar la cambia', async () => {
+    await abreFicha()
+    const centro = (el) => {
+      const r = el.getBoundingClientRect()
+      return r.top + r.height / 2
+    }
+    const banda = () => centro(document.querySelector('.giro-elegida'))
+    expect(Math.abs(centro(document.querySelector('.giro-cifra.is-elegida')) - banda())).toBeLessThan(1.5)
+    document.querySelector('.giro-tira').scrollTop += 48
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Añadir 110 g' })).toBeTruthy())
+    await settle()
+    expect(Math.abs(centro(document.querySelector('.giro-cifra.is-elegida')) - banda())).toBeLessThan(1.5)
+  })
+
+  it('por raciones, la palabra cabe en la banda', async () => {
+    const panel = await abreFicha()
+    await userEvent.setup().selectOptions(screen.getByLabelText('Unidad'), 'p3')
+    await settle()
+    const banda = paintedRect(document.querySelector('.giro-elegida'))
+    const palabra = panel.querySelector('.giro-unidad')
+    expect(paintedRect(palabra).right).toBeLessThanOrEqual(banda.right)
+    expect(palabra.scrollWidth).toBeLessThanOrEqual(palabra.clientWidth)
+    expect(screen.getByRole('button', { name: 'Añadir 1 rebanada' })).toBeTruthy()
+    // Tocar la palabra abre las unidades; tocar la cifra, no.
+    const r = palabra.getBoundingClientRect()
+    expect(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)).toBe(screen.getByLabelText('Unidad'))
+    const c = document.querySelector('.giro-cifra.is-elegida').getBoundingClientRect()
+    expect(document.elementFromPoint(c.right - 8, c.top + c.height / 2).closest('.giro-tira')).not.toBeNull()
+    if (import.meta.env.VITE_FOTOS) await page.screenshot({ path: `${import.meta.env.VITE_FOTOS}/ficha-racion.png` })
+  })
+
+  it('crece desde la lista sin saltos: el nombre sale de su fila', async () => {
+    await mountComida({ catalogue: [PAN_LARGO] })
+    await buscaEnTodos('queso')
+    const fila = await screen.findByRole('button', { name: `Abrir ${PAN_LARGO.name}` })
+    await settle()
+    await quieto()
+    const antes = { panel: paintedRect(document.querySelector('.anadir')).height, nombre: fila.getBoundingClientRect() }
+    fila.click()
+    await waitFor(() => expect(document.querySelector('.ficha-nombre')).not.toBeNull())
+    for (const a of document.getAnimations()) {
+      a.pause()
+      a.currentTime = 0
+    }
+    expect(Math.abs(document.querySelector('.anadir').getBoundingClientRect().height - antes.panel)).toBeLessThan(2)
+    const nombre = document.querySelector('.ficha-nombre').getBoundingClientRect()
+    expect(Math.abs(nombre.left - antes.nombre.left)).toBeLessThan(2)
+    for (const a of document.getAnimations()) a.finish()
+  })
+})

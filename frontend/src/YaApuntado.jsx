@@ -20,7 +20,7 @@ import { usePulsacion } from './usePulsacion.js'
 // qué, la mueve o la quita; y al pie, la comida entera. No hay «Guardar»: cerrar
 // guarda, y la línea dice unos segundos qué se deshace.
 
-const COMIDAS = [['desayuno', 'Desayuno'], ['comida', 'Comida'], ['snack', 'Snack'], ['cena', 'Cena']]
+export const COMIDAS = [['desayuno', 'Desayuno'], ['comida', 'Comida'], ['snack', 'Snack'], ['cena', 'Cena']]
 const minuscula = (s) => s.charAt(0).toLowerCase() + s.slice(1)
 const movida = (de) => (de === 'comida' || de === 'cena' ? 'Movida' : 'Movido')
 const nada = () => {}

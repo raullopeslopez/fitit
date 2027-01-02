@@ -32,7 +32,7 @@ const DEL_DISENO_NUEVO =
 // cifra a 20; lo que se toca a 16; las kcal y la segunda línea a 15.
 const SCALE_COMIDA = new Set(['20px', '17px', '16px', '15px'])
 const DE_COMIDA =
-  /^\.(favorito|anadir-|ingrediente|ya-apuntada|apuntado|mover-a|por-apuntar|elegir|giro|comida-(titulo|plan|palabra|kcal|prevista|deshacer|casilla)|plan-(dia|del-dia|comida|dentro|otros-platos|mas|sin-platos|busca|compra)|seg-btn|semana-(vacia|generar|pauta))/
+  /^\.(ficha|es-grande|favorito|anadir-|ingrediente|ya-apuntada|apuntado|mover-a|por-apuntar|elegir|giro|comida-(titulo|plan|palabra|kcal|prevista|deshacer|casilla)|plan-(dia|del-dia|comida|dentro|otros-platos|mas|sin-platos|busca|compra)|seg-btn|semana-(vacia|generar|pauta))/
 // Entrenando (#519, DESIGN.md): siete estilos y una cifra. 24 es lo hecho en
 // cada línea; 76, el marcador y el descanso, que se leen con el móvil en el
 // banco; 54, un peso de cinco cifras, que a 76 no cabe con la letra agrandada.
@@ -44,7 +44,10 @@ const DEL_MARCADOR = /^(\.ent )?\.marc-/
 const ES_CUANTO = (b) => b.size === '24px' && b.selector === '.entreno-cuanto b'
 // La rueda (#537) con miles: a 54, «10.000» tocaría los números de los lados.
 const ES_RUEDA_LARGA = (b) => b.size === '46px' && b.selector === '.rueda.es-larga .rueda-num'
+// La cifra de la ficha de un alimento (#560): es lo que se viene a decir.
+const ES_RUEDA_GRANDE = (b) => b.size === '40px' && b.selector === '.giro.es-grande'
 const enEscala = (b) =>
+  ES_RUEDA_GRANDE(b) ||
   ES_RUEDA_LARGA(b) ||
   ES_CUANTO(b) ||
   (SCALE_ENTRENANDO.has(b.size) && DE_ENTRENANDO.test(b.selector)) ||
@@ -64,7 +67,6 @@ const GLYPHS = new Set([
   '.editor-row-picker::after',
   '.editor-back-arrow',
   '.editor-close',
-  '.stepper-btn',
   '.plan-plato-chev',
   '.puerta-chevron',
   '.rep-volver span',

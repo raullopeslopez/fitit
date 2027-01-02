@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Comida: la ficha de un alimento, con la rueda.** En `Añadir algo más`, tocar un nombre hace crecer el panel:
+  la cantidad se gira o se teclea, debajo sus kcal y su proteína, y la comida a la que va cambia de un toque.
+  Ya no están `−` y `+`, `Tus cantidades`, la tabla de hidratos, grasa y fibra ni `Sin asignar`. En la 0.63.0.
 - **Plan semanal: cambia cuánto y qué lleva una comida.** Al tocar su nombre, la cifra de cada ingrediente abre
   la rueda y el nombre lo cambia por otro tuyo; abajo, `Añadir ingrediente`. Las kcal del día van al momento y se
   guarda solo. Cambia esa comida, no la receta, y la compra y «Apuntar» ya lo cuentan. En la 0.62.0.

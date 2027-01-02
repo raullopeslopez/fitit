@@ -1359,73 +1359,6 @@ button.set-action {
   flex: 1;
   min-width: 0;
 }
-.stepper {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  overflow: hidden;
-}
-.stepper input {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-  text-align: center;
-  border: none;
-  border-radius: 0;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.4rem;
-  font-weight: 500;
-  background: transparent;
-}
-.stepper input:focus {
-  box-shadow: none;
-}
-.stepper-btn {
-  flex: 0 0 3rem;
-  min-height: 52px;
-  background: transparent;
-  color: var(--muted);
-  border: none;
-  border-right: 1px solid var(--border);
-  border-radius: 0;
-  font-size: 1.35rem;
-  font-weight: 400;
-  padding: 0;
-}
-.stepper-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-}
-
-/* La unidad de la cantidad (g, cdta, cda…), dentro del stepper y a su
-   derecha: la cifra y lo que mide se leen juntas. Sin borde propio: el `+`
-   ya traza la línea que la separa. Medidas caseras, docs/medidas-caseras.md. */
-.stepper .food-unit {
-  flex: 0 0 auto;
-  width: auto;
-  min-height: 52px;
-  padding: 0 0.8rem;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 1rem;
-}
-.stepper .food-unit:focus {
-  box-shadow: none;
-}
-/* «≈ 30 g»: una cifra, así que letra de cifras y en tinta (DESIGN.md), no el gris
-   de una pista. Con `.hint` delante: esa regla va después en el fichero y
-   ganaría a igual especificidad. */
-.hint.food-unit-grams {
-  margin: 0.35rem 0 0;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
 
 .alert {
   color: var(--danger);
@@ -3791,75 +3724,6 @@ button.set-action {
   border-radius: 2px;
   background: var(--border);
 }
-
-/* ------------------------------------------------------------------ *
- * La hoja de detalle: cuánto, y a qué comida.
- * ------------------------------------------------------------------ */
-.food-detail-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.7rem;
-  margin-bottom: 0.2rem;
-}
-.food-detail-name {
-  margin: 0;
-  font-size: 1.15rem;
-}
-/* Lo que rinde el alimento antes de que decidas cuánto: la cifra con la que se
-   compara mentalmente todo lo que viene debajo. */
-.food-detail-per {
-  margin: 0 0 1rem;
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.food-detail .stepper-input {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-}
-.food-detail-macros {
-  margin: 1rem 0;
-  padding: 0.8rem 1rem;
-}
-.food-detail-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0;
-  font-size: 0.85rem;
-}
-.food-detail-row + .food-detail-row {
-  margin-top: 0.45rem;
-}
-.food-detail-label {
-  color: var(--muted);
-}
-.food-detail-value {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  white-space: nowrap;
-}
-/* La proteína, y sólo ella, en acento: es el macro que la pantalla persigue, y
-   el único dato de esta hoja que lleva color. El resto va en tinta — aquí el
-   color no clasifica, señala a dónde mirar. */
-.food-detail-row.is-lead .food-detail-value {
-  color: var(--accent);
-}
-.food-detail-total {
-  margin-top: 0.7rem;
-  padding-top: 0.6rem;
-  border-top: 1px solid var(--border);
-}
-.food-detail-slot {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  margin-bottom: 1rem;
-}
 /* El hueso: un chip que se enciende y, debajo, la cuenta en `hint`. Mismo
    ritmo que «Se añade a»: es otra pregunta sobre lo que vas a registrar. */
 .food-bone,
@@ -3879,13 +3743,6 @@ button.set-action {
 .food-bone-pct {
   align-self: stretch;
   margin-bottom: 0;
-}
-.food-detail-correct {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  margin-top: 0.7rem;
-  color: var(--muted);
 }
 
 /* De dónde salió el alimento. Prosa, encima de «cuánto»: no es un dato del
@@ -5308,27 +5165,6 @@ button.set-action {
   border-radius: var(--radius-card);
 }
 
-/* Tus cantidades, en la hoja de «cuánto»: lo que repites para este alimento. */
-.food-usual {
-  margin: 0 0 0.9rem;
-}
-.food-usual-label {
-  margin: 0 0 0.4rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-.food-usual-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.food-usual-times {
-  font-family: var(--font);
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-}
-
 /* --- Tus platos (catálogo del súper, fase «Tus platos») ----------------------
    Lo que el plan baraja, a la vista. Una fila por plato: el nombre y a qué
    comidas va, a la izquierda; proteína y kcal por ración en mono, a la derecha.
@@ -6715,16 +6551,6 @@ button:active:not(:disabled) {
     transform: none;
   }
 }
-
-/* Mantener pulsado un − o un + repite (repetir.js): que el dedo quieto no
-   seleccione el signo ni abra el menú del sistema. */
-.stepper-btn {
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  touch-action: manipulation;
-}
-
 /* Comido (lienzo «Movimiento»): de previsto a hecho. La línea de debajo pasa
    de lo previsto a lo comido y el «✓» entra donde estaba el contorno
    discontinuo, 200 ms. Las cifras que cambian ruedan (Rueda.jsx). */
@@ -9353,7 +9179,8 @@ button.tu-fila:active {
 /* Escribiendo, encima del teclado, que ya ha subido la pantalla; las pestañas no
    se meten en medio. */
 .anadir.es-buscando,
-.anadir:has(.anadir-busca input:focus) {
+.anadir:has(.anadir-busca input:focus),
+.anadir:has(.giro-campo:focus) {
   bottom: calc(8px + env(safe-area-inset-bottom));
   max-height: calc(100dvh - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 24px);
 }
@@ -9575,16 +9402,214 @@ button.tu-fila:active {
   height: 100%;
   opacity: 0;
 }
-/* La hoja del alimento: lo que rinde y, a su derecha, «Favorito». */
-.food-detail-linea {
+/* La ficha de un alimento (#560), en el sitio de la lista: la cifra manda. */
+.ficha {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  min-height: 0;
+}
+.ficha-cabeza {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 8px;
+  padding: 16px 16px 0 24px;
 }
-.food-detail-linea .food-detail-per {
+.ficha-nombre {
+  min-width: 0;
   margin: 0;
+  padding-top: 7px;
+  transform-origin: 0 50%;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+/* Se ve de 40 y se toca de 48. */
+.ficha-cerrar,
+.ficha-cerrar:hover:not(:disabled) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: -4px;
+  padding: 0;
+  border: 4px solid transparent;
+  border-radius: 50%;
+  background: var(--relleno-suave);
+  background-clip: padding-box;
+  color: var(--text);
+}
+.ficha-cerrar svg {
+  width: 12px;
+  height: 12px;
+  overflow: visible;
+}
+.ficha-dentro {
+  min-height: 0;
+  padding: 0 16px;
+  overflow: hidden auto;
+}
+.ficha-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  padding: 0 8px;
+}
+.ficha-acciones .favorito-caja {
+  margin-left: auto;
+}
+.ficha-corregir,
+.ficha-corregir:hover:not(:disabled) {
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 500;
+}
+.ficha-rueda {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 188px;
+}
+/* El selector, invisible, encima de la palabra de la unidad. */
+.ficha-cifra {
+  position: relative;
+}
+.ficha-cifra select {
+  position: absolute;
+  top: calc(50% - 28px);
+  right: 0;
+  left: 126px;
+  width: auto;
+  height: 56px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.ficha-cifra.es-palabra select {
+  left: 90px;
+}
+.ficha-cifra:has(select:focus-visible) .giro-elegida {
+  box-shadow: 0 0 0 2px var(--accent-ink);
+}
+.ficha-sale {
+  margin: 0 0 8px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.ficha-fallo {
+  margin: 8px 8px 0;
+  color: var(--danger);
+  font-size: 15px;
+}
+.ficha .food-source,
+.ficha .food-bone {
+  margin: 4px 8px 12px;
+}
+.ficha-anadir,
+.ficha-anadir:hover:not(:disabled) {
+  flex: none;
+  min-height: 56px;
+  margin: 10px 16px 14px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 28px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 600;
+}
+.ficha-anadir:disabled {
+  opacity: 0.4;
+}
+/* La misma rueda, en grande: 188 de alto y la elegida en una banda de 56. */
+.giro.es-grande {
+  width: 200px;
+  height: 188px;
+  padding-right: 10px;
+  font-size: 40px;
+}
+.es-grande .giro-elegida {
+  inset: 66px 0;
+  border-radius: 18px;
+}
+.es-grande .giro-tira {
+  flex: none;
+  width: 118px;
+  height: 188px;
+  padding: 70px 0;
+}
+/* «rebanada» pide más sitio que «g», y sus cifras, menos. */
+.giro.es-grande.es-palabra {
+  width: 216px;
+}
+.es-palabra .giro-tira {
+  width: 82px;
+}
+.es-grande .giro-cifra {
+  height: 48px;
+  line-height: 48px;
+  font-weight: 500;
+}
+.es-grande .giro-cifra.is-elegida {
+  font-weight: 700;
+}
+.es-grande .giro-cursor {
+  flex: none;
+  width: 3px;
+  height: 34px;
+  margin: 0 7px 0 3px;
+}
+.es-grande .giro-unidad {
+  min-width: 0;
+  overflow: hidden;
+  padding-top: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 20px;
+}
+.es-grande:not(.es-campo) .giro-unidad {
+  color: var(--accent-ink);
+}
+.giro-abre {
+  position: relative;
+  flex: none;
+  width: 11px;
+  height: 7px;
+  margin: 8px 0 0 5px;
+  color: var(--accent-ink);
+}
+.giro.es-grande.es-campo {
+  height: 56px;
+  margin: 0;
+  border-radius: 18px;
+}
+.giro.es-grande .giro-campo,
+.giro.es-grande .giro-campo:focus {
+  flex: none;
+  width: 118px;
+  min-height: 56px;
+  margin-right: 13px;
+  font-weight: 700;
 }
 
 /* La casilla, encima de la barra de pestañas. Detrás, el fondo: lo que se
