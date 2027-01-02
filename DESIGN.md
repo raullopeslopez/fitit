@@ -540,7 +540,7 @@ desaparece `Pasos`, quien estaba en Entreno sigue en Entreno. Sin pasos de hoy n
 filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
 - **Pasos:** `8.432` en Mono 44sp y, a su línea base y 10 dp detrás, `faltan 1.568`
   (Geist 13sp `--muted`, la cifra en Mono `--text`); una barra de 6 dp, radio 3,
-  `--accent` sobre `--border`; y `Media semanal 7.910` en 12sp `--muted` (cifra en Mono).
+  `--text` sobre `--border`; y `Media semanal 7.910` en 12sp `--muted` (cifra en Mono).
   Sin objetivo no hay `faltan` ni barra; cumplido, `faltan` desaparece y la barra se
   queda llena. La barra dibuja un dato, no un tiempo: se repinta cuando cambian los
   pasos, nunca cada segundo. Tocarla abre Fitit.
@@ -548,8 +548,8 @@ filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
   bloques a 14 dp: el sello `PROTEÍNA` (Mono 600 11sp, espaciado 0,1, `--muted`) y
   `118` Mono 24sp + `/202` Mono 15sp + ` G` Mono 600 11sp, todo en `--accent-ink`; y el
   sello `KCAL` con `1460/2569 KCAL` igual, en `--text`. A la derecha, los anillos
-  (`FoodRings`, un bitmap) de **136 dp**: fuera, 20 dp de `--accent` sobre un carril del
-  mismo ámbar al 22 %; 3 dp de hueco; dentro, 20 dp de `--text` sobre la tinta al 14 %.
+  (`FoodRings`, un bitmap) de **136 dp**: fuera, la proteína, 20 dp de `--text` sobre un
+  carril del mismo color al 22 %; 3 dp de hueco; dentro, las kcal, 20 dp de `--muted` sobre el suyo al 14 %.
   Extremos redondos y **nada en el centro: cada cifra sale una vez** (antes, lo que
   faltaba iba en el centro y las cifras otra vez a la derecha). Cerrada la proteína,
   su anillo y su cifra pasan a `--pr`. Sin objetivo de kcal, ni anillo de dentro ni
@@ -572,7 +572,7 @@ filete, cada bloque y el borde de abajo, y lo que no está se lleva su hueco.
   sólo el principal y la franja sigue con los dos colores. `1 día`; hoy, `Hoy` en Geist
   600 en lugar del número, sin `días`, y debajo `último entreno · Pierna`. Cardio o un
   grupo sin color: franja en `--border-strong`. Sin último entreno, sólo el botón.
-  Debajo, `Empezar entreno`, 44 dp a lo ancho, radio 12, `--accent`: el único relleno.
+  Debajo, `Empezar entreno`, 44 dp a lo ancho, radio 12, en naranja: es lo único naranja del widget.
 
 ### El 4×1
 `Entreno` y el día (`jueves 25`), con `Empezar entreno` a la derecha: abre el de hoy, o lo

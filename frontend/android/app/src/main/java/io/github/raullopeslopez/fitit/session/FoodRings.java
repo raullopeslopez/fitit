@@ -13,8 +13,8 @@ import io.github.raullopeslopez.fitit.R;
  * deja elegir el grosor ni el extremo redondo.
  *
  * <p>Al estilo de los anillos de actividad de un reloj (APK 0.19.0): a 136 dp, el de
- * fuera mide 20 dp, en ámbar sobre un carril del mismo ámbar al 22 %; 3 dp de hueco;
- * el de dentro, otros 20, en tinta sobre la tinta al 14 %. Extremos redondos y nada
+ * fuera mide 20 dp, en tinta sobre un carril de la misma tinta al 22 %; 3 dp de hueco;
+ * el de dentro, otros 20, en gris sobre el mismo gris al 14 %. Extremos redondos y nada
  * en el centro: las cifras están a la izquierda, una vez cada una. Un arco de 0 no se
  * pinta (con el extremo redondo sería un punto, que se lee «algo comido»), y con la
  * proteína cerrada su anillo entero pasa al color de récord.
@@ -109,17 +109,18 @@ final class FoodRings {
         RectF outerBox = inset(size, stroke / 2f);
         RectF innerBox = inset(size, stroke + GAP_DP * scale * density + stroke / 2f);
 
-        int accent = context.getColor(R.color.widget_accent);
-        ring(canvas, outerBox, stroke, alpha(accent, OUTER_TRACK_ALPHA), 1f);
+        // Sin naranja: es de los botones. Fuera, la proteína en tinta; dentro, las kcal en gris.
+        int protein = context.getColor(R.color.widget_text);
+        ring(canvas, outerBox, stroke, alpha(protein, OUTER_TRACK_ALPHA), 1f);
         if (food.closed()) {
             ring(canvas, outerBox, stroke, context.getColor(R.color.widget_pr), 1f);
         } else {
-            ring(canvas, outerBox, stroke, accent, food.proteinDone());
+            ring(canvas, outerBox, stroke, protein, food.proteinDone());
         }
         if (food.targetKcal != null) {
-            int ink = context.getColor(R.color.widget_text);
-            ring(canvas, innerBox, stroke, alpha(ink, INNER_TRACK_ALPHA), 1f);
-            ring(canvas, innerBox, stroke, ink, food.kcalDone());
+            int kcal = context.getColor(R.color.widget_muted);
+            ring(canvas, innerBox, stroke, alpha(kcal, INNER_TRACK_ALPHA), 1f);
+            ring(canvas, innerBox, stroke, kcal, food.kcalDone());
         }
         return bitmap;
     }
