@@ -59,11 +59,13 @@ from ..schemas import (
     LogEntryIn,
     LogEntryOut,
     LogEntryPatch,
+    EntryRestoreIn,
     MoveIn,
     RecomputeIn,
     RecomputeOut,
     RepeatMealIn,
     RestoreIn,
+    SwapIn,
     SlotTotalsOut,
 )
 from ..routers.targets import frozen_target, read_target
@@ -1232,8 +1234,57 @@ async def restore_entries(
     gramos que tenía cada toma. Todo lo demás —la medida, el «≈», el hueso, el
     plato— vuelve como estaba, para que se lea igual.
     """
-    ids = {e.food_id for e in payload.entries} - {None}
-    if any(e.food_id is None and not e.food_name for e in payload.entries):
+    entries = await _escribir(session, user_id, payload.entries)
+    await add_entries(session, user_id, entries)
+    await session.commit()
+    for entry in entries:
+        await session.refresh(entry)
+    return [to_entry_out(e) for e in entries]
+
+
+@router.post("/swap", response_model=list[LogEntryOut], status_code=status.HTTP_201_CREATED)
+async def swap_entries(
+    payload: SwapIn,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[LogEntryOut]:
+    """Quita unas tomas y escribe otras en su lugar, todo o nada (#562).
+
+    Lo que entra se congela ahora, desde su alimento; lo que se queda no se toca.
+    Con el `group_id` de un plato que está en el diario entra en él, aunque lo que
+    sale fuera lo último que tenía; con otro, es un plato nuevo.
+    """
+    ids = set(payload.remove)
+    fuera = (
+        await session.execute(
+            select(LogEntry)
+            .where(LogEntry.user_id == user_id, LogEntry.id.in_(ids))
+            .order_by(LogEntry.id)
+        )
+    ).scalars().all()
+    if len(fuera) != len(ids):
+        raise HTTPException(status_code=404, detail="entry not found")
+    entries = await _escribir(session, user_id, payload.add)
+    # Primero lo nuevo: si es del mismo plato, la comida del plan pasa a ello y
+    # sigue como estaba. Si no, quitar la deja sin respuesta y lo nuevo la da.
+    session.add_all(entries)
+    await session.flush()
+    await lock_plan_meals(session, user_id, fuera)
+    for entry in fuera:
+        await remove_entry(session, entry, user_id)
+    await responder_al_plan(session, user_id, entries[0])
+    await session.commit()
+    for entry in entries:
+        await session.refresh(entry)
+    return [to_entry_out(e) for e in entries]
+
+
+async def _escribir(
+    session: AsyncSession, user_id: int, olds: list[EntryRestoreIn]
+) -> list[LogEntry]:
+    """Las tomas de `olds`, con las cifras de su alimento. Sin añadirlas."""
+    ids = {e.food_id for e in olds} - {None}
+    if any(e.food_id is None and not e.food_name for e in olds):
         raise HTTPException(status_code=422, detail="an entry without a food needs its name")
     foods = {
         f.id: f
@@ -1243,11 +1294,11 @@ async def restore_entries(
     }
     if ids - foods.keys():
         raise HTTPException(status_code=404, detail="food not found")
-    dish_ids = {e.dish_id for e in payload.entries if e.dish_id is not None}
+    dish_ids = {e.dish_id for e in olds if e.dish_id is not None}
     mios = set(
         (await session.scalars(select(Dish.id).where(Dish.id.in_(dish_ids), Dish.user_id == user_id))).all()
     )
-    suyos = {e.group_id for e in payload.entries if e.group_id}
+    suyos = {e.group_id for e in olds if e.group_id}
     # Si su plato sigue en el diario (se quitó un ingrediente, #562), vuelve a él.
     siguen = set(
         (
@@ -1260,7 +1311,7 @@ async def restore_entries(
     )
     groups = {g: g if g in siguen else uuid4().hex for g in suyos}
     entries = []
-    for old in payload.entries:
+    for old in olds:
         entry = (sin_cifras if old.food_id is None else new_entry)(
             old.food_name if old.food_id is None else foods[old.food_id],
             old.grams,
@@ -1283,11 +1334,7 @@ async def restore_entries(
             entry.group_name = old.group_name
             entry.group_servings = old.group_servings
         entries.append(entry)
-    await add_entries(session, user_id, entries)
-    await session.commit()
-    for entry in entries:
-        await session.refresh(entry)
-    return [to_entry_out(e) for e in entries]
+    return entries
 
 
 @router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -15,7 +15,14 @@ import { conMitad, desdeFila, desdePlato, kcalDe, nombreDe, paraApuntar } from '
 // cambiado se queda al cerrarlo, y es lo que apunta «Apuntar», abierto o cerrado.
 
 const PLATO = 'plato'
-const OTRO = { desayuno: 'Otro desayuno', comida: 'Otra comida', cena: 'Otra cena', snack: 'Otro snack' }
+export const OTRO = { desayuno: 'Otro desayuno', comida: 'Otra comida', cena: 'Otra cena', snack: 'Otro snack' }
+
+// Los platos tuyos que pueden ir en su lugar. Uno con algo sin reconocer no se puede
+// apuntar entero: no se ofrece.
+export const otrosPlatos = (platos, slot, salvo) =>
+  candidatos(platos, slot, salvo)
+    .filter((p) => p.kind !== 'fuera' && !p.pending?.length)
+    .map((p) => ({ id: p.id, nombre: p.name, detalle: '1 plato', dato: p }))
 
 export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onApuntar }) {
   const caja = useRef(null)
@@ -104,11 +111,6 @@ export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onA
       Apuntar
     </button>
   )
-  const otros = candidatos(platos, fila.slot, ajuste.dishId ?? fila.dish_id).filter(
-    // Uno con algo sin reconocer no se puede apuntar entero: no se ofrece.
-    (p) => p.kind !== 'fuera' && !p.pending?.length,
-  )
-
   return (
     <div
       ref={caja}
@@ -167,7 +169,7 @@ export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onA
               busca="Busca en tus platos"
               vacio="Ningún plato tuyo se llama así."
               sinNada="No tienes otro plato para esta comida."
-              opciones={otros.map((p) => ({ id: p.id, nombre: p.name, detalle: '1 plato', dato: p }))}
+              opciones={otrosPlatos(platos, fila.slot, ajuste.dishId ?? fila.dish_id)}
               onElegir={(p) => {
                 setAjuste(desdePlato(p))
                 elegir(null)

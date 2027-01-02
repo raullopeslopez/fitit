@@ -1563,6 +1563,15 @@ class RestoreIn(BaseModel):
     entries: list[EntryRestoreIn] = Field(min_length=1, max_length=200)
 
 
+class SwapIn(BaseModel):
+    """Cambiar unas tomas por otras (#562): un alimento por otro, uno más, u otro
+    plato entero. Lo que entra se dice como al deshacer un borrado, y así deshacer
+    el cambio es el cambio al revés."""
+
+    remove: list[int] = Field(default_factory=list, max_length=200)
+    add: list[EntryRestoreIn] = Field(min_length=1, max_length=200)
+
+
 class RepeatMealIn(BaseModel):
     """«Repetir hoy» (#524, #528): la comida entera de otro día, otra vez ahora."""
 

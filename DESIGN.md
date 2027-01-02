@@ -726,13 +726,18 @@ dos, también de Entreno); estilos `.comida-*`.
   - **Cuánto.** La rueda vertical, en la unidad en que se apuntó: gramos, o cucharadas de media en media.
     Los platos, de media en media, y todo lo que llevan con ellos. Las kcal cambian al momento. `≈` se
     conserva hasta que pones tú la cantidad.
-  - **El nombre** abre debajo `Mover` y `Quitar`. Sólo cuando toca, también `Hueso que ha sobrado` y las
-    cifras sin revisar (`Cifras sin revisar` bajo el nombre).
+  - **Qué.** Tocar un nombre abre debajo `Mover` y `Quitar` y, sangrados 16, cuatro alimentos tuyos con su
+    cantidad de siempre y `Busca en tus alimentos`, como en la que toca; el elegido entra en el mismo plato.
+    Sólo cuando toca, también `Hueso que ha sobrado` y las cifras sin revisar (`Cifras sin revisar` bajo el
+    nombre). `Añadir ingrediente` y `Cambiar plato`, igual que en la que toca; sin un plato que lo lleve todo,
+    `Añadir alimento`, que entra suelto. Un plato entre otras cosas se cambia o se quita tocando su nombre.
+    El nombre del plato va con lo que lleva. Mientras se elige no están ni estos dos ni el pie.
   - **Al pie**, tras una raya: `Mover`, `Repetir hoy` (sólo otro día) y `Borrar cena` en `--danger`, sólo
     letra. `Mover` se vuelve ahí mismo `Desayuno · Comida · Snack · Cena`, con la actual en `--surface`;
     tocar otra la lleva y cierra. Un plato movido entero sigue siendo un plato.
   - **Cerrar guarda**, y también irse a otro día, a otra pestaña o de la app. No hay «Guardar».
 - **La línea dice qué se deshace**, a 600, con `Deshacer` en vez de las kcal: `Patata: 200 → 80 g`,
+  `Patata → Arroz`, `Añadido: Queso`,
   `Quitado: Yogur`, `Movida a la comida`, `Yogur: cena → snack`, `Cena borrada`. Con varias cosas, `Cena
   cambiada`, y las devuelve todas. 5 s, 7 si es borrada; luego vuelven nombre y kcal, o la línea se va.
 - **Mantener pulsada una comida** la levanta y saca `Repetir hoy` (sólo otro día) y `Borrar`, como en
@@ -799,7 +804,8 @@ dos, también de Entreno); estilos `.comida-*`.
 
 **Toques** (#562), contando abrir: otra cantidad, 4 → 2 y girar; la de un ingrediente de un plato, 5 → 2 y
 girar; las raciones, 4 → 2 y girar; mover la comida entera, 4 por alimento → 3; mover un alimento, 4;
-quitarlo, 3; borrar la comida, 2. Cerrar, 1 más, y no hace falta para que se guarde.
+quitarlo, 3; borrar la comida, 2; otro alimento, uno más u otro plato, 3 (antes, quitarlo y volver a
+apuntar). Cerrar, 1 más, y no hace falta para que se guarde.
 **Toques** (#559): apuntar sin cambiar nada, 1, como antes. Medio plato, 3; otra cantidad, 3 y girar;
 otro ingrediente u otro plato, 4, contando siempre abrir y `Apuntar`.
 **Toques** (2027-01-01): apuntar lo que toca, 1 (con el plan, antes 2 o más); deshacerlo, 1. Suben uno,

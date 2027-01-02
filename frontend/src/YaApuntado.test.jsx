@@ -21,6 +21,16 @@ const CARNE = toma(1, 'Carne', { ...WRAP, grams: 150, kcal: 300 })
 const ACEITE = toma(2, 'Aceite', { ...WRAP, grams: 13.65, kcal: 120, measure: 'cda', measure_count: 1 })
 const YOGUR = toma(3, 'Yogur', { grams: 125, kcal: 80 })
 
+const mio = (food_id, name, grams, kcal, extra = {}) => ({ food_id, name, short_name: null, grams, kcal, times: 3, measure: null, measure_count: null, with_bone: false, ...extra })
+const MIOS = [mio(50, 'Arroz', 200, 260), mio(1, 'Carne', 150, 300), mio(60, 'Queso', 30, 120), mio(70, 'Tahini', 20, 130, { measure: 'cda', measure_count: 1 })]
+const TOSTADA = {
+  id: 9, name: 'Tostada de jamón', servings: 2, slots: [], kind: 'plato', pending: [],
+  ingredients: [
+    { food_id: 80, food_name: 'Pan', grams: 120, kcal_100g: 250 },
+    { food_id: 81, food_name: 'Jamón', grams: 100, kcal_100g: 200 },
+  ],
+}
+
 const dia = (entries) => ({
   date: HOY, entries, totals: { ...NADA, kcal: 500 }, unknown: CERO, target_kcal: 2300, remaining_kcal: 1800, label_reading: true,
   by_slot: ['desayuno', 'comida', 'cena', 'snack', null].map((slot) => {
@@ -55,6 +65,9 @@ beforeEach(() => {
   api.habitualFoods.mockResolvedValue([])
   api.listDishes.mockResolvedValue([])
   api.getPlan.mockResolvedValue(null)
+  api.myFoods.mockResolvedValue(MIOS)
+  // El servidor da un id a cada una de las que entran.
+  api.swapFoodEntries.mockImplementation(async ({ add }) => add.map((e, i) => ({ ...e, id: 101 + i })))
   for (const f of ['correctFoodEntry', 'deleteFoodEntry', 'deleteMeal', 'updateFoodGroup', 'moveFoodEntries', 'restoreFood', 'weighLeftoverBone'])
     api[f].mockResolvedValue([])
 })
@@ -68,9 +81,8 @@ test('un plato se abre con su nombre, sus raciones y lo que lleva, sin hojas', a
   expect(boton('Cantidad de aceite: 1 cda')).toBeInTheDocument()
   expect(boton('Borrar cena')).toBeInTheDocument()
   expect(screen.queryByRole('dialog')).toBeNull()
-  // Lo del PR siguiente todavía no se ofrece.
-  expect(screen.queryByText('Añadir ingrediente')).toBeNull()
-  expect(screen.queryByText('Cambiar plato')).toBeNull()
+  expect(boton('Añadir ingrediente')).toBeInTheDocument()
+  expect(boton('Cambiar plato')).toBeInTheDocument()
 })
 
 test('cambiar cuánto: las kcal al momento, cerrar guarda y la línea dice qué se deshace', async () => {
@@ -221,4 +233,142 @@ test('si no se puede guardar, lo dice y trae lo que hay', async () => {
   await userEvent.click(await linea('Cena'))
   expect(await screen.findByText('No se ha podido guardar')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull()
+})
+
+// ── Cambiar qué ─────────────────────────────────────────────────────────────
+
+const elegirEn = (titulo) => within(screen.getByRole('group', { name: titulo }))
+const entra = (campos) => expect.objectContaining(campos)
+
+test('cambiar un alimento por otro: en su fila, con tu cantidad, y en su plato', async () => {
+  await abrir([CARNE, ACEITE])
+  await userEvent.click(boton('Cambiar carne'))
+  // Una decisión cada vez.
+  expect(screen.queryByRole('button', { name: 'Borrar cena' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Añadir ingrediente' })).toBeNull()
+  expect(boton('Mover')).toBeInTheDocument()
+  // Lo que ya lleva no se ofrece.
+  expect(elegirEn('En vez de carne').getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Arroz200 g', 'Queso30 g', 'Tahini1 cda'])
+  await userEvent.click(elegirEn('En vez de carne').getByRole('button', { name: /^Arroz/ }))
+  expect(boton('Cantidad de arroz: 200 g')).toBeInTheDocument()
+  expect(await linea('Cena')).toHaveTextContent('Cena · 380 kcal')
+  expect(api.swapFoodEntries).not.toHaveBeenCalled()
+
+  await userEvent.click(await linea('Cena'))
+  expect(api.swapFoodEntries).toHaveBeenCalledWith({
+    remove: [1],
+    add: [entra({ food_id: 50, grams: 200, meal_slot: 'cena', logged_at: CARNE.logged_at, group_id: 'g1', dish_id: 3, group_servings: 1 })],
+  })
+  expect(screen.getByRole('status')).toHaveTextContent('Carne → Arroz')
+  await deshacer()
+  await waitFor(() => expect(api.swapFoodEntries).toHaveBeenLastCalledWith({ remove: [101], add: [CARNE] }))
+})
+
+test('el nombre del plato va con lo que lleva, y deshacer lo devuelve', async () => {
+  const de = { ...WRAP, group_name: 'carne y patata' }
+  await abrir([{ ...CARNE, ...de }, toma(4, 'Patata', de)])
+  await userEvent.click(boton('Cambiar patata'))
+  await userEvent.click(elegirEn('En vez de patata').getByRole('button', { name: /^Arroz/ }))
+  expect(await linea('Cena')).toHaveTextContent('Carne y arroz')
+  await userEvent.click(await linea('Cena'))
+  await waitFor(() => expect(api.updateFoodGroup).toHaveBeenCalledWith('g1', { name: 'Carne y arroz' }))
+  await deshacer()
+  await waitFor(() => expect(api.updateFoodGroup).toHaveBeenLastCalledWith('g1', { name: 'carne y patata' }))
+})
+
+test('añadir un ingrediente entra en el plato con la cantidad que le pongas', async () => {
+  await abrir([CARNE, ACEITE])
+  await userEvent.click(boton('Añadir ingrediente'))
+  await userEvent.click(elegirEn('Añadir a la cena').getByRole('button', { name: /^Tahini/ }))
+  await pesar('Cantidad de tahini: 1 cda', '2')
+  await userEvent.click(await linea('Cena'))
+  expect(api.swapFoodEntries).toHaveBeenCalledWith({
+    remove: [], add: [entra({ food_id: 70, grams: 40, measure: 'cda', measure_count: 2, group_id: 'g1' })],
+  })
+  expect(screen.getByRole('status')).toHaveTextContent('Añadido: Tahini')
+  await deshacer()
+  await waitFor(() => expect(api.deleteFoodEntry).toHaveBeenCalledWith(101))
+})
+
+test('sin un plato que lo lleve todo se añade suelto', async () => {
+  await abrir([YOGUR])
+  expect(screen.queryByRole('button', { name: 'Cambiar plato' })).toBeNull()
+  await userEvent.click(boton('Añadir alimento'))
+  await userEvent.click(elegirEn('Añadir a la cena').getByRole('button', { name: /^Queso/ }))
+  await userEvent.click(await linea('Cena'))
+  const [{ add }] = api.swapFoodEntries.mock.calls[0]
+  expect(add).toEqual([entra({ food_id: 60, grams: 30, group_id: null, dish_id: null })])
+})
+
+test('añadir y quitarlo antes de cerrar no escribe nada', async () => {
+  await abrir([CARNE, ACEITE])
+  await userEvent.click(boton('Añadir ingrediente'))
+  await userEvent.click(elegirEn('Añadir a la cena').getByRole('button', { name: /^Queso/ }))
+  await userEvent.click(boton('Cambiar queso'))
+  await userEvent.click(boton('Quitar'))
+  await userEvent.click(await linea('Cena'))
+  expect(api.swapFoodEntries).not.toHaveBeenCalled()
+  expect(api.deleteFoodEntry).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull()
+})
+
+test('cambiar el plato entero por otro tuyo: una ración, y se deshace', async () => {
+  api.listDishes.mockResolvedValue([TOSTADA])
+  await abrir([CARNE, ACEITE])
+  await userEvent.click(boton('Cambiar plato'))
+  expect(screen.queryByRole('list', { name: 'Lo que lleva' })).toBeNull()
+  await userEvent.click(elegirEn('Otra cena').getByRole('button', { name: /^Tostada/ }))
+  expect(await linea('Cena')).toHaveTextContent('Tostada de jamónCena · 250 kcal')
+  await pesar('1 plato: cambiar cuánto', '2')
+  await userEvent.click(await linea('Cena'))
+  const [{ remove, add }] = api.swapFoodEntries.mock.calls[0]
+  expect(remove).toEqual([1, 2])
+  const suyo = { dish_id: 9, group_name: 'Tostada de jamón', group_servings: 2 }
+  expect(add).toEqual([entra({ food_id: 80, grams: 120, ...suyo }), entra({ food_id: 81, grams: 100, ...suyo })])
+  expect(add[0].group_id).toBe(add[1].group_id)
+  expect(add[0].group_id).not.toBe('g1')
+  expect(api.updateFoodGroup).not.toHaveBeenCalled()
+  expect(screen.getByRole('status')).toHaveTextContent('Wraps de carne → Tostada de jamón')
+  await deshacer()
+  await waitFor(() => expect(api.swapFoodEntries).toHaveBeenLastCalledWith({ remove: [101, 102], add: [CARNE, ACEITE] }))
+})
+
+test('un plato entre otras cosas se cambia o se quita tocando su nombre', async () => {
+  api.listDishes.mockResolvedValue([TOSTADA])
+  await abrir([CARNE, ACEITE, YOGUR])
+  await userEvent.click(boton('Cambiar wraps de carne'))
+  expect(elegirEn('En vez de wraps de carne').getByRole('button', { name: /^Tostada/ })).toBeInTheDocument()
+  await userEvent.click(boton('Quitar'))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Cambiar carne' })).toBeNull())
+  await userEvent.click(await linea('Cena'))
+  await waitFor(() => expect(api.deleteFoodEntry.mock.calls).toEqual([[1], [2]]))
+  expect(screen.getByRole('status')).toHaveTextContent('Quitado: Wraps de carne')
+})
+
+test('dos platos y algo nuevo: lo que entra lo hace con las raciones de ahora', async () => {
+  await abrir([CARNE, ACEITE])
+  await pesar('1 plato: cambiar cuánto', '2')
+  await userEvent.click(boton('Añadir ingrediente'))
+  await userEvent.click(elegirEn('Añadir a la cena').getByRole('button', { name: /^Queso/ }))
+  expect(boton('Cantidad de queso: 30 g')).toBeInTheDocument()
+  await userEvent.click(await linea('Cena'))
+  await waitFor(() => expect(api.swapFoodEntries).toHaveBeenCalledWith({ remove: [], add: [entra({ grams: 30, group_servings: 2 })] }))
+  expect(api.updateFoodGroup.mock.invocationCallOrder[0]).toBeLessThan(api.swapFoodEntries.mock.invocationCallOrder[0])
+})
+
+test('mover la comida se lleva también lo que se acaba de añadir', async () => {
+  await abrir([CARNE, ACEITE])
+  await userEvent.click(boton('Añadir ingrediente'))
+  await userEvent.click(elegirEn('Añadir a la cena').getByRole('button', { name: /^Queso/ }))
+  await userEvent.click(boton('Mover'))
+  await userEvent.click(screen.getByRole('button', { name: 'Comida' }))
+  await waitFor(() => expect(api.moveFoodEntries).toHaveBeenCalledWith({ ids: [1, 2, 101], mealSlot: 'comida', groupId: null }))
+})
+
+test('sin medir lo que entra, las kcal son «—»', async () => {
+  api.myFoods.mockResolvedValue([mio(50, 'Arroz', 200, null)])
+  await abrir([CARNE, ACEITE])
+  await userEvent.click(boton('Añadir ingrediente'))
+  await userEvent.click(elegirEn('Añadir a la cena').getByRole('button', { name: /^Arroz/ }))
+  expect(await linea('Cena')).toHaveTextContent('Cena · — kcal')
 })

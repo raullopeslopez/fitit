@@ -17,7 +17,7 @@ import RuedaVertical from './RuedaVertical.jsx'
 // debajo de la fila tocada.
 export const NUEVO = 'nuevo'
 
-const A_LA = { desayuno: 'al desayuno', comida: 'a la comida', cena: 'a la cena', snack: 'al snack' }
+export const A_LA = { desayuno: 'al desayuno', comida: 'a la comida', cena: 'a la cena', snack: 'al snack' }
 const minuscula = (s) => s.charAt(0).toLowerCase() + s.slice(1)
 
 export function DosPuntas() {
@@ -26,6 +26,58 @@ export function DosPuntas() {
       <path d="M1 5l4-4 4 4M1 11l4 4 4-4" />
     </svg>
   )
+}
+
+// El elegido sube de la lista a su sitio: `sale.current` es de dónde.
+export function useElegido(boton, foodId) {
+  const sale = useRef(null)
+  useLayoutEffect(() => {
+    if (!sale.current) return
+    const r = boton.current.getBoundingClientRect()
+    const dx = sale.current.left - r.left
+    const dy = sale.current.top + sale.current.height / 2 - (r.top + r.height / 2)
+    sale.current = null
+    animar(boton.current, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { ms: 380 })
+  }, [foodId])
+  return sale
+}
+
+// Entre qué se elige: tus alimentos, menos los que ya lleva. Llegan al abrir la
+// comida, para que la lista esté cuando se toque un nombre.
+export function useMisAlimentos(yaLleva, activo = true) {
+  const [mios, setMios] = useState(null)
+  const [fallo, setFallo] = useState(false)
+  const vivo = useRef(true)
+  async function cargar() {
+    setFallo(false)
+    try {
+      const llegan = (await myFoods()) ?? []
+      if (vivo.current) setMios(llegan)
+    } catch {
+      if (vivo.current) setFallo(true)
+    }
+  }
+  useEffect(() => {
+    if (!activo) return
+    vivo.current = true
+    cargar()
+    return () => {
+      vivo.current = false
+    }
+  }, [activo])
+  const lleva = new Set(yaLleva)
+  return {
+    busca: 'Busca en tus alimentos',
+    vacio: 'Ningún alimento tuyo se llama así.',
+    sinNada: 'Todavía no tienes otros alimentos.',
+    opciones:
+      mios &&
+      mios
+        .filter((f) => !lleva.has(f.food_id))
+        .map((f) => ({ id: f.food_id, nombre: f.short_name ?? f.name, detalle: medidaDe(f), dato: f })),
+    fallo,
+    onReintentar: cargar,
+  }
 }
 
 function Linea({ ajuste, item, girando, llega, eligiendo, elegir, onGirar, onFin, onCantidad, onCambiar, onQuitar }) {
@@ -57,16 +109,7 @@ function Linea({ ajuste, item, girando, llega, eligiendo, elegir, onGirar, onFin
     elegia.current = eligiendo
   }, [eligiendo])
 
-  // El elegido sube de la lista a su sitio.
-  const sale = useRef(null)
-  useLayoutEffect(() => {
-    if (!sale.current) return
-    const r = boton.current.getBoundingClientRect()
-    const dx = sale.current.left - r.left
-    const dy = sale.current.top + sale.current.height / 2 - (r.top + r.height / 2)
-    sale.current = null
-    animar(boton.current, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { ms: 380 })
-  }, [item.food_id])
+  const sale = useElegido(boton, item.food_id)
   const ahora = cantidadDe(ajuste, item)
   // La unidad con la que se abrió: girando no pasa de huevos a gramos.
   const [unidad, setUnidad] = useState(null)
@@ -128,9 +171,6 @@ export default function Ingredientes({ ajuste, slot, onAjuste, eligiendo, onElig
   const [recien, setRecien] = useState(null)
   const abajo = useRef(null)
   const mas = useRef(null)
-  const [mios, setMios] = useState(null)
-  const [fallo, setFallo] = useState(false)
-  const vivo = useRef(true)
   // Medio plato, u otro: la cifra que se giraba ya no es ésa.
   useEffect(() => setGirando(null), [ajuste.parte, ajuste.dishId])
 
@@ -141,41 +181,10 @@ export default function Ingredientes({ ajuste, slot, onAjuste, eligiendo, onElig
     antes.current = eligiendo
   }, [eligiendo])
 
-  async function cargar() {
-    setFallo(false)
-    try {
-      const llegan = (await myFoods()) ?? []
-      if (vivo.current) setMios(llegan)
-    } catch {
-      if (vivo.current) setFallo(true)
-    }
-  }
-  // Al abrir la comida, para que la lista esté cuando se toque un nombre.
-  useEffect(() => {
-    vivo.current = true
-    cargar()
-    return () => {
-      vivo.current = false
-    }
-  }, [])
-
-  const yaLleva = new Set(ajuste.items.map((i) => i.food_id))
-  const opciones =
-    mios &&
-    mios
-      .filter((f) => !yaLleva.has(f.food_id))
-      .map((f) => ({ id: f.food_id, nombre: f.short_name ?? f.name, detalle: medidaDe(f), dato: f }))
+  const mios = useMisAlimentos(ajuste.items.map((i) => i.food_id))
   const enFila = ajuste.items.some((i) => i.uid === eligiendo)
-  useCrece(abajo, enFila ? 'nada' : eligiendo === NUEVO ? `nuevo ${opciones == null}` : 'todo')
-  const elegir = {
-    busca: 'Busca en tus alimentos',
-    vacio: 'Ningún alimento tuyo se llama así.',
-    sinNada: 'Todavía no tienes otros alimentos.',
-    opciones,
-    fallo,
-    onReintentar: cargar,
-    onCerrar: () => onEligiendo(null),
-  }
+  useCrece(abajo, enFila ? 'nada' : eligiendo === NUEVO ? `nuevo ${mios.opciones == null}` : 'todo')
+  const elegir = { ...mios, onCerrar: () => onEligiendo(null) }
   const acaba = (otro) => {
     onAjuste(otro)
     onEligiendo(null)

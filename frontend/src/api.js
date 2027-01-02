@@ -476,18 +476,21 @@ const DE_TOMA = [
   'quantity_source', 'quantity_estimated', 'weight_basis', 'volume_ml', 'dish_id', 'group_id', 'group_name',
   'group_servings',
 ]
+const comoToma = (e) => ({
+  ...Object.fromEntries(DE_TOMA.filter((k) => e[k] != null).map((k) => [k, e[k]])),
+  // Lo que una receta llevaba y Fitit no reconoce sólo tiene nombre (#530).
+  ...(e.food_id == null ? { food_name: e.food_name } : {}),
+  logged_at: foodMomentIso(new Date(e.logged_at)),
+})
 export function restoreFood(entries) {
-  return apiFetch('/food-log/restore', {
-    method: 'POST',
-    body: JSON.stringify({
-      entries: entries.map((e) => ({
-        ...Object.fromEntries(DE_TOMA.filter((k) => e[k] != null).map((k) => [k, e[k]])),
-        // Lo que una receta llevaba y Fitit no reconoce sólo tiene nombre (#530).
-        ...(e.food_id == null ? { food_name: e.food_name } : {}),
-        logged_at: foodMomentIso(new Date(e.logged_at)),
-      })),
-    }),
-  })
+  return apiFetch('/food-log/restore', { method: 'POST', body: JSON.stringify({ entries: entries.map(comoToma) }) })
+}
+
+// Unas tomas por otras (#562), todas o ninguna: `remove` son ids y `add`, tomas.
+// Devuelve las que entran, en su orden. Con el `group_id` de un plato del diario
+// entran en él; con otro cualquiera, son un plato nuevo.
+export function swapFoodEntries({ remove, add }) {
+  return apiFetch('/food-log/swap', { method: 'POST', body: JSON.stringify({ remove, add: add.map(comoToma) }) })
 }
 
 // «Repetir hoy» (#524, #528): la comida entera de otro día, otra vez ahora. Toda o nada.
