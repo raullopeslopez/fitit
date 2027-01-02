@@ -1,42 +1,42 @@
 :root {
-  /* La marca (DESIGN.md → «La marca nueva», 2026-12-25): cuatro colores y un
-     trabajo para cada uno. No cambian con el tema. */
-  --cobalto: #1d3a9e; /* lo que se toca */
-  --limon: #f3da4e; /* la comida */
-  --tomate: #ff7f61; /* el entreno */
-  --loza: #f4f6fb; /* el fondo */
-  /* La tinta que va encima del limón (12,0) y del tomate (6,8). */
-  --tinta: #101a3f;
-  /* Lo apagado sobre cobalto: 6,5. */
-  --loza-suave: #c9d3f3;
+  /* La marca (DESIGN.md → Marca, 2027-01-02): neutros cálidos y un solo color,
+     el naranja, que dice «esto es lo siguiente». Sólo rellena la acción
+     principal y el arranque: nunca es letra ni adorno. */
+  --naranja: #ff8d28;
+  /* La letra sobre naranja, 7,2; y la clara, sobre tinta. */
+  --tinta: #211d19;
+  --claro: #f8f0e8;
 
-  --bg: #f4f6fb;
+  --bg: #f8f6f3;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --text: #101a3f;
-  /* 5,37 sobre `--bg`. Cabeceras y segundas líneas, nunca cifras. */
-  --muted: #59648a;
-  --accent: #1d3a9e;
-  --accent-hover: #2a4bbd;
-  --on-accent: #f4f6fb;
-  /* El acento como texto. En claro es el mismo cobalto: 9,0 sobre la loza. */
-  --accent-ink: #1d3a9e;
-  /* El récord es del entreno: tomate. Como texto en claro va más hondo, porque
-     el tomate da 2,3 sobre la loza; este da 5,69. */
-  --pr: #a8401c;
-  /* El rojo de borrar y de los errores. Carmesí, lejos del tomate y de su
-     versión honda: uno dice «entreno» y el otro «cuidado». 6,40 sobre la loza. */
+  --text: #211d19;
+  /* 5,2 sobre `--bg`. Cabeceras y segundas líneas, nunca cifras. */
+  --muted: #6d665f;
+  /* La acción principal de la pantalla. */
+  --accion: var(--naranja);
+  --accion-hover: #f57f16;
+  --on-accion: var(--tinta);
+  /* Lo demás que se toca o está elegido va en tinta: se reconoce por su palabra,
+     su cápsula gris o su flecha, no por el color. */
+  --accent: #211d19;
+  --accent-hover: #3d3731;
+  --on-accent: #f8f6f3;
+  --accent-ink: #211d19;
+  /* El récord se dice con la palabra y el peso, sin color. */
+  --pr: #211d19;
+  /* El rojo de borrar y de los errores, y de nada más. */
   --danger: #b3122a;
   --on-danger: #ffffff;
-  --border: #dfe4f1;
-  /* El relleno gris: círculos sin familia, botones apagados. */
-  --gris: #edf0f9;
+  --border: #e6e1db;
+  /* El relleno gris: cápsulas, cabeceras entrenando, botones apagados. */
+  --gris: #eeeae5;
   /* La opción elegida sobre ese gris. */
   --elegida: #ffffff;
-  --ring: rgba(29, 58, 158, 0.25);
+  --ring: rgba(33, 29, 25, 0.25);
   --radius: 8px;
   --radius-control: 6px;
-  --shadow: 0 1px 3px rgba(16, 26, 63, 0.06), 0 1px 2px rgba(16, 26, 63, 0.04);
+  --shadow: 0 1px 3px rgba(33, 29, 25, 0.06), 0 1px 2px rgba(33, 29, 25, 0.04);
   /* Los músculos (Marcador, lienzo «Paleta»): de día, la versión honda,
      porque aquí pintan puntos, trazos y velos finos y el pastel se pierde en el
      fondo claro. Nunca son texto. */
@@ -62,10 +62,6 @@
   --mf-gluteo: #ffb86b;
   --mf-gemelo: #7fe0e8;
   --mf-core: #e8e2d0;
-  /* El hidrato es comida: limón de relleno, y un limón hondo cuando es texto
-     (5,32 sobre la loza). */
-  --carbs: #f3da4e;
-  --carbs-ink: #7a6400;
   /* Una sola letra para todo, cifras incluidas: las suyas miden todas igual. */
   --font: 'Host Grotesk', system-ui, -apple-system, Roboto, sans-serif;
   /* Let native controls (date picker, scrollbars) follow the theme. */
@@ -89,28 +85,25 @@
    dark `.card` the way it did there. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  /* De noche, el fondo es un azul muy hondo de la misma familia. */
-  --bg: #0e1430;
-  --surface: #172048;
-  --surface-raised: #202b5c;
-  --text: #f4f6fb;
-  /* 7,54 sobre `--surface`. */
-  --muted: #a9b3d3;
-  /* El cobalto se pierde en el fondo oscuro (1,9): lo que se toca pasa a loza
-     con letra cobalto. */
-  --accent: #f4f6fb;
-  --accent-hover: #c9d3f3;
-  --on-accent: #1d3a9e;
-  --accent-ink: #f4f6fb;
-  /* De noche el tomate ya se lee como texto: 5,42 en el peor sitio. */
-  --pr: #ff7f61;
-  /* Más frío que el tomate, para no confundirse con él. 4,78 en el peor sitio. */
-  --danger: #ff6680;
-  --on-danger: #101a3f;
-  --border: #2c386b;
-  --gris: #202b5c;
-  --elegida: #3b487c;
-  --ring: rgba(244, 246, 251, 0.3);
+  /* De noche, marrón tostado: cálido, no casi negro. */
+  --bg: #2a1f18;
+  --surface: #35271e;
+  --surface-raised: #3e2e24;
+  --text: #f8f0e8;
+  --muted: #c6b6a7;
+  --naranja: #ff9230;
+  --accion-hover: #ffa452;
+  --accent: #f8f0e8;
+  --accent-hover: #e2d6ca;
+  --on-accent: #211d19;
+  --accent-ink: #f8f0e8;
+  --pr: #f8f0e8;
+  --danger: #ff8095;
+  --on-danger: #211d19;
+  --border: #534033;
+  --gris: #46352a;
+  --elegida: #614c3d;
+  --ring: rgba(248, 240, 232, 0.3);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   /* Los músculos de noche: el pastel del lienzo, que encima sólo lleva
      tinta. */
@@ -124,49 +117,37 @@
   --m-gluteo: #ffb86b;
   --m-gemelo: #7fe0e8;
   --m-core: #e8e2d0;
-  --carbs: #f3da4e;
-  --carbs-ink: #f3da4e;
 }
 
-/* Un bloque de color de la marca cambia los tokens de lo que lleva dentro, no
-   cada regla: así un botón, un hueco de carga o el foco salen bien solos. */
-.sobre-cobalto {
-  --bg: var(--cobalto);
-  --surface: #2a47ab;
-  --surface-raised: #2a47ab;
-  --text: var(--loza);
-  --muted: var(--loza-suave);
-  --accent: var(--limon);
-  --accent-hover: var(--limon);
-  --on-accent: var(--tinta);
-  --accent-ink: var(--limon);
-  --pr: var(--loza);
-  --border: rgba(244, 246, 251, 0.18);
-  --ring: rgba(243, 218, 78, 0.35);
-  background: var(--cobalto);
-  color: var(--text);
-}
-.sobre-tomate {
-  --bg: var(--tomate);
+/* Un bloque de color cambia los tokens de lo que lleva dentro, no cada regla:
+   así un botón, un hueco de carga o el foco salen bien solos. El naranja, a
+   sangre, sólo en el arranque y en «hay que actualizar». */
+.sobre-naranja {
+  --bg: var(--naranja);
+  --surface: #ffa552;
+  --surface-raised: #ffa552;
+  --gris: #ffa552;
   --text: var(--tinta);
   --muted: var(--tinta);
-  --accent: var(--cobalto);
-  --accent-hover: var(--cobalto);
-  --on-accent: var(--loza);
+  --accent: var(--tinta);
+  --accent-hover: var(--tinta);
+  --on-accent: var(--claro);
   --accent-ink: var(--tinta);
-  --border: rgba(16, 26, 63, 0.2);
-  --ring: rgba(29, 58, 158, 0.35);
-  background: var(--tomate);
+  --accion: var(--tinta);
+  --accion-hover: #3d3731;
+  --on-accion: var(--claro);
+  --pr: var(--tinta);
+  --border: rgba(33, 29, 25, 0.18);
+  --ring: rgba(33, 29, 25, 0.35);
+  background: var(--naranja);
   color: var(--text);
 }
-/* La cabecera de Entreno y la de Comida: a sangre, por debajo de la barra de
-   estado del teléfono, con las esquinas de abajo redondeadas. */
-.cabecera-color {
-  margin: calc(-1.25rem - env(safe-area-inset-top)) -1rem 20px;
-  padding: calc(1.25rem + env(safe-area-inset-top)) 1rem 24px;
-  border-radius: 0 0 28px 28px;
+/* La cabecera entrenando: se distingue por sus cifras, no por su color. */
+.sobre-gris {
+  --bg: var(--gris);
+  background: var(--gris);
+  color: var(--text);
 }
-
 * {
   box-sizing: border-box;
 }
@@ -1186,7 +1167,7 @@ button.editor-row-danger {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--tomate);
+  background: var(--text);
   margin-right: 0.4rem;
   vertical-align: 0.08em;
 }
@@ -1249,11 +1230,10 @@ button {
 }
 /* La acción primaria de una pantalla. Pareja de `button.secondary`, que ya
    existía: el vocabulario no cambia, sólo cuál de los dos es el silencio por
-   defecto. Encima va `--on-accent`: loza sobre cobalto de día (9,0) y cobalto
-   sobre loza de noche. */
+   defecto. Va en `--accion` y encima `--on-accion`: tinta sobre naranja, 7,2. */
 button.primary {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
 }
 /* Gated on actually having a pointer. Touch browsers leave :hover stuck on the
    last thing you tapped, so on a phone this repainted whatever you just pressed
@@ -1261,7 +1241,7 @@ button.primary {
    something else. Hover is a mouse idea; this app is used one-handed. */
 @media (hover: hover) {
   button.primary:hover:not(:disabled) {
-    background: var(--accent-hover);
+    background: var(--accion-hover);
   }
   /* Lo que queda aquí ya no excluye nada: son los tres hovers que *hacen* algo,
      y cada uno sigue estando por una razón propia. La lista de exclusiones que
@@ -1824,7 +1804,7 @@ button.set-action {
 }
 .chart-record {
   fill: var(--surface);
-  stroke: var(--tomate);
+  stroke: var(--text);
   stroke-width: 2;
 }
 .evo-stats {
@@ -2694,8 +2674,8 @@ button.set-action {
    unclassified exercise (`muscleColor` already returns `var(--muted)`). */
 
 /* --- El arranque (ColdStart; DESIGN.md → Marca → Arranque) ------------------ */
-/* Una capa cobalto encima de la app: el disco espera quieto, rueda por las
-   letras si el servidor tarda y se abre desde su agujero cuando hay app. Es la
+/* Una capa naranja encima de la app: la F espera quieta, sale el nombre si el
+   servidor tarda y se abre desde un punto cuando hay app. Es la
    misma imagen con la que abre Android, así que no hay salto entre las dos. */
 .arranque {
   position: fixed;
@@ -2715,7 +2695,7 @@ button.set-action {
   overflow: visible;
 }
 /* Lo que se lee mientras esperas, debajo del logo. `top` lo pone el JS, que es
-   quien sabe dónde queda el disco en su punto más bajo. */
+   quien sabe dónde queda el nombre. */
 .cold {
   position: absolute;
   right: 0;
@@ -2809,7 +2789,7 @@ button.set-action {
   color: var(--muted);
   white-space: nowrap;
 }
-/* El acento para lo que se mueve, el tomate del récord para la marca. Las
+/* El acento para lo que se mueve, el récord para la marca. Las
    dos únicas excepciones al texto en tinta, y las dos por lo mismo: el número
    dice que ha pasado algo. */
 .cold-stat.tone-accent .cold-stat-value {
@@ -2934,7 +2914,6 @@ button.set-action {
    El logo del arranque sobre el fondo de la app, y debajo lo mínimo para entrar.
    Es una capa fija: al entrar, la app se monta detrás y crece por encima. */
 .entrar {
-  --rastro: var(--tomate);
   position: fixed;
   inset: 0;
   z-index: 999;
@@ -2944,10 +2923,6 @@ button.set-action {
   padding: calc(8px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom));
   background: var(--bg);
   color: var(--text);
-}
-/* De noche el tomate y la loza se parecen de lejos: el rastro va en limón. */
-:root[data-theme='dark'] .entrar {
-  --rastro: var(--limon);
 }
 /* El hueco del logo. Lo coloca LogoEntrada, que es quien sabe lo que mide. */
 .entrar-logo {
@@ -2969,22 +2944,9 @@ button.set-action {
 .entrar-letras {
   fill: var(--accent-ink);
 }
-.entrar-rastro {
-  fill: var(--rastro);
-}
-.entrar-tapa {
-  fill: var(--bg);
-}
-.entrar-pesa {
-  fill: var(--tomate);
-}
-.entrar-plato {
-  fill: var(--limon);
-}
-.entrar-borde {
-  fill: none;
-  stroke: var(--bg);
-  stroke-width: 5;
+/* Los dos puntos, entreno y comida. */
+.entrar-punto {
+  fill: var(--naranja);
 }
 .entrar-volver {
   flex: 0 0 48px;
@@ -3037,11 +2999,11 @@ button.set-action {
   font-size: 17px;
   font-weight: 600;
 }
-/* Cobalto también de noche: de aquí crece la cabecera de Comida. */
+/* De aquí crece la app al entrar (EntradaCapa.jsx). */
 .entrar-boton.is-esperando {
   opacity: 1;
-  background: var(--cobalto);
-  color: var(--loza);
+  background: var(--naranja);
+  color: var(--tinta);
 }
 .entrar-otra {
   position: relative;
@@ -3149,7 +3111,7 @@ button.set-action {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: var(--cobalto);
+  background: var(--naranja);
   pointer-events: none;
 }
 
@@ -3809,8 +3771,8 @@ button.set-action {
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   padding: 0.7rem 1rem;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
 }
 .food-escalada-shoot input[type='file'] {
   height: 0;
@@ -4646,8 +4608,8 @@ button.set-action {
   padding: 0 1.25rem 0 1rem;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font: inherit;
   font-weight: 600;
   box-shadow: 0 6px 18px color-mix(in srgb, #000 35%, transparent);
@@ -5345,8 +5307,8 @@ button.set-action {
   min-height: 60px;
   border: 0;
   border-radius: 30px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font-size: 1rem;
   font-weight: 600;
 }
@@ -5472,8 +5434,8 @@ button.set-action {
   min-height: 60px;
   border: 0;
   border-radius: 30px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
@@ -5739,7 +5701,7 @@ button.set-action {
   color: var(--muted);
 }
 .plan-hidrato.is-gana {
-  color: var(--carbs-ink);
+  color: var(--text);
 }
 .plan-pedir-ideas {
   margin: 0.75rem 0;
@@ -6091,15 +6053,15 @@ button.set-action {
   background: var(--border);
 }
 
-/* Hay que actualizar: la pantalla entera en cobalto, en los dos temas. */
+/* Hay que actualizar: la pantalla entera en naranja, en los dos temas. */
 .container.update-required {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   min-height: 100dvh;
   padding-bottom: calc(2rem + env(safe-area-inset-bottom));
-  background: var(--cobalto);
-  color: var(--loza);
+  background: var(--naranja);
+  color: var(--tinta);
 }
 .update-required-sello {
   margin: 0;
@@ -6127,8 +6089,8 @@ button.set-action {
   justify-content: center;
   height: 60px;
   border-radius: 30px;
-  background: var(--limon);
-  color: var(--tinta);
+  background: var(--tinta);
+  color: var(--claro);
   font-size: 1rem;
   font-weight: 600;
   text-decoration: none;
@@ -6632,10 +6594,10 @@ button:active:not(:disabled) {
 /* ── Plan semanal: el día (DESIGN.md → «Plan semanal») ──
    Los días arriba y las comidas del elegido debajo, como el día de Comida. */
 .plan-pantalla {
-  --relleno-suave: #edf0f9;
+  --relleno-suave: #eeeae5;
 }
 :root[data-theme='dark'] .plan-pantalla {
-  --relleno-suave: #202b5c;
+  --relleno-suave: #46352a;
 }
 .plan-tira {
   display: flex;
@@ -6899,8 +6861,8 @@ button:active:not(:disabled) {
   margin: 0;
   border: none;
   border-radius: 30px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
@@ -7054,20 +7016,20 @@ button:active:not(:disabled) {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
 }
 :root[data-theme='dark'] .barra-nueva {
-  background: rgba(32, 43, 92, 0.82);
+  background: rgba(53, 39, 30, 0.82);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
 }
 .barra-nueva .tab {
   flex-direction: column;
   gap: 2px;
   height: 52px;
-  color: #2c386b;
+  color: #4d463f;
   font-size: 0.8rem; /* 12,8 px */
   font-weight: 600;
   transition: none;
 }
 :root[data-theme='dark'] .barra-nueva .tab {
-  color: #a9b3d3;
+  color: #c6b6a7;
 }
 /* El oscuro de arriba pesa más que `.tab.is-active`: sin repetirlo aquí, la
    activa se pintaba gris en oscuro. */
@@ -7164,11 +7126,9 @@ button:active:not(:disabled) {
   width: 40px;
   height: 40px;
   border-radius: 50%;
+  background: var(--gris);
+  color: var(--text);
 }
-/* Cada puerta, el color de su apartado; el mismo en los dos temas. */
-.puerta-icono-entreno { background: var(--tomate); color: var(--tinta); }
-.puerta-icono-comida { background: var(--limon); color: var(--tinta); }
-.puerta-icono-cuerpo { background: var(--cobalto); color: var(--loza); }
 .puerta-texto {
   flex: 1;
   display: flex;
@@ -7393,7 +7353,7 @@ button:active:not(:disabled) {
 }
 
 /* Tú (#537): la fase, el objetivo y todo lo que se corrige, en una pantalla.
-   Sin color de la comida: aquí el cobalto dice qué se toca, y nada más. */
+   Sin color de la comida: lo que se toca va en tinta. */
 .tu-cab {
   display: flex;
   align-items: baseline;
@@ -7636,7 +7596,7 @@ button.tu-fila:active {
 .tu-opcion[aria-pressed='true']:hover:not(:disabled) {
   background: var(--elegida);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(16, 26, 63, 0.12);
+  box-shadow: 0 1px 3px rgba(33, 29, 25, 0.12);
 }
 
 .tu-pie {
@@ -7728,8 +7688,8 @@ button.tu-fila:active {
   margin: 4px 0 8px;
   border: none;
   border-radius: 26px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font: inherit;
   font-size: 17px;
   font-weight: 600;
@@ -7843,21 +7803,21 @@ button.tu-pregunta-no {
   }
 }
 .mapa {
-  --mapa-rotulo: #59648a;
-  --mapa-suelo: #e3e8f5;
+  --mapa-rotulo: #6d665f;
+  --mapa-suelo: #eeeae5;
   --mapa-calle: #ffffff;
-  --mapa-verde: #cfdaee;
-  --mapa-agua: #bccbe8;
+  --mapa-verde: #dfe2d0;
+  --mapa-agua: #cbd8db;
   position: relative;
   height: 300px;
   background: var(--mapa-suelo);
 }
 :root[data-theme='dark'] .mapa {
-  --mapa-rotulo: #a9b3d3;
-  --mapa-suelo: #121a40;
-  --mapa-calle: #2f3c78;
-  --mapa-verde: #19244f;
-  --mapa-agua: #0b1029;
+  --mapa-rotulo: #c6b6a7;
+  --mapa-suelo: #30241c;
+  --mapa-calle: #5f4a3b;
+  --mapa-verde: #353222;
+  --mapa-agua: #1d1d1f;
 }
 /* Medidas y no `inset`: el CSS de MapLibre le pone `position: relative`. */
 .mapa-plano {
@@ -7990,7 +7950,7 @@ button.tu-pregunta-no {
   font-weight: 600;
 }
 
-/* La rueda (#537). La hoja es loza y la rueda, superficie: su disco sigue por
+/* La rueda (#537). La hoja es el fondo y la rueda, superficie: su disco sigue por
    detrás del botón hasta el borde de abajo. */
 .sheet.hoja-rueda {
   padding: 10px 0 0;
@@ -8180,17 +8140,16 @@ button.tu-pregunta-no {
    Una fila por comida: cerrada, su nombre, sus kcal y lo que llevaba; abierta,
    sus alimentos hacia dentro y sobre otro fondo. */
 .comida-nueva {
-  --pista: #dfe4f1;
-  --barra: #a9b3d3;
-  --relleno-suave: #edf0f9;
+  --pista: #e6e1db;
+  --barra: #a89f96;
+  --relleno-suave: #eeeae5;
 }
 :root[data-theme='dark'] .comida-nueva {
-  --pista: #202b5c;
-  --barra: #59648a;
-  --relleno-suave: #202b5c;
+  --pista: #46352a;
+  --barra: #8a7767;
+  --relleno-suave: #46352a;
 }
-/* Arriba, en cobalto: los carriles son la loza al 16 % y los demás días, un
-   azul claro que deja el limón para el que miras. */
+/* Los carriles y las barras de los días, en neutros: el que miras, en tinta. */
 /* El pie que tapa la casilla: sus 54 y el aire hasta la barra, menos el que ya
    deja `.container`. */
 .comida.comida-nueva {
@@ -8333,7 +8292,7 @@ button.tu-pregunta-no {
   font-size: 20px;
   font-weight: 600;
 }
-/* La raya del día: lo comido sobre el objetivo. Limón sobre cobalto; llena al
+/* La raya del día: lo comido sobre el objetivo. Tinta sobre el carril; llena al
    pasarse, nunca roja. */
 .comida-raya {
   display: block;
@@ -8624,7 +8583,7 @@ button.tu-pregunta-no {
   color: var(--text);
   font-family: var(--font);
   font-size: 1rem;
-  box-shadow: 0 12px 40px rgba(16, 26, 63, 0.28);
+  box-shadow: 0 12px 40px rgba(33, 29, 25, 0.28);
 }
 /* Una comida ya apuntada (#562). Abierta, la tarjeta de lo que toca. */
 .ya-apuntada .comida-que,
@@ -8717,7 +8676,7 @@ button.tu-pregunta-no {
   font-weight: 600;
 }
 :root[data-theme='dark'] .mover-a button[aria-pressed='true'] {
-  background-color: #59648a;
+  background-color: #614c3d;
 }
 /* Cuatro comidas en 360 px piden todo el ancho. */
 .apuntado-plato .mover-a {
@@ -8813,9 +8772,9 @@ button.tu-pregunta-no {
   /* Se ven 36 px y se tocan 44. */
   border: solid transparent;
   border-width: 4px 0;
-  background: var(--relleno-suave);
+  background: var(--accion);
   background-clip: padding-box;
-  color: var(--accent-ink);
+  color: var(--on-accion);
   font-size: 16px;
 }
 /* Abrir lo que toca (#559). La tarjeta es la comida; lo de dentro va directo sobre ella. */
@@ -8947,8 +8906,8 @@ button.tu-pregunta-no {
   margin-top: 4px;
   border: none;
   border-radius: 24px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font-family: var(--font);
   font-size: 16px;
   font-weight: 600;
@@ -9202,7 +9161,7 @@ button.tu-pregunta-no {
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgba(16, 26, 63, 0.32);
+  background: rgba(33, 29, 25, 0.32);
   animation: mov-velo 320ms var(--ease-out) both;
 }
 .anadir-velo.is-saliendo {
@@ -9580,8 +9539,8 @@ button.tu-pregunta-no {
   padding: 0 16px;
   border: none;
   border-radius: 28px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
@@ -9724,7 +9683,7 @@ button.tu-pregunta-no {
   height: 24px;
 }
 
-/* «Recetas» junto a la casilla (#530): se toca, así que va en cobalto. */
+/* «Recetas» junto a la casilla (#530): se toca, así que va en tinta. */
 .comida-casilla-recetas,
 .comida-casilla-recetas:hover:not(:disabled) {
   flex: none;
@@ -9944,8 +9903,8 @@ button.tu-pregunta-no {
   padding: 0 20px;
   border: none;
   border-radius: 22px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font-size: 17px;
   font-weight: 600;
 }
@@ -10150,8 +10109,8 @@ button.tu-pregunta-no {
   min-height: 56px;
   border: none;
   border-radius: 28px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
@@ -10270,13 +10229,12 @@ button.tu-pregunta-no {
 .familia-bebida { --fam-fondo: #daf2f1; --fam-trazo: #00706f; }
 .familia-proteina { --fam-fondo: #fbe3e0; --fam-trazo: #a8231b; }
 .familia-verdura { --fam-fondo: #e0f1e1; --fam-trazo: #2a7330; }
-.familia-sin { --fam-fondo: var(--gris); --fam-trazo: #59648a; }
+.familia-sin { --fam-fondo: var(--gris); --fam-trazo: var(--muted); }
 :root[data-theme='dark'] .familia-pan { --fam-fondo: rgba(255, 198, 107, 0.18); --fam-trazo: #ffc66b; }
 :root[data-theme='dark'] .familia-grasa { --fam-fondo: rgba(201, 214, 106, 0.18); --fam-trazo: #c9d66a; }
 :root[data-theme='dark'] .familia-bebida { --fam-fondo: rgba(94, 214, 211, 0.18); --fam-trazo: #5ed6d3; }
 :root[data-theme='dark'] .familia-proteina { --fam-fondo: rgba(255, 138, 128, 0.18); --fam-trazo: #ff8a80; }
 :root[data-theme='dark'] .familia-verdura { --fam-fondo: rgba(127, 212, 135, 0.18); --fam-trazo: #7fd487; }
-:root[data-theme='dark'] .familia-sin { --fam-fondo: #202b5c; --fam-trazo: #a9b3d3; }
 
 .siempre-apuntar {
   flex: none;
@@ -10285,8 +10243,8 @@ button.tu-pregunta-no {
   padding: 0 16px;
   border: none;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font-family: var(--font);
   font-size: 17px;
   font-weight: 600;
@@ -10329,13 +10287,13 @@ button.tu-pregunta-no {
   padding: 0 6px 0 16px;
   border-radius: 14px;
   background: var(--tinta);
-  color: var(--loza);
+  color: var(--claro);
   font-family: var(--font);
   font-size: 14px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
 }
 :root[data-theme='dark'] .aviso-deshacer {
-  background: #202b5c;
+  background: var(--elegida);
 }
 .aviso-deshacer-texto {
   flex: 1;
@@ -10358,7 +10316,7 @@ button.tu-pregunta-no {
   padding: 0 12px;
   border: 0;
   background: transparent;
-  color: var(--limon);
+  color: var(--claro);
   font-size: 14px;
   font-weight: 600;
 }
@@ -10396,8 +10354,8 @@ button.tu-pregunta-no {
 }
 
 /* La cabecera: el título y los tres. */
-.cabecera-color.entreno-cab {
-  margin-bottom: 0;
+.entreno-cab {
+  margin: calc(-1.25rem - env(safe-area-inset-top)) -1rem 0;
   padding: calc(44px + env(safe-area-inset-top)) 20px 18px;
   overflow: hidden;
 }
@@ -10637,8 +10595,8 @@ button.tu-pregunta-no {
   min-height: 56px;
   border: 0;
   border-radius: 28px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   font: 600 17px/1.3 var(--font);
   text-align: center;
 }
@@ -10656,7 +10614,7 @@ button.tu-pregunta-no {
   border-radius: 28px;
   background: var(--surface-raised);
   color: var(--accent-ink);
-  box-shadow: 0 6px 24px rgba(16, 26, 63, 0.12);
+  box-shadow: 0 6px 24px rgba(33, 29, 25, 0.12);
 }
 .entreno-pie .entreno-micro:disabled {
   background: var(--gris);
@@ -10706,7 +10664,7 @@ button.tu-pregunta-no {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(16, 26, 63, 0.38);
+  background: rgba(33, 29, 25, 0.38);
   animation: menu-velo 160ms linear backwards;
 }
 @keyframes menu-velo {
@@ -10718,7 +10676,7 @@ button.tu-pregunta-no {
   position: absolute;
   border-radius: 16px;
   background: var(--surface-raised);
-  box-shadow: 0 12px 40px rgba(16, 26, 63, 0.28);
+  box-shadow: 0 12px 40px rgba(33, 29, 25, 0.28);
   overflow: hidden;
 }
 .menu button {
@@ -10747,7 +10705,7 @@ button.tu-pregunta-no {
   position: absolute;
   border-radius: 16px;
   background: var(--surface);
-  box-shadow: 0 12px 40px rgba(16, 26, 63, 0.28);
+  box-shadow: 0 12px 40px rgba(33, 29, 25, 0.28);
 }
 
 /* En los detalles de Entreno el h1 ya nombra la sección: su titular no se repite
@@ -11204,8 +11162,8 @@ button.tu-pregunta-no {
   display: grid;
   place-items: center;
   border-radius: 26px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
 }
 .ent .ent-boton:disabled {
   background: var(--gris);
@@ -11221,7 +11179,7 @@ button.tu-pregunta-no {
   inset: 0;
   z-index: -1;
   border-radius: 26px;
-  background: var(--tomate);
+  background: color-mix(in srgb, var(--naranja) 45%, transparent);
   animation: ent-oye 900ms ease-in-out infinite alternate;
 }
 @keyframes ent-oye {
@@ -11242,7 +11200,7 @@ button.tu-pregunta-no {
   padding: 2px 6px 2px 16px;
   border-radius: 16px;
   background: var(--tinta);
-  color: var(--loza);
+  color: var(--claro);
   animation: ent-sube 280ms var(--ease-out) backwards;
 }
 :root[data-theme='dark'] .ent-aviso {
@@ -11254,7 +11212,7 @@ button.tu-pregunta-no {
   padding: 0 10px;
 }
 .ent-aviso :focus-visible {
-  outline-color: var(--loza);
+  outline-color: var(--claro);
 }
 @keyframes ent-sube {
   from {
@@ -11367,7 +11325,7 @@ button.tu-pregunta-no {
 }
 
 /* La hoja de un ejercicio: su nombre es el título, y lo demás se entiende sin
-   rótulo. Las fichas no llevan el color del músculo: aquí manda el cobalto de lo
+   rótulo. Las fichas no llevan el color del músculo: aquí manda la tinta de lo
    que se toca. */
 .ent-ej {
   outline: none;
@@ -11619,8 +11577,9 @@ button.tu-pregunta-no {
 .marc-llenado {
   position: absolute;
   inset: 0;
-  background: rgba(244, 246, 251, 0.38);
-  transform-origin: 100% 0;
+  /* Lo que llevas descansado llena la cabecera de izquierda a derecha. */
+  background: var(--border);
+  transform-origin: 0 0;
 }
 .marc-linea,
 .marc-reloj {
@@ -11648,7 +11607,7 @@ button.tu-pregunta-no {
 .ent .marc-reloj button {
   height: 64px;
   border-radius: 32px;
-  background: rgba(16, 26, 63, 0.1);
+  background: rgba(33, 29, 25, 0.1);
   text-align: center;
 }
 .marc-reloj span,
@@ -11737,8 +11696,8 @@ button.tu-pregunta-no {
   width: 100%;
   min-height: 64px;
   border-radius: 32px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--accion);
+  color: var(--on-accion);
   text-align: center;
 }
 .ent .marc-quitar {

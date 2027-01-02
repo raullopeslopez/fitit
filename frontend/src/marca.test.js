@@ -1,11 +1,11 @@
-// La marca de DESIGN.md (2026-12-25), vigilada donde se escribe: Host Grotesk
-// y la paleta «loza». Lo que se pinta de verdad —contraste sobre el fondo que
+// La marca de DESIGN.md (2027-01-02), vigilada donde se escribe: la F, Host
+// Grotesk y la paleta «Tinta y naranja». Lo que se pinta de verdad —contraste sobre el fondo que
 // hay debajo— lo mide `browser/marca.browser-test.jsx`.
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { DISCO } from './marca.js'
+import { LETRAS, SIMBOLO, SIMBOLO_PEQUENO } from './marca.js'
 
 const leer = (ruta) => readFileSync(resolve(process.cwd(), ruta), 'utf8')
 const sinComentarios = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -22,17 +22,28 @@ const luz = (hex) => {
 const contraste = (a, b) => (Math.max(luz(a), luz(b)) + 0.05) / (Math.min(luz(a), luz(b)) + 0.05)
 
 describe('la marca', () => {
-  it('los cuatro colores, y cada uno con su nombre', () => {
-    expect(token('--cobalto')).toBe('#1d3a9e')
-    expect(token('--limon')).toBe('#f3da4e')
-    expect(token('--tomate')).toBe('#ff7f61')
-    expect(token('--loza')).toBe('#f4f6fb')
-    expect(token('--bg')).toBe('#f4f6fb')
-    expect(token('--accent')).toBe('#1d3a9e')
+  it('neutros cálidos y un solo color, que es el de la acción principal', () => {
+    expect(token('--naranja')).toBe('#ff8d28')
+    expect(token('--accion')).toBe('var(--naranja)')
+    expect(token('--on-accion')).toBe('var(--tinta)')
+    for (const tema of ['light', 'dark']) expect(token('--accent', tema), tema).toBe(token('--text', tema))
   })
 
-  it('no queda nada del mandarina, del papel ni de las letras de antes', () => {
-    const viejos = /#(e4571b|ff6a2c|b83f0c|f06a2e|f2f2f7|f5f3ee|f4f2ee|101113|16181b|0b0c0e|ffd45c;)|Bricolage|Geist|Space Grotesk/i
+  // Sobre claro da 2,1: de letra no se lee. Y si adorna, deja de decir «esto es
+  // lo siguiente». Los dos puntos del logo son la excepción.
+  it('el naranja sólo rellena: nunca es letra, borde ni adorno', () => {
+    const malos = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].flatMap(([, selector, cuerpo]) =>
+      cuerpo
+        .split(';')
+        .map((d) => d.trim())
+        .filter((d) => /var\(--(naranja|accion)\)/.test(d) && !/^(background|background-color|--[a-z-]+):/.test(d))
+        .map((d) => `${selector.trim()} { ${d} }`),
+    )
+    expect(malos).toEqual(['.entrar-punto { fill: var(--naranja) }'])
+  })
+
+  it('no queda nada del cobalto, del mandarina ni de las letras de antes', () => {
+    const viejos = /#(1d3a9e|f3da4e|ff7f61|f4f6fb|101a3f|0e1430|172048|e4571b|ff6a2c|b83f0c|f06a2e|f2f2f7|f5f3ee|f4f2ee|101113|16181b|0b0c0e|ffd45c;)|Bricolage|Geist|Space Grotesk/i
     // El pastel de Hombro es de la paleta de músculos, no de la marca.
     const sinMusculos = css.replace(/--mf?-[a-z]+:[^;]+;/g, '')
     expect(sinMusculos.match(viejos)).toBeNull()
@@ -59,32 +70,33 @@ describe('la marca', () => {
     expect(contraste(token('--on-danger', tema), token('--danger', tema))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('sobre cada color de la marca hay una tinta que se lee', () => {
-    const tinta = token('--tinta')
-    expect(contraste(tinta, token('--limon'))).toBeGreaterThanOrEqual(4.5)
-    expect(contraste(tinta, token('--tomate'))).toBeGreaterThanOrEqual(4.5)
-    expect(contraste(token('--loza'), token('--cobalto'))).toBeGreaterThanOrEqual(4.5)
-    expect(contraste(token('--limon'), token('--cobalto'))).toBeGreaterThanOrEqual(4.5)
+  it.each(['light', 'dark'])('%s · sobre el naranja se escribe en tinta, y sobre el gris se lee', (tema) => {
+    expect(contraste(token('--tinta'), token('--naranja', tema))).toBeGreaterThanOrEqual(4.5)
+    for (const tinta of ['--text', '--muted']) expect(contraste(token(tinta, tema), token('--gris', tema)), tinta).toBeGreaterThanOrEqual(4.5)
   })
 
   it('un solo dibujo: el del kit, el de la app, el favicon y el de Android son el mismo', () => {
-    const sitios = [
-      '../brand/fitit-isotipo.svg',
-      '../brand/fitit-isotipo-mono.svg',
-      '../brand/fitit-icono-app.svg',
-      '../brand/fitit-logo.svg',
-      'public/favicon.svg',
-      'android/app/src/main/res/drawable/ic_launcher_foreground.xml',
-      'android/app/src/main/res/drawable/ic_launcher_monochrome.xml',
-      'android/app/src/main/res/drawable/ic_stat_fitit.xml',
-      'android/app/src/main/res/drawable/splash_disco.xml',
-    ]
-    for (const ruta of sitios) expect(leer(ruta), ruta).toContain(DISCO)
+    const sitios = {
+      [SIMBOLO]: [
+        '../brand/fitit-simbolo.svg',
+        '../brand/fitit-simbolo-mono.svg',
+        '../brand/fitit-icono-app.svg',
+        'android/app/src/main/res/drawable/ic_launcher_foreground.xml',
+        'android/app/src/main/res/drawable/ic_launcher_monochrome.xml',
+        'android/app/src/main/res/drawable/splash_fitit.xml',
+      ],
+      // A 32 px o menos, la de corte y pie más anchos.
+      [SIMBOLO_PEQUENO]: ['public/favicon.svg', 'android/app/src/main/res/drawable/ic_stat_fitit.xml'],
+    }
+    for (const [dibujo, rutas] of Object.entries(sitios)) for (const ruta of rutas) expect(leer(ruta), ruta).toContain(dibujo)
+    for (const ruta of ['../brand/fitit-logo.svg', '../brand/fitit-logo-claro.svg', '../brand/fitit-logo-oscuro.svg']) {
+      for (const { d } of LETRAS) expect(leer(ruta), ruta).toContain(d)
+    }
   })
 
-  it('el arranque es cobalto desde el primer instante, también en Android', () => {
-    expect(JSON.parse(leer('capacitor.config.json')).android.backgroundColor.toLowerCase()).toBe('#1d3a9e')
-    expect(leer('android/app/src/main/res/values/ic_launcher_background.xml')).toMatch(/fitit_background">#1D3A9E/)
-    expect(JSON.parse(leer('public/manifest.webmanifest')).background_color).toBe('#1d3a9e')
+  it('el arranque es naranja desde el primer instante, también en Android', () => {
+    expect(JSON.parse(leer('capacitor.config.json')).android.backgroundColor.toLowerCase()).toBe('#ff8d28')
+    expect(leer('android/app/src/main/res/values/ic_launcher_background.xml')).toMatch(/fitit_background">#FF8D28/)
+    expect(JSON.parse(leer('public/manifest.webmanifest')).background_color).toBe('#ff8d28')
   })
 })

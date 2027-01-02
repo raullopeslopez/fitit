@@ -149,7 +149,7 @@ const PASA_SEMANA = 48
 
 // La semana: una barra por día, cada una dentro de la caja de **su** objetivo.
 // Lo que pasa de la caja asoma por encima, en el mismo gris: sin rojo, sin
-// juicio (rediseño §2, principio 4). El día que miras, en limón. La flecha y
+// juicio (rediseño §2, principio 4). El día que miras, en tinta. La flecha y
 // deslizar la llevan hacia atrás; deslizar al revés, hacia hoy (#528).
 export function SemanaNueva({ semana, dayIso, esActual = true, onPick, onPasar }) {
   const tira = useRef(null)

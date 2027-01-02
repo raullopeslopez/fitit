@@ -38,9 +38,9 @@ describe('el banco de navegador', () => {
     await mountEntreno()
     const bg = () => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
     forceTheme('dark')
-    expect(bg()).toBe('#0e1430')
+    expect(bg()).toBe('#2a1f18')
     forceTheme('light')
-    expect(bg()).toBe('#f4f6fb')
+    expect(bg()).toBe('#f8f6f3')
   })
 
   it('Progreso llega con la gráfica dibujada y su puerta al editor', async () => {

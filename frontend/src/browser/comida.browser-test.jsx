@@ -564,22 +564,20 @@ describe('Comida', () => {
       }
     })
 
-    it('sin cerrar el objetivo, --pr no aparece en ninguna barra', async () => {
+    it('el naranja es de «Apuntar»: no aparece en ninguna barra', async () => {
       await mountComida()
       document.querySelector('.comida-titulo button').click()
       await settle()
       for (const theme of ['light', 'dark']) {
         forceTheme(theme)
         await settle()
-        const pr = rgb(token('--pr'))
-        // El tono profundo es el momento ganado. Con 1575 kcal por comer no hay
-        // momento ganado: `--pr` no puede aparecer.
+        const naranja = rgb(token('--naranja'))
         const partes = document.querySelectorAll(
           '.comida-raya, .comida-raya-lleno, .comida-dia-caja, .comida-dia-barra',
         )
         expect(partes.length).toBeGreaterThan(2)
         for (const part of partes) {
-          expect(rgb(bg(part)), `${theme}: ${part.className}`).not.toEqual(pr)
+          expect(rgb(bg(part)), `${theme}: ${part.className}`).not.toEqual(naranja)
         }
       }
     })

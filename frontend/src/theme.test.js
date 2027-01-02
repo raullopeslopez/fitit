@@ -29,8 +29,8 @@ describe('tema', () => {
     localStorage.clear()
     delete document.documentElement.dataset.theme
     document.head.innerHTML = `
-      <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)" />
-      <meta name="theme-color" content="#0e1430" media="(prefers-color-scheme: dark)" />`
+      <meta name="theme-color" content="#f8f6f3" media="(prefers-color-scheme: light)" />
+      <meta name="theme-color" content="#2a1f18" media="(prefers-color-scheme: dark)" />`
   })
 
   it('sin elegir nada, sigue al sistema', () => {
@@ -55,7 +55,7 @@ describe('tema', () => {
     applyTheme('light')
     expect(document.documentElement.dataset.theme).toBe('light')
     for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
-      expect(meta.getAttribute('content')).toBe('#f4f6fb')
+      expect(meta.getAttribute('content')).toBe('#f8f6f3')
     }
   })
 
@@ -83,29 +83,29 @@ describe('tema', () => {
     expect(setSystemBarsTheme).toHaveBeenLastCalledWith('dark')
   })
 
-  // Entreno abre en tomate y Comida en cobalto, y las dos llegan debajo de la
-  // hora: con el tema claro, la hora en negro sobre cobalto no se lee.
-  it('mientras hay una cabecera de color arriba, las barras van con ella y luego vuelven', () => {
-    fakeSystem(false)
-    setThemePref('light')
+  // El arranque es naranja de día y de noche: con el tema oscuro, la hora en
+  // blanco no se leería. La cabecera entrenando es gris y va con el tema.
+  it('mientras hay un bloque de color arriba, las barras van con él y luego vuelven', () => {
+    fakeSystem(true)
+    setThemePref('dark')
     applyTheme()
     const colores = () =>
       [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.getAttribute('content'))
 
-    const quitaCobalto = ponTono('cobalto')
-    expect(setSystemBarsTheme).toHaveBeenLastCalledWith('dark')
-    expect(colores()).toEqual(['#1d3a9e', '#1d3a9e'])
-
-    const quitaTomate = ponTono('tomate')
+    const quitaNaranja = ponTono('naranja')
     expect(setSystemBarsTheme).toHaveBeenLastCalledWith('light')
-    expect(colores()).toEqual(['#ff7f61', '#ff7f61'])
+    expect(colores()).toEqual(['#ff9230', '#ff9230'])
+
+    const quitaGris = ponTono('gris')
+    expect(setSystemBarsTheme).toHaveBeenLastCalledWith('dark')
+    expect(colores()).toEqual(['#46352a', '#46352a'])
 
     // El arranque se va cuando ya hay una cabecera debajo: manda la que queda.
-    quitaCobalto()
-    expect(colores()).toEqual(['#ff7f61', '#ff7f61'])
-    quitaTomate()
-    expect(setSystemBarsTheme).toHaveBeenLastCalledWith('light')
-    expect(colores()).toEqual(['#f4f6fb', '#f4f6fb'])
+    quitaNaranja()
+    expect(colores()).toEqual(['#46352a', '#46352a'])
+    quitaGris()
+    expect(setSystemBarsTheme).toHaveBeenLastCalledWith('dark')
+    expect(colores()).toEqual(['#2a1f18', '#2a1f18'])
   })
 
   // Sin `viewport-fit=cover`, Capacitor encoge la WebView para dejar sitio a

@@ -251,7 +251,7 @@ export default function Marcador({
       onKeyDown={(e) => e.key === 'Escape' && cerrar()}
     >
       <div ref={cuerpo} className="marc-cuerpo">
-        <header ref={cabecera} className={`marc-cabecera sobre-tomate${descansando ? ' es-descanso' : ''}`}>
+        <header ref={cabecera} className={`marc-cabecera sobre-gris${descansando ? ' es-descanso' : ''}`}>
           {descansando && <Llenado key={`${descanso.fin}-${descanso.total}`} descanso={descanso} />}
           <button type="button" className="ent-volver" aria-label="Volver al entreno" onClick={cerrar}>
             <Atras />

@@ -106,10 +106,10 @@ describe('ColdStart', () => {
     expect(onFin).toHaveBeenCalled()
   })
 
-  // index.html pinta el fondo de cobalto antes de que llegue la app. Si se queda,
+  // index.html pinta el fondo de naranja antes de que llegue la app. Si se queda,
   // asoma debajo de toda pantalla más corta que el móvil.
   it('le quita a la página el fondo de arranque en cuanto lo tapa', () => {
-    document.documentElement.style.background = '#1d3a9e'
+    document.documentElement.style.background = '#ff8d28'
     render(<ColdStart phase="probing" attempt={0} onRetry={() => {}} onLocal={() => {}} />)
     expect(document.documentElement.style.background).toBe('')
   })

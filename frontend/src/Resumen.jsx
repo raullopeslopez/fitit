@@ -71,11 +71,11 @@ function Barras({ valores }) {
   )
 }
 
-function Fila({ a, icono, color, nombre, detalle, valores, cifra, unidad, onIr }) {
+function Fila({ a, icono, nombre, detalle, valores, cifra, unidad, onIr }) {
   return (
     <li>
       <button type="button" className="puerta res-fila" onClick={() => onIr(a)}>
-        <span className={`puerta-icono puerta-icono-${color}`} aria-hidden="true">
+        <span className="puerta-icono" aria-hidden="true">
           {icono}
         </span>
         <span className="puerta-texto">
@@ -108,7 +108,6 @@ function Semanas({ periodo: p, onIr }) {
       <ul className="rep-grupo res-semanas" aria-label={titulo}>
         <Fila
           a="comida"
-          color="comida"
           icono={<IconoComida />}
           nombre="Comida"
           detalle={manana ?? enteros(p.full_days)}
@@ -119,7 +118,6 @@ function Semanas({ periodo: p, onIr }) {
         />
         <Fila
           a="entreno"
-          color="entreno"
           icono={<IconoEntreno />}
           nombre="Entreno"
           detalle={manana ?? antes(p.previous_sessions)}
@@ -130,7 +128,6 @@ function Semanas({ periodo: p, onIr }) {
         />
         <Fila
           a="cuerpo"
-          color="cuerpo"
           icono={<IconoPasos />}
           nombre="Pasos"
           detalle={manana ?? antes(p.previous_steps_per_day)}

@@ -131,7 +131,7 @@ describe('las secciones de Progreso', () => {
       await tema(theme)
       // El pastel del lienzo en los dos temas: es relleno, y encima va la tinta.
       expect(rgb(bg(hombro)), theme).toEqual([255, 212, 92])
-      expect(rgb(ink(hombro)), theme).toEqual([16, 26, 63])
+      expect(rgb(ink(hombro)), theme).toEqual([33, 29, 25])
     }
   })
 })

@@ -3,7 +3,7 @@
   "appName": "Fitit",
   "webDir": "dist",
   "android": {
-    "backgroundColor": "#1d3a9e"
+    "backgroundColor": "#ff8d28"
   },
   "plugins": {
     "SocialLogin": {
