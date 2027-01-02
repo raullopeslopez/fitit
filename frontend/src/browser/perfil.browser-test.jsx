@@ -90,6 +90,38 @@ describe.each(['light', 'dark'])('Tú, %s', (tema) => {
     sinFallosDeContraste(raiz)
   })
 
+  // #561: las recetas, para consultarlas. Sin «+» ni pie, y con la barra a mano.
+  it('Recetas se abre entera, y la receta acaba donde acaba', async () => {
+    forceTheme(tema)
+    const receta = (id, name, extra) => ({
+      id, name, servings: 1, kind: 'casa', slots: null, pending: [], per_serving: { kcal: 529 }, notes: '1. Cuece.\n2. Sirve.', source_url: null,
+      ingredients: Array.from({ length: 14 }, (_, i) => ({ id: i, food_id: i, food_name: `Ingrediente ${i}`, grams: 100 })), ...extra,
+    })
+    await mountTu({ routes: [[/\/dishes$/, [receta(1, 'Lentejas'), receta(2, 'Pizza casera', { favorite: true }), receta(3, 'Ramen Shifu', { kind: 'fuera' })]]] })
+    const fila = screen.getByRole('button', { name: /^Recetas/ })
+    expect(fila.querySelector('.tu-fila-valor').textContent).toBe('2')
+    await userEvent.click(fila)
+    await quieto()
+    const lista = screen.getByRole('region', { name: 'Recetas' })
+    const abre = lista.querySelector('.recetas-abre')
+    expect(paintedRect(abre).right).toBe(paintedRect(lista.querySelector('.recetas-lista')).right)
+    // El buscador es la misma píldora que en Comida.
+    const pildora = getComputedStyle(lista.querySelector('.comida-casilla-dentro')).backgroundColor
+    expect(pildora).toBe(tema === 'light' ? 'rgb(237, 240, 249)' : 'rgb(32, 43, 92)')
+    const pestana = document.querySelector('.bottom-nav .tab')
+    const t = pestana.getBoundingClientRect()
+    expect(pestana.contains(document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2))).toBe(true)
+    sinFallosDeContraste(lista)
+    await userEvent.click(abre)
+    await quieto()
+    const abierta = screen.getByRole('dialog', { name: 'Pizza casera' })
+    const rueda = abierta.querySelector('.recetas-rueda')
+    rueda.scrollTop = rueda.scrollHeight
+    await quieto()
+    expect(window.innerHeight - abierta.querySelector('.receta-pasos').getBoundingClientRect().bottom).toBeCloseTo(24, 0)
+    sinFallosDeContraste(abierta)
+  })
+
   it('el año, en su hoja', async () => {
     await page.viewport(390, 844)
     forceTheme(tema)

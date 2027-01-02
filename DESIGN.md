@@ -777,10 +777,32 @@ dos, también de Entreno); estilos `.comida-*`.
 - **Al día.** Volver a la app trae lo nuevo sin tocar nada y sin cerrar lo abierto; si ha empezado
   otro día y mirabas hoy, pasa al nuevo.
 - **La casilla, `Añadir algo más`**, fija sobre la barra de pestañas y una sola en la pantalla: 56 px,
-  `--gris`, sin borde ni sombra, 17 / 500. Abre Añadir en la comida que toca; el micro, en
+  `--gris`, sin borde ni sombra, 17 / 500. Crece hasta ser el panel de añadir; el micro, en
   `--accent-ink` y sin relleno, dicta. Otro día dice para cuál: `Añadir algo más para el domingo 20`,
   y va a la primera comida sin apuntar. Sin voz en el servidor no hay micro. Sin conexión se apaga,
   dice `Apuntar necesita conexión` y pone `Recetas` en el sitio del micro.
+- **El panel de añadir** (#560, #561, `PanelAnadir.jsx`). La casilla crecida en 380 ms: `--surface`, radio
+  36, a 8 de los lados, encima de la barra de pestañas y con velo. El buscador se queda donde estaba la
+  casilla. Una sola lista de alimentos y platos, de **cuatro filas** de 52 px; las demás ruedan dentro y
+  la última se desvanece por el pie.
+  - **`Lo de siempre`.** Tus favoritos (`★`) y luego lo que más repites. Cada fila: el nombre a 17 / 600 con
+    `›`, su cantidad de siempre (`1 ración` en un plato) y `+`, de 36 px en `--gris` (se tocan 52), que
+    apunta y cierra; «Deshacer» sale en la línea de su comida. El nombre abre su hoja o su receta.
+  - **Buscar.** Abrir no saca el teclado. Escribiendo, el panel baja hasta el teclado y filtra **sólo lo
+    tuyo**, letra a letra y por principio de palabra: `En tus alimentos`, con lo escrito a 700 y el resto a
+    400. Si no está, `No lo has comido antes.` El catálogo no sale hasta que se pide, con `Buscar «kiwi» en
+    todos los alimentos`: entonces `En todos los alimentos`, con la marca debajo, 100 g y, al final, `Crear
+    «kiwi»`. `×` borra y vuelve a lo de siempre. Con dos palabras o más, `Apuntar lo que has escrito`.
+  - **El micro y la cámara** van dentro del buscador; escribiendo, su sitio es de `×`.
+  - **A qué comida, sin preguntarlo.** Un alimento suelto, a la de la hora (a las 18, snack); un plato, a la
+    que toca. Se cambia luego, tocando lo apuntado.
+  - Dos que se llaman igual llevan debajo su marca y, si es la misma, sus kcal. Lo que lleva hueso y nunca
+    has apuntado abre su hoja con el `+`. Vacío: `Aquí saldrá lo que más comes.` Se cierra tocando fuera.
+- **Favoritos** (#561, `Favorito.jsx`). Alimentos y platos, guardados aparte y por usuario. `☆ Favorito` a la
+  derecha de la línea de las kcal, en la hoja del alimento y en la receta: 44 px, 15 / 600 en
+  `--accent-ink`; puesta, `★`. Otro toque la quita. Sin aviso; si falla, vuelve atrás y dice `No se ha podido
+  guardar.`; sin conexión, apagada. En las listas la `★` sólo informa, a la derecha del nombre, y el orden es
+  el mismo en todas: favoritos, lo que más repites y, a igualdad, el de antes. Sin favoritos no se dice nada.
 - **Nombre corto.** El alias más corto que no comparte otro alimento; si no hay, el nombre
   hasta la primera coma. En español de aquí («Plátano», no «Guineo») y con las tildes del alimento.
   Tus alimentos conservan su nombre.
@@ -802,6 +824,9 @@ dos, también de Entreno); estilos `.comida-*`.
   línea `Sin conexión`. **Si falla el servidor:** `No se ha podido actualizar` y `Reintentar`. Sin
   nada guardado, «No se ha podido cargar el día.» y «Reintentar»; nunca las cifras de otro día.
 
+**Toques** (#560, #561): apuntar algo de siempre, 2, como antes, y ahora también con un plato; algo tuyo que no
+está entre los primeros, 3 y escribir, igual; algo nuevo, 3 → 4, sólo la primera vez (se pide buscar en todos); un
+favorito, marcarlo 1 con la hoja abierta. Elegir otra comida antes de apuntar, 1 → 3 (se cambia después).
 **Toques** (#562), contando abrir: otra cantidad, 4 → 2 y girar; la de un ingrediente de un plato, 5 → 2 y
 girar; las raciones, 4 → 2 y girar; mover la comida entera, 4 por alimento → 3; mover un alimento, 4;
 quitarlo, 3; borrar la comida, 2; otro alimento, uno más u otro plato, 3 (antes, quitarlo y volver a
@@ -983,11 +1008,11 @@ limón 600. Se va a los 5 s. La hoja de editar una toma, con la que nació, se r
 ### Recetas (#530, desde 2026-12-26)
 Encontrar una tuya, cocinar con ella y apuntarla. Nacen en el chat («guárdala»); aquí se leen. Código:
 `Recetas.jsx`, estilos `.recetas-*` y `.receta-*`. Una sola palabra en pantalla: **receta**, nunca «plato».
-- **Se abre** con `Recetas`, arriba a la derecha de `Añadir algo más`; sin conexión, en la propia
-  casilla. No es una pestaña.
+- **Se abre** desde Tú, en `Tu comida`, para consultar: sin «+» ni `Apuntar`. Apuntarlas es del panel de añadir,
+  donde salen como platos. Sin conexión, también en la casilla de Comida. No es una pestaña.
 - **La lista** tapa Comida y deja la barra de pestañas. `‹ Hoy` (o el día que mirabas), título 34 y
-  **una sola lista**, sin etiquetas ni filtros por comida (lo pidió el usuario), con la última guardada
-  o apuntada arriba. Fila de 68 px como poco: el nombre a 17 / 600, y debajo, en 14, `529 kcal · ` y lo
+  **una sola lista**, sin etiquetas ni filtros por comida (lo pidió el usuario): favoritos, lo que más
+  repites y la última guardada o apuntada. Fila de 68 px como poco: el nombre a 17 / 600, y debajo, en 14, `529 kcal · ` y lo
   que lleva, cortado con «…». «+» la apunta sin abrirla. El buscador va abajo, donde la casilla, y
   busca en el nombre y en los ingredientes.
 - **La receta** tapa también la barra. Título 1,6rem; `−` `2 raciones` `+` cambia sólo las cantidades,
@@ -1005,7 +1030,7 @@ Encontrar una tuya, cocinar con ella y apuntarla. Nacen en el chat («guárdala�
   `Fitit no conoce Yuzu y no puede sumar las kcal. Pídele al chat que lo arregle.`
 - **Sin conexión** se leen las últimas que cargaron; apuntar se apaga y dice por qué.
 - **Vacía:** `Aún no tienes recetas.` y `Piénsala en el chat y, cuando te guste, dile «guárdala».`
-- Toques: abrir una, 2; apuntarla desde la lista, 2; con ella abierta, 1.
+- Toques: abrir una desde Tú, 3; apuntarla desde el panel de añadir, 2; leerla antes de apuntarla, 3.
 
 ### Las tarjetas del chat (desde 2026-12-31)
 Lo apuntado y la receta guardada, dentro de Claude o ChatGPT (`backend/app/mcp_card.html`).
@@ -1081,6 +1106,7 @@ Código: `Perfil.jsx`, `useTu.js`, `FaseTu.jsx`, estilos `.tu-*`.
 - **`Tus datos` y `Ajustes`**: filas de 52 px. Lo de pocas opciones se elige **en su fila** (44 px de
   alto sobre `--gris`, la elegida en `--elegida`); el objetivo diario, la altura y la meta de pasos, con la rueda; el año,
   con el teclado y ya seleccionado.
+- **`Tu comida`** (#561): una fila, `Recetas`, con cuántas tienes.
 - **`Dónde compras`** (#549, desde 2026-12-31), la primera de `Ajustes`: `Mercadona y Lidl`, `Mercadona
   y 2 más` o `Sin elegir`. Abre una hoja con las cadenas en filas de 52 px, círculo de 24 px (elegida,
   en `--accent`) y `Principal` en la primera que se eligió; debajo, `Otra tienda` para escribir
@@ -1320,6 +1346,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2027-01-02 | Comida: `Añadir algo más` crece en su sitio con cuatro filas de lo de siempre, y busca primero en lo tuyo; favoritos con estrella; fuera la pantalla de añadir, sus botones de comida y «en vez de …»; `Recetas`, en Tú | #560 y #561, aprobado en vídeo (`chef-semana`). El usuario: *«Me lío, no sé cómo usar la app»* y, al buscar, *«¿sale todo ese churro de lista larga?»*. Añadir abría otra pantalla con cinco comidas, dos listas y el catálogo entero. La estrella lleva su palabra porque un icono solo no se ve como acción. Un alimento nuevo cuesta un toque más, la primera vez, a cambio de no ver nunca el catálogo sin pedirlo |
 | 2027-01-02 | Comida: lo apuntado se corrige en su tarjeta; fuera las hojas de la toma y del plato, las tallas, la ⓘ, renombrar el plato y deslizar para borrar | #562, aprobado en maqueta y vídeo (`chef-semana`). Corregir una cantidad costaba 4 o 5 toques y se hacía en otra hoja con otro estilo; ahora 2 y girar, y la línea dice qué se deshace |
 | 2027-01-01 | Comida: el ingrediente y el plato se eligen dentro de la tarjeta, sin panel encima | #559, aprobado en vídeo. El panel sobre la tarjeta era una cosa encima de otra y tapaba el resto del plato. Mismos 4 toques. Con la lista abierta, las kcal que quedan pueden salirse por arriba |
 | 2027-01-01 | Comida: lo que toca se abre para cambiar cantidades, ingredientes o plato antes de apuntarlo; segunda rueda, vertical | #559, aprobado en maqueta (`chef-semana`). Antes, comer la mitad u otra cosa era apuntar y corregir después. La regla «la de arco es la única» se cambia: una hoja por cada ingrediente tapaba el plato y sumaba toques |

@@ -233,6 +233,15 @@ describe('lo planificado, dentro de su comida', () => {
     expect(props.onComido).toHaveBeenCalled()
   })
 
+  it('«Lo cambié» pone tus favoritos delante, y lo dicen', async () => {
+    const de = (id, name, over) => ({ id, name, slots: null, ingredients: [], per_serving: { kcal: 500 }, ...over })
+    pintar({ platos: [de(11, 'Lentejas', { times: 2 }), de(12, 'Ramen'), de(13, 'Crema de calabacín', { favorite: true })] })
+    await userEvent.click(screen.getByRole('button', { name: 'Lo cambié' }))
+    expect(screen.getAllByRole('button', { name: /500 kcal/ }).map((b) => b.textContent)).toEqual([
+      'Crema de calabacín, favorito500 kcal', 'Lentejas500 kcal', 'Ramen500 kcal',
+    ])
+  })
+
   it('«Lo cambié» pone arriba lo que tienes en casa', async () => {
     const dos = [{ food_id: 1 }, { food_id: 2 }]
     pintar({

@@ -9,6 +9,8 @@ import {
   replanEntry,
   setPlanEntry,
 } from './api.js'
+import ConEstrella from './ConEstrella.jsx'
+import { favoritosPrimero } from './Favorito.jsx'
 import { Sheet } from './ui'
 import { foodDayIso, formatAmount, formatMacro, momentForDay, recipeMeasure, slotLabel } from './food.js'
 import Fuera, { rotuloSitio } from './Fuera.jsx'
@@ -138,10 +140,11 @@ const CON_ARTICULO = {
 
 // Los platos tuyos que caben en ese hueco, menos el que ya estaba planificado.
 // Del repertorio y no del catálogo: un sustituto calculado desde CIQUAL suena
-// brillante y falla en la cocina, donde no hay tofu.
+// brillante y falla en la cocina, donde no hay tofu. Tus favoritos delante y
+// luego lo que más repites (#561).
 export function candidatos(platos, slot, salvo) {
-  return (platos ?? []).filter(
-    (p) => p.id !== salvo && (!p.slots || p.slots.length === 0 || p.slots.includes(slot)),
+  return favoritosPrimero(
+    (platos ?? []).filter((p) => p.id !== salvo && (!p.slots || p.slots.length === 0 || p.slots.includes(slot))),
   )
 }
 
@@ -557,7 +560,9 @@ export function PlanEnComida({
 function Sustituto({ plato, busy, onElegir }) {
   return (
     <button type="button" className="chip plan-sustituto" disabled={busy} onClick={onElegir}>
-      {plato.name}
+      <span>
+        <ConEstrella texto={plato.name} si={plato.favorite} />
+      </span>
       {plato.per_serving?.kcal != null && (
         <span className="plan-sustituto-kcal">{formatMacro(plato.per_serving.kcal)} kcal</span>
       )}
@@ -683,7 +688,11 @@ export function CambiarPlato({
           {otros.map((otro) => (
             <li key={otro.id}>
               <button type="button" className="cambiar-fila" disabled={busy} onClick={() => elegir(otro)}>
-                <span className="cambiar-fila-nombre">{otro.name}</span>
+                <span className="cambiar-fila-nombre">
+                  <span>
+                    <ConEstrella texto={otro.name} si={otro.favorite} />
+                  </span>
+                </span>
                 {otro.per_serving?.kcal != null && (
                   <span className="plan-kcal">{`${formatMacro(otro.per_serving.kcal)} kcal`}</span>
                 )}

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Perfil from './Perfil.jsx'
 import * as api from './api.js'
+import { guardarRecetas, leerRecetas } from './comidaGuardada.js'
 import { canLocate, locate } from './platform/location.js'
 import { guardarTu, leerTu } from './tuGuardado.js'
 import { publishStepsGoal } from './widgetSummary.js'
@@ -64,14 +65,14 @@ describe('Tú', () => {
     canLocate.mockResolvedValue(false)
   })
 
-  it('la fase, el objetivo con sus macros y dos grupos: tus datos y ajustes', async () => {
+  it('la fase, el objetivo con sus macros y tres grupos: tus datos, tu comida y ajustes', async () => {
     renderPerfil()
 
     expect(await screen.findByText('2230')).toBeInTheDocument()
     expect(screen.getByText('kcal al día')).toBeInTheDocument()
     expect(screen.getByText('Proteína 180 g · Hidratos 220 g · Grasa 70 g')).toBeInTheDocument()
     expect(screen.getByText('Bajar · desde el 27 de julio')).toBeInTheDocument()
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Tus datos', 'Ajustes'])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Tus datos', 'Tu comida', 'Ajustes'])
   })
 
   it('lo que sobraba ya no está: iniciales, sitios, propuesta, ritmo y peso meta', async () => {
@@ -287,6 +288,86 @@ describe('Tú', () => {
       await userEvent.click(within(sexo).getByRole('button', { name: 'Mujer' }))
       expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido guardar')
       expect(within(sexo).getByRole('button', { name: 'Hombre' })).toHaveAttribute('aria-pressed', 'true')
+    })
+  })
+
+  // #561: consultar tus recetas sin pasar por Comida.
+  describe('Recetas', () => {
+    const receta = (id, name, over) => ({
+      id, name, servings: 1, kind: 'casa', slots: null, pending: [], per_serving: { kcal: 529 }, notes: null, source_url: null,
+      ingredients: [{ id, food_id: id, food_name: 'Arroz', grams: 100 }], ...over,
+    })
+    const LISTA = [receta(1, 'Pizza casera'), receta(2, 'Lentejas'), receta(3, 'Ramen Shifu', { kind: 'fuera' })]
+
+    beforeEach(() => {
+      api.listDishes.mockResolvedValue(LISTA)
+    })
+
+    it('su fila dice cuántas tienes, sin los sitios de comer fuera', async () => {
+      renderPerfil()
+      const grupo = await screen.findByRole('region', { name: 'Tu comida' })
+      expect(await within(grupo).findByRole('button', { name: /^Recetas.*2$/ })).toBeInTheDocument()
+    })
+
+    const abre = async () => {
+      renderPerfil()
+      await userEvent.click(await screen.findByRole('button', { name: /^Recetas.*2$/ }))
+      return screen.findByRole('region', { name: 'Recetas' })
+    }
+
+    it('abre tus recetas para consultarlas, sin apuntar, y se vuelve a Tú', async () => {
+      const lista = await abre()
+      expect(within(lista).getAllByRole('listitem')).toHaveLength(2)
+      expect(screen.queryByRole('button', { name: /^Apuntar/ })).not.toBeInTheDocument()
+      await userEvent.click(within(lista).getByRole('button', { name: 'Tú' }))
+      expect(screen.queryByRole('region', { name: 'Recetas' })).not.toBeInTheDocument()
+    })
+
+    it('ahí también se marca: sube en la lista y queda guardado en el móvil', async () => {
+      const lista = await abre()
+      const nombres = () => within(lista).getAllByRole('listitem').map((li) => li.textContent.split('529')[0])
+      expect(nombres()).toEqual(['Lentejas', 'Pizza casera'])
+      await userEvent.click(within(lista).getByRole('button', { name: /^Pizza casera/ }))
+      const abierta = screen.getByRole('dialog', { name: 'Pizza casera' })
+      await userEvent.click(within(abierta).getByRole('button', { name: 'Favorito' }))
+      expect(api.ponFavorito).toHaveBeenCalledWith('plato', 1, true)
+      await userEvent.click(within(abierta).getByRole('button', { name: 'Recetas' }))
+      expect(nombres()).toEqual(['Pizza casera, favorito', 'Lentejas'])
+      expect(leerRecetas().find((r) => r.id === 1).favorite).toBe(true)
+    })
+
+    it('una lista que venía de camino no pisa lo que acabas de marcar', async () => {
+      guardarRecetas(LISTA)
+      let llega
+      api.listDishes.mockImplementation(() => new Promise((r) => (llega = r)))
+      const lista = await abre()
+      await userEvent.click(within(lista).getByRole('button', { name: /^Pizza casera/ }))
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Favorito' }))
+      await act(async () => llega(LISTA))
+      expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Favorito', pressed: true })).toBeInTheDocument()
+      expect(leerRecetas().find((r) => r.id === 1).favorite).toBe(true)
+    })
+
+    it('sin red, las guardadas; sin ninguna guardada, no dice que son cero', async () => {
+      guardarRecetas(LISTA)
+      api.listDishes.mockRejectedValue(new TypeError('Failed to fetch'))
+      sinRed()
+      const { unmount } = renderPerfil()
+      await userEvent.click(await screen.findByRole('button', { name: /^Recetas.*2$/ }))
+      await userEvent.click(await screen.findByRole('button', { name: /^Pizza casera/ }))
+      expect(screen.getByRole('dialog', { name: 'Pizza casera' })).toHaveTextContent('100 g')
+      unmount()
+
+      localStorage.clear()
+      renderPerfil()
+      expect(await screen.findByRole('button', { name: /^Recetas.*—$/ })).toBeInTheDocument()
+    })
+
+    it('sin recetas son 0, y al abrir dice cómo se hacen', async () => {
+      api.listDishes.mockResolvedValue([])
+      renderPerfil()
+      await userEvent.click(await screen.findByRole('button', { name: /^Recetas.*0$/ }))
+      expect(screen.getByText('Aún no tienes recetas.')).toBeInTheDocument()
     })
   })
 

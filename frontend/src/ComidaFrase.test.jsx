@@ -5,7 +5,7 @@ import Comida from './Comida.jsx'
 import EsperaIA from './EsperaIA.jsx'
 import { PASOS } from './Voz.jsx'
 import * as api from './api.js'
-import { CASILLA } from './pruebaComida.js'
+import { abreAnadir } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -57,20 +57,13 @@ const LEIDO = {
 }
 
 
-// Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
-// elige dentro (2026-12-24). Devuelve el botón de esa comida.
-async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
-  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
-}
-
 describe('Apuntar lo que has escrito', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.setSystemTime(new Date(2026, 7, 31, 14, 0))
     api.getFoodDay.mockResolvedValue(day())
     api.searchFoods.mockResolvedValue([])
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.usualAmounts.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])
     api.getTargetProfile.mockResolvedValue({})
@@ -85,21 +78,21 @@ describe('Apuntar lo que has escrito', () => {
 
   async function escribir(texto) {
     render(<Comida />)
-    await userEvent.click(await botonAnadir('comida'))
-    await userEvent.type(screen.getByLabelText('Buscar alimento'), texto)
+    await abreAnadir()
+    await userEvent.type(screen.getByLabelText('Busca alimentos o platos'), texto)
   }
 
   it('una frase ofrece apuntarla entera; una palabra, no', async () => {
     await escribir('pan')
     expect(screen.queryByRole('button', { name: /Apuntar lo que has escrito/ })).not.toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText('Buscar alimento'), ' con tomate')
+    await userEvent.type(screen.getByLabelText('Busca alimentos o platos'), ' con tomate')
     expect(await screen.findByRole('button', { name: /Apuntar lo que has escrito/ })).toBeInTheDocument()
   })
 
   it('sin modelo en el servidor no se ofrece', async () => {
     api.getFoodDay.mockResolvedValue(day({ label_reading: false }))
     await escribir('lentejas y un filete')
-    await screen.findByLabelText('Buscar alimento')
+    await screen.findByLabelText('Busca alimentos o platos')
     expect(screen.queryByRole('button', { name: /Apuntar lo que has escrito/ })).not.toBeInTheDocument()
   })
 
@@ -131,7 +124,7 @@ describe('Apuntar lo que has escrito', () => {
     const hoja = await screen.findByRole('dialog', { name: 'Revisa lo que entendí' })
     await within(hoja).findByText('Lentejas estofadas')
     await userEvent.click(within(hoja).getByRole('button', { name: 'Cambiar la frase' }))
-    expect(await screen.findByLabelText('Buscar alimento')).toHaveValue('lentejas y un filete')
+    expect(await screen.findByLabelText('Busca alimentos o platos')).toHaveValue('lentejas y un filete')
   })
 
   it('si el modelo no puede, lo dice y deja la frase a la vista', async () => {

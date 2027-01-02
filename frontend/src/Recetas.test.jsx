@@ -1,11 +1,12 @@
 // Recetas (#530): encontrar una, cocinar con ella y apuntarla en la comida que
 // toca. Todo desde Comida, que es donde vive el botón.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
+import Recetas, { Receta } from './Recetas.jsx'
 import * as api from './api.js'
-import { abreRecetas, abreSemana } from './pruebaComida.js'
+import { CASILLA, abreRecetas, abreSemana } from './pruebaComida.js'
 import { olvidarComida } from './comidaGuardada.js'
 import { holdScreenAwake } from './platform/wakelock.js'
 
@@ -49,9 +50,17 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
+// Se abren al quedarse sin red, y la conexión vuelve con ellas abiertas.
+const abreYVuelve = async () => {
+  await screen.findByRole('button', { name: CASILLA })
+  red = false
+  await abreRecetas()
+  red = true
+  act(() => window.dispatchEvent(new Event('online')))
+}
 const abre = async () => {
   render(<Comida />)
-  await abreRecetas()
+  await abreYVuelve()
   return screen.findByRole('region', { name: 'Recetas' })
 }
 const abrePizza = async () => {
@@ -208,7 +217,10 @@ it('sin conexión se leen las guardadas, y apuntar dice por qué no', async () =
   unmount()
   red = false
   for (const f of ['listDishes', 'getFoodDay', 'getFoodWeek']) api[f].mockRejectedValue(new TypeError('sin red'))
-  const receta = await abrePizza()
+  render(<Comida />)
+  await abreRecetas()
+  await userEvent.click(await screen.findByRole('button', { name: /^Pizza casera/ }))
+  const receta = screen.getByRole('dialog', { name: 'Pizza casera' })
   expect(within(receta).getByText('250 g')).toBeInTheDocument()
   expect(within(receta).getByRole('button', { name: 'Apuntar necesita conexión' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Apuntar Pizza casera', hidden: true })).toBeDisabled()
@@ -218,8 +230,53 @@ it('en otro día dice en cuál apunta, y con esa fecha', async () => {
   render(<Comida />)
   await abreSemana()
   await userEvent.click(await screen.findByRole('button', { name: /domingo 30|Ayer/i }))
-  await abreRecetas()
+  await abreYVuelve()
   await userEvent.click(await screen.findByRole('button', { name: /^Pizza casera/ }))
   await userEvent.click(await screen.findByRole('button', { name: 'Apuntar 1 ración en Desayuno, ayer' }))
   expect(api.logDish).toHaveBeenCalledWith(1, { servings: 1, meal_slot: 'desayuno', logged_at: expect.stringMatching(/^2026-08-30T12:00/) })
+})
+
+// Favoritos (#561): se marca desde dentro de la receta, y en la lista va delante.
+describe('favoritos', () => {
+  it('se marca junto a las kcal, y avisa de cuál y cómo queda', async () => {
+    const onFavorito = vi.fn()
+    render(<Receta receta={PIZZA} donde="Cena" onApuntar={() => {}} onFavorito={onFavorito} onCerrar={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Favorito', pressed: false }))
+    expect(api.ponFavorito).toHaveBeenCalledWith('plato', 1, true)
+    await waitFor(() => expect(onFavorito).toHaveBeenCalledWith(1, true))
+    expect(screen.getByRole('button', { name: 'Favorito', pressed: true })).toBeInTheDocument()
+  })
+
+  it('para consultar: vuelve a donde se le diga y no ofrece apuntar', async () => {
+    const onCerrar = vi.fn()
+    render(<Receta receta={PIZZA} volver="Añadir" onCerrar={onCerrar} />)
+    expect(screen.queryByRole('button', { name: /^Apuntar/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Añadir' }))
+    expect(onCerrar).toHaveBeenCalled()
+  })
+
+  const AVENA = { ...PIZZA, id: 3, name: 'Avena', last_used_at: '2026-08-01T08:00:00Z' }
+  const nombres = (lista) => within(lista).getAllByRole('listitem').map((li) => li.textContent.replace(/(— |\d+ )kcal.*/, ''))
+  const abreLista = (recetas, props) => {
+    render(<Recetas recetas={recetas} estado={null} dia="Hoy" comida="Cena" onApuntar={() => {}} onCerrar={() => {}} {...props} />)
+    return screen.getByRole('region', { name: 'Recetas' })
+  }
+
+  it('en la lista van delante y lo dicen; luego lo más repetido y la última usada', () => {
+    const lista = abreLista([PIZZA, { ...PIZZA, id: 4, name: 'Lentejas', times: 5 }, PESTO, { ...AVENA, favorite: true }])
+    expect(nombres(lista)).toEqual(['Avena, favorito', 'Lentejas', 'Pasta al pestó', 'Pizza casera'])
+  })
+
+  it('sin dónde apuntar, la lista sólo se consulta: ni «+» ni pie, y el favorito sí', async () => {
+    const onFavorito = vi.fn()
+    const lista = abreLista([PIZZA], { dia: 'Tú', onApuntar: undefined, onFavorito })
+    expect(within(lista).getByRole('button', { name: 'Tú' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Apuntar/ })).toBeNull()
+    await userEvent.click(within(lista).getByRole('button', { name: /^Pizza casera/ }))
+    const receta = screen.getByRole('dialog', { name: 'Pizza casera' })
+    expect(within(receta).getByRole('button', { name: 'Recetas' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Apuntar/ })).toBeNull()
+    await userEvent.click(within(receta).getByRole('button', { name: 'Favorito' }))
+    await waitFor(() => expect(onFavorito).toHaveBeenCalledWith(1, true))
+  })
 })

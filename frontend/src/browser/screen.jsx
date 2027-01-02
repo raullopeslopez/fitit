@@ -349,7 +349,7 @@ function stubNetwork(catalogue = FOODS, extra = []) {
     // La semana de Comida: siete días, cada uno contra su objetivo.
     [/\/food-log\/week$/, FOOD_WEEK],
     // Antes que `/foods$`: leído al revés, «frequent» se buscaría como un id.
-    [/\/foods\/frequent$/, FREQUENT],
+    [/\/foods\/(frequent|mine)$/, FREQUENT],
     // Un código que nadie conoce: es lo que dispara el peldaño de en medio de
     // la escalada, y por tanto lo único que deja medirlo.
     [

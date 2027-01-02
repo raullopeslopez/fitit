@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 7, 31, 12, 0))
   api.getFoodDay.mockResolvedValue(DIA)
   api.getFoodWeek.mockResolvedValue(SEMANA)
-  api.frequentFoods.mockResolvedValue([])
+  api.myFoods.mockResolvedValue([])
   api.habitualFoods.mockResolvedValue([])
   api.listDishes.mockResolvedValue([])
   api.getPlan.mockResolvedValue(SIN_DECIR)

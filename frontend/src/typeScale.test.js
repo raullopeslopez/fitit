@@ -32,7 +32,7 @@ const DEL_DISENO_NUEVO =
 // cifra a 20; lo que se toca a 16; las kcal y la segunda línea a 15.
 const SCALE_COMIDA = new Set(['20px', '17px', '16px', '15px'])
 const DE_COMIDA =
-  /^\.(ingrediente|ya-apuntada|apuntado|mover-a|por-apuntar|elegir|giro|comida-(titulo|plan|palabra|kcal|prevista|deshacer|casilla)|plan-(dia|del-dia|comida|dentro|otros-platos|mas|sin-platos|busca|compra)|seg-btn|semana-(vacia|generar|pauta))/
+  /^\.(favorito|anadir-|ingrediente|ya-apuntada|apuntado|mover-a|por-apuntar|elegir|giro|comida-(titulo|plan|palabra|kcal|prevista|deshacer|casilla)|plan-(dia|del-dia|comida|dentro|otros-platos|mas|sin-platos|busca|compra)|seg-btn|semana-(vacia|generar|pauta))/
 // Entrenando (#519, DESIGN.md): siete estilos y una cifra. 24 es lo hecho en
 // cada línea; 76, el marcador y el descanso, que se leen con el móvil en el
 // banco; 54, un peso de cinco cifras, que a 76 no cabe con la letra agrandada.
@@ -65,7 +65,6 @@ const GLYPHS = new Set([
   '.editor-back-arrow',
   '.editor-close',
   '.stepper-btn',
-  '.link-row::after',
   '.plan-plato-chev',
   '.puerta-chevron',
   '.rep-volver span',

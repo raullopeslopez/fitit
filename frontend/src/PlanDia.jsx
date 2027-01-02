@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 
 import { replanEntry } from './api.js'
 import { ConFlecha, Momento } from './ComidaNueva.jsx'
+import ConEstrella from './ConEstrella.jsx'
 import { conMiles, formatAmount } from './food.js'
 import { fold } from './format.js'
 import { animar, quieto, REBOTE } from './muelles.js'
@@ -70,7 +71,7 @@ function OtrosPlatos({ entrada, platos, busy, onElegir, onMas }) {
           {salen.slice(0, A_LA_VISTA).map((p) => (
             <li key={p.id}>
               <button type="button" disabled={busy} onClick={(e) => onElegir(p, e.currentTarget)}>
-                {p.name}
+                <ConEstrella texto={p.name} si={p.favorite} />
               </button>
             </li>
           ))}

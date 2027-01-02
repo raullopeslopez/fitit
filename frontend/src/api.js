@@ -269,6 +269,12 @@ export function habitualFoods() {
   return apiFetch('/foods/habitual')
 }
 
+// Marcar o quitar un favorito (#561). `que` es 'alimento' o 'plato'. Es tuyo aunque
+// el alimento sea del catálogo compartido.
+export function ponFavorito(que, id, favorito) {
+  return apiFetch(`/${que === 'plato' ? 'dishes' : 'foods'}/${id}/favorite`, { method: favorito ? 'PUT' : 'DELETE' })
+}
+
 // Un alimento entero, con sus porciones: lo que la hoja de cantidad necesita
 // cuando se llega desde un frecuente y no desde la búsqueda.
 export function getFood(foodId) {

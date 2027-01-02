@@ -969,6 +969,31 @@ class DishIngredient(Base):
     dish: Mapped["Dish"] = relationship(back_populates="ingredients")
 
 
+class FavoriteFood(Base):
+    """Un alimento que marcaste como favorito (#561), tuyo o del catálogo.
+
+    Aparte de `foods` porque el catálogo compartido (`user_id IS NULL`) no es de
+    nadie: la marca es de quien la pone, y marcar no escribe en el alimento. Sin
+    fila no es favorito; no hay un «no» que guardar.
+    """
+
+    __tablename__ = "favorite_foods"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    food_id: Mapped[int] = mapped_column(ForeignKey("foods.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class FavoriteDish(Base):
+    """Un plato tuyo que marcaste como favorito (#561). Como `FavoriteFood`."""
+
+    __tablename__ = "favorite_dishes"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    dish_id: Mapped[int] = mapped_column(ForeignKey("dishes.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class DailyTarget(Base):
     """Lo que tocaba comer **ese día**, congelado.
 

@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Comida: `Añadir algo más` crece en su sitio y busca primero en lo tuyo.** Cuatro filas de lo de siempre,
+  alimentos y platos juntos, y `+` las apunta. Al escribir filtra sólo lo que ya comes; el catálogo sale si lo
+  pides. Ya no están la pantalla de añadir ni los botones de comida: un alimento va a la de esa hora y un plato
+  a la que toca. Las recetas se consultan en `Tú`. En la 0.61.0.
+- **Favoritos.** `☆ Favorito` en la hoja de un alimento y en la receta. Van delante, con su `★`, al añadir, al
+  cambiar un ingrediente o un plato y en las recetas.
 - **Comida: lo apuntado se corrige en su tarjeta.** Una comida apuntada se abre como la que toca: la cifra
   gira la rueda y el nombre cambia el alimento por otro tuyo, lo mueve o lo quita. También `Añadir
   ingrediente`, `Cambiar plato`, `Mover` y `Borrar`. Cerrar guarda, y la línea dice qué ha cambiado con

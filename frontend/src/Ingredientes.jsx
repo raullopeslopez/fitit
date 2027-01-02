@@ -74,7 +74,7 @@ export function useMisAlimentos(yaLleva, activo = true) {
       mios &&
       mios
         .filter((f) => !lleva.has(f.food_id))
-        .map((f) => ({ id: f.food_id, nombre: f.short_name ?? f.name, detalle: medidaDe(f), dato: f })),
+        .map((f) => ({ id: f.food_id, nombre: f.short_name ?? f.name, detalle: medidaDe(f), favorito: f.favorite, dato: f })),
     fallo,
     onReintentar: cargar,
   }

@@ -22,7 +22,7 @@ export const OTRO = { desayuno: 'Otro desayuno', comida: 'Otra comida', cena: 'O
 export const otrosPlatos = (platos, slot, salvo) =>
   candidatos(platos, slot, salvo)
     .filter((p) => p.kind !== 'fuera' && !p.pending?.length)
-    .map((p) => ({ id: p.id, nombre: p.name, detalle: '1 plato', dato: p }))
+    .map((p) => ({ id: p.id, nombre: p.name, detalle: '1 plato', favorito: p.favorite, dato: p }))
 
 export default function PorApuntar({ fila, nombre, platos, ocupado, onAbrir, onApuntar }) {
   const caja = useRef(null)
