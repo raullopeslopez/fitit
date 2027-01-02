@@ -463,6 +463,19 @@ describe('Tú', () => {
         expect(filas()).toEqual(['Lidl350 m', 'Mercadona600 m', 'Mercado de abastos1,2 km'])
       })
 
+      it('mientras busca, la lista guarda el sitio de las que van a salir', async () => {
+        let llega
+        api.getNearbyShops.mockReturnValue(new Promise((r) => (llega = r)))
+        await abrir()
+        await buscar()
+        await within(hoja()).findByTestId('mapa')
+        expect(filas()).toEqual([])
+        expect(hoja().querySelectorAll('.tu-tiendas-hueco')).toHaveLength(5)
+        llega({ shops: CERCA })
+        expect(await within(hoja()).findByText('350 m')).toBeInTheDocument()
+        expect(hoja().querySelectorAll('.tu-tiendas-hueco')).toHaveLength(0)
+      })
+
       it('marcar en el mapa marca en la lista, y se guarda igual', async () => {
         await abrir()
         await buscar()

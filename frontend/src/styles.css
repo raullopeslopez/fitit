@@ -7811,19 +7811,49 @@ button.tu-pregunta-no {
   font-size: 17px;
 }
 
-/* El mapa de Dónde compras: de lado a lado de la hoja, y las tiendas encima. */
+/* El mapa de Dónde compras: de lado a lado de la hoja, y las tiendas encima. Se
+   abre en su sitio y la lista baja con él; al bajar la lista, se queda arriba. */
+.mapa-sitio {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 300px;
+  margin: 4px -1.25rem 8px;
+  overflow: hidden;
+  animation: mapa-abre 320ms var(--ease-out) backwards;
+}
+@keyframes mapa-abre {
+  from {
+    height: 0;
+  }
+}
+/* En una pantalla baja, o con el teclado abierto, se iría casi todo el sitio. */
+@media (min-height: 700px) {
+  .mapa-sitio {
+    position: sticky;
+    /* Lo que mide el relleno de quien se desplaza: pegado al borde, sin que la
+       lista asome por encima. */
+    top: -0.75rem;
+  }
+  .tu-pregunta .mapa-sitio {
+    top: calc(-56px - env(safe-area-inset-top));
+  }
+  .mapa-sitio ~ .tu-tiendas-lista li {
+    scroll-margin: 308px 0 24px;
+  }
+}
 .mapa {
+  --mapa-rotulo: #59648a;
   --mapa-suelo: #e3e8f5;
   --mapa-calle: #ffffff;
   --mapa-verde: #cfdaee;
   --mapa-agua: #bccbe8;
   position: relative;
-  flex: none;
-  height: 256px;
-  margin: 4px -1.25rem 8px;
+  height: 300px;
   background: var(--mapa-suelo);
 }
 :root[data-theme='dark'] .mapa {
+  --mapa-rotulo: #a9b3d3;
   --mapa-suelo: #121a40;
   --mapa-calle: #2f3c78;
   --mapa-verde: #19244f;
@@ -7882,6 +7912,26 @@ button.tu-pregunta-no {
 }
 .mapa-tienda.es-puesta {
   z-index: 1;
+}
+/* Anima lo de dentro: el sitio de la chincheta lo lleva MapLibre con `transform`. */
+.mapa-nombre,
+.mapa-tienda::after {
+  animation: mapa-llega 240ms var(--ease-out) calc(var(--turno, 0) * 60ms) backwards;
+}
+@keyframes mapa-llega {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+.mapa-tienda.es-recien .mapa-nombre {
+  transform-origin: 50% 100%;
+  animation: mapa-bota 320ms var(--ease);
+}
+@keyframes mapa-bota {
+  40% {
+    transform: scale(1.16);
+  }
 }
 .mapa-tienda.es-puesta .mapa-nombre {
   background: var(--accent);

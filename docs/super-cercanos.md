@@ -64,7 +64,7 @@ Comprobado el 2026-12-31. Hay que volver a mirar las condiciones al construir.
 |---|---|---|
 | Dibujar el mapa | MapLibre GL JS | Código abierto (BSD-3), sin clave |
 | Fondo del mapa | OpenFreeMap | Gratis, sin clave y con uso comercial; [sin garantías](https://openfreemap.org/tos/) |
-| Qué tiendas hay | OpenStreetMap, por [Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API) | Servicio público: no pasar de 10.000 consultas al día |
+| Qué tiendas hay | OpenStreetMap, por [Private.coffee](https://overpass.private.coffee/) y, si no contesta, [Photon](https://photon.komoot.io/) | Gratis y sin clave, para cualquier proyecto, con uso razonable y sin garantías |
 
 **Por qué no Google Places.** No deja guardar los nombres de las tiendas, sólo su identificador, y
 aquí guardar la elección es justo lo que hace falta. Además pide clave y facturación: 5.000
@@ -91,7 +91,7 @@ compartir.
 ## Cómo se construye
 
 - **Las tiendas las pide el servidor**, no el móvil, y guarda la respuesta por zona un tiempo para
-  no repetir consultas. Si Overpass no contesta, quedan «No está mi tienda» y volver a intentarlo.
+  no repetir consultas. Si ninguno de los dos servicios contesta, quedan «No está mi tienda» y volver a intentarlo.
 - **La ubicación se usa y se olvida:** redondeada antes de salir del servidor, en el cuerpo de la
   petición y nunca en la base ni en los logs. Se guarda la cadena, no dónde estás.
 - **El fondo del mapa lo pide el móvil**, así que su proveedor ve la zona que se mira. Se dice en
@@ -152,7 +152,7 @@ Cada paso sirve por sí solo.
 
 ## El mapa: dónde va y cómo se ve (#554)
 
-Decidido el 2027-01-02. **La maqueta está por aprobar y nada de esto está en la app todavía.**
+Decidido y construido el 2027-01-02, en la 0.65.0.
 
 **El mapa se queda en Ajustes y en la pregunta al empezar.** No sale ni en la semana ni en la compra:
 
@@ -169,10 +169,22 @@ Decidido el 2027-01-02. **La maqueta está por aprobar y nada de esto está en l
 
 Airbnb y Flighty, vistas en sus capturas del App Store, no en uso.
 
-**Qué cambia en la maqueta** (ArtCraft, `fitit/mapa`): el mapa pasa de 256 a 300 px, con el nombre de las
+**Qué cambia** (maqueta en ArtCraft, `fitit/mapa`): el mapa pasa de 256 a 300 px, con el nombre de las
 calles principales y del barrio. Se abre bajo el título y la lista baja con él. Al tocar una fila cuya
 tienda queda fuera, el mapa va hasta ella; al tocar una tienda, la lista se desliza hasta su fila. Toques,
 los mismos: 3 con una tienda, 0 si ya la dice el diario.
+
+## Por qué fallaba la búsqueda en producción (2027-01-02)
+
+Las tres búsquedas hechas desde Render fallaron, en unos 0,3 s; el mismo código contestaba bien en local. El
+servidor principal de Overpass, `overpass-api.de`, [desaconseja las apps](https://wiki.openstreetmap.org/wiki/Overpass_API)
+y, según [una guía ajena](https://overspan.dev/blog/overpass-cloud-ip-blocks), bloquea plataformas como Render.
+
+- **Private.coffee** admite cualquier proyecto y da las marcas, pero se llena: en una prueba de 8 zonas falló al
+  menos una vez en 3. Se le esperan 5 s.
+- **Photon** contesta en un segundo, pero sólo las 50 más cercanas al centro de la zona, y sin marca: es cadena el
+  nombre que se repite o que ya conocemos. En un centro muy denso puede faltar una tienda.
+- **El motivo de cada fallo queda en el log**, sin la zona.
 
 ## Por decidir
 

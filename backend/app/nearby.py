@@ -1,6 +1,6 @@
 """Las tiendas que hay cerca, según OpenStreetMap (docs/super-cercanos.md).
 
-Se pregunta a Overpass desde el servidor, y **dónde estás no se guarda**: llega en
+Se pregunta desde el servidor, y **dónde estás no se guarda**: llega en
 el cuerpo de la petición, sale redondeado a unos kilómetros cuadrados y no se
 escribe ni en la base ni en los registros.
 
@@ -12,10 +12,11 @@ cualquier país.
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import re
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
@@ -25,10 +26,17 @@ from .naming import fold_exercise_name as fold
 from .openfoodfacts import USER_AGENT
 from .product_identity import CHAINS
 
-OVERPASS = "https://overpass-api.de/api/interpreter"
+# `overpass-api.de`, el servidor principal, no es para apps y rechaza a Render: no
+# volver a él. Éste admite cualquier proyecto, pero a ratos está lleno; entonces
+# contesta Photon, que trae las 50 más cercanas y sin decir su cadena.
+OVERPASS = "https://overpass.private.coffee/api/interpreter"
+PHOTON = "https://photon.komoot.io/reverse"
+PHOTON_MAX = 50
 # Los tests lo sustituyen por un `httpx.MockTransport`.
 TRANSPORT: httpx.AsyncBaseTransport | None = None
-TIMEOUT = 12.0
+# Al primero no se le espera mucho, porque hay un segundo.
+OVERPASS_TIMEOUT = 5.0
+TIMEOUT = 10.0
 
 # Hasta dónde se mira, en metros. Con menos de `ENOUGH` cadenas se amplía solo: en
 # un pueblo, la tienda de siempre puede estar en el de al lado. Los dos últimos
@@ -52,8 +60,20 @@ CACHE: OrderedDict[tuple[float, float, int], tuple[float, list[dict]]] = Ordered
 CACHE_SECONDS = 24 * 3600
 CACHE_MAX = 256
 RETRY_SECONDS = 2.0
-# Overpass da dos turnos a la vez por dirección, y aquí todos salimos por la misma.
+# Son servicios gratuitos y todos salimos por la misma dirección: de dos en dos.
 _TURNS = asyncio.Semaphore(2)
+
+log = logging.getLogger(__name__)
+
+
+class _SinZona(logging.Filter):
+    """`httpx` apunta la dirección de cada petición, y la de Photon lleva la zona."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return httpx.URL(PHOTON).host not in record.getMessage()
+
+
+logging.getLogger("httpx").addFilter(_SinZona())
 
 Finder = Callable[[float, float, int], Awaitable[list[dict]]]
 
@@ -73,25 +93,41 @@ class Nearby:
 
 async def find_shops(lat: float, lon: float, metres: int) -> list[dict]:
     """Los supermercados y mercados de una zona, tal como están en el mapa."""
+    async with _TURNS, httpx.AsyncClient(
+        timeout=TIMEOUT, transport=TRANSPORT, headers={"User-Agent": USER_AGENT}
+    ) as client:
+        try:
+            return await _from_overpass(client, lat, lon, metres)
+        except Unreachable as exc:
+            # Sin la zona: ni redondeada se escribe en un registro.
+            log.warning("tiendas cercanas: %s no contesta (%s)", httpx.URL(OVERPASS).host, exc)
+        try:
+            return await _from_photon(client, lat, lon, metres)
+        except Unreachable as exc:
+            log.warning("tiendas cercanas: %s no contesta (%s)", httpx.URL(PHOTON).host, exc)
+            raise
+
+
+def _why(exc: Exception) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return str(exc.response.status_code)
+    return type(exc).__name__
+
+
+async def _from_overpass(client: httpx.AsyncClient, lat: float, lon: float, metres: int) -> list[dict]:
     around = f"(around:{metres},{lat},{lon})"
     kinds = "[shop=supermarket]" if metres <= NEAR + MARGIN else '[shop~"^(supermarket|convenience)$"]'
     query = (
-        f"[out:json][timeout:10];(nwr{kinds}{around};"
+        f"[out:json][timeout:{OVERPASS_TIMEOUT:.0f}];(nwr{kinds}{around};"
         f"nwr[amenity=marketplace]{around};);out tags center 800;"
     )
     try:
-        async with _TURNS, httpx.AsyncClient(timeout=TIMEOUT, transport=TRANSPORT) as client:
-            for last in (False, True):
-                response = await client.post(OVERPASS, data={"data": query}, headers={"User-Agent": USER_AGENT})
-                # Ocupado: lo pide así, y a los dos segundos suele haber turno.
-                if last or response.status_code not in (429, 504):
-                    break
-                await asyncio.sleep(RETRY_SECONDS)
-            response.raise_for_status()
-            body = response.json()
-            elements = body["elements"]
+        response = await client.post(OVERPASS, data={"data": query}, timeout=OVERPASS_TIMEOUT)
+        response.raise_for_status()
+        body = response.json()
+        elements = body["elements"]
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-        raise Unreachable(type(exc).__name__) from exc
+        raise Unreachable(_why(exc)) from exc
     if body.get("remark"):
         raise Unreachable("a medias")
     found = []
@@ -99,6 +135,35 @@ async def find_shops(lat: float, lon: float, metres: int) -> list[dict]:
         place = element.get("center") or element
         if "lat" in place and "lon" in place:
             found.append({"lat": place["lat"], "lon": place["lon"], "tags": element.get("tags", {})})
+    return found
+
+
+async def _from_photon(client: httpx.AsyncClient, lat: float, lon: float, metres: int) -> list[dict]:
+    kinds = ["shop:supermarket", "amenity:marketplace"]
+    if metres > NEAR + MARGIN:
+        kinds.append("shop:convenience")
+    params = {"lat": lat, "lon": lon, "radius": metres / 1000, "limit": PHOTON_MAX, "osm_tag": kinds}
+    try:
+        for last in (False, True):
+            response = await client.get(PHOTON, params=params)
+            # Ocupado: a los dos segundos suele haber turno.
+            if last or response.status_code not in (429, 503):
+                break
+            await asyncio.sleep(RETRY_SECONDS)
+        response.raise_for_status()
+        found = []
+        for feature in response.json()["features"]:
+            there_lon, there_lat = feature["geometry"]["coordinates"]
+            name = feature["properties"].get("name")
+            found.append({"lat": there_lat, "lon": there_lon, "tags": {"name": name} if name else {}})
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        raise Unreachable(_why(exc)) from exc
+    # No dice la marca. Un nombre que se repite, o que ya conocemos, es una cadena.
+    times = Counter(_plain(f["tags"].get("name", "")) for f in found)
+    for tags in (f["tags"] for f in found):
+        plain = _plain(tags.get("name", ""))
+        if plain and (times[plain] > 1 or any(_starts(plain, known) for known in CHAINS)):
+            tags["brand"] = tags["name"]
     return found
 
 

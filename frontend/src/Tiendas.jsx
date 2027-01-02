@@ -170,27 +170,45 @@ export function EligeTiendas({ de, reserva = false }) {
   const { elegidas, puesta, alternar, llena, filas, otra, setOtra, anadir, campo } = de
   const { busca, ocupada, buscarZona, cerca, lugar, sinMapa, setSinMapa, reintentar } = de
   const esperando = reserva && ocupada
+  const lista = useRef(null)
+  const [foco, setFoco] = useState(null)
+
+  // Lo que se marca en un sitio se ve en el otro: la fila lleva el mapa a su
+  // tienda, y la tienda baja la lista a su fila.
+  function marcarFila(nombre) {
+    setFoco(puesta(nombre) ? null : { nombre })
+    alternar(nombre)
+  }
+  function marcarMapa(nombre) {
+    alternar(nombre)
+    const fila = [...lista.current.children].find((li) => li.dataset.tienda === nombre)
+    const quieto = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    fila?.scrollIntoView?.({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' })
+  }
   return (
     <>
       {lugar && !sinMapa && (
-        <Suspense fallback={<div className="mapa" />}>
-          <Mapa
-            centro={lugar.centro}
-            tu={lugar.tu}
-            tiendas={cerca}
-            puesta={puesta}
-            onAlternar={alternar}
-            onZona={buscarZona}
-            onFallo={() => setSinMapa(true)}
-          />
-        </Suspense>
+        <div className="mapa-sitio">
+          <Suspense fallback={<div className="mapa" />}>
+            <Mapa
+              centro={lugar.centro}
+              tu={lugar.tu}
+              tiendas={cerca}
+              puesta={puesta}
+              foco={foco}
+              onAlternar={marcarMapa}
+              onZona={buscarZona}
+              onFallo={() => setSinMapa(true)}
+            />
+          </Suspense>
+        </div>
       )}
       {busca === 'fallo' && (lugar || reserva) && (
         <button type="button" className="tu-enlace es-accion" onClick={reintentar}>
           Reintentar
         </button>
       )}
-      <ul className="tu-tiendas-lista" aria-busy={ocupada}>
+      <ul ref={lista} className="tu-tiendas-lista" aria-busy={ocupada}>
         {esperando &&
           HUECOS.map((ancho) => (
             <li key={ancho} className="tu-tiendas-hueco" aria-hidden="true">
@@ -202,13 +220,13 @@ export function EligeTiendas({ de, reserva = false }) {
         {(esperando ? [] : filas).map(({ name: nombre, metres }) => {
           const marcada = puesta(nombre)
           return (
-            <li key={nombre}>
+            <li key={nombre} data-tienda={nombre}>
               <button
                 type="button"
                 className="tu-tiendas-fila"
                 aria-pressed={marcada}
                 disabled={llena && !marcada}
-                onClick={() => alternar(nombre)}
+                onClick={() => marcarFila(nombre)}
               >
                 <span className="tu-tiendas-marca" aria-hidden="true">
                   {marcada && (
@@ -274,7 +292,7 @@ export default function HojaTiendas({ tiendas, delDiario = false, onPoner, onClo
           Buscar sitios cerca
         </button>
       )}
-      <EligeTiendas de={de} />
+      <EligeTiendas de={de} reserva />
     </Sheet>
   )
 }

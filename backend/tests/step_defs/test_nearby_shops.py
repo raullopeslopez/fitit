@@ -1,5 +1,7 @@
 """Pasos de `nearby_shops.feature`. Sin red: el servicio de mapas es un doble."""
 
+import logging
+
 import httpx
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -166,10 +168,66 @@ async def test_the_query_takes_the_centre_of_a_building(monkeypatch):
     assert "40.42" not in str(asked[0].url)
 
 
-@pytest.mark.anyio
-async def test_a_busy_map_service_is_asked_once_more(monkeypatch):
-    answers = [httpx.Response(429), httpx.Response(200, json={"elements": []})]
-    monkeypatch.setattr(nearby, "TRANSPORT", httpx.MockTransport(lambda _: answers.pop(0)))
+def _atiende(monkeypatch, *respuestas):
+    """Cada servicio contesta lo suyo, en orden; devuelve a quién se ha preguntado."""
+    cola, asked = list(respuestas), []
+
+    def answer(request):
+        asked.append(request.url.host)
+        host, response = cola.pop(0)
+        assert request.url.host == host
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    monkeypatch.setattr(nearby, "TRANSPORT", httpx.MockTransport(answer))
     monkeypatch.setattr(nearby, "RETRY_SECONDS", 0)
-    assert await nearby.find_shops(40.42, -3.7, 1500) == []
-    assert answers == []
+    return asked
+
+
+OVERPASS, PHOTON = "overpass.private.coffee", "photon.komoot.io"
+
+
+def _photon(*names):
+    return httpx.Response(
+        200,
+        json={
+            "features": [
+                {"properties": {"name": n} if n else {}, "geometry": {"coordinates": [-3.7, 40.4 + i / 1000]}}
+                for i, n in enumerate(names)
+            ]
+        },
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("fallo", [httpx.Response(504), httpx.Response(406), httpx.ReadTimeout("lento")])
+async def test_if_the_first_map_service_fails_the_second_one_answers(monkeypatch, caplog, fallo):
+    asked = _atiende(monkeypatch, (OVERPASS, fallo), (PHOTON, _photon("Lidl", None, "La Huerta")))
+    monkeypatch.setattr(nearby.log, "propagate", True)
+    monkeypatch.setattr(logging.getLogger("app"), "propagate", True)
+    # `httpx` apunta la dirección entera de cada petición, y en producción sale.
+    with caplog.at_level("INFO"):
+        shops = await nearby.find_shops(40.42, -3.7, 2300)
+    assert asked == [OVERPASS, PHOTON]
+    found = [(s["lat"], s["lon"], s["tags"]["name"]) for s in shops if s["tags"].get("name")]
+    assert found == [(40.4, -3.7, "Lidl"), (40.402, -3.7, "La Huerta")]
+    # Por qué falló se escribe; dónde estabas, no.
+    assert OVERPASS in caplog.text
+    assert "40.42" not in caplog.text
+
+
+@pytest.mark.anyio
+async def test_without_brands_a_repeated_name_or_a_known_chain_is_a_chain(monkeypatch):
+    _atiende(monkeypatch, (OVERPASS, httpx.Response(504)), (PHOTON, _photon("BM", "Dia Market", "Casa Ana", "bm")))
+    shops = await nearby.find_shops(40.42, -3.7, 2300)
+    assert [s["tags"].get("brand") for s in shops] == ["BM", "Dia Market", None, "bm"]
+
+
+@pytest.mark.anyio
+async def test_a_busy_second_service_is_asked_once_more(monkeypatch):
+    asked = _atiende(
+        monkeypatch, (OVERPASS, httpx.Response(504)), (PHOTON, httpx.Response(503)), (PHOTON, _photon())
+    )
+    assert await nearby.find_shops(40.42, -3.7, 2300) == []
+    assert asked == [OVERPASS, PHOTON, PHOTON]
