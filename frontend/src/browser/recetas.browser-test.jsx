@@ -48,12 +48,15 @@ describe.each(['light', 'dark'])('Recetas, %s', (tema) => {
     const texto = document.querySelector('.comida-casilla-texto')
     expect(texto.scrollWidth).toBeLessThanOrEqual(texto.clientWidth)
     await foto(`${tema}-1-comida`)
-    await userEvent.click(texto)
+    // En Comida salen sin conexión, junto a la casilla apagada (con ella, en Tú).
+    const red = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    window.dispatchEvent(new Event('offline'))
     const boton = await screen.findByRole('button', { name: 'Recetas' })
     await settle()
     expect(encima(boton)).toBe(true)
-
     await userEvent.click(boton)
+    red.mockRestore()
+    window.dispatchEvent(new Event('online'))
     const lista = await screen.findByRole('region', { name: 'Recetas' })
     await settle()
     for (const el of within(lista).getAllByRole('button').slice(0, 5)) expect(encima(el)).toBe(true)

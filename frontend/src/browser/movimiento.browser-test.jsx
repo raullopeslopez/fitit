@@ -4,6 +4,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { buscaEnTodos } from '../pruebaComida.js'
 import { mountApp, mountComida, mountEntreno } from './screen.jsx'
 import { instalarMovimientoHojas } from '../movimientoHojas.js'
 import { settle } from './geometry.js'
@@ -21,13 +22,6 @@ async function arrastrar(el, y0, y1) {
   await espera(16)
 }
 
-
-// Se entra a añadir por la casilla, una sola en la pantalla, y la comida se
-// elige dentro (2026-12-24). Devuelve el botón de esa comida.
-async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: /^Añadir algo más/ }))
-  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
-}
 
 describe('Movimiento', () => {
   it('la hoja entra en 320 ms', async () => {
@@ -51,7 +45,8 @@ describe('Movimiento', () => {
     it('suben al abrir y bajan al cerrar', async () => {
       await mountComida()
       const user = userEvent.setup()
-      await user.click(await botonAnadir('desayuno'))
+      await buscaEnTodos('piquillos')
+      await user.click(await screen.findByRole('button', { name: 'Crear «piquillos»' }))
       const pantalla = document.querySelector('.food-screen')
       expect(getComputedStyle(pantalla).animationName).toBe('mov-pantalla-sube')
       expect(getComputedStyle(pantalla).animationDuration).toBe('0.32s')

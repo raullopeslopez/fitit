@@ -1120,50 +1120,10 @@ button.editor-row-danger {
   width: 10px;
   height: 10px;
 }
-.link-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 44px;
-  background: transparent;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 0.55rem 0.2rem;
-  text-align: left;
-  font: inherit;
-}
-.link-row > span:first-child {
-  flex: 1;
-  font-weight: 600;
-}
-.link-row::after {
-  content: '›';
-  color: var(--muted);
-  font-size: 1.25rem;
-  line-height: 1;
-  transition:
-    transform 0.15s ease,
-    color 0.15s ease;
-}
 /* Ink and a nudged chevron, never a fill — and only for a mouse. On touch,
    :hover sticks to the last thing you tapped, so the row you just left would
    stay tinted behind the screen you opened. */
 @media (hover: hover) {
-  .link-row:hover:not(:disabled) {
-    color: var(--accent-ink);
-  }
-  .link-row:hover:not(:disabled)::after {
-    color: var(--accent-ink);
-    transform: translateX(3px);
-  }
-}
-/* What a thumb gets instead: a grey veil for as long as the finger is down. */
-.link-row:active:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  border-radius: var(--radius-control);
-  transform: none;
 }
 
 .card {
@@ -3592,14 +3552,7 @@ button.set-action {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.food-search-field {
-  margin-bottom: 0.85rem;
-}
 
-.food-results-card {
-  padding: 0;
-  overflow: hidden;
-}
 .food-results {
   list-style: none;
   margin: 0;
@@ -3611,49 +3564,11 @@ button.set-action {
 .food-result {
   padding: 0.6rem 1rem;
 }
-.food-result-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-}
 .food-result-name {
   font-size: 1rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* La procedencia, en texto y en mono. Se evaluó decirla con un segundo tono y
-   se descartó: el color de esta pantalla codifica progreso, y de dónde sale un
-   dato no es un progreso. El color tampoco puede ser nunca el único canal. */
-.food-result-meta {
-  font-family: var(--font);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Las kcal que separan dos productos con el mismo nombre y marca. En tinta y
-   no en --muted: son la cifra por la que se elige, y una desconocida se escribe
-   «—» con la tinta de una cifra (CLAUDE.md, «NULL no es 0»). */
-.food-result-kcal {
-  color: var(--text);
-}
-.food-result-protein {
-  font-family: var(--font);
-  font-size: 0.85rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.food-create .food-result-name {
-  color: var(--accent);
-}
-.food-search-note {
-  margin: 0;
-  padding: 0.6rem 1rem;
 }
 
 /* Los frecuentes: lo que repites, con su cantidad dentro del propio chip. Un
@@ -4960,135 +4875,9 @@ button.set-action {
   box-shadow: 0 6px 18px color-mix(in srgb, #000 25%, transparent);
   cursor: pointer;
 }
-.voz-fab:disabled,
-.voz-boton:disabled {
+.voz-fab:disabled {
   color: var(--muted);
   cursor: not-allowed;
-}
-
-/* El micro dentro de «Añadir a X», a la derecha de la búsqueda. */
-.food-search-field:has(.voz-boton) {
-  display: flex;
-  gap: 0.5rem;
-  align-items: stretch;
-}
-.voz-boton {
-  flex: none;
-  width: 48px;
-  min-height: 44px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--accent-ink);
-}
-
-/* Comida simple, «Otra cosa»: el micro y la cámara dentro del buscador, los
-   dos con la misma forma. La cámara es un <label> con el <input type=file>
-   dentro (en la web); el input no se ve, el icono sí. */
-.food-search-field:has(.food-search-camara) {
-  display: flex;
-  gap: 0.5rem;
-  align-items: stretch;
-}
-.food-search-camara {
-  position: relative;
-  flex: none;
-  width: 48px;
-  min-height: 44px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--accent-ink);
-  cursor: pointer;
-}
-.food-search-camara.is-busy {
-  color: var(--muted);
-  opacity: 0.55;
-  cursor: default;
-}
-.food-search-camara input[type='file'] {
-  position: absolute;
-  width: 0;
-  height: 0;
-  opacity: 0;
-}
-.food-screen-envez {
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-/* Lo que sueles comer aquí y tus platos de aquí: filas, no chips. El nombre a
-   la izquierda, la cantidad en píldora (se toca para cambiarla) y el «+». */
-.add-lista {
-  margin: 1.25rem 0 0;
-}
-.add-lista-head {
-  margin: 0 0 0.4rem;
-  font-family: var(--font);
-  font-size: 0.7rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.add-filas {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.add-fila {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 60px;
-  border-top: 1px solid var(--border);
-}
-.add-fila-nombre {
-  flex: 1;
-  min-width: 0;
-  font-size: 1rem;
-}
-.add-fila-cantidad,
-.add-fila-cantidad:hover:not(:disabled) {
-  flex: none;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font);
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-.add-fila-cantidad.is-fija {
-  display: inline-flex;
-  align-items: center;
-  border-color: transparent;
-  color: var(--muted);
-  font-family: var(--font);
-}
-.add-fila-mas,
-.add-fila-mas:hover:not(:disabled) {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 22px;
-  background: var(--text);
-  color: var(--bg);
-  font-size: 1.4rem;
-  line-height: 1;
 }
 
 /* Grabando: una franja abajo, encima de la barra de pestañas. */
@@ -6324,34 +6113,6 @@ button.set-action {
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 45%, transparent);
 }
 
-/* ── Añadir (Marcador) ─────────────────────────────────────────────────────
-   Arriba, a qué comida va (la elegida en tinta); lo de siempre y tus platos
-   como filas con su «+»; y las dos altas en contorno. */
-.add-comidas {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 0.9rem;
-}
-.add-comida,
-.add-comida:hover:not(:disabled) {
-  flex: 1 1 auto;
-  height: 40px;
-  min-height: 40px;
-  padding: 0 4px;
-  white-space: nowrap;
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  background: transparent;
-  color: var(--text);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-.add-comida[aria-pressed='true'],
-.add-comida[aria-pressed='true']:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--text);
-  color: var(--bg);
-}
 .add-siempre-head {
   display: flex;
   align-items: baseline;
@@ -7118,32 +6879,6 @@ button:active:not(:disabled) {
   .espera-hueco {
     background: var(--hueco);
   }
-}
-
-/* «Apuntar lo que has escrito»: la primera fila de los resultados, en tinta
-   invertida porque es la otra forma de contestar a la búsqueda. */
-.food-frase,
-.food-frase:hover:not(:disabled) {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 64px;
-  padding: 12px 16px;
-  border: 0;
-  border-radius: 0;
-  background: var(--text);
-  color: var(--bg);
-  text-align: left;
-}
-.food-frase .food-result-name {
-  font-weight: 600;
-}
-.food-frase .food-result-meta {
-  color: color-mix(in srgb, var(--bg) 70%, var(--text));
-}
-.food-frase-chev {
-  font-size: 1.15rem;
 }
 
 /* ── Plan semanal: el día (DESIGN.md → «Plan semanal») ──
@@ -9567,6 +9302,268 @@ button.tu-fila:active {
   width: 13px;
   height: 13px;
   margin-left: 6px;
+}
+
+/* El panel de «Añadir algo más» (#560): la casilla, crecida. Cuatro filas a la
+   vista y lo demás rodando dentro; el buscador, donde estaba la casilla. */
+.anadir-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(16, 26, 63, 0.32);
+  animation: mov-velo 320ms var(--ease-out) both;
+}
+.anadir {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: var(--nav-top);
+  max-width: 464px;
+  max-height: calc(100dvh - var(--nav-top) - env(safe-area-inset-top) - 16px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-radius: 36px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font);
+  outline: none;
+}
+/* Escribiendo, encima del teclado, que ya ha subido la pantalla; las pestañas no
+   se meten en medio. */
+.anadir.es-buscando,
+.anadir:has(.anadir-busca input:focus) {
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  max-height: calc(100dvh - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 24px);
+}
+.anadir-cuerpo {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  padding: 16px 24px 4px;
+}
+.anadir-titulo {
+  flex: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+.anadir-lista {
+  min-height: 52px;
+  max-height: 211px;
+  margin: 0 -8px 0 0;
+  padding: 0 8px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.anadir-lista.hay-mas {
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+}
+.anadir-fila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+}
+.anadir-fila + .anadir-fila {
+  border-top: 1px solid var(--border);
+}
+.anadir-nombre,
+.anadir-nombre:hover:not(:disabled) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 4px 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.anadir-texto {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.anadir-que {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* Buscando, lo escrito pesa y lo demás no. */
+.es-buscando .anadir-nombre {
+  font-weight: 400;
+}
+.anadir-que mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+}
+.anadir-detalle {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+.anadir-flecha {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  color: var(--muted);
+}
+.anadir-cuanto {
+  flex: none;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+/* Se ve de 36 y se toca de 52. */
+.anadir-mas,
+.anadir-mas:hover:not(:disabled) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  margin: 0 -8px 0 -8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-ink);
+}
+.anadir-mas span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--relleno-suave);
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1;
+}
+.anadir-nota {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  margin: 0;
+  font-size: 17px;
+}
+.anadir-accion,
+.anadir-accion:hover:not(:disabled) {
+  flex: none;
+  min-height: 48px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-ink);
+  text-align: left;
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.anadir-lista ~ .anadir-accion {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+.anadir-busca {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  margin: 0 8px 8px;
+  padding-right: 8px;
+  border-radius: 28px;
+  background: var(--relleno-suave);
+}
+.anadir-busca input[type='search'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 8px 0 24px;
+  border: none;
+  border-radius: 28px;
+  background: none;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  appearance: none;
+}
+/* El anillo, a todo el buscador y no sólo a donde se escribe. */
+.anadir-busca input[type='search']:focus,
+.anadir-busca input[type='search']:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.anadir-busca:has(input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.anadir-busca input::-webkit-search-cancel-button {
+  display: none;
+}
+.anadir-busca input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.anadir-icono,
+.anadir-icono:hover:not(:disabled) {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--accent-ink);
+}
+.anadir-icono svg {
+  width: 24px;
+  height: 24px;
+}
+.anadir-icono:disabled,
+.anadir-icono.is-busy {
+  opacity: 0.4;
+}
+.anadir-camara input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+/* La hoja del alimento: lo que rinde y, a su derecha, «Favorito». */
+.food-detail-linea {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.food-detail-linea .food-detail-per {
+  margin: 0;
 }
 
 /* La casilla, encima de la barra de pestañas. Detrás, el fondo: lo que se

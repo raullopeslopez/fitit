@@ -1,11 +1,11 @@
 // Recetas (#530): encontrar una, cocinar con ella y apuntarla en la comida que
 // toca. Todo desde Comida, que es donde vive el botón.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
-import { abreRecetas, abreSemana } from './pruebaComida.js'
+import { CASILLA, abreRecetas, abreSemana } from './pruebaComida.js'
 import { olvidarComida } from './comidaGuardada.js'
 import { holdScreenAwake } from './platform/wakelock.js'
 
@@ -49,9 +49,17 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
+// Se abren al quedarse sin red, y la conexión vuelve con ellas abiertas.
+const abreYVuelve = async () => {
+  await screen.findByRole('button', { name: CASILLA })
+  red = false
+  await abreRecetas()
+  red = true
+  act(() => window.dispatchEvent(new Event('online')))
+}
 const abre = async () => {
   render(<Comida />)
-  await abreRecetas()
+  await abreYVuelve()
   return screen.findByRole('region', { name: 'Recetas' })
 }
 const abrePizza = async () => {
@@ -208,7 +216,10 @@ it('sin conexión se leen las guardadas, y apuntar dice por qué no', async () =
   unmount()
   red = false
   for (const f of ['listDishes', 'getFoodDay', 'getFoodWeek']) api[f].mockRejectedValue(new TypeError('sin red'))
-  const receta = await abrePizza()
+  render(<Comida />)
+  await abreRecetas()
+  await userEvent.click(await screen.findByRole('button', { name: /^Pizza casera/ }))
+  const receta = screen.getByRole('dialog', { name: 'Pizza casera' })
   expect(within(receta).getByText('250 g')).toBeInTheDocument()
   expect(within(receta).getByRole('button', { name: 'Apuntar necesita conexión' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Apuntar Pizza casera', hidden: true })).toBeDisabled()
@@ -218,7 +229,7 @@ it('en otro día dice en cuál apunta, y con esa fecha', async () => {
   render(<Comida />)
   await abreSemana()
   await userEvent.click(await screen.findByRole('button', { name: /domingo 30|Ayer/i }))
-  await abreRecetas()
+  await abreYVuelve()
   await userEvent.click(await screen.findByRole('button', { name: /^Pizza casera/ }))
   await userEvent.click(await screen.findByRole('button', { name: 'Apuntar 1 ración en Desayuno, ayer' }))
   expect(api.logDish).toHaveBeenCalledWith(1, { servings: 1, meal_slot: 'desayuno', logged_at: expect.stringMatching(/^2026-08-30T12:00/) })

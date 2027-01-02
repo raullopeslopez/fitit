@@ -73,7 +73,7 @@ describe('Alimento provisional de un chat', () => {
     api.getFoodDay.mockResolvedValue(day())
     api.getFood.mockResolvedValue(QUESO)
     api.searchFoods.mockResolvedValue([])
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.usualAmounts.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])
     api.getTargetProfile.mockResolvedValue({})

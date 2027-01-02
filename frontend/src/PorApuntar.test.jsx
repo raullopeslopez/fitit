@@ -255,7 +255,8 @@ it('cerrar la comida a media elección no la deja eligiendo', async () => {
 })
 
 it('si tus alimentos no llegan, lo dice y deja reintentar', async () => {
-  api.myFoods.mockRejectedValueOnce(new Error('red'))
+  // La primera lectura es la del panel de añadir; la segunda, la de esta tarjeta.
+  api.myFoods.mockResolvedValueOnce(MIOS).mockRejectedValueOnce(new Error('red'))
   await abrir()
   await toca('Cambiar patata')
   const panel = await lista('En vez de patata')

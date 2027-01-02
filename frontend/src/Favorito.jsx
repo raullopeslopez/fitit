@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { ponFavorito } from './api.js'
-import { isKnownOffline } from './offline.js'
+import { isKnownOffline } from './platform/network.js'
 
 // Favoritos (#561): lo marcado sale delante en todas las listas donde se elige qué
 // comer. Se marca y se quita desde dentro —la hoja del alimento o la receta del

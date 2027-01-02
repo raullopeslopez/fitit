@@ -19,6 +19,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { foodDayIso } from '../food.js'
+import { abreAnadir, buscaEnTodos } from '../pruebaComida.js'
 import { FOOD_DAY, abreComidas, mountComida } from './screen.jsx'
 import {
   backdropOf,
@@ -29,6 +30,7 @@ import {
   paintedRect,
   parseColor,
   settle,
+  textContrastReport,
 } from './geometry.js'
 
 afterEach(() => clearForcedTheme())
@@ -84,13 +86,6 @@ const HUEVOS = Array.from({ length: 30 }, (_, i) => ({
   is_mine: false,
 }))
 
-
-// Se entra a añadir por la casilla, una sola en la pantalla, y la comida se
-// elige dentro (2026-12-24). Devuelve el botón de esa comida.
-async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: /^Añadir algo más/ }))
-  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
-}
 
 describe('Comida', () => {
   it('llega con el día pintado', async () => {
@@ -182,54 +177,64 @@ describe('Comida', () => {
     expect(paintedRect(row.querySelector('.ingrediente-cuanto')).right).toBeLessThanOrEqual(rowBox.right + 0.5)
   })
 
-  it('abrir la CTA trae el buscador a la pantalla', async () => {
+  it('el panel de añadir sale entero, encima de la barra y sin sacar el teclado', async () => {
     await mountComida()
-    const user = userEvent.setup()
-    await user.click(await botonAnadir('snack'))
+    const panel = await abreAnadir()
     await settle()
-
-    // El panel se abre al pie de una lista que ya pasa de la línea de
-    // flotación. Sin traerlo a la vista, pulsar el botón no mueve la pantalla —
-    // y un control que no responde se lee como roto, no como "hay más abajo".
-    const field = await screen.findByLabelText('Buscar alimento')
-    const rect = paintedRect(field)
-    expect(rect, 'el buscador no se está pintando').not.toBeNull()
+    const rect = paintedRect(panel)
     expect(rect.top).toBeGreaterThanOrEqual(0)
-    expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight)
-
-    // Y no debajo de la barra de pestañas, que es fija y va por delante.
-    const nav = document.querySelector('nav.bottom-nav')
-    expect(overlap(paintedRect(nav), rect), 'la barra tapa el buscador').toBeNull()
-
-    // El cursor ya está dentro: lo siguiente que ibas a hacer era escribir.
-    expect(document.activeElement).toBe(field)
+    expect(rect.bottom).toBeLessThanOrEqual(paintedRect(document.querySelector('nav.bottom-nav')).top + 0.5)
+    // El foco, en el panel y no en el buscador: cuatro filas y el «+» van primero.
+    expect(document.activeElement).toBe(panel)
+    // Y lo de detrás no se toca: la barra queda bajo el velo.
+    const tab = paintedRect(document.querySelector('nav.bottom-nav .tab'))
+    expect(document.elementFromPoint(tab.left + 20, tab.top + 20)).toBe(document.querySelector('.anadir-velo'))
   })
 
-  // Comida simple: los frecuentes son filas (nombre, cantidad, «+»).
-  it('los frecuentes son filas que se tocan, y no desbordan la pantalla', async () => {
-    // Se mudaron de Comida a Añadir: la pregunta «¿qué registro?» sólo te la
-    // haces cuando ya has decidido registrar algo. Y de tira horizontal pasaron
-    // a chips que envuelven, porque aquí no compiten con el objetivo del día —
-    // lo que antes obligaba a caber en una sola fila.
-    const user = userEvent.setup()
+  it('lo de siempre: cuatro filas que se tocan y no desbordan', async () => {
     await mountComida()
-    await user.click(await botonAnadir('desayuno'))
+    const panel = await abreAnadir()
+    await waitFor(() => expect(panel.querySelectorAll('.anadir-fila')).toHaveLength(4))
     await settle()
-    const filas = [...document.querySelectorAll('.add-fila')]
-    expect(filas.length, 'los frecuentes no se están pintando').toBeGreaterThanOrEqual(4)
-    for (const fila of filas) {
-      fila.scrollIntoView({ block: 'center' })
-      await settle()
-      // Objetivo de dedo, como todo lo que se pulsa en esta app. Los nombres de
-      // CIQUAL son largos: la fila crece hacia abajo, no hacia fuera.
-      for (const boton of fila.querySelectorAll('button')) {
-        const rect = paintedRect(boton)
-        expect(rect.height, boton.getAttribute('aria-label')).toBeGreaterThanOrEqual(36)
-        expect(rect.right, boton.getAttribute('aria-label')).toBeLessThanOrEqual(window.innerWidth + 0.5)
-      }
-      expect(paintedRect(fila.querySelector('.add-fila-mas')).height).toBeGreaterThanOrEqual(44)
+    for (const boton of panel.querySelectorAll('.anadir-fila button')) {
+      const rect = paintedRect(boton)
+      expect(rect.height, boton.getAttribute('aria-label')).toBeGreaterThanOrEqual(44)
+      expect(rect.right, boton.getAttribute('aria-label')).toBeLessThanOrEqual(window.innerWidth)
+      const encima = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+      expect(boton.contains(encima), boton.getAttribute('aria-label')).toBe(true)
     }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+  })
+
+  it.each(['light', 'dark'])('el panel se lee, de %s, en 360 px y con nombres largos', async (tema) => {
+    forceTheme(tema)
+    await page.viewport(360, 740)
+    try {
+      await mountComida({ catalogue: HUEVOS })
+      const panel = await abreAnadir()
+      const dentro = () => {
+        const caja = paintedRect(panel)
+        for (const el of panel.querySelectorAll('.anadir-que, .anadir-cuanto, .anadir-mas, .anadir-accion'))
+          expect(paintedRect(el)?.right ?? 0, el.textContent).toBeLessThanOrEqual(caja.right)
+        expect(textContrastReport(panel).filter((r) => r.ratio < r.floor)).toEqual([])
+      }
+      await waitFor(() => expect(panel.querySelector('.anadir-fila')).not.toBeNull())
+      await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+      await settle()
+      dentro()
+      const user = userEvent.setup()
+      await user.type(screen.getByRole('searchbox'), 'pan')
+      await settle()
+      dentro()
+      await user.clear(screen.getByRole('searchbox'))
+      await user.type(screen.getByRole('searchbox'), 'huevo de gallina campera ecologica')
+      await user.click(screen.getByRole('button', { name: /en todos los alimentos$/ }))
+      await waitFor(() => expect(panel.querySelectorAll('.anadir-fila')).toHaveLength(HUEVOS.length))
+      await settle()
+      dentro()
+    } finally {
+      await page.viewport(430, 932)
+    }
   })
 
   it('la puerta para añadir es un objetivo de dedo y no queda bajo la barra', async () => {
@@ -253,23 +258,6 @@ describe('Comida', () => {
     expect(grupo('snack')).toBeNull()
   })
 
-  it('las cinco comidas a elegir caben en una fila, también en 360 px', async () => {
-    await page.viewport(360, 800)
-    try {
-      await mountComida()
-      await botonAnadir('cena')
-      await settle()
-      const botones = [...document.querySelectorAll('.add-comida')]
-      expect(botones).toHaveLength(5)
-      for (const b of botones) {
-        expect(b.scrollWidth, b.textContent).toBeLessThanOrEqual(b.clientWidth)
-        expect(paintedRect(b).right).toBeLessThanOrEqual(360)
-      }
-    } finally {
-      await page.viewport(430, 932)
-    }
-  })
-
   it('dentro de un grupo, el texto de cada fila empieza en la misma columna', async () => {
     await mountComida()
     await abreComidas()
@@ -291,8 +279,7 @@ describe('Comida', () => {
     async function abrirAlta() {
       const user = userEvent.setup()
       await mountComida()
-      await user.click(await botonAnadir('desayuno'))
-      await user.type(await screen.findByLabelText('Buscar alimento'), 'piquillos')
+      await buscaEnTodos('piquillos')
       await user.click(await screen.findByRole('button', { name: /^Crear /, timeout: 5000 }))
       await screen.findByLabelText('Nombre')
       await settle()
@@ -356,7 +343,7 @@ describe('Comida', () => {
     async function fotografiar() {
       const user = userEvent.setup()
       await mountComida()
-      await user.click(await botonAnadir('desayuno'))
+      await abreAnadir()
       conFoto(document.getElementById('food-photo'))
       await screen.findByLabelText('Nombre')
       await settle()
@@ -378,7 +365,7 @@ describe('Comida', () => {
       const user = userEvent.setup()
       await mountComida()
       for (let vuelta = 1; vuelta <= 3; vuelta++) {
-        await user.click(await botonAnadir('desayuno'))
+        await abreAnadir()
         conFoto(document.getElementById('food-photo'))
         await screen.findByLabelText('Nombre')
         await settle()
@@ -418,15 +405,11 @@ describe('Comida', () => {
   // Lo que queda por medir es lo de siempre: que se toque, que quepa, y que
   // nada quede debajo de nada.
   describe('la pantalla de añadir', () => {
-    async function abrirBuscando(termino = 'pollo') {
+    async function abrirBuscando(termino = 'huevo') {
       const user = userEvent.setup()
-      await mountComida()
-      await user.click(await botonAnadir('desayuno'))
-      await settle()
-      await user.type(document.getElementById('food-q'), termino)
-      await vi.waitFor(() => expect(document.querySelector('.food-create')).not.toBeNull(), {
-        timeout: 5000,
-      })
+      await mountComida({ catalogue: HUEVOS })
+      await buscaEnTodos(termino)
+      await screen.findByRole('button', { name: /^Crear / }, { timeout: 5000 })
       await settle()
       return user
     }
@@ -439,101 +422,51 @@ describe('Comida', () => {
       await page.viewport(430, 932)
     })
 
-    // ── Con el teclado subido ────────────────────────────────────────────
-    //
-    // `interactive-widget=resizes-content` (en `index.html`) hace que el teclado
-    // de Android **encoja el viewport de maquetación** en vez de dibujarse
-    // encima. Emularlo es exactamente eso: 430×932 pasa a 430×600 con un IME de
-    // ~330 px. Y es el estado normal de esta pantalla, no un caso raro — se abre
-    // con el foco en el buscador, así que el teclado sube solo.
-    //
-    // La hoja de antes se rompía justo aquí: tenía techo (88dvh), crecía hacia
-    // arriba y con el teclado se comía su propia cabecera; la lista quedaba
-    // cortada a media fila y los disparadores apelotonados contra el pie.
-    it('con el teclado subido, el buscador sigue arriba y todo se alcanza', async () => {
-      const user = await abrirBuscando('pan')
+    // `interactive-widget=resizes-content` (en `index.html`) hace que el teclado de
+    // Android encoja el viewport en vez de dibujarse encima: 430×932 pasa a 430×600.
+    it('con el teclado subido, el panel cabe entero y se llega al último', async () => {
+      const user = await abrirBuscando()
       await page.viewport(430, 600)
+      await user.click(screen.getByRole('searchbox'))
       await settle()
-
-      // El campo, entero y dentro: es donde está el cursor y lo que se está
-      // escribiendo. Si nace por encima del borde, no hay scroll que lo
-      // devuelva —era el defecto de la hoja— y la búsqueda se lee como vacía.
-      const campo = paintedRect(screen.getByLabelText('Buscar alimento'))
-      expect(campo.top, 'el buscador se ha ido por encima del borde').toBeGreaterThanOrEqual(0)
-      expect(campo.bottom).toBeLessThanOrEqual(window.innerHeight)
-      expect(campo.height).toBeGreaterThanOrEqual(44)
-
-      // Lo que no cabe rueda, y rueda **la columna**, no la página: un scroll
-      // horizontal en un teléfono es un fallo por sí solo.
-      const body = document.querySelector('.food-screen-body')
-      expect(body.scrollHeight, 'no hay nada que rodar, la prueba no mide nada').toBeGreaterThan(
-        body.clientHeight,
-      )
+      const panel = screen.getByRole('dialog')
+      const caja = paintedRect(panel)
+      expect(caja.top).toBeGreaterThanOrEqual(0)
+      // Pegado al teclado, sin las pestañas en medio.
+      expect(window.innerHeight - caja.bottom).toBeLessThanOrEqual(8.5)
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
-
-      // La cámara va dentro del buscador (comida simple): con el teclado
-      // subido sigue a la vista, a su lado.
-      const shoot = paintedRect(document.querySelector('.food-search-camara'))
-      expect(shoot.top).toBeGreaterThanOrEqual(0)
-      expect(shoot.bottom).toBeLessThanOrEqual(window.innerHeight)
-      expect(shoot.height).toBeGreaterThanOrEqual(44)
-      // Y al fondo del recorrido se llega a lo último de la columna.
-      body.scrollTop = body.scrollHeight
+      // Treinta resultados no lo hacen más alto: cuatro a la vista y el resto rueda dentro.
+      const lista = panel.querySelector('.anadir-lista')
+      const filas = [...lista.querySelectorAll('.anadir-fila')]
+      expect(filas).toHaveLength(HUEVOS.length)
+      expect(paintedRect(lista).height).toBeLessThanOrEqual(212)
+      lista.scrollTop = lista.scrollHeight
       await settle()
-      const ultimo = paintedRect(body.lastElementChild)
-      expect(ultimo.top, 'lo último no se alcanza con el teclado subido').toBeLessThanOrEqual(window.innerHeight)
-      await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+      const mas = filas.at(-1).querySelector('.anadir-mas')
+      const r = paintedRect(mas)
+      expect(mas.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))).toBe(true)
+      const crear = paintedRect(screen.getByRole('button', { name: /^Crear / }))
+      expect(overlap(crear, paintedRect(panel.querySelector('.anadir-busca')))).toBeNull()
     })
 
-    it('la cámara es una, va en el buscador, se toca y cabe', async () => {
-      await abrirBuscando()
-      const shoot = document.querySelector('.food-search-camara')
-      expect(document.querySelectorAll('.food-search-camara, .food-camera-shoot')).toHaveLength(1)
-      expect(document.querySelector('.food-search-field').contains(shoot)).toBe(true)
-      const box = paintedRect(shoot)
-      // 44px es el suelo de DESIGN.md para todo lo que se toca.
-      expect(box.height).toBeGreaterThanOrEqual(44)
-      expect(box.right).toBeLessThanOrEqual(window.innerWidth)
-      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
-    })
-
-    it('«Crear …» vive dentro de la lista, no como hermano de la cámara', async () => {
-      await abrirBuscando()
-      const crear = document.querySelector('.food-create')
-      // Dentro de la tarjeta de resultados: es el desenlace de esta búsqueda,
-      // no una alternativa a la foto. Como hermano del disparador se leería
-      // como «o haces una foto, o lo tecleas», que es justo la elección de
-      // tecnología que este rediseño quita de en medio.
-      expect(document.querySelector('.food-results-card').contains(crear)).toBe(true)
-      expect(document.querySelector('.food-search-field').contains(crear)).toBe(false)
-    })
-
-    it('la pantalla tapa la barra de pestañas, y no al revés', async () => {
-      await abrirBuscando()
-      const nav = paintedRect(document.querySelector('nav.bottom-nav'))
-      // Añadir es modal y ocupa la pantalla: que cubra la navegación mientras
-      // está abierta es lo normal. Lo que sería un defecto es que la barra, con
-      // menos `z-index`, gane la carrera y se coma un control — por eso esto no
-      // lee el CSS, pregunta con `elementFromPoint` qué hay de verdad ahí.
-      const controls = [...document.querySelectorAll('.food-screen button, .food-screen input')]
-      expect(controls.length, 'la pantalla no trae controles').toBeGreaterThan(3)
-      for (const control of controls) {
-        const rect = paintedRect(control)
-        const hit = overlap(nav, rect)
-        if (!hit) continue
-        const atPoint = document.elementFromPoint(
-          (hit.left + hit.right) / 2,
-          (hit.top + hit.bottom) / 2,
-        )
-        expect(
-          control === atPoint || control.contains(atPoint) || control.parentElement === atPoint,
-          `la barra se come «${control.textContent || control.id}»`,
-        ).toBe(true)
+    it('el micro y la cámara son objetivos de dedo dentro del buscador', async () => {
+      await mountComida()
+      const panel = await abreAnadir()
+      await settle()
+      const campo = paintedRect(panel.querySelector('.anadir-busca'))
+      const iconos = [...panel.querySelectorAll('.anadir-icono')]
+      expect(iconos).toHaveLength(2)
+      for (const icono of iconos) {
+        const box = paintedRect(icono)
+        expect(Math.min(box.height, box.width)).toBeGreaterThanOrEqual(44)
+        expect(box.right).toBeLessThanOrEqual(campo.right)
       }
     })
 
     it('mientras lee, el disparador se ve apagado de verdad', async () => {
-      const user = await abrirBuscando()
+      const user = userEvent.setup()
+      await mountComida()
+      await abreAnadir()
       const real = window.fetch
       // La lectura se queda colgada a propósito: es el estado que dura hasta
       // veintiséis segundos (dos intentos de doce más la espera de en medio,
@@ -546,14 +479,14 @@ describe('Comida', () => {
           new File([new Uint8Array([255, 216, 255])], 'e.jpg', { type: 'image/jpeg' }),
         )
         await settle()
-        const shoot = document.querySelector('.food-search-camara')
+        const shoot = document.querySelector('.anadir-camara')
         // Apagado quiere decir apagado, no sólo `disabled` en un input que no
         // se ve: menos tinta, y el cursor deja de prometer que se puede pulsar.
         expect(Number(getComputedStyle(shoot).opacity)).toBeLessThan(1)
         expect(getComputedStyle(shoot).cursor).toBe('default')
         // El punto que late es el mismo de una serie encolada, no uno nuevo; va
-        // en la línea «Leyendo…» bajo el buscador.
-        expect(document.querySelector('.food-search-note .pending-dot')).not.toBeNull()
+        // en la línea «Leyendo…» sobre el buscador.
+        expect(document.querySelector('.anadir-nota .pending-dot')).not.toBeNull()
       } finally {
         window.fetch = real
       }
@@ -572,7 +505,7 @@ describe('Comida', () => {
       try {
         const user = userEvent.setup()
         await mountComida()
-        await user.click(await botonAnadir('desayuno'))
+        await abreAnadir()
         await settle()
         await user.upload(
           document.getElementById('food-photo'),
@@ -741,81 +674,6 @@ describe('Comida', () => {
     expect(overlap(casilla, paintedRect(ultima)), 'la casilla tapa la última comida').toBeNull()
   })
 
-
-  // ── La hoja del buscador con una búsqueda de verdad ─────────────────────
-  //
-  // «huevo» no devuelve un alimento: devuelve los treinta que cabe devolver
-  // (`SEARCH_LIMIT`). Treinta filas de ~44 px son ~1.300 px de lista dentro de
-  // una hoja anclada abajo en un teléfono de 932 px. Lo que pasaba entonces es
-  // que la hoja crecía **hacia arriba**, fuera del `.sheet-scrim` fijo, y como
-  // nada de eso tenía scroll propio no había forma de volver: el campo de
-  // búsqueda y las primeras coincidencias quedaban por encima del borde
-  // superior de la pantalla, y lo único visible era el pie —«Crear «huevo»» y
-  // «Cancelar»—, que es exactamente lo que se lee como «no está en el
-  // catálogo».
-  it('treinta resultados no empujan el buscador fuera de la pantalla', async () => {
-    await mountComida({ catalogue: HUEVOS })
-    const user = userEvent.setup()
-    await user.click(await botonAnadir('desayuno'))
-    await user.type(screen.getByLabelText('Buscar alimento'), 'huevo')
-    await vi.waitFor(
-      () =>
-        expect(document.querySelectorAll('.food-result:not(.food-create)').length).toBe(
-          HUEVOS.length,
-        ),
-      { timeout: 5000 },
-    )
-    await settle()
-
-    const field = paintedRect(screen.getByLabelText('Buscar alimento'))
-    expect(field.top, 'el campo de búsqueda se ha ido por encima del borde').toBeGreaterThanOrEqual(0)
-    expect(field.bottom).toBeLessThanOrEqual(window.innerHeight)
-
-    // Y la salida sigue estando dentro, que es lo otro que se pierde cuando la
-    // hoja desborda por los dos lados.
-    const cancel = paintedRect(screen.getByRole('button', { name: 'Cancelar' }))
-    expect(cancel.bottom, 'Cancelar cae fuera de la pantalla').toBeLessThanOrEqual(
-      window.innerHeight + 0.5,
-    )
-  })
-
-  it('la pantalla rueda entera, y el último de treinta resultados se alcanza', async () => {
-    await mountComida({ catalogue: HUEVOS })
-    const user = userEvent.setup()
-    await user.click(await botonAnadir('desayuno'))
-    await user.type(screen.getByLabelText('Buscar alimento'), 'huevo')
-    await vi.waitFor(
-      () =>
-        expect(document.querySelectorAll('.food-result:not(.food-create)').length).toBe(
-          HUEVOS.length,
-        ),
-      { timeout: 5000 },
-    )
-    await settle()
-
-    // Treinta filas no caben: el desbordamiento tiene que ser *scroll*, no
-    // recorte. Sin esto la mitad del catálogo es inalcanzable.
-    //
-    // Lo que rueda ya no es la lista sino la columna entera. Con la hoja hacía
-    // falta que la lista tuviera su propio recorrido, porque el campo de
-    // búsqueda y los botones del pie estaban clavados dentro de un techo de
-    // 88dvh; sin techo, la pantalla se comporta como una pantalla y buscar un
-    // segundo término se resuelve subiendo, como en cualquier lista.
-    const body = document.querySelector('.food-screen-body')
-    expect(body.scrollHeight, 'la columna cabe entera, la prueba no mide nada').toBeGreaterThan(
-      body.clientHeight,
-    )
-
-    body.scrollTop = body.scrollHeight
-    await settle()
-    expect(body.scrollTop, 'la columna no se desplaza').toBeGreaterThan(0)
-
-    // Y al llegar abajo, el último resultado se ve de verdad.
-    const rows = [...document.querySelectorAll('.food-result:not(.food-create)')]
-    const last = paintedRect(rows[rows.length - 1])
-    expect(last.bottom).toBeLessThanOrEqual(window.innerHeight + 0.5)
-    expect(last.top).toBeGreaterThanOrEqual(0)
-  })
 
   // Un día de cuatro comidas, y la que toca con lo de siempre (#524).
   const HABITUAL = ['Pechuga de pollo a la plancha', 'Arroz blanco cocido', 'Manzana'].map((name, i) => ({

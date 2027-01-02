@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
-import { CASILLA, abreComidas, abreSemana } from './pruebaComida.js'
+import { CASILLA, abreAnadir, abreComidas, abreSemana } from './pruebaComida.js'
 
 vi.mock('./api.js')
 
@@ -26,13 +26,25 @@ beforeEach(() => {
   api.getFoodWeek.mockResolvedValue(
     ['2026-08-30', '2026-08-31'].map((date) => ({ date, kcal: null, target_kcal: 2300 })),
   )
-  api.frequentFoods.mockResolvedValue([])
+  api.myFoods.mockResolvedValue([{ food_id: 60, name: 'Plátano', grams: 120, times: 3 }])
   api.habitualFoods.mockResolvedValue([siempre(50, 'Arroz', 'comida'), siempre(51, 'Yogur', 'cena')])
-  api.listDishes.mockResolvedValue([])
+  api.listDishes.mockResolvedValue([{ id: 7, name: 'Pizza casera', kind: 'casa', slots: [], times: 2, ingredients: [], pending: [], per_serving: {} }])
+  api.logDish.mockResolvedValue([])
   api.getPlan.mockResolvedValue(null)
   api.logFood.mockResolvedValue({})
 })
 afterEach(() => vi.useRealTimers())
+
+// En qué comida entran, desde la casilla, un plato y un alimento suelto.
+async function dondeEntran() {
+  await abreAnadir()
+  await userEvent.click(await screen.findByRole('button', { name: 'Apuntar Pizza casera' }))
+  await waitFor(() => expect(api.logDish).toHaveBeenCalled())
+  await abreAnadir()
+  await userEvent.click(await screen.findByRole('button', { name: 'Apuntar Plátano' }))
+  await waitFor(() => expect(api.logFood).toHaveBeenCalled())
+  return [api.logDish.mock.calls[0][1].meal_slot, api.logFood.mock.calls[0][0].mealSlot]
+}
 
 const previstas = () => [...document.querySelectorAll('.comida-prevista .comida-nombre')].map((e) => e.textContent)
 const nombres = () => [...document.querySelectorAll('.comida-nombre')].map((e) => e.textContent)
@@ -44,9 +56,7 @@ it('a las 14:05 la comida va en su sitio, detrás del desayuno, y la casilla sal
   expect(nombres()).toEqual(['Desayuno', 'Comida'])
   expect(previstas()).toEqual(['Comida'])
   expect(screen.getAllByRole('button', { name: CASILLA })).toHaveLength(1)
-
-  await userEvent.click(screen.getByRole('button', { name: CASILLA }))
-  expect(screen.getByRole('button', { name: 'Destino: Comida' })).toHaveAttribute('aria-pressed', 'true')
+  expect(await dondeEntran()).toEqual(['comida', 'comida'])
 })
 
 it('apuntada la comida, toca la siguiente', async () => {
@@ -57,25 +67,18 @@ it('apuntada la comida, toca la siguiente', async () => {
 })
 
 it.each([
-  [9, [], 'Desayuno'],
-  [18, [], 'Cena'],
-  [18, [siempre(52, 'Nueces', 'snack')], 'Snack'],
-  [22, [], 'Cena'],
-])('a las %i, con %j de siempre, la casilla apunta en %s', async (hora, habituales, nombre) => {
+  [9, [], 'desayuno', 'desayuno'],
+  // Un plátano a media tarde no es la cena (#560).
+  [18, [], 'cena', 'snack'],
+  [18, [siempre(52, 'Nueces', 'snack')], 'snack', 'snack'],
+  [22, [], 'cena', 'cena'],
+])('a las %i, con %j de siempre, un plato entra en %s y un alimento suelto en %s', async (hora, habituales, plato, suelto) => {
   vi.setSystemTime(new Date(2026, 7, 31, hora, 0))
   api.habitualFoods.mockResolvedValue(habituales)
   render(<Comida />)
   await screen.findByRole('button', { name: CASILLA })
   if (habituales.length) await screen.findByRole('group', { name: /^Lo de siempre/ })
-  await userEvent.click(screen.getByRole('button', { name: CASILLA }))
-  expect(screen.getByRole('button', { name: `Destino: ${nombre}` })).toHaveAttribute('aria-pressed', 'true')
-})
-
-it('fuera de las comidas se apunta desde la casilla, con «Sin asignar»', async () => {
-  render(<Comida />)
-  await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
-  await userEvent.click(screen.getByRole('button', { name: 'Destino: Sin asignar' }))
-  expect(screen.getByRole('button', { name: 'Destino: Sin asignar' })).toHaveAttribute('aria-pressed', 'true')
+  expect(await dondeEntran()).toEqual([plato, suelto])
 })
 
 it('un día pasado lo dice el título, no propone nada y apunta en la primera comida vacía', async () => {
@@ -86,8 +89,7 @@ it('un día pasado lo dice el título, no propone nada y apunta en la primera co
   expect(await screen.findByRole('heading', { level: 1, name: /^Ayer/ })).toBeInTheDocument()
   await screen.findByRole('button', { name: /^Desayuno,/ })
   expect(previstas()).toEqual([])
-  await userEvent.click(screen.getByRole('button', { name: CASILLA }))
-  expect(screen.getByRole('button', { name: 'Destino: Comida' })).toHaveAttribute('aria-pressed', 'true')
+  expect(await dondeEntran()).toEqual(['comida', 'comida'])
 })
 
 it('sin costumbre no propone nada: «Como ayer» se fue (#528)', async () => {

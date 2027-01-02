@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Desglose } from './Desglose.jsx'
+import Favorito from './Favorito.jsx'
 import {
   CabeceraNueva,
   Casilla,
@@ -24,7 +25,7 @@ import {
   deleteFoodEntry,
   deleteMeal,
   getPlan,
-  frequentFoods,
+  myFoods,
   getFood,
   listDishes,
   getFoodDay,
@@ -42,14 +43,16 @@ import {
   setPlanEntry,
   usualAmounts,
 } from './api.js'
-import { lunesDe, nombrePlato, planDelDia } from './Plan.jsx'
+import { lunesDe, planDelDia } from './Plan.jsx'
 import PorApuntar from './PorApuntar.jsx'
 import { ComidaSkeleton, ComidaSkeletonCabecera } from './Skeleton.jsx'
-import Recetas from './Recetas.jsx'
+import PanelAnadir, { deTodos, loDeSiempre, loQueCoincide, loTuyo } from './PanelAnadir.jsx'
+import Recetas, { Receta } from './Recetas.jsx'
 import SinDecir from './SinDecir.jsx'
 import { agrupar, queLleva } from './PlatoDiario.jsx'
 import {
   comidaQueToca,
+  inferMealSlot,
   primeraSinApuntar,
   MACROS,
   MEAL_SLOTS,
@@ -75,6 +78,7 @@ import Voz from './Voz.jsx'
 import AvisoDeshacer from './AvisoDeshacer.jsx'
 import YaApuntado from './YaApuntado.jsx'
 import { onResume } from './platform/lifecycle.js'
+import { useAtras } from './useAtras.js'
 import { isKnownOffline } from './platform/network.js'
 
 // Las comidas del día, cada una con su subtotal y lo que lleve dentro. Lo que no
@@ -135,9 +139,10 @@ export default function Comida({ onSemana = null }) {
   // Dictando: `{ slot }`, la comida desde la que se abrió (o `null`: por la hora).
   const [voz, setVoz] = useState(null)
   const [error, setError] = useState(null)
-  // Lo de siempre: lo que más repites, a un toque. No depende del día que se
-  // esté mirando, así que se lee aparte y no se vuelve a pedir al pasar de día.
-  const [siempre, setSiempre] = useState([])
+  // Tus alimentos, con la cantidad que repites: `null` hasta que llegan. No dependen
+  // del día que se esté mirando, así que no se vuelven a pedir al pasar de día.
+  const [mios, setMios] = useState(null)
+  const [sinMios, setSinMios] = useState(false)
   // Tus platos. Se cargan con los frecuentes y por lo mismo: los dos son
   // atajos para no volver a teclear lo que ya has tecleado una vez.
   const [recetas, setRecetas] = useState(leerRecetas)
@@ -258,23 +263,26 @@ export default function Comida({ onSemana = null }) {
     }
   }, [])
 
-  // Un repertorio que no llega no es un error de la pantalla: la lista del día
-  // y el buscador siguen sirviendo. Se queda vacío y la sección no se dibuja.
-  const loadSiempre = useCallback(async () => {
+  // Que no lleguen no es un error de la pantalla: se quedan los que había, y si no
+  // había, lo dice el panel, que es donde faltan.
+  const loadMios = useCallback(async () => {
+    setSinMios(false)
     try {
-      // `?? []` y no a pelo: una respuesta vacía no puede dejar la pantalla
-      // sin lista del día por un `.length` sobre `undefined`.
-      setSiempre((await frequentFoods()) ?? [])
+      const llegan = (await myFoods()) ?? []
+      if (vivo.current) setMios(llegan)
     } catch {
-      setSiempre([])
+      if (vivo.current) setSinMios(true)
     }
+  }, [])
+  const loadSiempre = useCallback(async () => {
+    await loadMios()
     await loadRecetas()
     try {
       setHabituales((await habitualFoods()) ?? [])
     } catch {
       setHabituales([])
     }
-  }, [loadRecetas])
+  }, [loadMios, loadRecetas])
 
   useEffect(() => {
     // Lo guardado de ese día, mientras llega.
@@ -363,6 +371,19 @@ export default function Comida({ onSemana = null }) {
 
   function closeSheet() {
     setAdding(null)
+  }
+
+  // Lo apuntado desde la hoja de cantidad también se deshace en su fila.
+  async function apuntadoDesdeHoja(entry) {
+    await afterWrite()
+    if (entry?.id == null) return
+    setAviso({
+      key: Date.now(),
+      texto: `Apuntado: ${entry.food_name}`,
+      clave: entry.meal_slot ?? 'sin-asignar',
+      dia: dayIso,
+      deshacer: () => deleteFoodEntry(entry.id),
+    })
   }
 
   // Lo último que se ha hecho, con su «Deshacer». Con `clave`, sale en la línea de
@@ -480,8 +501,7 @@ export default function Comida({ onSemana = null }) {
     acercar(lista.current?.querySelector(`[data-comida="${nuevas[0].meal_slot ?? 'sin-asignar'}"]`), lista.current)
   }, [day])
 
-  // Lo previsto en el plan para cada comida de este día: la pantalla de añadir
-  // lo dice («en vez de …»).
+  // Lo previsto en el plan para cada comida de este día.
   const planHoy = planDelDia(plan, dayIso)
 
   // Lo previsto, de un toque. `apuntar` devuelve las entradas que ha escrito, para
@@ -522,6 +542,30 @@ export default function Comida({ onSemana = null }) {
     setVerRecetas(false)
     return apuntarPrevisto(`Apuntado: ${receta.name}`, () =>
       logDish(receta.id, { servings: 1, meal_slot: slot, logged_at: momentForDay(dayIso) }),
+    )
+  }
+
+  // El «+» del panel: se cierra al momento, y lo apuntado sale en su comida.
+  function apuntarDelPanel({ plato, alimento, nombre }) {
+    const slot = plato ? destino : destinoSuelto
+    setAdding(null)
+    return apuntarPrevisto(
+      `Apuntado: ${nombre}`,
+      plato
+        ? () => logDish(plato.id, { servings: 1, meal_slot: slot, logged_at: momentForDay(dayIso) })
+        : async () => [
+            await logFood({
+              foodId: alimento.food_id,
+              // Lo que repites en cucharadas vuelve en cucharadas, y lo que pesas con
+              // hueso, con hueso.
+              ...(alimento.measure ? { grams: null, measure: alimento.measure, quantity: alimento.measure_count ?? 1 } : { grams: alimento.grams }),
+              withBone: Boolean(alimento.with_bone),
+              mealSlot: slot,
+              // El día que la pantalla tiene en la cabecera, no el reloj del móvil.
+              loggedAt: momentForDay(dayIso),
+            }),
+          ],
+      slot,
     )
   }
 
@@ -584,6 +628,10 @@ export default function Comida({ onSemana = null }) {
   const platoAhora = apuntadas.has(toca.slot) ? null : delPlan(toca.slot)
   const previsto = day && isToday && !sinRed && !filtrando && (platoAhora != null || siempreAhora.length > 0)
   const titulo = tituloDia(dayIso, hoyIso)
+  // A qué comida va lo que se añade. Un plato o lo dictado, a la que toca; un
+  // alimento suelto, a la de la hora: un plátano a las 18:00 no es la cena (#560).
+  const destino = isToday ? toca.slot : primeraSinApuntar(apuntadas)
+  const destinoSuelto = isToday ? inferMealSlot() : destino
 
   // En el orden en que se comen; lo que no se asignó, al final. Sólo lo comido y
   // la que toca.
@@ -652,13 +700,15 @@ export default function Comida({ onSemana = null }) {
 
       {adding && (
         <AddFood
-          slot={adding.slot}
+          slot={destinoSuelto}
+          slotPlato={destino}
           dayIso={dayIso}
-          isToday={isToday}
           entries={day?.entries ?? []}
-          siempre={siempre}
+          mios={mios}
+          sinMios={sinMios}
           platos={platos}
-          onDishesChanged={loadSiempre}
+          onRecargar={loadSiempre}
+          onApuntar={apuntarDelPanel}
           labelReading={day?.label_reading ?? false}
           onVoice={
             voiceOn
@@ -670,7 +720,6 @@ export default function Comida({ onSemana = null }) {
           }
           block={labelBlock}
           onBlocked={setLabelBlock}
-          previsto={isToday && adding.slot && planHoy[adding.slot] ? nombrePlato(planHoy[adding.slot]) : null}
           queryInicial={adding.q ?? ''}
           onFrase={
             voiceOn
@@ -680,16 +729,12 @@ export default function Comida({ onSemana = null }) {
                 }
               : null
           }
-          onDone={afterWrite}
+          onDone={apuntadoDesdeHoja}
           // Rehacer el día desde la corrección reescribe entradas que ya están
           // pintadas, y no cierra la pantalla: estabas registrando algo cuando
           // te diste cuenta de la errata, y sigues estándolo.
           onDayChanged={() => load(dayIso)}
           onCancel={closeSheet}
-          onRecetas={() => {
-            setAdding(null)
-            setVerRecetas(true)
-          }}
         />
       )}
 
@@ -759,7 +804,6 @@ export default function Comida({ onSemana = null }) {
       : finSemana
         ? { texto: 'Esta semana', ir: irAEstaSemana }
         : onSemana && { texto: 'Plan semanal', ir: onSemana }
-  const destino = isToday ? toca.slot : primeraSinApuntar(apuntadas)
   const sinDia = !day && (estado === 'sinred' || estado === 'fallo')
 
   return (
@@ -936,9 +980,6 @@ function CameraIcon() {
   )
 }
 
-// «Lo que sueles cenar»: el verbo de cada comida.
-const VERBO = { desayuno: 'desayunar', comida: 'comer', cena: 'cenar', snack: 'tomar de snack' }
-
 // Lo que trajo un chat, sin revisar: sus cifras por 100 g y de dónde salen,
 // con las dos salidas. «Confirmar cifras» no es el botón principal de la hoja
 // —ese sigue siendo guardar la cantidad—, así que va en `secondary`.
@@ -1008,55 +1049,41 @@ function RevisionToma({ entry, onDone, onCorregir }) {
 // El alta manual es la ÚNICA puerta por la que se escribe en `foods`: nada en
 // este proyecto crea un alimento sin que alguien lo confirme en un formulario.
 function AddFood({
-  // La comida desde la que entraste; se cambia arriba, en «A qué comida».
-  slot: slotInicial = null,
+  // A qué comida va un alimento suelto, y a cuál un plato.
+  slot,
+  slotPlato,
   dayIso,
-  isToday = true,
   entries = [],
-  siempre = [],
+  // Tus alimentos, o `null` mientras llegan; `sinMios`, que no han llegado.
+  mios,
+  sinMios = false,
   platos = [],
-  onDishesChanged = () => {},
+  onRecargar,
+  onApuntar,
   labelReading = false,
   onVoice = null,
   block = null,
   onBlocked = () => {},
-  // Comida simple: el plato del plan al que esto sustituye («en vez de …»).
-  previsto = null,
   // Fase 3: una frase escrita se apunta entera, pasando por «Revisa lo que
   // entendí». `null` sin modelo en el servidor. `queryInicial` es lo escrito,
   // de vuelta de esa revisión con «Cambiar la frase».
   onFrase = null,
   queryInicial = '',
-  onRecetas = null,
   onDone,
   onDayChanged,
   onCancel,
 }) {
-  const [slot, setSlot] = useState(slotInicial)
-  // Lo que sueles comer en esta comida, con la cantidad de esta comida. Sin
-  // comida elegida, el repertorio de siempre.
-  const [deEsta, setDeEsta] = useState(null)
-  useEffect(() => {
-    if (!slot || !isToday) {
-      setDeEsta(null)
-      return undefined
-    }
-    let vivo = true
-    frequentFoods(6, slot)
-      .then((items) => vivo && setDeEsta(items ?? []))
-      .catch(() => vivo && setDeEsta(null))
-    return () => {
-      vivo = false
-    }
-  }, [slot, isToday])
   const [query, setQuery] = useState(queryInicial)
-  const [results, setResults] = useState([])
-  const gemelos = useMemo(() => gemelosDe(results), [results])
-  // Si la búsqueda que corresponde a lo que hay escrito ya ha contestado. Sin
-  // esto, los ~180 ms de rebote más lo que tarde la red se pintan iguales que
-  // «no hay nada»: lista vacía y una oferta de crear el alimento debajo, que
-  // es una respuesta —la equivocada— a una pregunta que aún no se ha hecho.
-  const [searching, setSearching] = useState(false)
+  // Buscando en todos los alimentos, no sólo en los tuyos. Se pide, y dura hasta que
+  // se borra lo escrito. `encontrados` es `null` mientras no contesta.
+  const [enTodos, setEnTodos] = useState(false)
+  const [encontrados, setEncontrados] = useState(null)
+  const [sinBuscar, setSinBuscar] = useState(false)
+  const [otraVez, setOtraVez] = useState(0)
+  // Mirando si lleva hueso lo que se ha pedido apuntar.
+  const mirando = useRef(false)
+  // El plato cuya receta se está leyendo.
+  const [leyendo, setLeyendo] = useState(null)
   const [chosen, setChosen] = useState(null)
   const [creating, setCreating] = useState(false)
   // Lo que devolvió la foto. Es una **propuesta** para el formulario, no un
@@ -1070,8 +1097,6 @@ function AddFood({
   // dos disparadores —hay uno—, sino en qué punto de la escalada estás, que es
   // lo que la pantalla tendrá que contar cuando escale (paso siguiente).
   const [reading, setReading] = useState(null)
-  // El frecuente que se está registrando, para apagar la fila mientras viaja.
-  const [quick, setQuick] = useState(null)
   // El peldaño de en medio: el código se leyó, no lo conoce nadie, y hace falta
   // una segunda foto — de la tabla, que suele estar en otra cara del envase.
   // Lleva el motivo dentro porque «no está en ninguna base» y «no he podido
@@ -1090,55 +1115,29 @@ function AddFood({
   // La foto no se pudo leer. Es el único rechazo que se arregla repitiéndola, y
   // por eso es el único que la ofrece.
   const [unreadable, setUnreadable] = useState(false)
-  const latest = useRef(0)
-  const field = useRef(null)
-
-  // El cursor entra en la búsqueda al abrir: es lo siguiente que ibas a hacer
-  // de todas formas, y es la primera capa de ahorro — la mayoría de las veces
-  // el alimento ya está y no hace falta ni cámara ni formulario.
-  useEffect(() => {
-    field.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    if (chosen || creating) return
-    const term = query.trim()
-    const ticket = ++latest.current
-    setSearching(true)
-    const timer = setTimeout(async () => {
-      const found = await searchFoods(term)
-      // Una respuesta lenta de una búsqueda anterior no puede pisar la actual.
-      if (ticket !== latest.current) return
-      setResults(byOrigin(found))
-      setSearching(false)
-    }, 180)
-    return () => clearTimeout(timer)
-  }, [query, chosen, creating])
-
-  // Un frecuente, registrado de un toque con la cantidad de siempre y en la
-  // comida por la que has entrado —no en la que sueles usar para ese alimento:
-  // aquí ya has dicho a dónde va, y contradecirte sería raro.
-  async function quickAdd(item) {
-    setQuick(item.food_id)
-    try {
-      await logFood({
-        foodId: item.food_id,
-        // Lo que repites en cucharadas vuelve en cucharadas: la entrada nueva
-        // dice «2 cdas», igual que las que la hicieron frecuente.
-        ...(item.measure
-          ? { grams: null, measure: item.measure, quantity: item.measure_count }
-          : { grams: item.grams }),
-        mealSlot: slot,
-        // Como la última vez: con hueso o sin él.
-        withBone: Boolean(item.with_bone),
-        // El día que la pantalla tiene en la cabecera, no el reloj del móvil.
-        loggedAt: momentForDay(dayIso),
-      })
-      await onDone()
-    } finally {
-      setQuick(null)
-    }
+  const term = query.trim()
+  function escribir(texto) {
+    setQuery(texto)
+    if (!texto.trim()) setEnTodos(false)
   }
+
+  useEffect(() => {
+    if (!enTodos || !term) return undefined
+    // Una respuesta lenta de una búsqueda anterior no puede pisar la actual.
+    let vale = true
+    setEncontrados(null)
+    setSinBuscar(false)
+    const timer = setTimeout(() => {
+      searchFoods(term).then(
+        (found) => vale && setEncontrados(found ?? []),
+        () => vale && setSinBuscar(true),
+      )
+    }, 180)
+    return () => {
+      vale = false
+      clearTimeout(timer)
+    }
+  }, [term, enTodos, otraVez])
 
   // El único disparador de cámara, y la escalada detrás de él.
   //
@@ -1311,11 +1310,17 @@ function AddFood({
     setCreating(true)
   }
 
-  // Dar de alta un plato ocupa la pantalla entera, igual que dar de alta un
-  // alimento: nombre, raciones, cómo se pesa y una lista de ingredientes no
-  // caben en un hueco. Al guardar, el plato se registra en la comida por la
-  // que entraste — que es a lo que habías venido.
+  // Los dos caminos que llegan al detalle sin pasar por un formulario: el que ya
+  // era tuyo y el que la ficha pública acaba de guardar.
+  const conocido = scan?.food ?? resolved
+  const cerrarDetalle = () => {
+    setChosen(null)
+    setScan(null)
+    setResolved(null)
+  }
 
+  const abierta = Boolean(chosen || conocido)
+  useAtras(abierta, cerrarDetalle)
 
   if (creating) {
     return (
@@ -1355,315 +1360,119 @@ function AddFood({
     )
   }
 
-  // Los dos caminos que llegan al detalle sin pasar por un formulario: el que ya
-  // era tuyo y el que la ficha pública acaba de guardar.
-  const conocido = scan?.food ?? resolved
-  const cerrarDetalle = () => {
-    setChosen(null)
-    setScan(null)
-    setResolved(null)
-  }
 
-  const destino = slotLabel(slot)
-  // Y el cursor vuelve al buscador: cambiar de comida cuesta un toque, no dos.
-  function elegirComida(key) {
-    setSlot(key)
-    field.current?.focus()
-  }
-  const term = query.trim()
-  // Lo que repites, con la cantidad de siempre. Sólo en el día en curso.
-  //
-  // El motivo original ya no existe: el toque fechaba con el reloj del móvil y
-  // en un día pasado escribía en hoy, y eso lo arregla `momentForDay` — un
-  // frecuente se fecharía ahora en el día que tienes en la cabecera, igual que
-  // cualquier otra escritura. Lo que queda es una decisión de producto: si los
-  // frecuentes deben aparecer también al rellenar un día pasado. Se mantiene
-  // fuera hasta que se decida, no porque registraría mal.
-  const frecuentes = isToday ? (deEsta ?? siempre) : []
-  // Tus platos de esta comida: los que dicen que van en ella, o en cualquiera.
-  const platosDeEsta = isToday
-    ? platos.filter((d) => d.kind !== 'fuera' && (!slot || !d.slots?.length || d.slots.includes(slot)))
-    : []
+  const tuyo = loTuyo(mios, platos)
+  const modo = !term ? 'siempre' : enTodos ? 'todos' : 'tuyo'
+  const filas = {
+    siempre: () => tuyo && loDeSiempre(tuyo),
+    tuyo: () => tuyo && loQueCoincide(tuyo, term),
+    todos: () => encontrados && deTodos(encontrados, mios),
+  }[modo]()
 
-  // Un frecuente con otra cantidad: la hoja de cantidad necesita el alimento
-  // entero (porciones, nutrientes), que el frecuente no trae.
-  async function cambiarCantidad(item) {
+  // Su hoja, o su receta. Tus alimentos no traen porciones ni nutrientes, que la
+  // hoja necesita; los de la búsqueda, sí.
+  async function abrir({ plato, alimento }) {
+    if (plato) return setLeyendo(plato.id)
+    if (alimento.id != null) return setChosen(alimento)
     try {
-      setChosen(await getFood(item.food_id))
+      setChosen(await getFood(alimento.food_id))
     } catch {
       // Sin el alimento no hay hoja: el toque se queda en nada, sin romper.
     }
+    return undefined
   }
-
-  async function apuntarPlato(dish) {
-    setQuick(`plato-${dish.id}`)
+  // De lo que nunca has apuntado no se sabe si lo pesas con hueso: si lo lleva, lo dice la hoja.
+  async function apuntar(fila) {
+    const { alimento } = fila
+    if (!alimento || alimento.times > 0) return onApuntar(fila)
+    if (mirando.current) return undefined
+    mirando.current = true
     try {
-      await logDish(dish.id, { servings: 1, meal_slot: slot })
-      await onDone()
+      const food = alimento.id != null ? alimento : await getFood(alimento.food_id)
+      if (food?.refuse_pct != null) return setChosen(food)
+    } catch {
+      // Sin la ficha no se sabe si lleva hueso: se apunta tal cual.
     } finally {
-      setQuick(null)
+      mirando.current = false
     }
+    return onApuntar(fila)
   }
+  const receta = leyendo != null && platos.find((d) => d.id === leyendo)
 
   return (
-    <div
-      className="food-screen"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Añadir a ${destino.toLowerCase()}`}
-    >
-      {/* El destino ya viene resuelto por la comida desde la que has entrado,
-          así que la cabecera lo afirma en vez de preguntarlo. */}
-      <header className="food-screen-head">
-        <p className="food-screen-title">
-          <span className="food-screen-slot">{slot ? `${destino} · otra cosa` : 'Algo más'}</span>
-          {previsto && slot === slotInicial && (
-            <span className="food-screen-envez">en vez de {previsto}</span>
-          )}
-        </p>
-        {onRecetas && (
-          <button type="button" className="comida-plan" onClick={onRecetas}>
-            Recetas
-          </button>
-        )}
-        <button type="button" className="link-btn" onClick={onCancel}>
-          Cancelar
-        </button>
-      </header>
-
-      <div className="food-screen-body">
-        {/* A qué comida va, cambiable sin salir (Marcador): la elegida en tinta. */}
-        {/* Con la hoja de cantidad abierta se esconde: ella tiene su propio
-            selector, y dos a la vez se pisarían. */}
-        {!chosen && (
-        <div className="add-comidas" role="group" aria-label="A qué comida">
-          {MEAL_SLOTS.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              className="add-comida"
-              aria-pressed={slot === s.key}
-              aria-label={`Destino: ${s.label}`}
-              onClick={() => elegirComida(s.key)}
-            >
-              {s.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            className="add-comida"
-            aria-pressed={!slot}
-            aria-label="Destino: Sin asignar"
-            onClick={() => elegirComida(null)}
-          >
-            Sin asignar
-          </button>
-        </div>
-        )}
-
-        {/* Sin rótulo a la vista: el cursor ya está dentro y lo que se espera de
-            un campo vacío al abrir esta pantalla no admite duda. El nombre sigue
-            estando para quien navega a ciegas. */}
-        <div className="field food-search-field">
-          <input
-            id="food-q"
-            ref={field}
-            aria-label="Buscar alimento"
-            autoComplete="off"
-            placeholder={onFrase ? 'Busca, o escribe qué comiste' : 'Buscar alimento'}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          {/* Dictar en vez de teclear, ya con esta comida elegida. */}
-          {onVoice && (
-            <button
-              type="button"
-              className="voz-boton"
-              aria-label="Dictar"
-              disabled={isKnownOffline()}
-              onClick={onVoice}
-            >
-              <MicIcon />
-            </button>
-          )}
-          {/* La cámara, dentro del buscador (comida simple): un disparador que
-              escala solo del código a la etiqueta. Cuando no puede, el aviso va
-              debajo, con la salida que queda. */}
-          {labelReading && !block && (
-            <Obturador
-              id="food-photo"
-              className={`food-search-camara${reading ? ' is-busy' : ''}`}
-              name="Abrir la cámara"
-              busy={Boolean(reading)}
-              disabled={Boolean(reading)}
-              onShoot={openCamera}
-            >
-              <CameraIcon />
-            </Obturador>
-          )}
-        </div>
-        {reading && (
-          <p className="hint food-search-note">
-            <Disparador leyendo>Leyendo…</Disparador>
-          </p>
-        )}
-
-        {(results.length > 0 || term) && (
-          <div className="card food-results-card">
-            <ul className="food-results">
-              {/* Una frase («lentejas y un filete») se apunta entera: la IA la
-                  parte en alimentos y tú lo revisas antes de que entre. Una
-                  palabra sola es una búsqueda, no una frase. */}
-              {onFrase && term.split(/\s+/).length >= 2 && (
-                <li>
-                  <button type="button" className="food-frase" onClick={() => onFrase(term)}>
-                    <span className="food-result-main">
-                      <span className="food-result-name">Apuntar lo que has escrito</span>
-                      <span className="food-result-meta">Lo separo en alimentos y calculo los gramos</span>
-                    </span>
-                    <span className="food-frase-chev" aria-hidden="true">
-                      ›
-                    </span>
-                  </button>
-                </li>
-              )}
-              {results.map((food) => (
-                <li key={food.id}>
-                  <button
-                    type="button"
-                    className="link-row food-result"
-                    onClick={() => setChosen(food)}
-                  >
-                    <span className="food-result-main">
-                      <span className="food-result-name">{food.name}</span>
-                      {/* La procedencia va en **texto**, no en color. Se evaluó
-                          un segundo tono para marcarla y se descartó: el color
-                          de esta pantalla codifica progreso, y un dato importado
-                          no es un progreso. Además el color solo nunca puede ser
-                          el único canal. */}
-                      <span className="food-result-meta">
-                        {food.brand ? `${food.brand} · ` : ''}
-                        {origen(food)}
-                        {gemelos.has(food.id) && (
-                          <>
-                            {' · '}
-                            <span className="food-result-kcal">
-                              {formatMacro(food.kcal_100g)} kcal
-                            </span>
-                          </>
-                        )}
-                      </span>
-                    </span>
-                    <span className="food-result-protein">
-                      {formatMacro(food.protein_100g)} P
-                    </span>
-                  </button>
-                </li>
-              ))}
-              {/* Dar de alta lo que no está, dentro de la propia lista y como su
-                  última fila: es el desenlace de esta búsqueda, no una
-                  alternativa a la cámara. Como hermano del disparador se leería
-                  como «o haz una foto, o tecléalo», que es justo la elección de
-                  tecnología que este rediseño quita de en medio. */}
-              {term && !searching && (
-                <li>
-                  <button
-                    type="button"
-                    className="link-row food-result food-create"
-                    /* El nombre calculado arrastraría la submeta —«Crear «pan»
-                       ninguno de éstos es el tuyo»—, que describe la fila y no
-                       lo que el control hace. */
-                    aria-label={`Crear «${term}»`}
-                    onClick={() => setCreating(true)}
-                  >
-                    <span className="food-result-main">
-                      <span className="food-result-name">Crear «{term}»</span>
-                      <span className="food-result-meta">
-                        {results.length === 0
-                          ? 'ningún alimento se llama así'
-                          : 'ninguno de éstos es el tuyo'}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              )}
-            </ul>
-            {term && searching && <p className="hint food-search-note">Buscando…</p>}
-          </div>
-        )}
-
-        {/* Lo que sueles comer en esta comida, una fila cada uno: el «+» lo
-            apunta con tu cantidad, y la cantidad se toca para cambiarla. */}
-        {frecuentes.length > 0 && (
-          <section className="add-lista">
-            <h3 className="add-lista-head" id="add-sueles">
-              {slot ? `Lo que sueles ${VERBO[slot] ?? 'comer'}` : 'Lo de siempre'}
-            </h3>
-            <ul className="add-filas" aria-labelledby="add-sueles">
-              {frecuentes.map((item) => (
-                <li key={item.food_id} className="add-fila">
-                  <span className="add-fila-nombre">{item.name}</span>
-                  <button
-                    type="button"
-                    className="add-fila-cantidad"
-                    aria-label={`Cambiar cantidad de ${item.name}`}
-                    onClick={() => cambiarCantidad(item)}
-                  >
-                    {item.measure ? measureLabel(item.measure, item.measure_count) : formatAmount(item.grams)}
-                  </button>
-                  <button
-                    type="button"
-                    className="add-fila-mas"
-                    aria-label={`Apuntar ${item.name}`}
-                    disabled={quick !== null}
-                    onClick={() => quickAdd(item)}
-                  >
-                    +
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {platosDeEsta.length > 0 && (
-          <section className="add-lista">
-            <h3 className="add-lista-head" id="add-platos">
-              {slot ? `Tus platos de ${destino.toLowerCase()}` : 'Tus platos'}
-            </h3>
-            <ul className="add-filas" aria-labelledby="add-platos">
-              {platosDeEsta.map((dish) => (
-                <li key={dish.id} className="add-fila">
-                  <span className="add-fila-nombre">{dish.name}</span>
-                  <span className="add-fila-cantidad is-fija">1 ración</span>
-                  <button
-                    type="button"
-                    className="add-fila-mas"
-                    aria-label={`Apuntar ${dish.name}`}
-                    disabled={quick !== null}
-                    onClick={() => apuntarPlato(dish)}
-                  >
-                    +
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {/* La cámara cuando no puede: el aviso y la salida que queda. Lo
-            normal —poder— ya está dentro del buscador. */}
-        {block && (
-          <Camara
-            available={labelReading}
-            block={block}
-            busy={Boolean(reading)}
-            onShoot={openCamera}
-            onType={() => setCreating(true)}
-            onExpired={() => onBlocked(null)}
-          />
-        )}
-      </div>
+    <>
+      <PanelAnadir
+        q={query}
+        onQ={escribir}
+        modo={modo}
+        filas={filas}
+        fallo={modo === 'todos' ? sinBuscar : sinMios && !filas?.length}
+        tapado={abierta || Boolean(receta)}
+        onReintentar={modo === 'todos' ? () => setOtraVez((n) => n + 1) : onRecargar}
+        onAbrir={abrir}
+        onApuntar={apuntar}
+        onTodos={() => setEnTodos(true)}
+        onCrear={() => setCreating(true)}
+        // Una frase («lentejas y un filete») se apunta entera: la IA la parte en
+        // alimentos y tú lo revisas. Una palabra sola es una búsqueda.
+        onFrase={onFrase && term.split(/\s+/).length >= 2 ? () => onFrase(term) : null}
+        onCerrar={onCancel}
+        botones={
+          <>
+            {/* Un disparador que escala solo del código a la etiqueta. */}
+            {labelReading && !block && (
+              <Obturador
+                id="food-photo"
+                className={`anadir-icono anadir-camara${reading ? ' is-busy' : ''}`}
+                name="Abrir la cámara"
+                busy={Boolean(reading)}
+                disabled={Boolean(reading)}
+                onShoot={openCamera}
+              >
+                <CameraIcon />
+              </Obturador>
+            )}
+            {onVoice && (
+              <button type="button" className="anadir-icono" aria-label="Dictar" disabled={isKnownOffline()} onClick={onVoice}>
+                <MicIcon />
+              </button>
+            )}
+          </>
+        }
+        aviso={
+          <>
+            {reading && (
+              <p className="anadir-nota">
+                <span>
+                  <Disparador leyendo>Leyendo…</Disparador>
+                </span>
+              </p>
+            )}
+            {/* La cámara cuando no puede: el aviso y la salida que queda. */}
+            {block && (
+              <Camara
+                available={labelReading}
+                block={block}
+                busy={Boolean(reading)}
+                onShoot={openCamera}
+                onType={() => setCreating(true)}
+                onExpired={() => onBlocked(null)}
+              />
+            )}
+          </>
+        }
+      />
+      {receta && (
+        <Receta
+          receta={receta}
+          volver="Añadir"
+          donde={slotLabel(slotPlato)}
+          sinRed={isKnownOffline()}
+          onApuntar={() => onApuntar({ plato: receta, nombre: receta.name })}
+          onFavorito={onRecargar}
+          onCerrar={() => setLeyendo(null)}
+        />
+      )}
 
       {/* El detalle es una **hoja** sobre esta pantalla, no otra pantalla.
           Es corto —una cantidad, un destino— y edita algo concreto, así que la
@@ -1691,13 +1500,14 @@ function AddFood({
               entries={entries}
               source={chosen ? null : scan?.food ? 'catalogo' : 'codigo'}
               onDone={onDone}
+              onFavorito={onRecargar}
               onDayChanged={onDayChanged}
               onCancel={cerrarDetalle}
             />
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }
 
@@ -1924,39 +1734,6 @@ function Escalada({ reason, slot, busy, onShoot, onType, onCancel }) {
   )
 }
 
-// De dónde sale un alimento, dicho con palabras.
-//
-// «tu comida» —una receta guardada— todavía no existe: no hay tabla ni endpoint
-// que la sostenga, así que no se nombra. Inventar la etiqueta antes que el dato
-// sería prometer en pantalla algo que no se puede cumplir.
-// Los resultados que comparten nombre y marca con otro de la lista. Son
-// productos distintos —el catálogo trae recetas diferentes con el mismo nombre,
-// 179 contra 134 kcal— y en la fila eran idénticos: sus kcal por 100 g los
-// separan siempre. Sólo se dicen cuando hacen falta (2026-12-06).
-export function gemelosDe(foods) {
-  const clave = (f) => `${f.name.trim().toLowerCase()}\u0000${(f.brand ?? '').trim().toLowerCase()}`
-  const cuantos = new Map()
-  for (const f of foods) cuantos.set(clave(f), (cuantos.get(clave(f)) ?? 0) + 1)
-  return new Set(foods.filter((f) => cuantos.get(clave(f)) > 1).map((f) => f.id))
-}
-
-function origen(food) {
-  return food.is_mine ? 'tuyo' : 'base pública'
-}
-
-// Los resultados, agrupados por procedencia: primero lo tuyo, luego la base
-// pública, y dentro de cada grupo el orden que ya trae el servidor (mejor
-// coincidencia primero, `_rank` en `routers/foods.py`).
-//
-// Se agrupa aquí y no allí porque es una decisión de pantalla, no de búsqueda:
-// el servidor sigue puntuando por lo bien que casa lo que escribiste, que es lo
-// que decide **qué** treinta filas vuelven. Esto sólo decide en qué orden se
-// leen. La consecuencia de esa frontera: un alimento tuyo que case mal puede
-// quedarse fuera del corte del servidor y entonces no hay grupo que lo salve.
-function byOrigin(foods) {
-  return [...foods.filter((f) => f.is_mine), ...foods.filter((f) => !f.is_mine)]
-}
-
 // Cuánto, y a qué comida. La porción por defecto llega ya elegida cuando el
 // alimento tiene una: registrar "una rebanada" no puede obligarte a pensar en
 // gramos.
@@ -1993,6 +1770,7 @@ function Amount({
   entries = [],
   source = null,
   onDone,
+  onFavorito,
   onDayChanged,
   onCancel,
 }) {
@@ -2114,7 +1892,7 @@ function Amount({
     const counted = portionId || measure
     if (!counted && !(written > 0)) return
     setBusy(true)
-    await logFood({
+    const entry = await logFood({
       foodId: food.id,
       // Gramos, porción o medida, nunca dos: son cantidades distintas y
       // adivinar cuál se quiso decir es como un diario se estropea en silencio.
@@ -2129,7 +1907,7 @@ function Amount({
       loggedAt: momentForDay(dayIso),
       withBone: bone.on,
     })
-    await onDone()
+    await onDone(entry)
   }
 
   // Decir a qué se refieren las kcal de un alimento tuyo. Se guarda en el
@@ -2191,9 +1969,20 @@ function Amount({
       </header>
       {/* Lo que rinde el alimento, antes de que decidas cuánto: es la cifra con
           la que se compara mentalmente todo lo demás. */}
-      <p className="food-detail-per">
-        {formatMacro(food.protein_100g)} P · {formatMacro(food.kcal_100g)} kcal / 100 g
-      </p>
+      <div className="food-detail-linea">
+        <p className="food-detail-per">
+          {formatMacro(food.protein_100g)} P · {formatMacro(food.kcal_100g)} kcal / 100 g
+        </p>
+        <Favorito
+          que="alimento"
+          id={food.id}
+          favorito={food.favorite}
+          onCambio={(favorite) => {
+            setFood((f) => ({ ...f, favorite }))
+            onFavorito?.()
+          }}
+        />
+      </div>
       <Procedencia source={source} />
 
       {/* Las raciones primero: registrar «una rebanada» no puede obligarte a

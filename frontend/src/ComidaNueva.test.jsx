@@ -99,7 +99,7 @@ beforeEach(() => {
   api.getFoodDay.mockResolvedValue(dia())
   api.getFoodWeek.mockResolvedValue(SEMANA)
   api.habitualFoods.mockResolvedValue([])
-  api.frequentFoods.mockResolvedValue([])
+  api.myFoods.mockResolvedValue([])
   api.listDishes.mockResolvedValue([])
   api.getPlan.mockResolvedValue(null)
   api.logFood.mockResolvedValue({})

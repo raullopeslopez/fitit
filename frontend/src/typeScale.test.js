@@ -65,7 +65,6 @@ const GLYPHS = new Set([
   '.editor-back-arrow',
   '.editor-close',
   '.stepper-btn',
-  '.link-row::after',
   '.plan-plato-chev',
   '.puerta-chevron',
   '.rep-volver span',

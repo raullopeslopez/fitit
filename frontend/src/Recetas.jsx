@@ -205,7 +205,7 @@ function Pasos({ pasos }) {
   )
 }
 
-function Receta({ receta, donde, sinRed, ocupado, onApuntar, onCerrar }) {
+export function Receta({ receta, volver = 'Recetas', donde, sinRed, ocupado, onApuntar, onCerrar }) {
   const [raciones, setRaciones] = useState(receta.servings)
   const titulo = useRef(null)
   useAtras(true, onCerrar)
@@ -222,7 +222,7 @@ function Receta({ receta, donde, sinRed, ocupado, onApuntar, onCerrar }) {
   return (
     <section className="receta" role="dialog" aria-modal="true" aria-labelledby="receta-titulo">
       <div className="recetas-rueda">
-        <Volver a="Recetas" onClick={onCerrar} />
+        <Volver a={volver} onClick={onCerrar} />
         <h2 className="receta-titulo" id="receta-titulo" ref={titulo} tabIndex={-1}>
           {receta.name}
         </h2>

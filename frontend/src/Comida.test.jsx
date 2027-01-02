@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
-import { CASILLA, abreComidas, abreSemana } from './pruebaComida.js'
+import { CASILLA, abreAnadir, abreComidas, abreSemana, buscaEnTodos } from './pruebaComida.js'
 import { foodDayIso } from './food.js'
 
 vi.mock('./api.js')
@@ -112,13 +112,6 @@ function entry(overrides = {}) {
 }
 
 
-// Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
-// elige dentro (2026-12-24). Devuelve el botón de esa comida.
-async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
-  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
-}
-
 describe('Comida', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -126,7 +119,7 @@ describe('Comida', () => {
     api.getFoodDay.mockResolvedValue(day())
     api.getFoodWeek.mockResolvedValue(SEMANA)
     api.searchFoods.mockResolvedValue([])
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.usualAmounts.mockResolvedValue([])
     // Lo que la pantalla pide además del día: los platos. Vacíos por defecto —
     // lo que se mide aquí es el diario, y una sección sin nada dentro no se
@@ -264,19 +257,18 @@ describe('Comida', () => {
 
   describe('dictar', () => {
     // Comida simple: el micro ya no flota en Hoy; vive dentro de añadir.
-    it('el micro está en la casilla y también dentro de «Añadir a»', async () => {
+    it('el micro está en la casilla y también dentro del panel', async () => {
       render(<Comida />)
       expect(await screen.findByRole('button', { name: 'Dictar' })).toBeInTheDocument()
-      await userEvent.click(await botonAnadir('desayuno'))
-      const pantalla = screen.getByRole('dialog', { name: 'Añadir a desayuno' })
-      expect(within(pantalla).getByRole('button', { name: 'Dictar' })).toBeInTheDocument()
+      const panel = await abreAnadir()
+      expect(within(panel).getByRole('button', { name: 'Dictar' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Dictar comida' })).not.toBeInTheDocument()
     })
 
     it('sin modelo en el servidor no hay micro', async () => {
       api.getFoodDay.mockResolvedValue(day({ label_reading: false }))
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
+      await abreAnadir()
       expect(screen.queryByRole('button', { name: 'Dictar' })).not.toBeInTheDocument()
     })
 
@@ -293,9 +285,8 @@ describe('Comida', () => {
       api.searchFoods.mockResolvedValue([PAN])
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-      await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
+      await buscaEnTodos('pan')
+      await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
       await userEvent.clear(screen.getByLabelText('Cantidad'))
       await userEvent.type(screen.getByLabelText('Cantidad'), '80')
       await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
@@ -312,9 +303,8 @@ describe('Comida', () => {
       ])
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-      await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
+      await buscaEnTodos('pan')
+      await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
       // La porción por defecto llega ya elegida: registrar "una rebanada" no
       // puede obligarte a pensar en gramos.
       expect(screen.getByRole('button', { name: 'rebanada · 30 g' })).toHaveAttribute(
@@ -334,8 +324,7 @@ describe('Comida', () => {
       api.createFood.mockResolvedValue({ ...PAN, id: 42, name: 'Piquillos de mi madre' })
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'piquillos')
+      await buscaEnTodos('piquillos')
       await userEvent.click(await screen.findByRole('button', { name: 'Crear «piquillos»' }))
       await userEvent.type(screen.getByLabelText('Kcal por 100 g'), '60')
       await userEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }))
@@ -366,8 +355,7 @@ describe('Comida', () => {
         }),
       )
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'yogur griego')
+      await buscaEnTodos('yogur griego')
       await userEvent.click(await screen.findByRole('button', { name: 'Crear «yogur griego»' }))
       await userEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }))
       expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -381,8 +369,7 @@ describe('Comida', () => {
       api.createFood.mockResolvedValue({ ...PAN, id: 43, name: 'Yogur natural' })
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'yogur')
+      await buscaEnTodos('yogur')
       await userEvent.click(await screen.findByRole('button', { name: 'Crear «yogur»' }))
       await userEvent.type(screen.getByLabelText('Marca'), 'Hacendado')
       await userEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }))
@@ -400,9 +387,8 @@ describe('Comida', () => {
     async function abrirPan(food = PAN) {
       api.searchFoods.mockResolvedValue([food])
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-      await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
+      await buscaEnTodos('pan')
+      await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
     }
 
     it('la hoja arranca en la cantidad que más repites, y ofrece las otras', async () => {
@@ -521,7 +507,7 @@ describe('Comida', () => {
         if (respuesta) api.scanBarcode.mockResolvedValue(respuesta)
         api.logFood.mockResolvedValue(entry())
         render(<Comida />)
-        await userEvent.click(await botonAnadir('desayuno'))
+        await abreAnadir()
         await userEvent.upload(screen.getByLabelText('Abrir la cámara'), JPEG())
       }
 
@@ -713,7 +699,7 @@ describe('Comida', () => {
         api.searchFoods.mockResolvedValue([])
         api.readLabel.mockResolvedValue(respuesta)
         render(<Comida />)
-        await userEvent.click(await botonAnadir('desayuno'))
+        await abreAnadir()
         await userEvent.upload(screen.getByLabelText('Abrir la cámara'), JPEG())
       }
 
@@ -815,7 +801,7 @@ describe('Comida', () => {
         api.readLabel.mockRejectedValue(Object.assign(new Error('nope'), { status: 503 }))
         api.logFood.mockResolvedValue(entry())
         render(<Comida />)
-        await userEvent.click(await botonAnadir('desayuno'))
+        await abreAnadir()
         await userEvent.upload(screen.getByLabelText('Abrir la cámara'), JPEG())
         expect(
           await screen.findByText('La lectura de etiquetas no está configurada en el servidor.'),
@@ -834,7 +820,7 @@ describe('Comida', () => {
           refusal: 'unreadable',
         })
         render(<Comida />)
-        await userEvent.click(await botonAnadir('desayuno'))
+        await abreAnadir()
         await userEvent.upload(screen.getByLabelText('Abrir la cámara'), JPEG())
         // Un `unreadable` que llega en un 200 del servidor y uno que llega como
         // error de red son el mismo callejón, y salen por la misma puerta.
@@ -908,7 +894,7 @@ describe('Comida', () => {
         }
         window.createImageBitmap = () => Promise.resolve({})
         render(<Comida />)
-        await userEvent.click(await botonAnadir('desayuno'))
+        await abreAnadir()
         await userEvent.upload(screen.getByLabelText('Abrir la cámara'), JPEG())
         await screen.findByText('Ese código no está en ninguna base.')
         expect(api.readLabel).not.toHaveBeenCalled()
@@ -938,7 +924,7 @@ describe('Comida', () => {
         let resolve
         api.readLabel.mockImplementation(() => new Promise((r) => { resolve = r }))
         render(<Comida />)
-        await userEvent.click(await botonAnadir('desayuno'))
+        await abreAnadir()
         await userEvent.upload(screen.getByLabelText('Abrir la cámara'), JPEG())
 
         expect(screen.getAllByText('Leyendo…')).toHaveLength(1)
@@ -1024,8 +1010,7 @@ describe('Comida', () => {
       api.createFood.mockResolvedValue({ ...PAN, id: 44, name: 'Yogur natural' })
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'yogur')
+      await buscaEnTodos('yogur')
       await userEvent.click(await screen.findByRole('button', { name: 'Crear «yogur»' }))
       await userEvent.click(screen.getByRole('button', { name: 'Guardar alimento' }))
       await waitFor(() => expect(api.createFood).toHaveBeenCalled())
@@ -1039,8 +1024,7 @@ describe('Comida', () => {
       let resolve
       api.searchFoods.mockImplementation(() => new Promise((r) => { resolve = r }))
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'huevo')
+      await buscaEnTodos('huevo')
 
       expect(await screen.findByText('Buscando…')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Crear «huevo»' })).toBeNull()
@@ -1061,10 +1045,9 @@ describe('Comida', () => {
     it('cuando el catálogo no tiene nada lo dice con palabras', async () => {
       api.searchFoods.mockResolvedValue([])
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'huevo')
+      await buscaEnTodos('huevo')
       expect(
-        await screen.findByText('ningún alimento se llama así'),
+        await screen.findByText('Ningún alimento se llama así.'),
       ).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Crear «huevo»' })).toBeInTheDocument()
     })
@@ -1074,9 +1057,8 @@ describe('Comida', () => {
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
       await abreComidas()
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-      await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
+      await buscaEnTodos('pan')
+      await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
       await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
       await waitFor(() => expect(lecturasDe('2026-08-31')).toBe(2))
     })
@@ -1105,16 +1087,16 @@ describe('Comida', () => {
       await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument())
     })
   })
-  describe('el raíl como puerta', () => {
-    it('el + de un raíl abre el buscador con esa comida ya puesta', async () => {
+  describe('a qué comida y a qué día va', () => {
+    it('un alimento suelto va a la comida de la hora, sin preguntarlo', async () => {
+      // A la hora de la cena, un alimento suelto va a la cena.
+      vi.setSystemTime(new Date(2026, 7, 31, 21, 30))
       api.searchFoods.mockResolvedValue([PAN])
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
-      await userEvent.click(await botonAnadir('cena'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-      await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
-      // La pregunta «¿a qué comida?» ya viene contestada por el sitio del que
-      // vienes; sigue siendo cambiable, pero no hay que contestarla.
+      await buscaEnTodos('pan')
+      await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
+      // «¿A qué comida?» ya viene contestada; sigue siendo cambiable.
       expect(screen.getByRole('button', { name: 'Cena' })).toHaveAttribute('aria-pressed', 'true')
       await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
       await waitFor(() =>
@@ -1135,13 +1117,13 @@ describe('Comida', () => {
       render(<Comida />)
       await alDomingo30()
       await waitFor(() => expect(api.getFoodDay).toHaveBeenCalledWith('2026-08-30'))
-      await userEvent.click(await botonAnadir('snack'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-      await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
+      await buscaEnTodos('pan')
+      await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
       await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
       await waitFor(() => expect(api.logFood).toHaveBeenCalled())
       const { mealSlot, loggedAt } = api.logFood.mock.calls[0][0]
-      expect(mealSlot).toBe('snack')
+      // Y en un día pasado, en la primera comida sin apuntar.
+      expect(mealSlot).toBe('desayuno')
       // Se comprueba por la regla, no por la hora exacta: lo que importa es en
       // qué día alimentario cae el sello, que es lo que el servidor deriva.
       expect(foodDayIso(new Date(loggedAt))).toBe('2026-08-30')
@@ -1151,9 +1133,8 @@ describe('Comida', () => {
       api.searchFoods.mockResolvedValue([PAN])
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
-      await userEvent.click(await botonAnadir('cena'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-      await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
+      await buscaEnTodos('pan')
+      await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
       await userEvent.click(screen.getByRole('button', { name: 'Sin asignar' }))
       await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
       await waitFor(() =>
@@ -1161,35 +1142,10 @@ describe('Comida', () => {
       )
     })
 
-    it('el buscador se abre a pantalla completa, con el destino ya resuelto', async () => {
-      api.searchFoods.mockResolvedValue([])
-      render(<Comida />)
-      await abreComidas()
-      await userEvent.click(await botonAnadir('snack'))
-      const panel = await screen.findByLabelText('Buscar alimento')
-      // Ya no es un panel dentro de la tarjeta que lo abrió, ni una hoja anclada
-      // al pie: es una pantalla, porque la lista es larga y hay cámara.
-      expect(document.querySelector('.comida-casilla').contains(panel)).toBe(false)
-      const pantalla = screen.getByRole('dialog', { name: 'Añadir a snack' })
-      expect(pantalla.contains(panel)).toBe(true)
-      // Y la cabecera afirma el destino: has elegido Snack, y arriba, en
-      // «A qué comida», Snack ya va elegido (se cambia sin salir).
-      expect(within(pantalla).getByText('Snack · otra cosa', { selector: '.food-screen-slot' })).toBeInTheDocument()
-      expect(within(pantalla).getByRole('button', { name: 'Destino: Snack' })).toHaveAttribute('aria-pressed', 'true')
-    })
-
-    it('cambiar de comida arriba cambia el destino sin salir', async () => {
-      api.searchFoods.mockResolvedValue([])
-      render(<Comida />)
-      await userEvent.click(await botonAnadir('snack'))
-      await userEvent.click(await screen.findByRole('button', { name: 'Destino: Cena' }))
-      expect(screen.getByRole('dialog', { name: 'Añadir a cena' })).toBeInTheDocument()
-      expect(screen.getByLabelText('Buscar alimento')).toHaveFocus()
-    })
   })
 
   // ── La pantalla Añadir ────────────────────────────────────────────────
-  describe('la pantalla de añadir', () => {
+  describe('buscar en todos los alimentos', () => {
     const CIQUAL = {
       ...PAN,
       id: 900,
@@ -1200,11 +1156,10 @@ describe('Comida', () => {
     }
     const MIO = { ...PAN, id: 901, name: 'Pan de masa madre', brand: 'La Esquina', is_mine: true }
 
-    async function buscar(termino = 'pan') {
+    async function buscar() {
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), termino)
-      await screen.findByText(termino === 'pan' ? 'Pan de masa madre' : /./)
+      await buscaEnTodos('pan')
+      await screen.findByRole('button', { name: 'Abrir Pan de masa madre' })
     }
 
     it('lo tuyo va delante de la base pública, sea cual sea el orden que llegue', async () => {
@@ -1213,18 +1168,8 @@ describe('Comida', () => {
       // manda la procedencia: si tienes tu propio pan, es el que querías.
       api.searchFoods.mockResolvedValue([CIQUAL, MIO])
       await buscar()
-      const nombres = [...document.querySelectorAll('.food-result-name')].map((e) => e.textContent)
+      const nombres = [...document.querySelectorAll('.anadir-que')].map((e) => e.textContent)
       expect(nombres.slice(0, 2)).toEqual(['Pan de masa madre', 'Pan, baguette'])
-    })
-
-    it('la procedencia se dice con palabras, no con un color', async () => {
-      api.searchFoods.mockResolvedValue([MIO, CIQUAL])
-      await buscar()
-      const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
-      // La marca acompaña donde la hay: de un producto envasado te acuerdas por
-      // el súper antes que por su nombre comercial.
-      expect(metas[0]).toBe('La Esquina · tuyo')
-      expect(metas[1]).toBe('base pública')
     })
 
     describe('dos productos con el mismo nombre y marca', () => {
@@ -1236,56 +1181,48 @@ describe('Comida', () => {
 
       async function buscarPollo() {
         render(<Comida />)
-        await userEvent.click(await botonAnadir('desayuno'))
-        await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pollo')
-        await screen.findAllByText('Pollo con almendras')
+        await buscaEnTodos('pollo')
+        await screen.findAllByRole('button', { name: 'Abrir Pollo con almendras' })
       }
 
-      it('llevan sus kcal en la línea de procedencia', async () => {
+      it('llevan sus kcal al lado de la marca', async () => {
         api.searchFoods.mockResolvedValue([A, B])
         await buscarPollo()
-        const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
+        const metas = [...document.querySelectorAll('.anadir-detalle')].map((e) => e.textContent)
         expect(metas.slice(0, 2)).toEqual([
-          'Hacendado · base pública · 179 kcal',
-          'Hacendado · base pública · 134 kcal',
+          'Hacendado · 179 kcal',
+          'Hacendado · 134 kcal',
         ])
       })
 
       it('unas kcal desconocidas se dicen con raya, no con cero', async () => {
         api.searchFoods.mockResolvedValue([A, { ...B, kcal_100g: null }])
         await buscarPollo()
-        const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
-        expect(metas[1]).toBe('Hacendado · base pública · — kcal')
+        const metas = [...document.querySelectorAll('.anadir-detalle')].map((e) => e.textContent)
+        expect(metas[1]).toBe('Hacendado · — kcal')
       })
 
       it('el mismo nombre de otra marca no es un gemelo', async () => {
         api.searchFoods.mockResolvedValue([A, { ...B, brand: 'Eroski' }])
         await buscarPollo()
-        const metas = [...document.querySelectorAll('.food-result-meta')].map((e) => e.textContent)
-        expect(metas.slice(0, 2)).toEqual(['Hacendado · base pública', 'Eroski · base pública'])
+        const metas = [...document.querySelectorAll('.anadir-detalle')].map((e) => e.textContent)
+        expect(metas.slice(0, 2)).toEqual(['Hacendado', 'Eroski'])
       })
     })
 
     it('un nombre que no se repite no lleva kcal', async () => {
       api.searchFoods.mockResolvedValue([MIO, CIQUAL])
       await buscar()
-      expect(document.querySelector('.food-result-kcal')).toBeNull()
-    })
-
-    it('cada resultado lleva su proteína, que es lo que la pantalla persigue', async () => {
-      api.searchFoods.mockResolvedValue([MIO, CIQUAL])
-      await buscar()
-      const p = [...document.querySelectorAll('.food-result-protein')].map((e) => e.textContent)
-      expect(p).toEqual(['8 P', '8 P'])
+      expect(within(screen.getByRole('dialog')).queryByText(/kcal/)).toBeNull()
     })
 
     it('hay una sola cámara, y dice a qué le apuntas', async () => {
       api.searchFoods.mockResolvedValue([])
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await screen.findByLabelText('Buscar alimento')
+      await abreAnadir()
+      await screen.findByLabelText('Busca alimentos o platos')
       // Comida simple: la cámara es un icono dentro del buscador.
-      const campo = document.querySelector('.food-search-field')
+      const campo = document.querySelector('.anadir-busca')
       expect(within(campo).getByLabelText('Abrir la cámara')).toBeInTheDocument()
       expect(screen.queryByText('Foto del envase')).toBeNull()
       // Y ninguna de las dos que había antes: elegir entre «código de barras» y
@@ -1297,8 +1234,8 @@ describe('Comida', () => {
     it('la palabra «IA» no aparece por ninguna parte', async () => {
       api.searchFoods.mockResolvedValue([])
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await screen.findByLabelText('Buscar alimento')
+      await abreAnadir()
+      await screen.findByLabelText('Busca alimentos o platos')
       // La lectura de etiqueta es una capacidad, no una función con nombre
       // propio: lo que el usuario ve es «Foto del envase».
       expect(document.body.textContent).not.toMatch(/\bIA\b/)
@@ -1308,15 +1245,15 @@ describe('Comida', () => {
       api.getFoodDay.mockResolvedValue(day({ label_reading: false }))
       api.searchFoods.mockResolvedValue([])
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await screen.findByLabelText('Buscar alimento')
+      await abreAnadir()
+      await screen.findByLabelText('Busca alimentos o platos')
       // Un botón que no puede funcionar es peor que uno que no está: al pulsarlo
       // no hay forma de saber por qué ha fallado. Antes se enteraba uno con un
       // 503, después de la foto y con el envase ya en la mano.
       expect(screen.queryByLabelText('Abrir la cámara')).toBeNull()
       expect(screen.queryByText('Foto del envase')).toBeNull()
       // Y el buscador sigue en pie: es la vía normal, no el plan B.
-      expect(screen.getByLabelText('Buscar alimento')).toBeInTheDocument()
+      expect(screen.getByLabelText('Busca alimentos o platos')).toBeInTheDocument()
     })
   })
 
@@ -1354,12 +1291,13 @@ describe('Comida', () => {
     }
 
     async function abrir(food = POLLO) {
+      // A la hora de la cena, un alimento suelto va a la cena.
+      vi.setSystemTime(new Date(2026, 7, 31, 21, 30))
       api.searchFoods.mockResolvedValue([food])
       api.logFood.mockResolvedValue(entry())
       render(<Comida />)
-      await userEvent.click(await botonAnadir('cena'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pollo')
-      await userEvent.click(await screen.findByRole('button', { name: /Pechuga de pollo/ }))
+      await buscaEnTodos('pollo')
+      await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pechuga de pollo' }))
       await screen.findByLabelText('Cantidad')
     }
 
@@ -1454,7 +1392,7 @@ describe('Comida', () => {
       if (respuesta instanceof Error) api.readLabel.mockRejectedValue(respuesta)
       else api.readLabel.mockResolvedValue(respuesta)
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
+      await abreAnadir()
       await userEvent.upload(screen.getByLabelText('Abrir la cámara'), JPEG())
     }
 
@@ -1498,7 +1436,7 @@ describe('Comida', () => {
       // salida real, y quitar la cámara la escondería.
       expect(screen.getByLabelText('Abrir la cámara')).toBeDisabled()
       expect(screen.getByText(/Espera .* s/)).toBeInTheDocument()
-      expect(screen.getByLabelText('Buscar alimento')).toBeInTheDocument()
+      expect(screen.getByLabelText('Busca alimentos o platos')).toBeInTheDocument()
     })
 
     it('sin cuota del día: la cámara desaparece, y no hay reintento', async () => {
@@ -1514,12 +1452,12 @@ describe('Comida', () => {
     it('y la cámara sigue sin estar al volver a entrar en la pantalla', async () => {
       await fotoQueFalla({ refusal: 'quota', quota_scope: 'day' })
       await screen.findByText('Se han acabado las fotos de hoy. Tecléalo.')
-      await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
-      await userEvent.click(await botonAnadir('cena'))
+      await userEvent.keyboard('{Escape}')
+      await abreAnadir()
       // La cuota es de la cuenta y del día, no de esta pantalla: cerrarla y
       // volver a abrirla no la devuelve, y ofrecer la cámara otra vez sería
       // gastar otra foto para que conteste lo mismo.
-      await screen.findByLabelText('Buscar alimento')
+      await screen.findByLabelText('Busca alimentos o platos')
       expect(screen.queryByLabelText('Abrir la cámara')).toBeNull()
     })
 
@@ -1551,7 +1489,7 @@ describe('Comida', () => {
       api.searchFoods.mockResolvedValue([])
       api.readLabel.mockResolvedValue(respuesta)
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
+      await abreAnadir()
       await userEvent.upload(screen.getByLabelText('Abrir la cámara'), JPEG())
       await screen.findByLabelText('Nombre')
     }
@@ -1652,8 +1590,7 @@ describe('Comida', () => {
     it('un alta a mano no finge que hay algo que revisar', async () => {
       api.searchFoods.mockResolvedValue([])
       render(<Comida />)
-      await userEvent.click(await botonAnadir('desayuno'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'piquillos')
+      await buscaEnTodos('piquillos')
       await userEvent.click(await screen.findByRole('button', { name: 'Crear «piquillos»' }))
       await screen.findByLabelText('Nombre')
       // Sin lectura no hay procedencia que contar ni transcripción que enseñar,
@@ -1667,14 +1604,10 @@ describe('Comida', () => {
   })
 
   describe('los frecuentes', () => {
-    // Se mudaron de Comida a Añadir. En Comida competían por sitio con lo que
-    // la pantalla mide de verdad —el objetivo y las comidas— y contestaban a
-    // una pregunta («¿qué registro?») que sólo te haces cuando ya has decidido
-    // registrar algo. Ahora viven donde se hace esa pregunta, y con el destino
-    // ya resuelto: el chip se registra en la comida por la que has entrado.
-    async function abrirAnadir(slot = 'desayuno') {
+    // Lo de siempre, en el panel (PanelAnadir.test.jsx); aquí, lo que escribe.
+    async function abrirAnadir() {
       render(<Comida />)
-      await userEvent.click(await botonAnadir(slot))
+      await abreAnadir()
     }
 
     const SIEMPRE = [
@@ -1682,17 +1615,8 @@ describe('Comida', () => {
       { food_id: 2, name: 'Huevo cocido', brand: null, grams: 120, kcal: 166, meal_slot: null, times: 4 },
     ]
 
-    // Comida simple: una fila por frecuente, con su cantidad y su «+».
-    it('pone lo que repites a un toque, con su cantidad en la fila', async () => {
-      api.frequentFoods.mockResolvedValue(SIEMPRE)
-      await abrirAnadir()
-      const fila = (await screen.findByText('Pan de la panadería')).closest('li')
-      expect(within(fila).getByRole('button', { name: 'Cambiar cantidad de Pan de la panadería' })).toHaveTextContent('80 g')
-      expect(screen.getByRole('button', { name: 'Apuntar Huevo cocido' })).toBeInTheDocument()
-    })
-
     it('lo que repites en cucharadas vuelve en cucharadas', async () => {
-      api.frequentFoods.mockResolvedValue([
+      api.myFoods.mockResolvedValue([
         { food_id: 3, name: 'Aceite de oliva', brand: null, grams: 30, kcal: 270, meal_slot: null, times: 5, measure: 'cda', measure_count: 2 },
       ])
       api.logFood.mockResolvedValue({})
@@ -1707,43 +1631,17 @@ describe('Comida', () => {
       )
     })
 
-    it('un toque lo registra con la cantidad de siempre, en la comida por la que entraste', async () => {
-      api.frequentFoods.mockResolvedValue(SIEMPRE)
-      api.logFood.mockResolvedValue({})
-      await abrirAnadir('cena')
-      await userEvent.click(await screen.findByRole('button', { name: 'Apuntar Pan de la panadería' }))
-      // `meal_slot` del repertorio dice «desayuno», y aquí manda la cena: ya
-      // has dicho a dónde va, y contradecirte sería raro.
-      await waitFor(() =>
-        expect(api.logFood).toHaveBeenCalledWith(
-          expect.objectContaining({ foodId: 1, grams: 80, mealSlot: 'cena' }),
-        ),
-      )
-      // Y con el día que la pantalla tiene delante, igual que el resto de
-      // escrituras: el sello no lo pone el reloj del móvil por su cuenta.
-      const { loggedAt } = api.logFood.mock.calls[0][0]
-      expect(foodDayIso(new Date(loggedAt))).toBe('2026-08-31')
-    })
-
     it('y vuelve a leer el día y el repertorio, que acaban de cambiar', async () => {
-      api.frequentFoods.mockResolvedValue(SIEMPRE)
+      api.myFoods.mockResolvedValue(SIEMPRE)
       api.logFood.mockResolvedValue({})
       await abrirAnadir()
       await userEvent.click(await screen.findByRole('button', { name: 'Apuntar Huevo cocido' }))
       await waitFor(() => expect(lecturasDe('2026-08-31')).toBe(2))
-      // El repertorio general, otra vez (el de esta comida es de la hoja, que
-      // ya se ha cerrado).
-      expect(api.frequentFoods.mock.calls.filter((c) => !c[1])).toHaveLength(2)
-    })
-
-    it('sin repertorio todavía, la sección no existe', async () => {
-      await abrirAnadir()
-      await screen.findByLabelText('Buscar alimento')
-      expect(screen.queryByText('Frecuentes')).not.toBeInTheDocument()
+      expect(api.myFoods).toHaveBeenCalledTimes(2)
     })
 
     it('hay una sola puerta para añadir, y dice a qué comida va', async () => {
-      api.frequentFoods.mockResolvedValue(SIEMPRE)
+      api.myFoods.mockResolvedValue(SIEMPRE)
       render(<Comida />)
       await abreComidas()
       // La pregunta «¿a cuál?» ya viene contestada, y cambiarla cuesta un toque.
@@ -1751,31 +1649,8 @@ describe('Comida', () => {
       expect(screen.getAllByRole('button', { name: CASILLA })).toHaveLength(1)
     })
 
-    it('entrar por una comida deja ese destino ya puesto', async () => {
-      api.searchFoods.mockResolvedValue([PAN])
-      api.logFood.mockResolvedValue(entry())
-      render(<Comida />)
-      await userEvent.click(await botonAnadir('cena'))
-      await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-      await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
-      expect(screen.getByRole('button', { name: 'Cena' })).toHaveAttribute('aria-pressed', 'true')
-    })
-
-    it('no se ofrece en un día pasado', async () => {
-      api.frequentFoods.mockResolvedValue(SIEMPRE)
-      render(<Comida />)
-      await alDomingo30()
-      await waitFor(() => expect(api.getFoodDay).toHaveBeenCalledWith('2026-08-30'))
-      // Ya no es por el fechado —`momentForDay` sella con el día que hay en la
-      // cabecera, también en el toque de un frecuente—: es que todavía no está
-      // decidido si el repertorio tiene sentido rellenando un día pasado.
-      await userEvent.click(await botonAnadir('desayuno'))
-      await screen.findByLabelText('Buscar alimento')
-      expect(screen.queryByText('Frecuentes')).not.toBeInTheDocument()
-    })
-
     it('si el repertorio no se puede leer, la pantalla sigue en pie', async () => {
-      api.frequentFoods.mockRejectedValue(new Error('offline'))
+      api.myFoods.mockRejectedValue(new Error('offline'))
       render(<Comida />)
       await abreComidas()
       expect(screen.getByRole('button', { name: CASILLA })).toBeInTheDocument()
@@ -1821,9 +1696,8 @@ describe('corregir un alimento', () => {
   const abrir = async (food = PAN) => {
     api.searchFoods.mockResolvedValue([food])
     render(<Comida />)
-    await userEvent.click(await botonAnadir('desayuno'))
-    await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-    await userEvent.click(await screen.findByRole('button', { name: new RegExp(food.name) }))
+    await buscaEnTodos('pan')
+    await userEvent.click(await screen.findByRole('button', { name: `Abrir ${food.name}` }))
   }
 
   beforeEach(() => {
@@ -1832,7 +1706,7 @@ describe('corregir un alimento', () => {
     // el orden en que corran.
     vi.resetAllMocks()
     api.getFoodDay.mockResolvedValue(day())
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
   })
 
   it('el catálogo compartido no se ofrece corregir', async () => {
@@ -1941,21 +1815,20 @@ describe('corregir un alimento y el registro de ese día', () => {
   const abrirCorregir = async () => {
     api.searchFoods.mockResolvedValue([PAN])
     render(<Comida />)
-    await userEvent.click(await botonAnadir('desayuno'))
-    await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
+    await buscaEnTodos('pan')
     // Dentro de la pantalla de añadir: el día de estos tests ya lleva una
     // entrada con este mismo nombre, y tocar esa abre otra cosa.
-    const lista = screen.getByRole('dialog', { name: 'Añadir a desayuno' })
+    const lista = screen.getByRole('dialog', { name: 'Añadir algo más' })
     // `find` y no `get`: la búsqueda rebota 180 ms, y la lista existe vacía
     // desde el primer pintado.
-    await userEvent.click(await within(lista).findByRole('button', { name: /Pan de la panadería/ }))
+    await userEvent.click(await within(lista).findByRole('button', { name: 'Abrir Pan de la panadería' }))
     await userEvent.click(screen.getByRole('button', { name: 'Corregir este alimento' }))
   }
 
   beforeEach(() => {
     vi.resetAllMocks()
     vi.setSystemTime(new Date(2026, 7, 31, 12, 0))
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.correctFood.mockResolvedValue({ ...PAN, kcal_100g: 265 })
     api.recomputeFoodDay.mockResolvedValue({ updated: 1 })
   })
@@ -2031,16 +1904,15 @@ describe('corregir un alimento y el registro de ese día', () => {
 describe('ideas con un alimento', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
   })
 
   it('el detalle del alimento ya no ofrece ideas, aunque el servidor pueda buscarlas', async () => {
     api.getFoodDay.mockResolvedValue(day({ dish_ideas: true }))
     api.searchFoods.mockResolvedValue([{ ...PAN, name: 'Pan de la panadería' }])
     render(<Comida />)
-    await userEvent.click(await botonAnadir('desayuno'))
-    await userEvent.type(screen.getByLabelText('Buscar alimento'), 'pan')
-    await userEvent.click(await screen.findByRole('button', { name: /Pan de la panadería/ }))
+    await buscaEnTodos('pan')
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
     expect(await screen.findByRole('button', { name: 'Corregir este alimento' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Ideas con/ })).not.toBeInTheDocument()
   })
@@ -2068,9 +1940,8 @@ describe('alimentos con hueso', () => {
   const abrir = async (food = MUSLO) => {
     api.searchFoods.mockResolvedValue([food])
     render(<Comida />)
-    await userEvent.click(await botonAnadir('comida'))
-    await userEvent.type(screen.getByLabelText('Buscar alimento'), 'muslo')
-    await userEvent.click(await screen.findByRole('button', { name: new RegExp(food.name) }))
+    await buscaEnTodos('muslo')
+    await userEvent.click(await screen.findByRole('button', { name: `Abrir ${food.name}` }))
     await userEvent.clear(screen.getByLabelText('Cantidad'))
     await userEvent.type(screen.getByLabelText('Cantidad'), '300')
   }
@@ -2081,7 +1952,7 @@ describe('alimentos con hueso', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     api.getFoodDay.mockResolvedValue(day())
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])
     api.logFood.mockResolvedValue({})
   })
@@ -2173,7 +2044,7 @@ describe('alimentos con hueso', () => {
   })
 
   it('lo de siempre se vuelve a pesar como la última vez', async () => {
-    api.frequentFoods.mockResolvedValue([
+    api.myFoods.mockResolvedValue([
       {
         food_id: 5,
         name: MUSLO.name,
@@ -2186,7 +2057,7 @@ describe('alimentos con hueso', () => {
       },
     ])
     render(<Comida />)
-    await userEvent.click(await botonAnadir('comida'))
+    await abreAnadir()
     await userEvent.click(await screen.findByRole('button', { name: `Apuntar ${MUSLO.name}` }))
     await waitFor(() =>
       expect(api.logFood).toHaveBeenCalledWith(
@@ -2200,8 +2071,7 @@ describe('el hueso al dar de alta', () => {
   const crear = async (texto) => {
     api.searchFoods.mockResolvedValue([])
     render(<Comida />)
-    await userEvent.click(await botonAnadir('comida'))
-    await userEvent.type(screen.getByLabelText('Buscar alimento'), texto)
+    await buscaEnTodos(texto)
     await userEvent.click(await screen.findByRole('button', { name: `Crear «${texto}»` }))
   }
   const guardar = () => screen.getByRole('button', { name: 'Guardar alimento' })
@@ -2210,7 +2080,7 @@ describe('el hueso al dar de alta', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     api.getFoodDay.mockResolvedValue(day())
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])
     api.createFood.mockResolvedValue({ ...PAN, id: 50, name: 'muslos de pollo' })
   })
@@ -2311,16 +2181,15 @@ describe('el hueso al corregir un alimento', () => {
   const abrir = async (food) => {
     api.searchFoods.mockResolvedValue([food])
     render(<Comida />)
-    await userEvent.click(await botonAnadir('desayuno'))
-    await userEvent.type(screen.getByLabelText('Buscar alimento'), 'muslos')
-    await userEvent.click(await screen.findByRole('button', { name: new RegExp(food.name) }))
+    await buscaEnTodos('muslos')
+    await userEvent.click(await screen.findByRole('button', { name: `Abrir ${food.name}` }))
     await userEvent.click(screen.getByRole('button', { name: 'Corregir este alimento' }))
   }
 
   beforeEach(() => {
     vi.resetAllMocks()
     api.getFoodDay.mockResolvedValue(day())
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
   })
 
   it('un alimento tuyo con hueso sin contestar se contesta aquí', async () => {

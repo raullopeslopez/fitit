@@ -1,6 +1,6 @@
 // Cómo se entra en Comida desde un test (#524): la casilla abre Añadir, y los
 // alimentos de una comida se ven al tocarla.
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 
 export const CASILLA = /^Añadir algo más/
 
@@ -10,10 +10,24 @@ export async function abreSemana() {
   if (fecha.getAttribute('aria-expanded') === 'false') fireEvent.click(fecha)
 }
 
-// Las recetas, dentro de «Añadir algo más»; sin red, al lado.
+// El panel de «Añadir algo más» (#560).
+export async function abreAnadir() {
+  fireEvent.click(await screen.findByRole('button', { name: CASILLA }))
+  return screen.findByRole('dialog', { name: 'Añadir algo más' })
+}
+
+// Y buscando `texto` en todos los alimentos, no sólo en los tuyos.
+export async function buscaEnTodos(texto) {
+  const panel = await abreAnadir()
+  fireEvent.change(within(panel).getByRole('searchbox'), { target: { value: texto } })
+  fireEvent.click(within(panel).getByRole('button', { name: /en todos los alimentos$/ }))
+  return panel
+}
+
+// Las recetas salen en Comida al quedarse sin red, junto a la casilla apagada (con
+// red están en Tú). El test pone `navigator.onLine` a falso antes.
 export async function abreRecetas() {
-  const casilla = await screen.findByRole('button', { name: /^(Añadir algo más|Apuntar necesita)/ })
-  if (!casilla.disabled) fireEvent.click(casilla)
+  fireEvent(window, new Event('offline'))
   fireEvent.click(await screen.findByRole('button', { name: 'Recetas' }))
 }
 

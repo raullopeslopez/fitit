@@ -53,7 +53,7 @@ describe('App', () => {
     api.usualExercises.mockResolvedValue([])
     // La app abre en Comida: lo que pide, con respuestas tranquilas.
     api.getFoodDay.mockResolvedValue(DIA_VACIO)
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.habitualFoods.mockResolvedValue([])
     api.getFoodWeek.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])
@@ -162,7 +162,7 @@ describe('App', () => {
         totals: { kcal: null, protein: null, fat: null, carbs: null, fiber: null },
         unknown: { kcal: 0, protein: 0, fat: 0, carbs: 0, fiber: 0 },
       })
-      api.frequentFoods.mockResolvedValue([])
+      api.myFoods.mockResolvedValue([])
       api.habitualFoods.mockResolvedValue([])
       api.getFoodWeek.mockResolvedValue([])
       stubPerfil()
@@ -404,7 +404,7 @@ describe('las cuatro pestañas', () => {
     vi.resetAllMocks()
     api.usualExercises.mockResolvedValue([])
     api.getFoodDay.mockResolvedValue(DIA_VACIO)
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.habitualFoods.mockResolvedValue([])
     api.getFoodWeek.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])
@@ -579,7 +579,7 @@ describe('sin el ajuste «Diseño nuevo»', () => {
     vi.resetAllMocks()
     api.usualExercises.mockResolvedValue([])
     api.getFoodDay.mockResolvedValue(DIA_VACIO)
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.habitualFoods.mockResolvedValue([])
     api.getFoodWeek.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])

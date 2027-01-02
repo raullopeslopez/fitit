@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
-import { CASILLA } from './pruebaComida.js'
+import { abreAnadir } from './pruebaComida.js'
 import * as camera from './platform/camera.js'
 import * as scanner from './platform/scanner.js'
 
@@ -60,17 +60,10 @@ function foto() {
 
 async function abrirCamara() {
   render(<Comida />)
-  await userEvent.click(await botonAnadir('desayuno'))
+  await abreAnadir()
   await userEvent.click(screen.getByRole('button', { name: 'Abrir la cámara' }))
 }
 
-
-// Se entra a añadir por «Otra cosa…», una sola en la pantalla, y la comida se
-// elige dentro (2026-12-24). Devuelve el botón de esa comida.
-async function botonAnadir(slot) {
-  await userEvent.click(await screen.findByRole('button', { name: CASILLA }))
-  return screen.findByRole('button', { name: `Destino: ${slot[0].toUpperCase()}${slot.slice(1)}` })
-}
 
 describe('Comida dentro del APK', () => {
   beforeEach(() => {
@@ -80,7 +73,7 @@ describe('Comida dentro del APK', () => {
     camera.usesNativeCamera.mockReturnValue(true)
     api.getFoodDay.mockResolvedValue(day())
     api.searchFoods.mockResolvedValue([])
-    api.frequentFoods.mockResolvedValue([])
+    api.myFoods.mockResolvedValue([])
     api.listDishes.mockResolvedValue([])
     api.getTargetProfile.mockResolvedValue({})
     api.getPlan.mockResolvedValue(null)
