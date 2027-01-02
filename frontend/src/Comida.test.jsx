@@ -156,10 +156,8 @@ describe('Comida', () => {
       expect(screen.queryByText('Tu plan')).not.toBeInTheDocument()
     })
 
-    // Reorganización Comida/Plan (17 oct): Comida es hoy. Lo que quedó sin
-    // decir ayer se cierra igual, pero debajo: arriba obligaba a bajar ocho
-    // tarjetas de otros días para llegar al desayuno de hoy.
-    it('lo sin decir de ayer va debajo de las comidas de hoy', async () => {
+    // Lo del plan que no se apuntó ayer no se pide hoy (2027-01-02, «quítalo»).
+    it('lo de ayer sin apuntar no sale en hoy', async () => {
       api.getPlan.mockImplementation(async (lunes) =>
         lunes === '2026-08-24'
           ? {
@@ -183,10 +181,11 @@ describe('Comida', () => {
       )
       render(<Comida />)
       await abreComidas()
-      const sinDecir = await screen.findByRole('region', { name: 'Sin decir' })
-      const ultima = document.querySelector('.comida-vacio')
-      expect(ultima).toBeDefined()
-      expect(ultima.compareDocumentPosition(sinDecir) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(await screen.findByText('Nada apuntado')).toBeInTheDocument()
+      await waitFor(() => expect(api.getPlan).toHaveBeenCalled())
+      await act(async () => {})
+      expect(screen.queryByText(/Sin decir/)).not.toBeInTheDocument()
+      expect(api.getPlan).not.toHaveBeenCalledWith('2026-08-24')
     })
   })
 

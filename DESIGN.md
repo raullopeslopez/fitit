@@ -821,7 +821,7 @@ dos, también de Entreno); estilos `.comida-*`.
   al leer, no se guarda.
 - **Movimiento.** Al abrir, la tarjeta crece, descubre sus alimentos y aparta a las demás, sin pisarlas; una comida nueva
   entra desde abajo. Muelle en calma (`muelles.js`); con «reducir movimiento», nada se desplaza.
-- **Detrás de las comidas**, «Sin decir · 2», que se despliega dentro de su tarjeta. La nota
+- **Detrás de las comidas**, nada: lo del plan que no se apuntó ayer no se pide hoy. La nota
   de lo sin medir («— no es cero…») vive en «Tu día en cifras»; tocar la nota deja las
   comidas abiertas y sólo con lo incompleto.
 - **Vacío:** `Nada apuntado`. **Mientras carga**, el título desde el primer instante y el esqueleto con
@@ -1362,6 +1362,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2027-01-02 | Comida: fuera `Sin decir`, la lista de lo del plan sin apuntar de ayer y anteayer | Usuario: *«Lo de sin decir quítalo»*. Debajo de hoy pedía cuentas de otros días. Lo de ayer se apunta abriendo ayer |
 | 2027-01-02 | Comida: la ficha de un alimento va dentro del panel de añadir, con la rueda vertical en grande; fuera la hoja de antes, `Tus cantidades`, la tabla de macros y `Sin asignar` | #560, aprobada en vídeo. `Corregir`, `Favorito` y cambiar de unidad no estaban en la maqueta: se quedan para no perder lo que ya se podía hacer, y la unidad se cambia donde se lee |
 | 2027-01-02 | Comida: `Añadir algo más` crece en su sitio con cuatro filas de lo de siempre, y busca primero en lo tuyo; favoritos con estrella; fuera la pantalla de añadir, sus botones de comida y «en vez de …»; `Recetas`, en Tú | #560 y #561, aprobado en vídeo (`chef-semana`). El usuario: *«Me lío, no sé cómo usar la app»* y, al buscar, *«¿sale todo ese churro de lista larga?»*. Añadir abría otra pantalla con cinco comidas, dos listas y el catálogo entero. La estrella lleva su palabra porque un icono solo no se ve como acción. Un alimento nuevo cuesta un toque más, la primera vez, a cambio de no ver nunca el catálogo sin pedirlo |
 | 2027-01-02 | Comida: lo apuntado se corrige en su tarjeta; fuera las hojas de la toma y del plato, las tallas, la ⓘ, renombrar el plato y deslizar para borrar | #562, aprobado en maqueta y vídeo (`chef-semana`). Corregir una cantidad costaba 4 o 5 toques y se hacía en otra hoja con otro estilo; ahora 2 y girar, y la línea dice qué se deshace |
