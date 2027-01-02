@@ -479,3 +479,72 @@ Feature: The week, generated
     When I generate this week
     Then the comida of today calls "Pollo" by its short name, at 165 kcal per 100 g
     And one piece of "Pollo" is a "filete" of 150 g, and two are "filetes"
+
+  # Cantidades e ingredientes en el Plan semanal (#563): cambia esa comida, no la
+  # receta ni el resto del día, y todo lo que lee el plan ve el cambio.
+  Scenario: Changing a planned meal changes only that meal
+    Given a repertoire of 12 dishes of two ingredients
+    And a food "Arroz" nobody has measured
+    When I generate this week
+    And I change the cena of today in the plan to "Pollo con arroz" with 200 g of "Pollo" and 80 g of "Arroz"
+    Then the plan of today has in the cena "Pollo con arroz" with 200 g of "Pollo" and 80 g of "Arroz"
+    And the cena of today has no kcal, not zero
+    And the other meals of the plan are as they were
+    And the plan now says nothing for the cena of today
+    And the diary of today is empty
+    And the recipes are as they were
+    And the shopping list of this week has 80 g of "Arroz"
+
+  Scenario: What is changed in the plan is what gets logged
+    Given a repertoire of 12 dishes of two ingredients
+    When I generate this week
+    And I change the comida of today in the plan to "Más pollo" with 250 g of "Pollo" and 5 g of "Aceite"
+    And I confirm the comida of today
+    Then the comida of today in the diary is a whole dish "Más pollo" with 250 g of "Pollo" and 5 g of "Aceite"
+
+  Scenario: Only the lines I changed say so, and putting them back leaves no trace
+    Given a repertoire of 12 dishes of two ingredients
+    When I generate this week
+    And I change only the grams of "Pollo" in the comida of today to 250
+    Then in the comida of today only "Pollo" is changed
+    When I put the comida of today back as it was
+    Then in the comida of today nothing is changed
+
+  Scenario: Another dish forgets what I had changed
+    Given a repertoire of 12 dishes of two ingredients
+    When I generate this week
+    And I change the comida of today in the plan to "Más pollo" with 250 g of "Pollo" and 5 g of "Aceite"
+    And I put another dish in the comida of today
+    Then the comida of today is that dish, with nothing changed
+
+  Scenario: A meal already said is not changed in the plan
+    Given a repertoire of 12 dishes of two ingredients
+    When I generate this week
+    And I confirm the comida of today
+    Then changing the comida of today in the plan is refused with 409
+
+  Scenario: A planned meal is not changed to nothing, nor to a food that is not mine
+    Given a repertoire of 12 dishes of two ingredients
+    When I generate this week
+    Then the comida of today cannot be left empty
+    And the comida of today cannot take a food that does not exist
+
+  # Lo que has decidido tú no lo mueve la app, ni por el entreno ni por hacer sitio.
+  Scenario: Training does not move a meal I changed
+    Given my macro targets are 202 g of protein, 71 g of fat and 280 g of carbs
+    And a repertoire of 12 dishes of chicken and rice I can scale
+    When I generate this week
+    And I change the cena of today in the plan to "Mi cena" with 200 g of "Pollo" and 300 g of "Arroz"
+    And I log a set today at 17:30
+    Then the plan of today has in the cena "Mi cena" with 200 g of "Pollo" and 300 g of "Arroz"
+    And the cena of today does not move its carbs
+
+  Scenario: A meal out does not move a meal I changed
+    Given my targets add up to 2000 kcal a day
+    And a repertoire of 12 dishes I can scale
+    And the foods "Lentejas" and "Aceite de oliva"
+    When I generate this week
+    And I say I ate out the desayuno of today at "Bar Paco": 250 g of "Lentejas" and 15 g of "Aceite de oliva"
+    And I change the comida of today in the plan to "Mi comida" with 100 g of "Lentejas" and 10 g of "Aceite de oliva"
+    And I plan the cena of today at my place "Bar Paco"
+    Then the plan of today has in the comida "Mi comida" with 100 g of "Lentejas" and 10 g of "Aceite de oliva"

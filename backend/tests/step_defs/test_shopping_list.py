@@ -229,3 +229,18 @@ def then_added(envio, n):
 @then(parsers.parse("the answer is {status:d}"))
 def then_status(respuesta, status):
     assert respuesta.status_code == status, respuesta.text
+
+
+@when(parsers.parse('I change one meal of that week to {grams:g} g of "{name}" with its bone'))
+def when_change_with_bone(client, grams, name):
+    # El domingo: siempre por venir, sea el día que sea.
+    domingo = (_lunes() + timedelta(days=6)).isoformat()
+    plan = client.get(f"/plans/{_lunes().isoformat()}").json()
+    fila = next(e for e in plan["entries"] if e["log_date"] == domingo)
+    resp = client.put(
+        f"/plans/entries/{fila['id']}/items",
+        json={"items": [{"food_id": fila["items"][0]["food_id"], "grams": grams, "with_bone": True}], "date": domingo},
+    )
+    assert resp.status_code == 200, resp.text
+    # 300 g con un 25 % de hueso son 225 g de carne a 165 kcal.
+    assert resp.json()["kcal"] == pytest.approx(371.25, abs=0.1)

@@ -29,7 +29,8 @@ const deReceta = (i, n, grams) => ({
   grams,
   kcal_100g: i.kcal_100g ?? null,
   piece: i.piece ?? null,
-  with_bone: false,
+  with_bone: Boolean(i.with_bone),
+  cambiado: Boolean(i.changed),
 })
 
 // Uno de tus alimentos, con la cantidad que repites. Sus kcal vienen ya de esa
@@ -189,6 +190,17 @@ export function nombreDe(a) {
   return mayuscula(nombre || enLista(a.items.map((i) => minuscula(i.nombre))) || a.nombre)
 }
 
+const lineas = (a) => a.items.map((i) => ({ food_id: i.food_id, grams: gramosDe(a, i), with_bone: i.with_bone }))
+
+// ¿Es distinto de lo que puso el plan? Lo que ya venía cambiado lo dice el servidor.
+export const esCambiado = (a, item) => {
+  const era = a.antes.find((i) => i.uid === item.uid)
+  return Boolean(item.cambiado) || era?.food_id !== item.food_id || era.grams !== item.grams
+}
+
+// Lo que se guarda en el plan (#563): la comida entera, como ha quedado.
+export const paraPlan = (a) => ({ name: nombreDe(a).slice(0, 160), items: lineas(a) })
+
 // Lo que se manda al apuntar, o `null` si es justo lo que decía el plan.
 export function paraApuntar(a) {
   if (a.dishId == null && !a.tocado && a.parte === 1) return null
@@ -197,6 +209,6 @@ export function paraApuntar(a) {
     dish_id: a.dishId,
     name: nombreDe(a).slice(0, 160),
     servings: a.parte,
-    items: a.items.map((i) => ({ food_id: i.food_id, grams: gramosDe(a, i), with_bone: i.with_bone })),
+    items: lineas(a),
   }
 }

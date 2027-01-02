@@ -176,3 +176,124 @@ describe('Semana y compra', () => {
     expect(linea.style.overflow).toBe('')
   })
 })
+
+// #563, aprobado en maqueta (`plan-semana`, «dentro» y «ajustado»): lo que lleva la
+// comida se cambia ahí mismo, y las kcal del día lo dicen.
+describe('Cambiar lo que lleva una comida', () => {
+  const COSAS = [
+    { food_id: 1, food_name: 'Salmón, crudo', short_name: 'Salmón', grams: 180, kcal_100g: 208 },
+    { food_id: 2, food_name: 'Judía verde', grams: 200, kcal_100g: 31 },
+    { food_id: 3, food_name: 'Patata', grams: 150, kcal_100g: 80 },
+    { food_id: 4, food_name: 'Aceite de oliva virgen extra de Mercadona', short_name: 'Aceite de oliva virgen extra', grams: 10, kcal_100g: 899 },
+  ]
+  const MIOS = ['Pavo', 'Arroz basmati', 'Calabacín', 'Queso fresco batido 0 %', 'Tomate'].map((name, i) => ({
+    food_id: 20 + i, name, grams: 100, kcal: 100, favorite: i === 0,
+  }))
+  async function abrir() {
+    const rutas = diaEntero()
+    const plan = rutas[2][1]
+    Object.assign(plan.entries[1], { dish_name: 'Salmón con judía verde', kcal: 646, items: COSAS })
+    await mountPlan({
+      routes: [[/\/items$/, {}], [/\/foods\/(mine|frequent)|food-log\/frequent/, MIOS], [/\/targets\/profile/, { objetivo_kcal: 2250 }], ...rutas],
+    })
+    await vi.waitFor(() => expect(document.querySelector('.plan-compra-enviar')).not.toBeNull())
+    const linea = document.querySelectorAll('.plan-comida')[1]
+    linea.querySelector('.plan-comida-abre').click()
+    await vi.waitFor(() => expect(linea.querySelector('.ingredientes')).not.toBeNull())
+    return linea
+  }
+  const quieta = async (el) => {
+    await vi.waitFor(() => expect(el.getAnimations({ subtree: true }).length).toBe(0), { timeout: 3000 })
+    await settle()
+  }
+  const dentroDe = (linea) => {
+    const caja = linea.getBoundingClientRect()
+    for (const el of linea.querySelectorAll('button, input, .giro')) {
+      const r = el.getBoundingClientRect()
+      if (!r.width) continue
+      expect(r.right, el.textContent).toBeLessThanOrEqual(caja.right)
+      expect(r.left, el.textContent).toBeGreaterThanOrEqual(caja.left)
+    }
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+  }
+
+  // Lista y buscador, enteros y por encima de la barra de pestañas.
+  const aLaVista = (linea) =>
+    vi.waitFor(() => {
+      const r = linea.querySelector('.elegir').getBoundingClientRect()
+      expect(r.bottom).toBeLessThanOrEqual(document.querySelector('.bottom-nav').getBoundingClientRect().top)
+      expect(r.top).toBeGreaterThanOrEqual(0)
+    })
+
+  it('abierta: cada línea se toca con 44 px y cabe, con el nombre más largo', async () => {
+    const linea = await abrir()
+    await foto('cantidades-0-a-medias')
+    await quieta(linea)
+    for (const b of linea.querySelectorAll('.ingredientes button, .ingredientes-mas button')) {
+      expect(b.getBoundingClientRect().height, b.textContent).toBeGreaterThanOrEqual(44)
+    }
+    dentroDe(linea)
+    await foto('cantidades-1-abierta')
+    forceTheme('dark')
+    await settle()
+    await new Promise((r) => setTimeout(r, 250))
+    await foto('cantidades-1-abierta-noche')
+  })
+
+  it('girar la patata: la cifra queda en negrita y el día dice lo que se pasa', async () => {
+    const linea = await abrir()
+    await quieta(linea)
+    const fila = linea.querySelectorAll('.ingredientes > li')[2]
+    fila.querySelector('.ingrediente-cuanto').click()
+    await vi.waitFor(() => expect(fila.querySelector('.giro')).not.toBeNull())
+    await quieta(linea)
+    dentroDe(linea)
+    await foto('cantidades-2-rueda')
+    for (let i = 0; i < 10; i += 1) {
+      fila.querySelector('.giro').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    }
+    await settle()
+    await foto('cantidades-3-girada')
+    linea.querySelectorAll('.ingrediente-cuanto')[0].click()
+    await vi.waitFor(() => expect(fila.querySelector('.es-cambiado')).not.toBeNull())
+    expect(fila.querySelector('.es-cambiado').textContent).toBe('250 g')
+    expect(getComputedStyle(fila.querySelector('.es-cambiado')).fontWeight).toBe('700')
+    expect(document.querySelector('.plan-del-dia-kcal').textContent).toMatch(/por encima/)
+  })
+
+  it('elegir otro ingrediente, añadir y cerrar: nada se sale ni se queda a medias', async () => {
+    const linea = await abrir()
+    await quieta(linea)
+    const cerrada = document.querySelector('.plan-comida').offsetHeight
+    linea.querySelectorAll('.ingrediente-nombre')[2].click()
+    await vi.waitFor(() => expect(linea.querySelector('.elegir-lista')).not.toBeNull())
+    await foto('cantidades-4-elegir-a-medias')
+    await quieta(linea)
+    dentroDe(linea)
+    await aLaVista(linea)
+    await foto('cantidades-4-elegir')
+    linea.querySelectorAll('.elegir-lista button')[1].click()
+    await vi.waitFor(() => expect(linea.querySelector('.elegir-lista')).toBeNull())
+    await quieta(linea)
+    await foto('cantidades-5-cambiado')
+    linea.querySelector('.ingredientes-mas button').click()
+    await vi.waitFor(() => expect(linea.querySelector('.elegir-lista')).not.toBeNull())
+    await quieta(linea)
+    dentroDe(linea)
+    await aLaVista(linea)
+    await foto('cantidades-6-anadir')
+    linea.querySelectorAll('.elegir-lista button')[2].click()
+    await vi.waitFor(() => expect(linea.querySelectorAll('.ingredientes > li').length).toBe(5))
+    await quieta(linea)
+    // Cerrar encoge desde lo que medía de verdad, no desde lo que medía al abrirse.
+    const abierta = linea.offsetHeight
+    linea.querySelector('.plan-comida-abre').click()
+    await vi.waitFor(() => expect(linea.querySelector('.ingredientes')).toBeNull())
+    const mueve = linea.getAnimations().find((a) => a.effect.getKeyframes()[0].height)
+    expect(Number.parseFloat(mueve.effect.getKeyframes()[0].height)).toBeCloseTo(abierta, -1)
+    await quieta(linea)
+    expect(linea.offsetHeight).toBeLessThan(cerrada + 40)
+    expect(linea.style.overflow).toBe('')
+    await foto('cantidades-7-cerrada')
+  })
+})

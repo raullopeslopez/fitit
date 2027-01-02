@@ -19,7 +19,7 @@ VERSIONS = Path(__file__).resolve().parents[2] / "alembic" / "versions"
 MIGRATION = "a9e4f27b0c15_add_plans.py"
 # Las que vinieron después a tocar estas tablas, en orden. Sin ellas el modelo
 # lleva columnas que la migración de origen no conoce.
-POSTERIORES = ("b3c7e19d4a62_plan_entry_carbs_shift.py", "e8b3f1a6d274_cooking_slots.py")
+POSTERIORES = ("b3c7e19d4a62_plan_entry_carbs_shift.py", "e8b3f1a6d274_cooking_slots.py", "e5a90c3d7f18_plan_entry_changed.py")
 
 # Lo justo para que las columnas y las claves ajenas tengan dónde agarrarse.
 PREVIAS = (
@@ -107,6 +107,12 @@ def test_the_band_is_optional_because_no_band_means_fixed():
 def test_the_chain_reaches_this_migration():
     _, module = _migrated()
     assert module.down_revision == "f2c9d81e405b"
+
+
+def test_a_meal_nobody_changed_says_nothing():
+    """`NULL` es «como la puso el plan», no una comida sin nada."""
+    schema, _ = _migrated()
+    assert schema["plan_entries"]["changed_json"] is True
 
 
 def test_a_day_that_moved_nothing_has_no_carbs_shift():

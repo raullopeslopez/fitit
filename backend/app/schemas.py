@@ -1805,6 +1805,10 @@ class PlanItemOut(BaseModel):
     short_name: str | None = None
     kcal_100g: float | None = None
     piece: PieceOut | None = None
+    # Lo has cambiado tú en el plan (#563): otro alimento u otra cantidad.
+    changed: bool = False
+    # Los gramos son con hueso, como lo pesas tú; `kcal_100g` ya lo descuenta.
+    with_bone: bool = False
 
 
 class PlanEntryOut(BaseModel):
@@ -2053,6 +2057,17 @@ class PlanEntryReplan(BaseModel):
     dish_id: int
     # El día alimentario del móvil (`foodDayIso()`), igual que `GET /food-log`.
     # Ausente significa el de ahora en el servidor.
+    date: Date | None = None
+
+
+class PlanEntryItems(BaseModel):
+    """Lo que lleva una comida del plan después de cambiarla (#563): todas sus
+    líneas, no sólo las tocadas. Ni la receta ni el diario se enteran."""
+
+    items: list[OutItemIn] = Field(min_length=1, max_length=60)
+    # Cómo se llama ahora («Contramuslo, arroz y judía verde»); sin él, el del plato.
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    # El día alimentario del móvil, como en `PlanEntryReplan`.
     date: Date | None = None
 
 

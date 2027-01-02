@@ -7047,7 +7047,7 @@ button:active:not(:disabled) {
 .plan-dentro {
   padding-bottom: 12px;
 }
-.plan-dentro li {
+.plan-dentro > li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -7055,6 +7055,28 @@ button:active:not(:disabled) {
   min-height: 44px;
   border-top: 1px solid var(--border);
   font-size: 17px;
+}
+/* Cambiar lo que lleva (#563): las líneas de Ingredientes, con su raya también arriba. */
+.plan-dentro .ingredientes > li:first-child,
+.plan-dentro .ingredientes-mas {
+  border-top: 1px solid var(--border);
+}
+.plan-dentro .ingrediente-nombre,
+.plan-dentro .ingrediente-nombre:hover:not(:disabled) {
+  font-weight: 400;
+}
+.plan-dentro .ingrediente-cuanto.es-cambiado {
+  font-weight: 700;
+}
+.plan-dentro-fallo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 16px 0 48px;
+  padding-bottom: 8px;
+  font-size: 15px;
+  color: var(--text);
 }
 .plan-dentro-g {
   flex: none;
