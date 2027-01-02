@@ -47,7 +47,6 @@ import PorApuntar from './PorApuntar.jsx'
 import { ComidaSkeleton, ComidaSkeletonCabecera } from './Skeleton.jsx'
 import PanelAnadir, { deTodos, loDeSiempre, loQueCoincide, loTuyo } from './PanelAnadir.jsx'
 import Recetas, { Receta } from './Recetas.jsx'
-import SinDecir from './SinDecir.jsx'
 import { agrupar, queLleva } from './PlatoDiario.jsx'
 import {
   comidaQueToca,
@@ -915,7 +914,6 @@ export default function Comida({ onSemana = null }) {
           })}
         </div>
       )}
-      {day && isToday && <SinDecir hoy={dayIso} platos={platos} />}
       <Casilla
         dia={titulo}
         onRecetas={() => setVerRecetas(true)}

@@ -4061,58 +4061,6 @@ button.set-action {
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
 }
-/* Lo que quedó sin decir ayer y anteayer, arriba de Comida. Cada fila es la
-   misma tarjeta discontinua de dentro de su comida, sin el margen lateral del
-   raíl: aquí no hay raíl. */
-/* Un grupo como los de las comidas: la primera fila es el pliegue y lo que
-   quedó sin decir se despliega debajo, en la misma tarjeta. */
-.sin-decir-titulo {
-  margin: 0;
-  font-family: var(--font);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: normal;
-}
-.sin-decir-pliegue {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 64px;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  cursor: pointer;
-}
-.sin-decir-chevron {
-  font-size: 22px;
-  line-height: 1;
-  color: var(--muted);
-  transition: transform 160ms ease;
-}
-.sin-decir-pliegue[aria-expanded='true'] .sin-decir-chevron {
-  transform: rotate(180deg);
-}
-@media (prefers-reduced-motion: reduce) {
-  .sin-decir-chevron {
-    transition: none;
-  }
-}
-.sin-decir .plan-en-comida {
-  margin: 0;
-}
-/* Debajo del total de un día pasado: lo apuntado es un dato, pero no el día
-   entero. Con la tinta del texto, no en --muted: dice algo que cambia cómo se
-   lee la cifra de arriba. */
-.food-sin-decir {
-  margin: -0.5rem 0 1rem;
-  font-size: 0.85rem;
-  color: var(--text);
-}
 .plan-en-comida {
   display: flex;
   flex-direction: column;
@@ -5899,32 +5847,6 @@ button.set-action {
 }
 .food-slot.hoy-fila + .food-slot.hoy-fila {
   margin-top: 0;
-}
-.sin-decir .food-slot.hoy-fila {
-  position: relative;
-  padding: 0 16px;
-  border: 0;
-}
-.sin-decir .food-slot.hoy-fila::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 16px;
-  height: 1px;
-  background: var(--border);
-}
-.sin-decir .hoy-fila-nombre {
-  font-family: var(--font);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: normal;
-}
-.sin-decir .hoy-fila-linea {
-  font-size: 14px;
-}
-.sin-decir .food-slot.hoy-fila.is-open {
-  padding-bottom: 16px;
 }
 /* Sólo con plan: sin él la fila sigue con su «✓» a la derecha, y el nombre
    en el canto. Con plan, lo desplegado arranca en la columna del nombre. */

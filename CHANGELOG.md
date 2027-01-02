@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- **Comida: fuera `Sin decir`.** Debajo de hoy ya no sale la lista de comidas del plan sin apuntar de ayer y
+  anteayer. Para apuntar algo de ayer, se abre ayer desde la fecha. En la 0.63.1.
+
 ### Added
 - **Dónde compras: la pregunta al empezar.** `¿Dónde sueles comprar?` sale una vez, al abrir la app, a quien no
   haya elegido tiendas ni las diga su diario. `Buscar sitios cerca` pide la ubicación y enseña el mapa; sin permiso
