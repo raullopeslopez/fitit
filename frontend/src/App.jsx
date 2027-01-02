@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import ColdStart from './ColdStart.jsx'
 import EntradaCapa from './EntradaCapa.jsx'
 import Perfil from './Perfil.jsx'
+import PreguntaTiendas, { usePreguntaTiendas } from './PreguntaTiendas.jsx'
 import Login from './Login.jsx'
 import Register from './Register.jsx'
 import Entrenando from './Entrenando.jsx'
@@ -224,6 +225,12 @@ export default function App() {
     setOpenWorkout(openWorkoutId)
   }, [openWorkoutId])
 
+  // «¿Dónde sueles comprar?» (#566), una vez y sobre Comida, que es donde se abre.
+  const [preguntaTiendas, cerrarPregunta] = usePreguntaTiendas(
+    Boolean(token) && servidorDespierto,
+    view === 'comida' && !openWorkoutId,
+  )
+
   function handleAuthenticated(newToken) {
     const boton = animable() && document.querySelector('[data-entrar]')?.getBoundingClientRect()
     if (boton?.width) setEntrada({ desde: boton, tapada: false })
@@ -312,7 +319,11 @@ export default function App() {
   const v = PESTANAS.includes(pestanaDe(view)) ? view : 'comida'
   const app = dentro && (
     // Con un entreno abierto, Entreno ocupa la pantalla: sin barra.
-    <div className={`container${openWorkoutId ? ' is-workout' : ''}${saliendoEntreno ? ' is-saliendo-entreno' : ''}`}>
+    <div
+      className={`container${openWorkoutId ? ' is-workout' : ''}${saliendoEntreno ? ' is-saliendo-entreno' : ''}`}
+      // React 18: el atributo, con cadena vacía.
+      inert={preguntaTiendas ? '' : undefined}
+    >
       <main className="app-main">
         {openWorkoutId ? (
           <Entrenando
@@ -347,6 +358,7 @@ export default function App() {
   return (
     <>
       {app}
+      {dentro && preguntaTiendas && <PreguntaTiendas onFin={cerrarPregunta} />}
       {puerta}
       {entrada && (
         <EntradaCapa

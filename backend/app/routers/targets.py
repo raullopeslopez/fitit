@@ -77,8 +77,13 @@ async def _user(session: AsyncSession, user_id: int) -> User:
 
 async def _perfil(session: AsyncSession, user: User) -> TargetProfileOut:
     shops = await shops_of(session, user.id)
-    propio = {k: getattr(user, k) for k in TargetProfileOut.model_fields if not k.startswith("shops")}
-    return TargetProfileOut(**propio, shops=shops.names, shops_from_diary=shops.from_diary)
+    propio = {k: getattr(user, k) for k in TargetProfileOut.model_fields if "shops" not in k}
+    return TargetProfileOut(
+        **propio,
+        shops=shops.names,
+        shops_from_diary=shops.from_diary,
+        ask_shops=user.shops is None and not shops.names and not user.shops_asked,
+    )
 
 
 async def _dias_entreno(session: AsyncSession, user_id: int) -> float:

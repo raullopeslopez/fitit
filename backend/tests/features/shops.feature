@@ -46,6 +46,31 @@ Feature: Where I shop
     When I say I shop nowhere in particular
     Then I have no shops
 
+  # --- Asking, once -----------------------------------------------------------------------
+
+  Scenario: Someone whose shops nobody knows is asked
+    Then Fitit asks me where I shop
+
+  Scenario: Choosing them answers the question
+    When I say I shop at "Lidl"
+    Then Fitit does not ask me where I shop
+
+  Scenario: Saying not now is not asked again, and leaves everything as it was
+    When I say not now
+    Then Fitit does not ask me where I shop
+    And I have no shops
+
+  Scenario: After not now, what I log still says where I shop
+    Given I have logged a "Hacendado" product on 5 different days
+    When I say not now
+    Then my shops are "Mercadona"
+    And Fitit knows them from my diary
+
+  # Lo que se puede deducir no se pregunta (CLAUDE.md).
+  Scenario: What the diary already says is not asked
+    Given I have logged a "Hacendado" product on 5 different days
+    Then Fitit does not ask me where I shop
+
   # --- The shopping list -----------------------------------------------------------------
 
   Scenario: Each thing is bought where its brand is sold, and the rest at the main shop

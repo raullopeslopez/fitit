@@ -1136,6 +1136,11 @@ Código: `Perfil.jsx`, `useTu.js`, `FaseTu.jsx`, estilos `.tu-*`.
   La usan la lista de la compra (por tiendas cuando son varias, con `19 cosas` y la marca debajo) y
   la semana que viene (`Con alimentos de Mercadona y Lidl`). Toques: 3 con una tienda, 0 si ya la
   dice el diario.
+- **La pregunta al empezar** (#566, desde 2027-01-02): una pantalla entera, una vez, al abrir la app, si ni
+  has elegido tiendas ni las dice tu diario. `¿Dónde sueles comprar?` a 34, `Fitit usará los alimentos de esos
+  sitios en tus recetas, tu semana y tu lista.` a 17 y, al pie, `Buscar sitios cerca` (60 px) y `Ahora no`. Al
+  tocarlo se pide la ubicación y salen ahí mismo el mapa y la lista de `Dónde compras`; el botón pasa a `Seguir`.
+  Mientras busca, cinco filas vacías. Toques: 1 para quitarla, 4 con una tienda, permiso incluido.
 - **Al pie**, `De dónde salen los alimentos` (el crédito que piden las licencias) y `Salir`.
 - **Sin conexión**: lo último guardado y `Sin conexión` junto al título. Lo que necesita al servidor
   se lee y pierde su chevrón; los ajustes son del móvil y siguen valiendo.

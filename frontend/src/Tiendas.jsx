@@ -18,6 +18,8 @@ const MARGEN_MAXIMO = 500
 // vale igual (docs/super-cercanos.md).
 const CADENAS = ['Mercadona', 'Carrefour', 'Lidl', 'Dia', 'Aldi', 'Alcampo', 'Eroski', 'Consum']
 const MAXIMO = 8
+// Lo que miden los nombres que aún no han llegado.
+const HUECOS = [32, 82, 142, 28, 36]
 
 const lista = new Intl.ListFormat('es', { type: 'conjunction' })
 /** «Mercadona, Lidl y Dia». */
@@ -36,17 +38,13 @@ export const distancia = (metros) =>
 const igual = (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }) === 0
 
 /**
- * Dónde compras (#549): uno o varios, el primero es el principal. Sin
- * «Guardar»: salir es guardar, como en el año. Lo escrito y sin añadir también
- * cuenta.
- *
- * `delDiario`: vienen marcadas porque lo dice lo que apuntas, y se dice. Salir
- * sin tocar nada no lo convierte en algo que hayas dicho tú.
+ * Elegir tiendas: lo marcado, lo escrito y la búsqueda cerca. Lo comparten la
+ * hoja de Tú y la pregunta del principio (`PreguntaTiendas.jsx`).
  *
  * «Buscar sitios cerca» cambia la lista de partida por lo que tienes alrededor, en
- * el mapa y debajo. Si ya diste el permiso, busca solo al abrir.
+ * el mapa y debajo. `buscaSola`: si ya diste el permiso, busca al abrir.
  */
-export default function HojaTiendas({ tiendas, delDiario = false, onPoner, onClose }) {
+export function useTiendas(tiendas, { delDiario = false, buscaSola = false } = {}) {
   const [elegidas, setElegidas] = useState(tiendas)
   const [otra, setOtra] = useState('')
   // Las tuyas que no son de la lista de partida, y las que vas escribiendo: no
@@ -98,13 +96,15 @@ export default function HojaTiendas({ tiendas, delDiario = false, onPoner, onClo
 
   useEffect(() => {
     turno.current = 0
-    canLocate().then((si) => {
-      if (si && turno.current === 0) buscar()
-    })
+    if (buscaSola) {
+      canLocate().then((si) => {
+        if (si && turno.current === 0) buscar()
+      })
+    }
     return () => {
       turno.current = -1
     }
-  }, [buscar])
+  }, [buscar, buscaSola])
 
   const ocupada = busca === 'ubicando' || busca === 'buscando'
   const deBase = cerca.length ? cerca.map((t) => t.name) : CADENAS
@@ -139,12 +139,6 @@ export default function HojaTiendas({ tiendas, delDiario = false, onPoner, onClo
     campo.current?.focus()
   }
 
-  function salir() {
-    const { elegidas: nuevas } = conOtra()
-    const iguales = nuevas.length === tiendas.length && nuevas.every((t, i) => t === tiendas[i])
-    return iguales ? onClose() : onPoner(nuevas)
-  }
-
   function nota() {
     if (ocupada) return 'Buscando sitios cerca…'
     if (busca === 'fallo') return 'No se ha podido buscar cerca. Puedes elegir de la lista.'
@@ -160,16 +154,24 @@ export default function HojaTiendas({ tiendas, delDiario = false, onPoner, onClo
     ...(cerca.length ? cerca : CADENAS.map((name) => ({ name }))),
   ]
 
+  return {
+    ...{ elegidas, puesta, alternar, llena, filas, nota: nota() },
+    ...{ otra, setOtra, anadir, campo },
+    ...{ busca, ocupada, buscar, buscarZona, cerca, lugar, sinMapa, setSinMapa },
+    // Lo marcado más lo escrito y sin añadir: lo que se guarda.
+    todas: () => conOtra().elegidas,
+    reintentar: () => (lugar ? buscarEn(++turno.current, lugar) : buscar()),
+  }
+}
+
+/** El mapa, la lista y «Otra tienda». `reserva`: mientras busca, en vez de las
+ * cadenas de partida, el sitio de las que van a salir. */
+export function EligeTiendas({ de, reserva = false }) {
+  const { elegidas, puesta, alternar, llena, filas, otra, setOtra, anadir, campo } = de
+  const { busca, ocupada, buscarZona, cerca, lugar, sinMapa, setSinMapa, reintentar } = de
+  const esperando = reserva && ocupada
   return (
-    <Sheet open title="Dónde compras" clase="hoja-tiendas" onClose={salir}>
-      <p className="tu-tiendas-nota" role="status">
-        {nota()}
-      </p>
-      {!lugar && (
-        <button type="button" className="tu-tiendas-buscar" disabled={ocupada} onClick={buscar}>
-          Buscar sitios cerca
-        </button>
-      )}
+    <>
       {lugar && !sinMapa && (
         <Suspense fallback={<div className="mapa" />}>
           <Mapa
@@ -183,13 +185,21 @@ export default function HojaTiendas({ tiendas, delDiario = false, onPoner, onClo
           />
         </Suspense>
       )}
-      {busca === 'fallo' && lugar && (
-        <button type="button" className="tu-enlace es-accion" onClick={() => buscarEn(++turno.current, lugar)}>
+      {busca === 'fallo' && (lugar || reserva) && (
+        <button type="button" className="tu-enlace es-accion" onClick={reintentar}>
           Reintentar
         </button>
       )}
       <ul className="tu-tiendas-lista" aria-busy={ocupada}>
-        {filas.map(({ name: nombre, metres }) => {
+        {esperando &&
+          HUECOS.map((ancho) => (
+            <li key={ancho} className="tu-tiendas-hueco" aria-hidden="true">
+              <i />
+              <i style={{ width: ancho }} />
+              <i />
+            </li>
+          ))}
+        {(esperando ? [] : filas).map(({ name: nombre, metres }) => {
           const marcada = puesta(nombre)
           return (
             <li key={nombre}>
@@ -233,6 +243,38 @@ export default function HojaTiendas({ tiendas, delDiario = false, onPoner, onClo
           </button>
         )}
       </form>
+    </>
+  )
+}
+
+/**
+ * Dónde compras (#549): uno o varios, el primero es el principal. Sin
+ * «Guardar»: salir es guardar, como en el año. Lo escrito y sin añadir también
+ * cuenta.
+ *
+ * `delDiario`: vienen marcadas porque lo dice lo que apuntas, y se dice. Salir
+ * sin tocar nada no lo convierte en algo que hayas dicho tú.
+ */
+export default function HojaTiendas({ tiendas, delDiario = false, onPoner, onClose }) {
+  const de = useTiendas(tiendas, { delDiario, buscaSola: true })
+
+  function salir() {
+    const nuevas = de.todas()
+    const iguales = nuevas.length === tiendas.length && nuevas.every((t, i) => t === tiendas[i])
+    return iguales ? onClose() : onPoner(nuevas)
+  }
+
+  return (
+    <Sheet open title="Dónde compras" clase="hoja-tiendas" onClose={salir}>
+      <p className="tu-tiendas-nota" role="status">
+        {de.nota}
+      </p>
+      {!de.lugar && (
+        <button type="button" className="tu-tiendas-buscar" disabled={de.ocupada} onClick={de.buscar}>
+          Buscar sitios cerca
+        </button>
+      )}
+      <EligeTiendas de={de} />
     </Sheet>
   )
 }
