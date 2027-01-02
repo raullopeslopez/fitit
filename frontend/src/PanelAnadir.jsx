@@ -156,7 +156,7 @@ export default function PanelAnadir({
   const vacio = { siempre: 'Aquí saldrá lo que más comes.', tuyo: 'No lo has comido antes.', todos: 'Ningún alimento se llama así.' }[modo]
 
   return (
-    <div className="anadir-velo" onClick={onCerrar}>
+    <div className={`anadir-velo${tapado ? ' es-tapado' : ''}`} onClick={onCerrar}>
       <div ref={caja} className={`anadir${modo === 'siempre' ? '' : ' es-buscando'}`} role="dialog" aria-modal="true" aria-label="Añadir algo más" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
         {/* Tocar una fila no cierra el teclado antes de tiempo: se movería bajo el dedo. */}
         <div ref={cuerpo} className="anadir-cuerpo" onMouseDown={(e) => e.preventDefault()}>

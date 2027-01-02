@@ -4,7 +4,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { buscaEnTodos } from '../pruebaComida.js'
+import { abreAnadir, buscaEnTodos } from '../pruebaComida.js'
 import { mountApp, mountComida, mountEntreno } from './screen.jsx'
 import { instalarMovimientoHojas } from '../movimientoHojas.js'
 import { settle } from './geometry.js'
@@ -61,6 +61,30 @@ describe('Movimiento', () => {
       expect(getComputedStyle(copia).animationName).toBe('none')
       await new Promise((r) => setTimeout(r, 400))
       expect(document.querySelector('.food-screen')).toBeNull()
+    })
+  })
+
+  describe('el panel de añadir', () => {
+    let quitar
+    beforeEach(() => {
+      quitar = instalarMovimientoHojas()
+    })
+    afterEach(() => quitar())
+
+    it('crece desde la casilla y al cerrar se recoge en ella', async () => {
+      await mountComida()
+      const panel = await abreAnadir()
+      const [crece] = panel.getAnimations()
+      expect(crece.effect.getTiming().duration).toBe(380)
+      expect(crece.effect.getKeyframes()[0].clipPath).toMatch(/^inset\(/)
+      await settle()
+      document.querySelector('.anadir-velo').click()
+      await vi.waitFor(() => expect(document.querySelector('.anadir-velo.is-saliendo')).not.toBeNull())
+      const copia = document.querySelector('.anadir-velo.is-saliendo')
+      expect(copia.inert).toBe(true)
+      expect(getComputedStyle(copia).pointerEvents).toBe('none')
+      await new Promise((r) => setTimeout(r, 400))
+      expect(document.querySelector('.anadir-velo')).toBeNull()
     })
   })
 

@@ -194,9 +194,11 @@ Resumen para tener el contexto; no entra en esta épica.
   (`batches.cooked_grams`), tus elecciones, el re-centrado por correcciones repetidas.
 - Tabla nueva de **medidas por tipo de alimento** (~20 tipos, ~80 filas, a mano, en el
   repo), tipo sacado de `subgroup_code` de CIQUAL o puesto al dar de alta.
-- **Favoritos = el diario.** No se guardan: se cuentan sobre `log_entries` (90 días;
-  medido: 0,4 ms con 10 años de diario sintético). Falta que la búsqueda los use para
-  desempatar.
+- **Lo que más repites = el diario.** No se guarda: se cuenta sobre `log_entries` (90 días;
+  medido: 0,4 ms con 10 años de diario sintético).
+- **Favoritos = lo que marcas** (#561, 2027-01-02). Antes eran lo mismo que lo de arriba; ahora
+  llevan estrella y se guardan aparte (`favorite_foods`, `favorite_dishes`). Van delante en todas
+  las listas; detrás, lo que más repites.
 - Lo aprendido **nunca reescribe el pasado** (`log_entries` congela).
 
 ## 7. Migración
@@ -217,7 +219,7 @@ Resumen para tener el contexto; no entra en esta épica.
 
 - **Un LLM propio en la app o un clasificador tipo Jev:** las medidas se resuelven con
   tabla + historial, que es exacto, instantáneo y comprobable.
-- **Tabla de contadores de favoritos:** ahorra menos de 1 ms y añade una fuente de
+- **Tabla de contadores de lo que más repites:** ahorra menos de 1 ms y añade una fuente de
   desincronización (borrar, deshacer, corregir, el chat).
 - **Deducir medidas del paquete que se acaba:** ruidoso (más gente en casa, lo no
   apuntado). Una medida absurda rompe la confianza.

@@ -9309,6 +9309,9 @@ button.tu-fila:active {
   background: rgba(16, 26, 63, 0.32);
   animation: mov-velo 320ms var(--ease-out) both;
 }
+.anadir-velo.is-saliendo {
+  animation: none;
+}
 .anadir {
   position: absolute;
   left: 8px;

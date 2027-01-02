@@ -65,6 +65,26 @@ function salirPantalla(pantalla) {
   setTimeout(quitar, opciones.duration + 60)
 }
 
+// El panel de «Añadir algo más» se recoge en la casilla de la que salió.
+function salirPanel(velo) {
+  const copia = velo.cloneNode(true)
+  copia.classList.add('is-saliendo')
+  copia.setAttribute('aria-hidden', 'true')
+  copia.inert = true
+  copia.style.pointerEvents = 'none'
+  document.body.appendChild(copia)
+  const opciones = { duration: quieto() ? 120 : SALIDA, easing: ACELERA, fill: 'forwards' }
+  const fin = copia.animate([{ opacity: 1 }, { opacity: 0 }], opciones)
+  const panel = copia.querySelector('.anadir')
+  if (!quieto()) {
+    const hasta = `inset(${Math.max(0, panel.offsetHeight - 64)}px 8px 8px 8px round 28px)`
+    panel.animate([{ clipPath: 'inset(0px 0px 0px 0px round 36px)' }, { clipPath: hasta }], opciones)
+  }
+  const quitar = () => copia.remove()
+  fin.finished.then(quitar, quitar)
+  setTimeout(quitar, opciones.duration + 60)
+}
+
 function vigilarSalidas() {
   const observador = new MutationObserver((cambios) => {
     for (const cambio of cambios) {
@@ -72,6 +92,9 @@ function vigilarSalidas() {
         if (nodo.nodeType !== 1 || nodo.classList.contains('is-saliendo')) continue
         const pantallas = nodo.matches('.food-screen') ? [nodo] : nodo.querySelectorAll('.food-screen')
         for (const p of pantallas) if (!p.classList.contains('is-saliendo')) salirPantalla(p)
+        // Con una hoja o una receta encima se va sin verse: salen ellas.
+        const paneles = nodo.matches('.anadir-velo') ? [nodo] : nodo.querySelectorAll('.anadir-velo')
+        for (const p of paneles) if (!p.classList.contains('es-tapado')) salirPanel(p)
         // Una hoja dentro de una pantalla que sale ya va en su copia.
         const velos = nodo.matches('.sheet-scrim') ? [nodo] : nodo.querySelectorAll('.sheet-scrim')
         for (const velo of velos) {
