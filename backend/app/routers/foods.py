@@ -22,6 +22,7 @@ from ..repeated import most_repeated as _most_repeated
 from ..auth import get_current_user
 from ..config import settings
 from ..db import get_session
+from ..favorites import favorite_food_ids, mark_food, unmark_food
 from ..food_groups import FAMILIAS
 from ..toma import leer_tomas
 from ..gemini import LabelUnreadable, read_label
@@ -158,10 +159,17 @@ async def search_foods(
     which on a fresh account is the only thing there is to show.
 
     La misma búsqueda que la del chat (`app/food_search.py`): por nombre, marca,
-    súper o código de barras, y cada resultado dice cómo casó (`match`)."""
+    súper o código de barras, y cada resultado dice cómo casó (`match`).
+
+    Aquí, y no en la búsqueda compartida, tus favoritos van primero (#561): el
+    chat no los conoce. Antes del corte, para que uno que casa no se quede fuera
+    por ir el treinta y uno; dentro de cada grupo, el orden de siempre."""
     found = await food_search.search(session, user_id, q)
+    favorites = await favorite_food_ids(session, user_id)
+    if q.strip():
+        found.sort(key=lambda hit: hit[0].id not in favorites)
     return [
-        to_food_out(f, user_id).model_copy(update={"match": match})
+        to_food_out(f, user_id, favorites).model_copy(update={"match": match})
         for f, match in found[:SEARCH_LIMIT]
     ]
 
@@ -505,8 +513,9 @@ async def scan_barcode(
         # cosas que ya tienes, el escáner ha dejado de ser la puerta barata.
         resolution = "mine" if known.user_id == user_id else "catalogue"
         note(resolution, asked="no")
+        favorites = await favorite_food_ids(session, user_id)
         return BarcodeLookupOut(
-            barcode=code, food=to_food_out(known, user_id), resolution=resolution
+            barcode=code, food=to_food_out(known, user_id, favorites), resolution=resolution
         )
 
     try:
@@ -738,12 +747,15 @@ async def frequent_foods(
         .all()
     }
 
+    favorites = await favorite_food_ids(session, user_id)
     out: list[FrequentFoodOut] = []
     for food_id, rows in ranked:
         food = foods.get(food_id)
         if food is None:
             continue
-        out.append(_del_repertorio(food, rows))
+        item = _del_repertorio(food, rows)
+        item.favorite = food_id in favorites
+        out.append(item)
     return out
 
 
@@ -757,8 +769,12 @@ async def my_foods(
     session: AsyncSession = Depends(get_session),
 ) -> list[FrequentFoodOut]:
     """Tus alimentos (#559): los que has apuntado alguna vez, lo más repetido
-    primero, y detrás los que diste de alta y no has apuntado. Sin el catálogo
-    compartido: aquí se elige entre lo que comes, no se busca algo nuevo.
+    primero, y detrás los que diste de alta y no has apuntado. Del catálogo
+    compartido, sólo lo que apuntaste o marcaste: aquí se elige entre lo que
+    comes, no se busca algo nuevo.
+
+    Tus favoritos (#561) van delante de todo lo demás, entre ellos en ese mismo
+    orden.
 
     Va **antes** de `/{food_id}`, como `/frequent`. Los que nunca has apuntado
     vienen con 100 g y `times` a 0: no hay cantidad tuya que proponer.
@@ -771,11 +787,13 @@ async def my_foods(
         .limit(MINE_SCAN)
     ):
         tally.setdefault(entry.food_id, []).append(entry)
+    favorites = await favorite_food_ids(session, user_id)
     foods = {
         food.id: food
         for food in await session.scalars(
             select(Food).where(
-                visible_foods(user_id), or_(Food.id.in_(tally), Food.user_id == user_id)
+                visible_foods(user_id),
+                or_(Food.id.in_({*tally, *favorites}), Food.user_id == user_id),
             )
         )
     }
@@ -791,7 +809,8 @@ async def my_foods(
     ]
     for item in out:
         item.short_name, item.familia = tomas[item.food_id]
-    return out
+        item.favorite = item.food_id in favorites
+    return sorted(out, key=lambda item: not item.favorite)
 
 
 def _del_repertorio(
@@ -891,12 +910,14 @@ async def habitual_foods(
     orden = {slot: i for i, slot in enumerate(get_args(MealSlot))}
     habituales.sort(key=lambda h: (orden.get(h[0], 99), -h[3], -h[2][0].id))
     tomas = await leer_tomas(session, foods)
+    favorites = await favorite_food_ids(session, user_id)
     out = []
     for slot, food_id, rows, dias in habituales:
         if food_id not in foods:
             continue
         item = _del_repertorio(foods[food_id], rows, meal_slot=slot, times=dias)
         item.short_name, item.familia = tomas[food_id]
+        item.favorite = food_id in favorites
         out.append(item)
     return out
 
@@ -1032,7 +1053,30 @@ async def get_food(
     session: AsyncSession = Depends(get_session),
 ) -> FoodOut:
     food = await _load(session, food_id, user_id)
-    return to_food_out(food, user_id)
+    return to_food_out(food, user_id, await favorite_food_ids(session, user_id))
+
+
+@router.put("/{food_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_favorite(
+    food_id: int,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Marca un alimento que ves como favorito tuyo (#561), también uno del
+    catálogo compartido: no escribe en el alimento. Repetirlo no cambia nada."""
+    food = await _load(session, food_id, user_id)
+    await mark_food(session, user_id, food.id)
+
+
+@router.delete("/{food_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+async def unmark_favorite(
+    food_id: int,
+    user_id: int = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Quita la marca. Si no la tenía, ya está como se pide."""
+    food = await _load(session, food_id, user_id)
+    await unmark_food(session, user_id, food.id)
 
 
 @router.get("/{food_id}/changes", response_model=list[FoodChangeOut])
@@ -1107,7 +1151,8 @@ async def correct_food(
         ) from None
     await session.commit()
     await session.refresh(food, ["portions"])
-    return to_food_out(food, user_id).model_copy(update={"recomputed": recomputed})
+    favorites = await favorite_food_ids(session, user_id)
+    return to_food_out(food, user_id, favorites).model_copy(update={"recomputed": recomputed})
 
 
 def _replace_lists(food: Food, fields: dict, payload: FoodPatch) -> None:
@@ -1420,7 +1465,7 @@ async def confirm_food(
     record_change(session, food, user_id, "confirm", before)
     await session.commit()
     await session.refresh(food, ["portions"])
-    return to_food_out(food, user_id)
+    return to_food_out(food, user_id, await favorite_food_ids(session, user_id))
 
 
 async def _load(session: AsyncSession, food_id: int, user_id: int) -> Food:

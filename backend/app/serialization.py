@@ -5,6 +5,7 @@ importing the other (the diary needs to describe a food; the catalogue never
 needs to know about the diary).
 """
 
+from collections.abc import Collection
 from dataclasses import asdict
 from datetime import UTC
 
@@ -26,7 +27,9 @@ from .schemas import (
 )
 
 
-def to_food_out(food: Food, user_id: int) -> FoodOut:
+def to_food_out(food: Food, user_id: int, favorites: Collection[int] = ()) -> FoodOut:
+    """`favorites`: tus alimentos favoritos (`app/favorites.py`). El chat no los
+    enseña y no los pasa."""
     hueso = hueso_de(food)
     return FoodOut(
         id=food.id,
@@ -47,6 +50,7 @@ def to_food_out(food: Food, user_id: int) -> FoodOut:
         packages=packages_out(food),
         package_basis=food.package_basis,
         is_mine=food.user_id == user_id,
+        favorite=food.id in favorites,
         refuse_pct=hueso.refuse_pct if hueso else None,
         refuse_source=hueso.origen if hueso else None,
         kcal_basis=hueso.basis if hueso else None,

@@ -839,6 +839,8 @@ class FoodOut(BaseModel):
     # guarda si tú las escribiste —eres quien mira la etiqueta— y lo dice aquí;
     # un chat no puede guardarlas así.
     mismatch: "KcalMismatch | None" = None
+    # Lo marcaste como favorito (#561). Es tuyo: también en el catálogo de todos.
+    favorite: bool = False
     # Sólo al buscar: cómo casó con lo escrito. 'barcode' (el código: identifica),
     # 'name' (el nombre entero, plegado) o 'partial' (parte del nombre, la marca,
     # el súper o un alias). Sólo 'barcode' dice que es **ese** producto.
@@ -886,6 +888,8 @@ class FrequentFoodOut(BaseModel):
     # su icono. `familia` nula es gris, no «no es de ninguna».
     short_name: str | None = None
     familia: str | None = None
+    # Lo marcaste como favorito (#561).
+    favorite: bool = False
 
 
 class UsualAmountOut(BaseModel):
@@ -1459,6 +1463,10 @@ class DishOut(BaseModel):
     cooking: list[DishCookingOut] = Field(default_factory=list)
     # La última vez que se guardó o se apuntó: lo último, arriba. Sólo en la lista.
     last_used_at: datetime | None = None
+    # Lo marcaste como favorito (#561).
+    favorite: bool = False
+    # Cuántas veces lo has apuntado: comidas, no ingredientes.
+    times: int = 0
     # Lo que se come de una vez, que es el número que acaba en el diario.
     # `None` en un nutriente significa que algún ingrediente no lo tenía medido.
     per_serving: dict[str, float | None] = Field(default_factory=dict)
