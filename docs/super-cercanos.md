@@ -150,6 +150,30 @@ Cada paso sirve por sí solo.
   No es «en ninguna»: el diario puede seguir diciendo dónde compras.
 - **En vez de «No está mi tienda», el campo «Otra tienda»**, como en `Tú`: un toque menos.
 
+## El mapa: dónde va y cómo se ve (#554)
+
+Decidido el 2027-01-02. **La maqueta está por aprobar y nada de esto está en la app todavía.**
+
+**El mapa se queda en Ajustes y en la pregunta al empezar.** No sale ni en la semana ni en la compra:
+
+- «30 cosas en Mercadona, 8 en Lidl» ya lo dice la lista, agrupada por tienda. Un mapa no decide nada más.
+- Quien compra ahí suele saber dónde está, y el mapa no sabe qué venden ni a qué precio.
+- Se guarda la cadena, no dónde estás: enseñarlo en otra pantalla obligaría a pedir la ubicación cada vez.
+
+| Referencia | Qué se toma | Qué no |
+|---|---|---|
+| [mapcn](https://www.mapcn.dev/docs/markers) | Fondo casi de un color, calles finas, pocos rótulos en gris | Ventanas al tocar: un toque más |
+| [Apple, guía de mapas](https://developer.apple.com/design/human-interface-guidelines/maps.md) | Mapa apagado para que destaque lo propio; lo elegido cambia claramente | Fichas con horario y teléfono |
+| [Airbnb](https://airbnb.tech/?p=683) | Dos niveles: con nombre o sólo un punto | Fotos e iconos de colores |
+| [Flighty](https://apps.apple.com/us/app/flighty-live-flight-tracker/id1358823008) | Mapa y lista, una sola pieza | Satélite y globo |
+
+Airbnb y Flighty, vistas en sus capturas del App Store, no en uso.
+
+**Qué cambia en la maqueta** (ArtCraft, `fitit/mapa`): el mapa pasa de 256 a 300 px, con el nombre de las
+calles principales y del barrio. Se abre bajo el título y la lista baja con él. Al tocar una fila cuya
+tienda queda fuera, el mapa va hasta ella; al tocar una tienda, la lista se desliza hasta su fila. Toques,
+los mismos: 3 con una tienda, 0 si ya la dice el diario.
+
 ## Por decidir
 
 1. **Qué más cuenta como sitio:** el diseño ya incluye el mercado de abastos. ¿También frutería,
