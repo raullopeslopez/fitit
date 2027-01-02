@@ -7,7 +7,7 @@ import { conMiles, formatAmount } from './food.js'
 import { fold } from './format.js'
 import Ingredientes from './Ingredientes.jsx'
 import { acercar } from './movimientoComidas.js'
-import { animar, quieto, REBOTE, useCrece } from './muelles.js'
+import { animar, CALMA, quieto, REBOTE, useCrece } from './muelles.js'
 import { CambiarPlato, candidatos, DIAS, delDia, diasDe, kcalDeFila, nombreCorto, NOMBRE, nombrePlato } from './Plan.jsx'
 import { desdeFila, kcalDe, nombreDe } from './platoAjustado.js'
 import { usePlanCambiado } from './usePlanCambiado.js'
@@ -145,7 +145,7 @@ function Comida({
     return () => mira.disconnect()
   }, [])
 
-  // Crece y encoge con un rebote, y lo de debajo la sigue.
+  // Crece con un rebote, encoge sin él, y lo de debajo la sigue.
   useLayoutEffect(() => {
     const el = li.current
     const antes = alto.current
@@ -157,7 +157,11 @@ function Comida({
     // Antes de encogerla para animar: así se acerca hasta donde va a acabar.
     if (abierta) el.scrollIntoView?.({ block: 'nearest', behavior: quieto() ? 'auto' : 'smooth' })
     el.style.overflow = 'clip'
-    const a = animar(el, [{ height: `${antes}px` }, { height: `${alto.current}px` }], { ms: 725, curva: REBOTE })
+    const a = animar(el, [{ height: `${antes}px` }, { height: `${alto.current}px` }], {
+      ms: 725,
+      // Encoger de más cortaría el texto: sólo rebota lo que crece.
+      curva: alto.current > antes ? REBOTE : CALMA,
+    })
     marcha.current = a
     const soltar = () => {
       if (marcha.current === a) el.style.overflow = ''

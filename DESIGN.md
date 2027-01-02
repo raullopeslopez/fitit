@@ -870,7 +870,8 @@ cuesta dos toques y pasa en su sitio. Mandan los vídeos aprobados (piezas `plan
   y `Algo nuevo o comer fuera`, que abre la hoja de siempre. El botón dice `Cerrar`. Elegir uno lo pone, sin
   confirmar: su nombre sube al sitio del otro, y entra con los gramos ajustados a la parte del día que
   llenaba el de antes.
-- **Rebote** (`REBOTE`, `muelles.js`): la tarjeta se pasa un 7 % de su alto y vuelve, y lo de debajo la sigue.
+- **Rebote** (`REBOTE`, `muelles.js`): al abrirse, la tarjeta se pasa un 7 % de su alto y vuelve, y lo de debajo la sigue.
+  Al cerrarse no rebota: encoger de más cortaba su texto.
   Con «reducir movimiento», no.
 - **La compra.** `Enviar 36 cosas a Taski` a todo lo ancho, sin lo que marcaste que tienes en casa. Enviada,
   `✓ Compra en Taski` y `Enviar otra vez`. `Ver la lista`, debajo; es

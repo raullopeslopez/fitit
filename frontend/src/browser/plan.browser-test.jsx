@@ -291,6 +291,14 @@ describe('Cambiar lo que lleva una comida', () => {
     await vi.waitFor(() => expect(linea.querySelector('.ingredientes')).toBeNull())
     const mueve = linea.getAnimations().find((a) => a.effect.getKeyframes()[0].height)
     expect(Number.parseFloat(mueve.effect.getKeyframes()[0].height)).toBeCloseTo(abierta, -1)
+    // Encoger no rebota: pasarse cortaría «Comida · 646 kcal» a mitad de camino.
+    const final = Number.parseFloat(mueve.effect.getKeyframes().at(-1).height)
+    for (let t = 0; t < 725; t += 25) {
+      mueve.pause()
+      mueve.currentTime = t
+      expect(linea.getBoundingClientRect().height, `${t} ms`).toBeGreaterThanOrEqual(final - 1)
+    }
+    mueve.finish()
     await quieta(linea)
     expect(linea.offsetHeight).toBeLessThan(cerrada + 40)
     expect(linea.style.overflow).toBe('')
