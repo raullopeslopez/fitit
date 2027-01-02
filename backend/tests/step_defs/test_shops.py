@@ -35,6 +35,22 @@ def when_height(client):
     assert client.patch("/targets", json={"height_cm": 180}).status_code == 200
 
 
+@when("I say not now")
+def when_not_now(client):
+    resp = client.patch("/targets", json={"shops_asked": True})
+    assert resp.status_code == 200, resp.text
+
+
+@then("Fitit asks me where I shop")
+def then_asks(client):
+    assert _perfil(client)["ask_shops"] is True
+
+
+@then("Fitit does not ask me where I shop")
+def then_does_not_ask(client):
+    assert _perfil(client)["ask_shops"] is False
+
+
 @then(parsers.parse('my shops are "{shops}"'))
 def then_shops(client, shops):
     assert _perfil(client)["shops"] == [s.strip() for s in shops.split(",")]

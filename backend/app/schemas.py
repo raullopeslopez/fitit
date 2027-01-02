@@ -1673,6 +1673,8 @@ class TargetProfileIn(BaseModel):
     # Dónde compras, la principal delante. La lista vacía es «en ninguna en
     # particular»; `null` lo olvida, y vuelve a decirlo tu diario.
     shops: list[Annotated[str, Field(max_length=MAX_NAME)]] | None = Field(default=None, max_length=MAX_SHOPS)
+    # «Ahora no» a la pregunta del principio (#566). Sólo se dice que sí.
+    shops_asked: Literal[True] = True
 
     @field_validator("shops")
     @classmethod
@@ -1695,6 +1697,8 @@ class TargetProfileOut(BaseModel):
     # Dónde compras, y si lo has dicho tú o lo dice tu diario (`app/shops.py`).
     shops: list[str] = []
     shops_from_diary: bool = False
+    # Ni lo has dicho, ni lo dice tu diario, ni has contestado «Ahora no».
+    ask_shops: bool = False
 
 
 class TargetAcceptIn(BaseModel):

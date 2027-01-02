@@ -7813,6 +7813,82 @@ button.tu-fila:active {
   font-weight: 600;
 }
 
+/* El sitio de las tiendas que están llegando. */
+.tu-tiendas-hueco {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 52px;
+  border-bottom: 1px solid var(--border);
+}
+.tu-tiendas-hueco i {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--border);
+}
+.tu-tiendas-hueco i:first-child {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+}
+.tu-tiendas-hueco i:last-child {
+  width: 46px;
+  margin-left: auto;
+}
+
+/* La pregunta del principio (#566): una pantalla entera, con lo que se pulsa al
+   pie y siempre a la vista. */
+.food-screen.tu-pregunta {
+  /* Opaca desde el primer instante: aparece sola, al abrirse el arranque, y
+     fundirse entera pisaría sus letras con las de Comida. Entra lo de dentro. */
+  animation: none;
+}
+.tu-pregunta:not(.is-saliendo) > * {
+  animation: mov-pantalla-sube 320ms var(--ease-out) backwards;
+}
+/* Al salir se funde sólo el fondo, por lo mismo; y la copia no lleva el mapa. */
+.tu-pregunta.is-saliendo > * {
+  visibility: hidden;
+}
+.tu-pregunta-cuerpo {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: calc(56px + env(safe-area-inset-top)) 1.25rem 16px;
+}
+.tu-pregunta .rep-titulo {
+  max-width: 300px;
+  margin: 0 0 12px;
+  outline: none;
+}
+.tu-pregunta-nota {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.4;
+}
+.tu-pregunta-sitios {
+  animation: mov-sube 320ms var(--ease-out) backwards;
+}
+.tu-pregunta-pie {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 1.25rem calc(12px + env(safe-area-inset-bottom));
+}
+.tu-pregunta-pie .tu-tiendas-buscar {
+  min-height: 60px;
+  margin: 0;
+  border-radius: 30px;
+}
+button.tu-pregunta-no {
+  min-height: 48px;
+  padding: 0 24px;
+  font-size: 17px;
+}
+
 /* El mapa de Dónde compras: de lado a lado de la hoja, y las tiendas encima. */
 .mapa {
   --mapa-suelo: #e3e8f5;

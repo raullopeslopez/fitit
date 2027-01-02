@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Dónde compras: la pregunta al empezar.** `¿Dónde sueles comprar?` sale una vez, al abrir la app, a quien no
+  haya elegido tiendas ni las diga su diario. `Buscar sitios cerca` pide la ubicación y enseña el mapa; sin permiso
+  se elige de la lista. `Ahora no` no la repite. En la 0.64.0.
 - **Comida: la ficha de un alimento, con la rueda.** En `Añadir algo más`, tocar un nombre hace crecer el panel:
   la cantidad se gira o se teclea, debajo sus kcal y su proteína, y la comida a la que va cambia de un toque.
   Ya no están `−` y `+`, `Tus cantidades`, la tabla de hidratos, grasa y fibra ni `Sin asignar`. En la 0.63.0.

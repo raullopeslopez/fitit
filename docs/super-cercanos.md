@@ -1,7 +1,7 @@
 # Dónde compras: los sitios cercanos, elegidos una vez
 
 Objetivo escrito el 2026-12-31 y reescrito el mismo día, con el diseño ya aprobado. **Construidos los
-pasos 1 y 2** (la elección en Ajustes y el mapa). Falta la pregunta al empezar.
+tres pasos**: la elección en Ajustes, el mapa y la pregunta al empezar.
 
 ## Objetivo
 
@@ -113,7 +113,7 @@ Cada paso sirve por sí solo.
    sitio para escribir otra. La semana, la lista, la voz y el chat la usan.
 2. **El mapa y la búsqueda cerca**, en esa misma fila. *Hecho*: `backend/app/nearby.py`,
    `frontend/src/Mapa.jsx`. En el móvil hace falta una APK nueva, por el permiso.
-3. **La pregunta al empezar.** Hoy no hay bienvenida para usuarios nuevos: este paso la estrena.
+3. **La pregunta al empezar.** *Hecho*: `frontend/src/PreguntaTiendas.jsx`.
 
 ## Lo que se decidió al construir el paso 1
 
@@ -139,6 +139,16 @@ Cada paso sirve por sí solo.
   guarda un día en memoria. Si está ocupado, se reintenta una vez.
 - **«No está mi tienda» no hace falta en Ajustes:** el campo «Otra tienda» está a la vista.
 - **No se puede buscar una calle:** sin permiso, el mapa se acerca a mano.
+
+## Lo que se decidió al construir el paso 3
+
+- **No sale si tu diario ya lo dice.** Lo que se puede deducir no se pregunta: en `Tú` están marcadas y
+  se cambian. Lo decide el servidor (`ask_shops` en `GET /targets`).
+- **Sale al abrir la app, sobre Comida,** con el servidor ya despierto. No sale sin conexión, con un
+  entreno abierto ni si ya has tocado algo: queda para la próxima vez que abras.
+- **«Ahora no» se guarda en tu cuenta** (`users.shops_asked`), así que tampoco se repite en otro móvil.
+  No es «en ninguna»: el diario puede seguir diciendo dónde compras.
+- **En vez de «No está mi tienda», el campo «Otra tienda»**, como en `Tú`: un toque menos.
 
 ## Por decidir
 
