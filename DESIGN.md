@@ -787,7 +787,7 @@ dos, también de Entreno); estilos `.comida-*`.
   la última se desvanece por el pie.
   - **`Lo de siempre`.** Tus favoritos (`★`) y luego lo que más repites. Cada fila: el nombre a 17 / 600 con
     `›`, su cantidad de siempre (`1 ración` en un plato) y `+`, de 36 px en `--gris` (se tocan 52), que
-    apunta y cierra; «Deshacer» sale en la línea de su comida. El nombre abre su hoja o su receta.
+    apunta y cierra; «Deshacer» sale en la línea de su comida. El nombre abre su ficha o su receta.
   - **Buscar.** Abrir no saca el teclado. Escribiendo, el panel baja hasta el teclado y filtra **sólo lo
     tuyo**, letra a letra y por principio de palabra: `En tus alimentos`, con lo escrito a 700 y el resto a
     400. Si no está, `No lo has comido antes.` El catálogo no sale hasta que se pide, con `Buscar «kiwi» en
@@ -797,7 +797,13 @@ dos, también de Entreno); estilos `.comida-*`.
   - **A qué comida, sin preguntarlo.** Un alimento suelto, a la de la hora (a las 18, snack); un plato, a la
     que toca. Se cambia luego, tocando lo apuntado.
   - Dos que se llaman igual llevan debajo su marca y, si es la misma, sus kcal. Lo que lleva hueso y nunca
-    has apuntado abre su hoja con el `+`. Vacío: `Aquí saldrá lo que más comes.` Se cierra tocando fuera.
+    has apuntado abre su ficha con el `+`. Vacío: `Aquí saldrá lo que más comes.` Se cierra tocando fuera.
+- **La ficha de un alimento** (#560, `FichaAlimento.jsx`). No es otra pantalla: el panel crece en 380 ms, el nombre
+  sube de su fila al título y el buscador se vuelve `Añadir 150 g`. De arriba abajo: el nombre a 20 / 700, hasta
+  donde haga falta, y `×`; `Corregir`, en gris y sólo si es tuyo, y `☆ Favorito`; la rueda vertical en grande, con la
+  unidad al lado en `--accent-ink` y `⌄`: tocarla abre las demás (`Gramos`, `rebanada · 30 g`, `cda ≈ 15 g`); `248 kcal · 47 g de proteína`, con los gramos delante si no va en gramos; las
+  cuatro comidas, a la vista; y el botón. Llega con lo que sueles tomar. Con hueso, `Pesado con hueso` entre las
+  kcal y las comidas. `×`, atrás y tocar fuera vuelven a la lista. Tres toques, y uno más por cada cambio.
 - **Favoritos** (#561, `Favorito.jsx`). Alimentos y platos, guardados aparte y por usuario. `☆ Favorito` a la
   derecha de la línea de las kcal, en la hoja del alimento y en la receta: 44 px, 15 / 600 en
   `--accent-ink`; puesta, `★`. Otro toque la quita. Sin aviso; si falla, vuelve atrás y dice `No se ha podido
@@ -1143,6 +1149,9 @@ Girar es la forma de poner una cifra, en toda la app, y hay dos. **La de arco** 
 hoja, para un dato tuyo: el objetivo, la altura. **La vertical** (`RuedaVertical.jsx`, desde 2027-01-01),
 para la cantidad de un alimento, sin salir de su línea. Ninguna otra.
 
+**La vertical en grande**, en la ficha de un alimento, donde la cifra es lo que se viene a decir: 188 de alto, la
+elegida a 40 / 700 en una banda de 200 × 56 (216 si no va en gramos), y sus vecinas a 26 y a 17.
+
 **La vertical.** La línea crece 78 px; la cifra elegida, a 20 / 600 en una banda de 130 × 38
 `--relleno-suave`, y sus vecinas encima y debajo, más pequeñas y tenues cuanto más lejos. La unidad no
 gira. De 1 en 1 g hasta 50 y de 10 en 10 desde ahí, o de media en media pieza si va por piezas; una cifra que no cae en un paso se
@@ -1353,6 +1362,7 @@ The current implicit system is competent but generic. To adopt this:
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2027-01-02 | Comida: la ficha de un alimento va dentro del panel de añadir, con la rueda vertical en grande; fuera la hoja de antes, `Tus cantidades`, la tabla de macros y `Sin asignar` | #560, aprobada en vídeo. `Corregir`, `Favorito` y cambiar de unidad no estaban en la maqueta: se quedan para no perder lo que ya se podía hacer, y la unidad se cambia donde se lee |
 | 2027-01-02 | Comida: `Añadir algo más` crece en su sitio con cuatro filas de lo de siempre, y busca primero en lo tuyo; favoritos con estrella; fuera la pantalla de añadir, sus botones de comida y «en vez de …»; `Recetas`, en Tú | #560 y #561, aprobado en vídeo (`chef-semana`). El usuario: *«Me lío, no sé cómo usar la app»* y, al buscar, *«¿sale todo ese churro de lista larga?»*. Añadir abría otra pantalla con cinco comidas, dos listas y el catálogo entero. La estrella lleva su palabra porque un icono solo no se ve como acción. Un alimento nuevo cuesta un toque más, la primera vez, a cambio de no ver nunca el catálogo sin pedirlo |
 | 2027-01-02 | Comida: lo apuntado se corrige en su tarjeta; fuera las hojas de la toma y del plato, las tallas, la ⓘ, renombrar el plato y deslizar para borrar | #562, aprobado en maqueta y vídeo (`chef-semana`). Corregir una cantidad costaba 4 o 5 toques y se hacía en otra hoja con otro estilo; ahora 2 y girar, y la línea dice qué se deshace |
 | 2027-01-01 | Comida: el ingrediente y el plato se eligen dentro de la tarjeta, sin panel encima | #559, aprobado en vídeo. El panel sobre la tarjeta era una cosa encima de otra y tapaba el resto del plato. Mismos 4 toques. Con la lista abierta, las kcal que quedan pueden salirse por arriba |

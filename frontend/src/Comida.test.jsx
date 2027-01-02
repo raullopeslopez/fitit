@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import Comida from './Comida.jsx'
 import * as api from './api.js'
-import { CASILLA, abreAnadir, abreComidas, abreSemana, buscaEnTodos } from './pruebaComida.js'
+import { CASILLA, abreAnadir, abreComidas, abreSemana, buscaEnTodos, cantidad, ponCantidad, rueda } from './pruebaComida.js'
 import { foodDayIso } from './food.js'
 
 vi.mock('./api.js')
@@ -287,8 +287,7 @@ describe('Comida', () => {
       render(<Comida />)
       await buscaEnTodos('pan')
       await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
-      await userEvent.clear(screen.getByLabelText('Cantidad'))
-      await userEvent.type(screen.getByLabelText('Cantidad'), '80')
+      ponCantidad('80')
       await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
       await waitFor(() =>
         expect(api.logFood).toHaveBeenCalledWith(
@@ -307,10 +306,8 @@ describe('Comida', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
       // La porción por defecto llega ya elegida: registrar "una rebanada" no
       // puede obligarte a pensar en gramos.
-      expect(screen.getByRole('button', { name: 'rebanada · 30 g' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      )
+      expect(cantidad()).toBe('1 rebanada')
+      expect(screen.getByRole('option', { name: 'rebanada · 30 g' }).selected).toBe(true)
       await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
       await waitFor(() =>
         expect(api.logFood).toHaveBeenCalledWith(
@@ -391,36 +388,28 @@ describe('Comida', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
     }
 
-    it('la hoja arranca en la cantidad que más repites, y ofrece las otras', async () => {
+    it('se abre en la cantidad que más repites', async () => {
       api.usualAmounts.mockResolvedValue([
         { grams: 125, times: 3 },
         { grams: 250, times: 1 },
       ])
       await abrirPan()
       expect(api.usualAmounts).toHaveBeenCalledWith(1)
-      await waitFor(() => expect(screen.getByLabelText('Cantidad')).toHaveValue('125'))
-      expect(screen.getByText('Tus cantidades')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: '125 g · 3 veces' })).toHaveAttribute('aria-pressed', 'true')
-      await userEvent.click(screen.getByRole('button', { name: '250 g · 1 vez' }))
-      expect(screen.getByLabelText('Cantidad')).toHaveValue('250')
+      await waitFor(() => expect(cantidad()).toBe('125 g'))
     })
 
-    it('sin historial no hay fila y se queda en 100 g, como antes', async () => {
-      api.usualAmounts.mockResolvedValue([])
+    it('sin historial se queda en 100 g', async () => {
       await abrirPan()
       await waitFor(() => expect(api.usualAmounts).toHaveBeenCalled())
-      expect(screen.queryByText('Tus cantidades')).not.toBeInTheDocument()
-      expect(screen.getByLabelText('Cantidad')).toHaveValue('100')
+      expect(cantidad()).toBe('100 g')
     })
 
     it('una cantidad que son raciones exactas se dice en raciones, y manda sobre la de por defecto', async () => {
       api.usualAmounts.mockResolvedValue([{ grams: 60, times: 4 }])
       api.logFood.mockResolvedValue(entry())
       await abrirPan({ ...PAN, portions: [{ id: 7, label: 'rebanada', grams: 30, is_default: true }] })
-      const chip = await screen.findByRole('button', { name: '2 × rebanada · 4 veces' })
-      expect(chip).toHaveAttribute('aria-pressed', 'true')
-      expect(screen.getByLabelText('Cuántas')).toHaveValue('2')
-      await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
+      await waitFor(() => expect(cantidad()).toBe('2 rebanada'))
+      await userEvent.click(screen.getByRole('button', { name: 'Añadir 2 × rebanada' }))
       await waitFor(() =>
         expect(api.logFood).toHaveBeenCalledWith(
           expect.objectContaining({ portionId: 7, quantity: 2, grams: null }),
@@ -428,20 +417,23 @@ describe('Comida', () => {
       )
     })
 
-    it('con el selector se apunta en cucharadas, de media en media', async () => {
-      api.usualAmounts.mockResolvedValue([])
+    it('en cucharadas, de media en media, y de vuelta a los gramos que eran', async () => {
       api.logFood.mockResolvedValue(entry())
       await abrirPan()
-      await waitFor(() => expect(api.usualAmounts).toHaveBeenCalled())
-      expect(screen.getByLabelText('Unidad')).toHaveValue('g')
-      await userEvent.selectOptions(screen.getByLabelText('Unidad'), 'cda')
-      expect(screen.getByLabelText('Cuántas')).toHaveValue('1')
-      expect(screen.getByText('≈ 15 g')).toBeInTheDocument()
-      await userEvent.click(screen.getByRole('button', { name: 'Más cantidad' }))
-      expect(screen.getByLabelText('Cuántas')).toHaveValue('1.5')
-      await userEvent.click(screen.getByRole('button', { name: 'Más cantidad' }))
-      expect(screen.getByText('≈ 30 g')).toBeInTheDocument()
-      await userEvent.click(screen.getByRole('button', { name: /^Añadir 2 cdas/ }))
+      const unidad = screen.getByLabelText('Unidad')
+      expect(unidad).toHaveValue('g')
+      await userEvent.selectOptions(unidad, 'cda')
+      expect(cantidad()).toBe('1 cda')
+      expect(screen.getByText(/^≈ 15 g · /)).toBeInTheDocument()
+      fireEvent.keyDown(rueda(), { key: 'ArrowDown' })
+      expect(cantidad()).toBe('1½ cdas')
+      fireEvent.keyDown(rueda(), { key: 'ArrowDown' })
+      await userEvent.selectOptions(unidad, 'g')
+      expect(cantidad()).toBe('30 g')
+      await userEvent.selectOptions(unidad, 'cda')
+      fireEvent.keyDown(rueda(), { key: 'ArrowDown' })
+      fireEvent.keyDown(rueda(), { key: 'ArrowDown' })
+      await userEvent.click(screen.getByRole('button', { name: 'Añadir 2 cdas' }))
       await waitFor(() =>
         expect(api.logFood).toHaveBeenCalledWith(
           expect.objectContaining({ foodId: 1, grams: null, portionId: null, measure: 'cda', quantity: 2 }),
@@ -456,24 +448,17 @@ describe('Comida', () => {
         { grams: 15, times: 1, measure: 'cda', measure_count: 1, latest: true },
       ])
       await abrirPan()
-      await waitFor(() => expect(screen.getByLabelText('Unidad')).toHaveValue('cda'))
-      expect(screen.getByLabelText('Cuántas')).toHaveValue('2')
-      expect(screen.getByRole('button', { name: '2 cdas · 2 veces' })).toHaveAttribute('aria-pressed', 'true')
-      await userEvent.click(screen.getByRole('button', { name: '80 g · 3 veces' }))
-      expect(screen.getByLabelText('Unidad')).toHaveValue('g')
-      expect(screen.getByLabelText('Cantidad')).toHaveValue('80')
+      await waitFor(() => expect(cantidad()).toBe('2 cdas'))
+      expect(screen.getByLabelText('Unidad')).toHaveValue('cda')
     })
 
     it('si ya has escrito, lo que llega tarde no te pisa', async () => {
       let llegar
       api.usualAmounts.mockReturnValue(new Promise((resolve) => (llegar = resolve)))
       await abrirPan()
-      await userEvent.clear(screen.getByLabelText('Cantidad'))
-      await userEvent.type(screen.getByLabelText('Cantidad'), '80')
+      ponCantidad('80')
       await act(async () => llegar([{ grams: 125, times: 3 }]))
-      expect(screen.getByLabelText('Cantidad')).toHaveValue('80')
-      // La fila sí aparece: elegirla sigue siendo un toque.
-      expect(screen.getByRole('button', { name: '125 g · 3 veces' })).toHaveAttribute('aria-pressed', 'false')
+      expect(cantidad()).toBe('80 g')
     })
   })
 
@@ -515,7 +500,7 @@ describe('Comida', () => {
         await escanear({ barcode: '8410128750121', food: { ...PAN, name: 'Yogur natural' } })
         // Va directo a la cantidad: el alimento ya existe, no hay nada que dar
         // de alta.
-        expect(await screen.findByLabelText('Cantidad')).toBeInTheDocument()
+        expect(await screen.findByRole('spinbutton', { name: 'Cantidad' })).toBeInTheDocument()
         expect(screen.queryByLabelText('Kcal por 100 g')).toBeNull()
       })
 
@@ -554,7 +539,7 @@ describe('Comida', () => {
           ),
         )
         // Y va derecho a «cuánto», que es lo único que faltaba por decidir.
-        expect(await screen.findByLabelText('Cantidad')).toBeInTheDocument()
+        expect(await screen.findByRole('spinbutton', { name: 'Cantidad' })).toBeInTheDocument()
         expect(screen.queryByLabelText('Kcal por 100 g')).toBeNull()
       })
 
@@ -1128,20 +1113,6 @@ describe('Comida', () => {
       // qué día alimentario cae el sello, que es lo que el servidor deriva.
       expect(foodDayIso(new Date(loggedAt))).toBe('2026-08-30')
     })
-
-    it('y se puede corregir a otra comida, o a ninguna', async () => {
-      api.searchFoods.mockResolvedValue([PAN])
-      api.logFood.mockResolvedValue(entry())
-      render(<Comida />)
-      await buscaEnTodos('pan')
-      await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pan de la panadería' }))
-      await userEvent.click(screen.getByRole('button', { name: 'Sin asignar' }))
-      await userEvent.click(screen.getByRole('button', { name: /^Añadir \d/ }))
-      await waitFor(() =>
-        expect(api.logFood).toHaveBeenCalledWith(expect.objectContaining({ mealSlot: null })),
-      )
-    })
-
   })
 
   // ── La pantalla Añadir ────────────────────────────────────────────────
@@ -1298,75 +1269,51 @@ describe('Comida', () => {
       render(<Comida />)
       await buscaEnTodos('pollo')
       await userEvent.click(await screen.findByRole('button', { name: 'Abrir Pechuga de pollo' }))
-      await screen.findByLabelText('Cantidad')
+      await screen.findByRole('spinbutton', { name: 'Cantidad' })
     }
 
     // La hoja se pinta **encima** del buscador, que sigue montado detrás: sin
     // acotar, media consulta encuentra la fila del resultado en vez de la hoja.
     const hoja = () => screen.getByRole('dialog', { name: 'Detalle del alimento' })
 
-    it('la cabecera dice lo que rinde el alimento por 100 g', async () => {
+    it('dice qué es, cuánto sale y a qué comida va', async () => {
       await abrir()
-      expect(within(hoja()).getByText('Pechuga de pollo')).toBeInTheDocument()
-      expect(within(hoja()).getByText('31 P · 165 kcal / 100 g')).toBeInTheDocument()
-    })
-
-    it('los macros se recalculan con la cantidad, sin ir al servidor', async () => {
-      await abrir()
-      await userEvent.clear(screen.getByLabelText('Cantidad'))
-      await userEvent.type(screen.getByLabelText('Cantidad'), '150')
-      // 165 kcal y 31 g de proteína por 100 g, a 150 g. Las kcal se imprimen sin
-      // decimales, como en el resto de la app.
-      expect(within(hoja()).getByText('46,5 g')).toBeInTheDocument()
-      expect(within(hoja()).getByText('248 kcal')).toBeInTheDocument()
-    })
-
-    it('un nutriente desconocido sigue siendo una raya después de escalar', async () => {
-      await abrir()
-      // La fibra de este pollo no la sabe nadie: 1,5 veces desconocido sigue
-      // siendo desconocido, no cero.
-      const fila = within(hoja()).getByText('Fibra').closest('.food-detail-row')
-      expect(fila).toHaveTextContent('—')
-    })
-
-    it('el botón lleva dentro lo que va a registrar', async () => {
-      await abrir()
-      await userEvent.clear(screen.getByLabelText('Cantidad'))
-      await userEvent.type(screen.getByLabelText('Cantidad'), '150')
-      // Sin esto hay que mirar arriba para saber qué se está a punto de hacer.
-      expect(screen.getByRole('button', { name: 'Añadir 150 g · 47 P' })).toBeInTheDocument()
-    })
-
-    it('el stepper mueve la cantidad sin teclado', async () => {
-      await abrir()
-      await userEvent.click(screen.getByRole('button', { name: 'Más cantidad' }))
-      expect(screen.getByLabelText('Cantidad')).toHaveValue('110')
-      await userEvent.click(screen.getByRole('button', { name: 'Menos cantidad' }))
-      expect(screen.getByLabelText('Cantidad')).toHaveValue('100')
-    })
-
-    it('la cantidad no baja de cero', async () => {
-      await abrir()
-      await userEvent.clear(screen.getByLabelText('Cantidad'))
-      await userEvent.type(screen.getByLabelText('Cantidad'), '5')
-      await userEvent.click(screen.getByRole('button', { name: 'Menos cantidad' }))
-      // Cinco gramos menos diez no son menos cinco gramos de pollo.
-      expect(screen.getByLabelText('Cantidad')).toHaveValue('5')
-    })
-
-    it('el destino viene resuelto y se puede corregir', async () => {
-      await abrir()
-      expect(within(hoja()).getByText('Se añade a')).toBeInTheDocument()
-      // Ya contestado por la comida desde la que entraste; la pregunta
-      // desaparece, la libertad no.
+      expect(within(hoja()).getByRole('heading', { name: 'Pechuga de pollo' })).toBeInTheDocument()
+      ponCantidad('150')
+      // 165 kcal y 31 g de proteína por 100 g, sin ir al servidor.
+      expect(within(hoja()).getByText('248 kcal · 47 g de proteína')).toBeInTheDocument()
+      expect(within(hoja()).getAllByRole('button', { name: /^(Desayuno|Comida|Snack|Cena)$/ }).map((b) => b.textContent)).toEqual([
+        'Desayuno', 'Comida', 'Snack', 'Cena',
+      ])
+      // Ya contestado, por la hora.
       expect(screen.getByRole('button', { name: 'Cena' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('lo que nadie ha medido es una raya, no un cero', async () => {
+      await abrir({ ...POLLO, kcal_100g: null, protein_100g: null })
+      expect(within(hoja()).getByText('— kcal · — g de proteína')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Añadir 100 g' })).toBeEnabled()
+    })
+
+    it('un toque cambia la comida', async () => {
+      await abrir()
+      await userEvent.click(screen.getByRole('button', { name: 'Comida' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Añadir 100 g' }))
+      await waitFor(() => expect(api.logFood).toHaveBeenCalledWith(expect.objectContaining({ mealSlot: 'comida' })))
+    })
+
+    it('si no se puede guardar, lo dice y deja volver a intentarlo', async () => {
+      await abrir()
+      api.logFood.mockRejectedValue(new Error('500'))
+      await userEvent.click(screen.getByRole('button', { name: 'Añadir 100 g' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('No se ha podido guardar.')
+      expect(screen.getByRole('button', { name: 'Añadir 100 g' })).toBeEnabled()
     })
 
     it('registra lo que la pantalla estaba enseñando', async () => {
       await abrir()
-      await userEvent.clear(screen.getByLabelText('Cantidad'))
-      await userEvent.type(screen.getByLabelText('Cantidad'), '150')
-      await userEvent.click(screen.getByRole('button', { name: 'Añadir 150 g · 47 P' }))
+      ponCantidad('150')
+      await userEvent.click(screen.getByRole('button', { name: 'Añadir 150 g' }))
       await waitFor(() =>
         expect(api.logFood).toHaveBeenCalledWith(
           expect.objectContaining({ foodId: 2, grams: 150, mealSlot: 'cena' }),
@@ -1942,12 +1889,11 @@ describe('alimentos con hueso', () => {
     render(<Comida />)
     await buscaEnTodos('muslo')
     await userEvent.click(await screen.findByRole('button', { name: `Abrir ${food.name}` }))
-    await userEvent.clear(screen.getByLabelText('Cantidad'))
-    await userEvent.type(screen.getByLabelText('Cantidad'), '300')
+    ponCantidad('300')
   }
 
-  // Lo que hay en la fila del total de la hoja: la previsión de kcal.
-  const totalKcal = () => document.querySelector('.food-detail-total .food-detail-value').textContent
+  // La previsión de kcal.
+  const totalKcal = () => document.querySelector('.ficha-sale').textContent.split(' · ')[0]
 
   beforeEach(() => {
     vi.resetAllMocks()

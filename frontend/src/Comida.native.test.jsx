@@ -93,7 +93,7 @@ describe('Comida dentro del APK', () => {
     scanner.detectBarcodes.mockResolvedValue([EAN])
     api.scanBarcode.mockResolvedValue({ barcode: EAN, food: YOGUR })
     await abrirCamara()
-    expect(await screen.findByLabelText('Cantidad')).toBeInTheDocument()
+    expect(await screen.findByRole('spinbutton', { name: 'Cantidad' })).toBeInTheDocument()
     expect(scanner.detectBarcodes).toHaveBeenCalledWith(envase)
     expect(api.scanBarcode).toHaveBeenCalledWith(EAN)
     expect(api.readLabel).not.toHaveBeenCalled()
@@ -119,7 +119,7 @@ describe('Comida dentro del APK', () => {
         expect.objectContaining({ name: 'Yogur natural', barcode: EAN, kcal_100g: 61 }),
       ),
     )
-    expect(await screen.findByLabelText('Cantidad')).toBeInTheDocument()
+    expect(await screen.findByRole('spinbutton', { name: 'Cantidad' })).toBeInTheDocument()
   })
 
   // El peldaño caro: la misma foto va al modelo, sin pedir otra.

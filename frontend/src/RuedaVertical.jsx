@@ -7,6 +7,8 @@ import { cifraDe } from './platoAjustado.js'
 // pasan por encima y por debajo. Es el desplazamiento del propio móvil, con su
 // inercia; vibra en cada cifra. Tocar la elegida la deja teclear.
 const ALTO = 34
+// En la ficha de un alimento, donde la cifra es lo que se viene a decir.
+const ALTO_GRANDE = 48
 const CABEN = 5000
 
 // Hasta aquí, los gramos van de 1 en 1: en el aceite o el queso, 10 son muchos.
@@ -30,9 +32,12 @@ const leer = (texto) => {
 
 /**
  * `valor` en la unidad en que se dice (gramos, huevos) y `unidad`, su palabra.
- * `onValor` con cada cifra; `onFin`, al acabar de teclear.
+ * `onValor` con cada cifra; `onFin`, al acabar de teclear. `grande`, la de la ficha,
+ * donde la unidad también se toca.
  */
-export default function RuedaVertical({ nombre, valor, paso, unidad, onValor, onFin }) {
+export default function RuedaVertical({ nombre, valor, paso, unidad, grande = false, onValor, onFin }) {
+  const alto = grande ? ALTO_GRANDE : ALTO
+  const clase = grande ? `giro es-grande${unidad === 'g' ? '' : ' es-palabra'}` : 'giro'
   const tira = useRef(null)
   const caja = useRef(null)
   const [lista] = useState(() => escalera(valor, paso))
@@ -43,21 +48,24 @@ export default function RuedaVertical({ nombre, valor, paso, unidad, onValor, on
   // El tamaño y la tinta de cada cifra, por lo lejos que está del centro.
   function curvar() {
     const el = tira.current
-    const centro = el.scrollTop / ALTO
+    const centro = el.scrollTop / alto
     const desde = Math.max(0, Math.floor(centro) - 4)
     for (let i = desde; i < Math.min(lista.length, desde + 10); i += 1) {
       const lejos = Math.abs(i - centro)
       const n = el.children[i]
-      n.style.transform = `translateY(${(centro - i) * lejos * 2.5}px) scale(${Math.max(0.6, 1 - 0.14 * lejos)})`
+      n.style.transform = grande
+        ? `translateY(${(centro - i) * lejos * 4}px) scale(${Math.max(0.42, 1 - (lejos < 1 ? 0.35 * lejos : 0.12 + 0.23 * lejos))})`
+        : `translateY(${(centro - i) * lejos * 2.5}px) scale(${Math.max(0.6, 1 - 0.14 * lejos)})`
       n.style.opacity = lejos <= 1 ? 1 : Math.max(0, 1 - (lejos - 1) * 0.6)
     }
   }
 
   useLayoutEffect(() => {
     if (tecleando) return
-    tira.current.scrollTop = puesto.current * ALTO
+    tira.current.scrollTop = puesto.current * alto
     curvar()
-    caja.current.focus({ preventScroll: true })
+    // En la ficha no se ha tocado la cifra: el foco es del panel.
+    if (!grande) caja.current.focus({ preventScroll: true })
   }, [tecleando])
 
   function ir(i) {
@@ -70,12 +78,12 @@ export default function RuedaVertical({ nombre, valor, paso, unidad, onValor, on
 
   function saltar(i) {
     ir(i)
-    tira.current.scrollTop = puesto.current * ALTO
+    tira.current.scrollTop = puesto.current * alto
   }
 
   if (tecleando) {
     return (
-      <span className="giro es-campo">
+      <span className={`${clase} es-campo`}>
         <input
           className="giro-campo"
           inputMode="decimal"
@@ -100,7 +108,7 @@ export default function RuedaVertical({ nombre, valor, paso, unidad, onValor, on
   return (
     <span
       ref={caja}
-      className="giro"
+      className={clase}
       role="spinbutton"
       tabIndex={0}
       aria-label={nombre}
@@ -123,7 +131,7 @@ export default function RuedaVertical({ nombre, valor, paso, unidad, onValor, on
         className="giro-tira"
         onScroll={() => {
           curvar()
-          ir(Math.round(tira.current.scrollTop / ALTO))
+          ir(Math.round(tira.current.scrollTop / alto))
         }}
       >
         {lista.map((v, i) => (
@@ -131,7 +139,7 @@ export default function RuedaVertical({ nombre, valor, paso, unidad, onValor, on
             key={v}
             className={`giro-cifra${i === actual ? ' is-elegida' : ''}`}
             onClick={() =>
-              i === puesto.current ? setTecleando(true) : tira.current.scrollTo?.({ top: i * ALTO, behavior: 'smooth' })
+              i === puesto.current ? setTecleando(true) : tira.current.scrollTo?.({ top: i * alto, behavior: 'smooth' })
             }
           >
             {cifraDe(v, paso)}
@@ -142,6 +150,11 @@ export default function RuedaVertical({ nombre, valor, paso, unidad, onValor, on
       <span className="giro-unidad" aria-hidden="true">
         {unidad}
       </span>
+      {grande && (
+        <svg className="giro-abre" viewBox="0 0 11 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M1 1l4.5 4.5L10 1" />
+        </svg>
+      )}
     </span>
   )
 }

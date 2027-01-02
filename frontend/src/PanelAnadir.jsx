@@ -73,7 +73,7 @@ function Resaltado({ texto, q }) {
 function Fila({ fila, q, detalle, onAbrir, onApuntar }) {
   return (
     <li className="anadir-fila">
-      <button type="button" className="anadir-nombre" aria-label={`Abrir ${fila.nombre}${fila.favorite ? ', favorito' : ''}`} onClick={() => onAbrir(fila)}>
+      <button type="button" className="anadir-nombre" aria-label={`Abrir ${fila.nombre}${fila.favorite ? ', favorito' : ''}`} onClick={(e) => onAbrir(fila, e.currentTarget)}>
         <span className="anadir-texto">
           <span className="anadir-que">
             <Resaltado texto={fila.nombre} q={q} />
@@ -98,14 +98,17 @@ function Fila({ fila, q, detalle, onAbrir, onApuntar }) {
  * 'todos'. `fallo`, que no ha llegado. `onFrase`, apuntar entero lo escrito, o `null`.
  * `botones` son los de dentro del buscador (dictar y la cámara) y `aviso`, lo que
  * tenga que decir la cámara. Con algo abierto encima (`tapado`), atrás es de eso.
+ * `ficha`, la de un alimento, va en el sitio de la lista y del buscador: `onCerrarFicha`.
  */
 export default function PanelAnadir({
-  q, onQ, modo, filas, fallo, tapado, onReintentar, onAbrir, onApuntar, onTodos, onCrear, onFrase, botones, aviso, onCerrar,
+  q, onQ, modo, filas, fallo, tapado, onReintentar, onAbrir, onApuntar, onTodos, onCrear, onFrase, botones, aviso, ficha = null, onCerrarFicha, onCerrar,
 }) {
   const caja = useRef(null)
   const cuerpo = useRef(null)
   const lista = useRef(null)
   const campo = useRef(null)
+  // De dónde sale el nombre que se ha tocado, dentro del panel.
+  const sale = useRef(null)
   const termino = q.trim()
   const n = filas?.length ?? -1
 
@@ -118,10 +121,50 @@ export default function PanelAnadir({
       { ms: 380 },
     )
     // El foco entra en el panel, no en el buscador: abrirlo no saca el teclado.
+    // Recién creado un alimento se vuelve ya con su ficha, que lleva el suyo.
+    if (ficha) return
     if (q) campo.current.focus()
     else caja.current.focus({ preventScroll: true })
   }, [])
   useCrece(cuerpo, `${modo} ${Math.min(n, 4)} ${Boolean(termino)} ${fallo}`)
+  // La fila tocada crece hasta ser la ficha: el nombre sube a su título y el buscador se
+  // vuelve «Añadir». Cerrarla vuelve a la lista.
+  const conFicha = Boolean(ficha)
+  const medir = useCrece(caja, conFicha, { ms: 380 })
+  function abrir(fila, boton) {
+    medir()
+    const r = boton.getBoundingClientRect()
+    const c = caja.current.getBoundingClientRect()
+    sale.current = { x: r.left - c.left, y: r.top + r.height / 2 - c.top }
+    onAbrir(fila)
+  }
+  const habia = useRef(false)
+  useLayoutEffect(() => {
+    if (habia.current === conFicha) return
+    habia.current = conFicha
+    if (!conFicha) {
+      sale.current = null
+      animar(cuerpo.current, [{ opacity: 0 }, { opacity: 1 }], { ms: 260 })
+      caja.current.focus({ preventScroll: true })
+      return
+    }
+    // El teclado se va con el buscador.
+    caja.current.focus({ preventScroll: true })
+    const nombre = caja.current.querySelector('.ficha-nombre')
+    if (sale.current) {
+      const r = nombre.getBoundingClientRect()
+      const c = caja.current.getBoundingClientRect()
+      const dx = sale.current.x - (r.left - c.left)
+      const dy = sale.current.y - (r.top + r.height / 2 - c.top)
+      animar(nombre, [{ transform: `translate(${dx}px, ${dy}px) scale(0.81)` }, { transform: 'none' }], { ms: 380 })
+    }
+    animar(caja.current.querySelector('.ficha-dentro'), [{ opacity: 0 }, { opacity: 1 }], { ms: 260, espera: 100 })
+    animar(
+      caja.current.querySelector('.ficha-anadir'),
+      [{ backgroundColor: 'var(--relleno-suave)', color: 'transparent' }, { backgroundColor: 'var(--accent)', color: 'var(--on-accent)' }],
+      { ms: 380 },
+    )
+  }, [conFicha])
   // Que hay más debajo se ve: la última fila a la vista se desvanece por su pie.
   const [hayMas, setHayMas] = useState(false)
   const mirar = () => {
@@ -132,10 +175,10 @@ export default function PanelAnadir({
   useLayoutEffect(() => {
     if (lista.current) lista.current.scrollTop = 0
     mirar()
-  }, [q, modo, n])
+  }, [q, modo, n, conFicha])
 
   const alCerrar = useRef(onCerrar)
-  alCerrar.current = onCerrar
+  alCerrar.current = ficha ? onCerrarFicha : onCerrar
   useAtras(true, () => alCerrar.current())
   useEffect(() => {
     if (tapado) return undefined
@@ -156,75 +199,79 @@ export default function PanelAnadir({
   const vacio = { siempre: 'Aquí saldrá lo que más comes.', tuyo: 'No lo has comido antes.', todos: 'Ningún alimento se llama así.' }[modo]
 
   return (
-    <div className={`anadir-velo${tapado ? ' es-tapado' : ''}`} onClick={onCerrar}>
-      <div ref={caja} className={`anadir${modo === 'siempre' ? '' : ' es-buscando'}`} role="dialog" aria-modal="true" aria-label="Añadir algo más" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
-        {/* Tocar una fila no cierra el teclado antes de tiempo: se movería bajo el dedo. */}
-        <div ref={cuerpo} className="anadir-cuerpo" onMouseDown={(e) => e.preventDefault()}>
-          <h2 className="anadir-titulo">{titulo}</h2>
-          {n > 0 && (
-            <ul ref={lista} className={`anadir-lista${hayMas ? ' hay-mas' : ''}`} onScroll={mirar}>
-              {filas.map((f) => (
-                <Fila key={f.key} fila={f} q={q} detalle={detalle(f)} onAbrir={onAbrir} onApuntar={onApuntar} />
-              ))}
-            </ul>
-          )}
-          {fallo ? (
-            <p className="anadir-nota" role="alert">
-              {modo === 'todos' ? 'No se ha podido buscar.' : 'No se ha podido cargar.'}
-              <button type="button" className="anadir-accion" onClick={onReintentar}>
-                Reintentar
-              </button>
-            </p>
-          ) : (
-            n < 1 && <p className="anadir-nota">{n < 0 ? (modo === 'todos' ? 'Buscando…' : 'Cargando…') : vacio}</p>
-          )}
-          {onFrase && (
-            <button type="button" className="anadir-accion" onClick={onFrase}>
-              Apuntar lo que has escrito
-            </button>
-          )}
-          {modo === 'tuyo' && (
-            <button type="button" className="anadir-accion" onClick={onTodos}>
-              Buscar «{termino}» en todos los alimentos
-            </button>
-          )}
-          {modo === 'todos' && n >= 0 && !fallo && (
-            <button type="button" className="anadir-accion" onClick={onCrear}>
-              Crear «{termino}»
-            </button>
-          )}
-          {aviso}
-        </div>
-        <div className="anadir-busca">
-          <input
-            ref={campo}
-            type="search"
-            aria-label="Busca alimentos o platos"
-            placeholder="Busca alimentos o platos"
-            autoComplete="off"
-            enterKeyHint="search"
-            value={q}
-            onChange={(e) => onQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
-          />
-          {q ? (
-            <button
-              type="button"
-              className="anadir-icono"
-              aria-label="Borrar lo escrito"
-              onClick={() => {
-                onQ('')
-                campo.current.focus()
-              }}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          ) : (
-            botones
-          )}
-        </div>
+    <div className={`anadir-velo${tapado ? ' es-tapado' : ''}`} onClick={ficha ? onCerrarFicha : onCerrar}>
+      <div ref={caja} className={`anadir${modo === 'siempre' || ficha ? '' : ' es-buscando'}`} role="dialog" aria-modal="true" aria-label={ficha ? 'Detalle del alimento' : 'Añadir algo más'} tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+        {ficha || (
+          <>
+            {/* Tocar una fila no cierra el teclado antes de tiempo: se movería bajo el dedo. */}
+            <div ref={cuerpo} className="anadir-cuerpo" onMouseDown={(e) => e.preventDefault()}>
+              <h2 className="anadir-titulo">{titulo}</h2>
+              {n > 0 && (
+                <ul ref={lista} className={`anadir-lista${hayMas ? ' hay-mas' : ''}`} onScroll={mirar}>
+                  {filas.map((f) => (
+                    <Fila key={f.key} fila={f} q={q} detalle={detalle(f)} onAbrir={abrir} onApuntar={onApuntar} />
+                  ))}
+                </ul>
+              )}
+              {fallo ? (
+                <p className="anadir-nota" role="alert">
+                  {modo === 'todos' ? 'No se ha podido buscar.' : 'No se ha podido cargar.'}
+                  <button type="button" className="anadir-accion" onClick={onReintentar}>
+                    Reintentar
+                  </button>
+                </p>
+              ) : (
+                n < 1 && <p className="anadir-nota">{n < 0 ? (modo === 'todos' ? 'Buscando…' : 'Cargando…') : vacio}</p>
+              )}
+              {onFrase && (
+                <button type="button" className="anadir-accion" onClick={onFrase}>
+                  Apuntar lo que has escrito
+                </button>
+              )}
+              {modo === 'tuyo' && (
+                <button type="button" className="anadir-accion" onClick={onTodos}>
+                  Buscar «{termino}» en todos los alimentos
+                </button>
+              )}
+              {modo === 'todos' && n >= 0 && !fallo && (
+                <button type="button" className="anadir-accion" onClick={onCrear}>
+                  Crear «{termino}»
+                </button>
+              )}
+              {aviso}
+            </div>
+            <div className="anadir-busca">
+              <input
+                ref={campo}
+                type="search"
+                aria-label="Busca alimentos o platos"
+                placeholder="Busca alimentos o platos"
+                autoComplete="off"
+                enterKeyHint="search"
+                value={q}
+                onChange={(e) => onQ(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+              />
+              {q ? (
+                <button
+                  type="button"
+                  className="anadir-icono"
+                  aria-label="Borrar lo escrito"
+                  onClick={() => {
+                    onQ('')
+                    campo.current.focus()
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              ) : (
+                botones
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   )
