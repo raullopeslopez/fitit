@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Plan semanal: cambia cuánto y qué lleva una comida.** Al tocar su nombre, la cifra de cada ingrediente abre
   la rueda y el nombre lo cambia por otro tuyo; abajo, `Añadir ingrediente`. Las kcal del día van al momento y se
-  guarda solo. Cambia esa comida, no la receta, y la compra y «Apuntar» ya lo cuentan.
+  guarda solo. Cambia esa comida, no la receta, y la compra y «Apuntar» ya lo cuentan. En la 0.62.0.
 - **Comida: `Añadir algo más` crece en su sitio y busca primero en lo tuyo.** Cuatro filas de lo de siempre,
   alimentos y platos juntos, y `+` las apunta. Al escribir filtra sólo lo que ya comes; el catálogo sale si lo
   pides. Ya no están la pantalla de añadir ni los botones de comida: un alimento va a la de esa hora y un plato
